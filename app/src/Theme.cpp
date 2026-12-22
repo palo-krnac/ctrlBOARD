@@ -184,6 +184,8 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
     palette.setColor(QPalette::ToolTipText, foreground());
     palette.setColor(QPalette::Highlight, accent());
     palette.setColor(QPalette::HighlightedText, accentText());
+    palette.setColor(QPalette::Link, background().lightness() < 128 ? QColor(0x6c, 0xb0, 0xff) : QColor(0x0b, 0x5c, 0xc4));
+    palette.setColor(QPalette::LinkVisited, palette.color(QPalette::Link));
     palette.setColor(QPalette::PlaceholderText, disabled());
     palette.setColor(QPalette::Disabled, QPalette::WindowText, disabled());
     palette.setColor(QPalette::Disabled, QPalette::Text, disabled());

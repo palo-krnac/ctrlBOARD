@@ -81,6 +81,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.10.*'
+          modules: 'qtpdf'   # for PDF files on tabs
           cache: true
 
       - name: Translations are complete
@@ -172,6 +173,9 @@ jobs:
           }
           New-Item -ItemType Directory dist/fonts | Out-Null
           windeployqt --release dist/ctrlBOARD.exe
+          foreach ($dll in 'Qt6Pdf.dll', 'Qt6PdfWidgets.dll') {
+            if (-not (Test-Path "dist/$dll")) { throw "$dll was not bundled" }
+          }
 
           # Bundle the Visual C++ runtime so the build runs on a clean Windows.
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

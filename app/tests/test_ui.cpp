@@ -3,6 +3,10 @@
 
 #include <cmath>
 
+#include <QAbstractButton>
+#include <QGraphicsView>
+#include <QPdfWriter>
+#include <QTextBrowser>
 #include <QPlainTextEdit>
 #include <QClipboard>
 #include <QMimeData>
@@ -75,6 +79,7 @@
 #include "Git.h"
 #include "IconChoice.h"
 #include "Translator.h"
+#include "DocumentPage.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
 #include "Plugins.h"
@@ -4799,7 +4804,9 @@ private slots:
         auto* layerList = viewers().front()->findChild<QListWidget*>();
         QVERIFY(layerList && layerList->count() == drawn);
         QVERIFY(layerList->item(0)->text().startsWith(QStringLiteral("sensor-")));   // the names in the archive, without it
-        viewers().front()->close();
+        // On a tab, which its cross closes.
+        QVERIFY(!viewers().front()->isWindow());
+        if (auto* tabs = window.findChild<QTabWidget*>()) emit tabs->tabCloseRequested(tabs->currentIndex());
         QTRY_COMPARE(viewers().size(), 0);
         // The folder gerber/ is in the tree, folded; a Gerber in it brings the other files of the folder along.
         QTreeWidgetItem* gerberFolder = nullptr;
@@ -4815,9 +4822,14 @@ private slots:
         emit tree->itemDoubleClicked(copper, 0);
         QTRY_COMPARE(viewers().size(), 1);
         QCOMPARE(viewers().front()->layerCount(), drawn);
-        viewers().front()->close();
+        // On a tab, which its cross closes.
+        QVERIFY(!viewers().front()->isWindow());
+        if (auto* tabs = window.findChild<QTabWidget*>()) emit tabs->tabCloseRequested(tabs->currentIndex());
         QTRY_COMPARE(viewers().size(), 0);
         // A folder the user opened stays open when the tree is made anew.
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+            if ((*it)->data(0, Qt::UserRole + 2).toString() == QStringLiteral("dir:gerber")) gerberFolder = *it;   // made anew since, with the tabs
+        }
         gerberFolder->setExpanded(true);
         window.showSchematic();
         window.showBoard();
@@ -5092,68 +5104,95 @@ private slots:
             settings.endArray();
         }
         MainWindow::setProjectsFolder(place.filePath("projects"));
-        // Once the start page is up, what is to be done in it.
-        const auto onWelcome = [](QWidget* owner, std::function<void(QDialog*)> act) {
-            auto* timer = new QTimer(owner);
-            QObject::connect(timer, &QTimer::timeout, owner, [owner, timer, act] {
-                auto* dialog = owner->findChild<QDialog*>(QStringLiteral("welcome"));
-                if (!dialog || !dialog->isVisible()) return;
-                timer->stop();
-                timer->deleteLater();
-                act(dialog);
-            });
-            timer->start(20);
-        };
-
+#ifndef Q_OS_WIN
+        // The projects folder behind a link, as the temporary one of macOS is: git names its true place.
+        if (!QFileInfo::exists(place.filePath("projects"))) {
+            QDir().mkpath(place.filePath("true place"));
+            QVERIFY(QFile::link(place.filePath("true place"), place.filePath("projects")));
+        }
+#endif
         MainWindow window;
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        bool seen = false;
-        onWelcome(&window, [&](QDialog* dialog) {
-            auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("welcomeProjects"));
-            QCOMPARE(list->topLevelItemCount(), 1);
-            QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("led-driver"));
-            QVERIFY(dialog->findChild<QLabel*>(QStringLiteral("welcomeFolder"))->text().contains(QDir::toNativeSeparators(place.filePath("projects"))));
-            picture(dialog, "welcome.png");
-            seen = true;
-            dialog->findChild<QPushButton*>(QStringLiteral("welcomeOpenProject"))->click();   // downloaded again, opened
-        });
+        // The start page is a tab before the board, not a window over it.
         window.showWelcome();
-        QVERIFY(seen);
+        auto* page = window.findChild<QWidget*>(QStringLiteral("welcome"));
+        auto* tabs = window.findChild<QTabWidget*>();
+        QVERIFY(page && tabs);
+        QVERIFY(!page->isWindow());
+        QCOMPARE(tabs->indexOf(page), 0);
+        QCOMPARE(tabs->currentWidget(), page);
+        QVERIFY(tabs->tabBar()->isVisible());
+        QCOMPARE(tabs->count(), 4);
+        auto* list = page->findChild<QTreeWidget*>(QStringLiteral("welcomeProjects"));
+        QCOMPARE(list->topLevelItemCount(), 1);
+        QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("led-driver"));
+        QVERIFY(page->findChild<QLabel*>(QStringLiteral("welcomeFolder"))->text().contains(QDir::toNativeSeparators(place.filePath("projects"))));
+        QVERIFY(page->findChild<QPushButton*>(QStringLiteral("welcomeImport")));
+        picture(&window, "welcome.png");
+        page->findChild<QPushButton*>(QStringLiteral("welcomeOpenProject"))->click();   // downloaded again, opened
         QCOMPARE(window.session().board.name, std::string("on github"));
         QVERIFY(QFileInfo::exists(gone + "/board.ctrlboard"));
+        QVERIFY(tabs->currentWidget() != page);   // on the board now; the start page stays a click away
 
         // A new one by its address: into the projects folder, kept in the list, first.
-        seen = false;
-        onWelcome(&window, [&](QDialog* dialog) {
-            dialog->findChild<QLineEdit*>(QStringLiteral("welcomeAddress"))->setText(remote);
-            seen = true;
-            dialog->findChild<QPushButton*>(QStringLiteral("welcomeDownload"))->click();
-        });
         window.showWelcome();
-        QVERIFY(seen);
+        QCOMPARE(tabs->currentWidget(), page);
+        QCOMPARE(tabs->count(), 4);
+        page->findChild<QLineEdit*>(QStringLiteral("welcomeAddress"))->setText(remote);
+        page->findChild<QPushButton*>(QStringLiteral("welcomeDownload"))->click();
         const QString downloaded = place.filePath("projects/led-driver");
         QVERIFY(QFileInfo::exists(downloaded + "/board.ctrlboard"));
         QCOMPARE(MainWindow::gitRepositories().size(), 2);
         QCOMPARE(QDir::cleanPath(MainWindow::gitRepositories().first().folder), QDir::cleanPath(downloaded));
+        QCOMPARE(QString::fromStdString(window.session().board.name), QStringLiteral("on github"));
 
-        // Taken off the list: the folder stays.
-        seen = false;
-        onWelcome(&window, [&](QDialog* dialog) {
-            auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("welcomeProjects"));
-            list->setCurrentItem(list->topLevelItem(1));
-            dialog->findChild<QPushButton*>(QStringLiteral("welcomeForget"))->click();
-            QCOMPARE(list->topLevelItemCount(), 1);
-            seen = true;
-            dialog->reject();
-        });
+        // Taken off the list. The question first said no to, then yes; the folder stays, for it was not asked to go.
+        const auto answer = [&window](const QString& button, bool trash) {
+            auto* timer = new QTimer(&window);
+            connect(timer, &QTimer::timeout, &window, [&window, timer, button, trash] {
+                auto* ask = window.findChild<QMessageBox*>(QStringLiteral("removeProject"));
+                if (!ask || !ask->isVisible()) return;   // git is asked first
+                timer->stop();
+                timer->deleteLater();
+                if (trash) ask->findChild<QCheckBox*>(QStringLiteral("trashFolder"))->setChecked(true);
+                for (QAbstractButton* one : ask->buttons()) {
+                    if (one->text().contains(button)) one->click();
+                }
+            });
+            timer->start(20);
+        };
         window.showWelcome();
-        QVERIFY(seen);
+        auto* forget = page->findChild<QPushButton*>(QStringLiteral("welcomeForget"));
+        list->setCurrentItem(list->topLevelItem(1));
+        answer(QStringLiteral("Cancel"), false);
+        forget->click();
+        QCOMPARE(list->topLevelItemCount(), 2);
+        list->setCurrentItem(list->topLevelItem(1));
+        answer(QStringLiteral("Remove"), false);
+        forget->click();
+        QCOMPARE(list->topLevelItemCount(), 1);
         QCOMPARE(MainWindow::gitRepositories().size(), 1);
         QVERIFY(QFileInfo::exists(gone + "/board.ctrlboard"));
+        // The one that is open is closed with it, and leaves the project panel.
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        const auto inTree = [&] {
+            for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+                if ((*it)->text(0).contains(QStringLiteral("led-driver"))) return true;
+            }
+            return false;
+        };
+        QVERIFY(inTree());
+        list->setCurrentItem(list->topLevelItem(0));
+        answer(QStringLiteral("Remove"), false);
+        forget->click();
+        QCOMPARE(list->topLevelItemCount(), 0);
+        QVERIFY(!inTree());
+        QVERIFY(window.session().board.footprints.empty());
 
-        // The boards last opened from the disk: listed first the latest, one gone from the disk left out.
+        // The boards last opened from the disk: the latest first, one gone from the disk left out; others that
+        // lie among the projects after them.
         const auto recentKept = qScopeGuard([] { QSettings().remove(QStringLiteral("files/recent")); });
         QSettings().remove(QStringLiteral("files/recent"));
         Board other = sample();
@@ -5164,18 +5203,172 @@ private slots:
         MainWindow::rememberRecentBoard(place.filePath("local/missing.ctrlboard"));
         MainWindow::rememberRecentBoard(local);
         QCOMPARE(MainWindow::recentBoards().first(), QDir::cleanPath(local));
-        seen = false;
-        onWelcome(&window, [&](QDialog* dialog) {
-            auto* recent = dialog->findChild<QListWidget*>(QStringLiteral("welcomeRecent"));
-            QVERIFY(recent);
-            QCOMPARE(recent->count(), 1);
-            QCOMPARE(recent->item(0)->text(), QStringLiteral("esc"));
-            seen = true;
-            emit recent->itemActivated(recent->item(0));
-        });
         window.showWelcome();
-        QVERIFY(seen);
+        auto* recent = page->findChild<QListWidget*>(QStringLiteral("welcomeRecent"));
+        QCOMPARE(recent->item(0)->text(), QStringLiteral("esc"));
+        QStringList named;
+        for (int i = 0; i < recent->count(); ++i) named << recent->item(i)->toolTip();
+        QVERIFY(named.contains(QDir::toNativeSeparators(QDir::cleanPath(downloaded + "/board.ctrlboard"))));   // never opened since the list was emptied
+        QVERIFY(!named.join(QLatin1Char('|')).contains(QStringLiteral("missing")));
+        emit recent->itemActivated(recent->item(0));
         QCOMPARE(window.session().board.name, std::string("on the disk"));
+        // Closed: the tabs above go too.
+        emit tabs->tabCloseRequested(tabs->indexOf(page));
+        QCOMPARE(tabs->count(), 3);
+        QVERIFY(!tabs->tabBar()->isVisible());
+    }
+
+    void aDownloadedKicadProjectBecomesABoardAndItsFilesOpenOnTabs() {
+        if (git::executable().isEmpty()) QSKIP("no git on this computer");
+        qputenv("CTRLBOARD_QUIET_GIT", "1");
+        QTemporaryDir place;
+        const auto keep = qScopeGuard([] {
+            for (const char* key : {"git/repositories", "git/folder", "files/recent"}) QSettings().remove(QString::fromLatin1(key));
+        });
+        QSettings().remove(QStringLiteral("git/repositories"));
+        QSettings().remove(QStringLiteral("files/recent"));
+        const auto gitIn = [](const QString& folder, const QStringList& args) {
+            return git::run(QStringList{"-c", "user.name=Test", "-c", "user.email=test@example.com"} + args, folder).ok();
+        };
+        const auto write = [](const QString& path, const QByteArray& bytes) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(bytes);
+        };
+        // As such projects are published: a folder for each revision with the KiCad files, and papers beside them.
+        const QString first = place.filePath("first"), remote = place.filePath("esp.git");
+        QVERIFY(gitIn(place.path(), {"init", "--bare", "-b", "main", remote}));
+        QVERIFY(gitIn(place.path(), {"clone", remote, first}));
+        const auto pcb = [](const char* reference) {
+            return QByteArray("(kicad_pcb (version 20171130) (host pcbnew 5) (layers (0 F.Cu signal) (31 B.Cu signal) (44 Edge.Cuts user))\n (net 0 \"\") (net 1 A)\n"
+                              " (module R (layer F.Cu) (at 10 10) (fp_text reference ") + reference + " (at 0 0) (layer F.SilkS)) (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu) (net 1 A)))\n"
+                              " (gr_line (start 0 0) (end 30 0) (layer Edge.Cuts) (width 0.1)) (gr_line (start 30 0) (end 30 20) (layer Edge.Cuts) (width 0.1))\n"
+                              " (gr_line (start 30 20) (end 0 20) (layer Edge.Cuts) (width 0.1)) (gr_line (start 0 20) (end 0 0) (layer Edge.Cuts) (width 0.1))\n)\n";
+        };
+        for (const auto& [revision, reference] : {std::pair{"rev-2", "R2"}, std::pair{"rev-10", "R10"}, std::pair{"rev-1", "R1"}}) {
+            const QString base = first + "/HARDWARE/" + revision + "/esp_" + revision;
+            write(base + ".kicad_pcb", pcb(reference));
+            write(base + ".pro", "[pcbnew]\n");
+        }
+        write(first + "/HARDWARE/rev-10/BackupFiles/esp_rev-99.kicad_pcb", pcb("R99"));   // a copy the other program kept
+        write(first + "/README.md", "# ESP board\n\nA *board* with a table:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n");
+        write(first + "/SOFTWARE/main.c", "int main(void) { return 0; }\n");
+        write(first + "/bom.csv", "Part;Value\nR1;\"10k; 1%\"\n");
+        write(first + "/table.xlsx", QByteArray::fromStdString(ctrlboard::io::zipArchive({
+            {"xl/workbook.xml", "<workbook xmlns:r=\"r\"><sheets><sheet name=\"BOM\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"},
+            {"xl/_rels/workbook.xml.rels", "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/></Relationships>"},
+            {"xl/sharedStrings.xml", "<sst><si><t>Name</t></si><si><r><t>Cap</t></r><r><t>acitor</t></r></si></sst>"},
+            {"xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row><row r=\"3\"><c r=\"B3\" t=\"s\"><v>1</v></c><c r=\"C3\"><v>4.7</v></c></row></sheetData></worksheet>"}})));
+        write(first + "/sheet.ods", QByteArray::fromStdString(ctrlboard::io::zipArchive({{"content.xml",
+            "<o:doc xmlns:o=\"o\" xmlns:table=\"t\" xmlns:text=\"x\"><table:table table:name=\"One\"><table:table-row><table:table-cell table:number-columns-repeated=\"2\"><text:p>twice</text:p></table:table-cell>"
+            "<table:table-cell table:number-columns-repeated=\"16000\"/></table:table-row><table:table-row table:number-rows-repeated=\"1048575\"><table:table-cell/></table:table-row></table:table></o:doc>"}})));
+        write(first + "/manual.odt", QByteArray::fromStdString(ctrlboard::io::zipArchive({{"content.xml",
+            "<o:doc xmlns:o=\"o\" xmlns:text=\"x\"><text:h text:outline-level=\"2\">Pin map</text:h><text:p>GPIO0 &lt;boot&gt;</text:p></o:doc>"}})));
+        write(first + "/cube.wrl", "#VRML V2.0 utf8\nTransform { translation 1 0 0 children [ Shape { appearance Appearance { material DEF RED Material { diffuseColor 1 0 0 } }\n"
+                                   "geometry IndexedFaceSet { coord Coordinate { point [ 0 0 0, 1 0 0, 1 1 0, 0 1 0 ] } coordIndex [ 0,1,2,3,-1 ] } } ] }\n");
+        QImage image(40, 30, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(first + "/photo.png"));
+        write(first + "/firmware.bin", QByteArray("\0\1\2\3binary\0", 12));
+        write(first + "/gerber/board-F_Cu.gbr", "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1*%\nD10*\nX0Y0D03*\nM02*\n");
+        write(first + "/gerber/board-B_Cu.gbr", "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1*%\nD10*\nX0Y0D03*\nM02*\n");
+#ifdef CTRLBOARD_PDF
+        {
+            QPdfWriter pdf(first + "/schematic.pdf");
+            QPainter painter(&pdf);
+            painter.drawText(200, 200, QStringLiteral("schematic"));
+        }
+#endif
+        QVERIFY(gitIn(first, {"add", "--all"}));
+        QVERIFY(gitIn(first, {"commit", "-m", "first"}));
+        QVERIFY(gitIn(first, {"push", "-u", "origin", "main"}));
+
+        MainWindow::setProjectsFolder(place.filePath("projects"));
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.showWelcome();
+        auto* page = window.findChild<QWidget*>(QStringLiteral("welcome"));
+        auto* tabs = window.findChild<QTabWidget*>();
+        page->findChild<QLineEdit*>(QStringLiteral("welcomeAddress"))->setText(remote);
+        page->findChild<QPushButton*>(QStringLiteral("welcomeDownload"))->click();
+        // Every revision has its board beside it, and the newest - 10 comes after 2 - is open.
+        const QString root = place.filePath("projects/esp");
+        for (const char* revision : {"rev-1", "rev-2", "rev-10"}) QVERIFY(QFileInfo::exists(root + "/HARDWARE/" + revision + "/esp_" + revision + ".ctrlboard"));
+        QVERIFY(!QFileInfo::exists(root + "/HARDWARE/rev-10/BackupFiles/esp_rev-99.ctrlboard"));
+        QCOMPARE(window.session().board.footprints.size(), std::size_t(1));
+        QCOMPARE(window.session().board.footprints[0].reference, std::string("R10"));
+        QVERIFY(tabs->currentWidget() != page);
+        QVERIFY(!window.windowTitle().contains(QLatin1Char('*')));   // as in its file: nothing to save
+        QVERIFY(MainWindow::recentBoards().first().endsWith(QStringLiteral("esp_rev-10.ctrlboard")));
+
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        const auto open = [&](const QString& name) -> QWidget* {
+            for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+                if ((*it)->data(0, Qt::UserRole).toString().endsWith(name)) {
+                    emit tree->itemDoubleClicked(*it, 0);
+                    return tabs->currentWidget();
+                }
+            }
+            return nullptr;
+        };
+        // Another revision by its KiCad file: the board made from it.
+        QVERIFY(open(QStringLiteral("/esp_rev-2.kicad_pcb")));
+        QCOMPARE(window.session().board.footprints[0].reference, std::string("R2"));
+        // The files, each on its tab.
+        const int before = tabs->count();
+        QWidget* readme = open(QStringLiteral("/README.md"));
+        QVERIFY(readme && readme->findChild<QTextBrowser*>(QStringLiteral("documentText"))->toPlainText().startsWith(QStringLiteral("ESP board")));
+        QVERIFY(open(QStringLiteral("/main.c"))->findChild<QPlainTextEdit*>(QStringLiteral("documentText"))->toPlainText().contains(QStringLiteral("int main")));
+        auto* csv = open(QStringLiteral("/bom.csv"))->findChild<QTableWidget*>(QStringLiteral("documentTable"));
+        QCOMPARE(csv->item(1, 1)->text(), QStringLiteral("10k; 1%"));
+        auto* xlsx = open(QStringLiteral("/table.xlsx"))->findChild<QTableWidget*>(QStringLiteral("documentTable"));
+        QCOMPARE(xlsx->rowCount(), 3);
+        QCOMPARE(xlsx->item(2, 1)->text(), QStringLiteral("Capacitor"));
+        QCOMPARE(xlsx->item(2, 2)->text(), QStringLiteral("4.7"));
+        auto* ods = open(QStringLiteral("/sheet.ods"))->findChild<QTableWidget*>(QStringLiteral("documentTable"));
+        QCOMPARE(ods->rowCount(), 1);
+        QCOMPARE(ods->columnCount(), 2);
+        QCOMPARE(ods->item(0, 1)->text(), QStringLiteral("twice"));
+        QVERIFY(open(QStringLiteral("/manual.odt"))->findChild<QTextBrowser*>(QStringLiteral("documentText"))->toPlainText().contains(QStringLiteral("GPIO0 <boot>")));
+        QVERIFY(open(QStringLiteral("/photo.png"))->findChild<QGraphicsView*>(QStringLiteral("documentPicture")));
+        auto* model = open(QStringLiteral("/cube.wrl"))->findChild<ModelView*>(QStringLiteral("documentModel"));
+        QVERIFY(model);
+        QTRY_VERIFY(model->drawn());
+        QWidget* binary = open(QStringLiteral("/firmware.bin"));
+        QVERIFY(!static_cast<DocumentPage*>(binary)->problem().isEmpty());
+        QVERIFY(binary->findChild<QPushButton*>(QStringLiteral("documentOwnProgram")));
+        QWidget* copper = open(QStringLiteral("/board-F_Cu.gbr"));
+        QCOMPARE(copper->findChild<GerberViewer*>()->layerCount(), 2);
+        QCOMPARE(open(QStringLiteral("/board-B_Cu.gbr")), copper);   // they are looked at together
+        int opened = 10;
+#ifdef CTRLBOARD_PDF
+        QWidget* pdf = open(QStringLiteral("/schematic.pdf"));
+        QVERIFY2(static_cast<DocumentPage*>(pdf)->problem().isEmpty(), qPrintable(static_cast<DocumentPage*>(pdf)->problem()));
+        pdf->findChild<QPushButton*>(QStringLiteral("pdfNearer"))->click();
+        ++opened;
+#endif
+        QCOMPARE(tabs->count(), before + opened);
+        picture(&window, "documents.png");
+        // Opened again: the same tab.
+        QCOMPARE(open(QStringLiteral("/README.md")), readme);
+        QCOMPARE(tabs->count(), before + opened);
+        // On a file the commands of the board are not at hand, and Esc in the Gerber viewer closes nothing.
+        QVERIFY(!window.findChild<QAction*>(QStringLiteral("cmd:Delete"))->isVisible());
+        tabs->setCurrentWidget(copper);
+        QTest::keyClick(copper->findChild<GerberViewer*>(), Qt::Key_Escape);
+        QVERIFY(copper->findChild<GerberViewer*>()->isVisible());
+        emit tabs->tabCloseRequested(tabs->indexOf(readme));
+        QCOMPARE(tabs->count(), before + opened - 1);
+        // Opened again later: the revision worked on last, not converted anew.
+        MainWindow later;
+        later.showWelcome();
+        auto* there = later.findChild<QWidget*>(QStringLiteral("welcome"));
+        QCOMPARE(there->findChild<QTreeWidget*>(QStringLiteral("welcomeProjects"))->topLevelItemCount(), 1);
+        there->findChild<QPushButton*>(QStringLiteral("welcomeOpenProject"))->click();
+        QCOMPARE(later.session().board.footprints[0].reference, std::string("R2"));
     }
 
     void theWindowsOfTheirOwnComeBackWhereTheyWere() {
@@ -5332,6 +5525,56 @@ private slots:
         QTest::qWait(50);
         QVERIFY(!window.findChild<QAction*>(QStringLiteral("cmd:Align Left Edges"))->isVisible());
         QTRY_VERIFY(!box->isVisible());
+    }
+
+    void picturesOfADownloadedProject() {
+        // Only for looking at: CTRLBOARD_PICTURE_REPO names a git repository, CTRLBOARD_PICTURE_FILES the endings
+        // of its files (a;b;c) that are opened on tabs, each with a picture.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_REPO") || !qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("only for pictures");
+        QTemporaryDir place;
+        const auto keep = qScopeGuard([] {
+            for (const char* key : {"git/repositories", "git/folder", "files/recent"}) QSettings().remove(QString::fromLatin1(key));
+        });
+        TableTranslator language;
+        if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_LANGUAGE") && language.loadLanguage(qEnvironmentVariable("CTRLBOARD_PICTURE_LANGUAGE"))) QApplication::installTranslator(&language);
+        const auto untranslate = qScopeGuard([&language] { QApplication::removeTranslator(&language); });
+        MainWindow::setProjectsFolder(place.filePath("projects"));
+        MainWindow window;
+        window.resize(1400, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.showWelcome();
+        auto* page = window.findChild<QWidget*>(QStringLiteral("welcome"));
+        auto* tabs = window.findChild<QTabWidget*>();
+        page->findChild<QLineEdit*>(QStringLiteral("welcomeAddress"))->setText(qEnvironmentVariable("CTRLBOARD_PICTURE_REPO"));
+        QElapsedTimer clock;
+        clock.start();
+        page->findChild<QPushButton*>(QStringLiteral("welcomeDownload"))->click();
+        qInfo() << "downloaded, converted and opened in" << clock.elapsed() << "ms:" << QString::fromStdString(window.session().board.name);
+        QTest::qWait(500);
+        picture(&window, "project-board.png");
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        const QStringList files = qEnvironmentVariable("CTRLBOARD_PICTURE_FILES").split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (int i = 0; i < files.size(); ++i) {
+            QTreeWidgetItem* found = nullptr;
+            for (QTreeWidgetItemIterator it(tree); *it && !found; ++it) {
+                if ((*it)->data(0, Qt::UserRole).toString().endsWith(files[i])) found = *it;
+            }
+            if (!found) {
+                qWarning() << "not in the tree:" << files[i];
+                continue;
+            }
+            clock.restart();
+            emit tree->itemDoubleClicked(found, 0);
+            const auto took = clock.elapsed();
+            QTest::qWait(1500);
+            const auto* document = qobject_cast<DocumentPage*>(tabs->currentWidget());
+            qInfo() << files[i] << took << "ms" << (document ? document->problem() : QStringLiteral("board"));
+            picture(&window, qPrintable(QStringLiteral("project-%1.png").arg(i)));
+        }
+        window.showWelcome();
+        QTest::qWait(200);
+        picture(&window, "project-start.png");
     }
 
     void picturesOfTheBarAndTheRouterAtWork() {

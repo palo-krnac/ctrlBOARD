@@ -58,6 +58,8 @@ if(NOT CTRLBOARD_BUILD_APP STREQUAL "OFF")
     find_package(Qt6 QUIET COMPONENTS Widgets Svg Network PrintSupport OpenGL OpenGLWidgets)
   endif()
   if(Qt6_FOUND)
+    # PDF files of a project on a tab of the program; without this module they open in their own program.
+    find_package(Qt6 QUIET COMPONENTS Pdf PdfWidgets)
     add_subdirectory(app)   # desktop application, also serves MCP on the open board
   else()
     message(STATUS "ctrlBOARD: Qt 6 not found, the desktop application is not built")

@@ -77,6 +77,8 @@ public:
     int layerCount() const;
     int notUnderstood() const;
     GerberCanvas* canvas() const { return m_canvas; }
+    // On a tab Esc closes nothing.
+    void reject() override { if (isWindow()) QDialog::reject(); }
 
 private:
     void openFiles();
