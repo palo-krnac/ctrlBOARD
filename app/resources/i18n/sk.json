@@ -1933,5 +1933,17 @@
  "Take Off the Old Way When a Net Is Drawn Anew": "Odstrániť starú cestu, keď sa sieť nakreslí nanovo",
  "Show Length and Width at the Mouse": "Zobraziť dĺžku a šírku pri myši",
  "Narrower Track": "Užší spoj",
- "Route Several Tracks at Once": "Ťahať viac spojov naraz"
+ "Route Several Tracks at Once": "Ťahať viac spojov naraz",
+ "The track runs beside the track or the board edge that is near the mouse, round its corners and arcs. H switches it off.": "Spoj ide popri spoji alebo okraji dosky, ktorý je blízko myši, aj okolo jeho rohov a oblúkov. H to vypne.",
+ "The track goes to the mouse again.": "Spoj ide opäť za myšou.",
+ "Laid as far as the rules let it: something is in the way further on.": "Položené, pokiaľ to pravidlá dovolili: ďalej je niečo v ceste.",
+ "%1 tracks: click each corner, a click on a pad of the target ends them all. V changes the side with vias, B and Shift+B the spacing, M makes them equally long, H runs them beside another track, F finishes, Backspace takes a corner back, Esc ends.": "Spojov: %1. Klikajte na rohy, klik na plôšku cieľa ukončí všetky. V zmení stranu s prekovmi, B a Shift+B rozstup, M vyrovná ich dĺžky, H ich vedie popri inom spoji, F dokončí, Backspace zruší posledný roh, Esc skončí.",
+ "Where the tracks end their nets are made equally long: the shorter ones are folded, and all run far enough apart for it. M switches it off.": "Na konci sa siete spojov vyrovnajú na rovnakú dĺžku: kratšie sa poskladajú do meandrov a všetky pôjdu dosť ďaleko od seba. M to vypne.",
+ "The tracks keep the lengths they have.": "Spoje si nechajú dĺžky, aké majú.",
+ "Laid, and all %1 nets made equally long.": "Položené, všetkých %1 sietí má rovnakú dĺžku.",
+ "Laid; %1 of %2 nets have no room to be made as long as the longest.": "Položené; %1 z %2 sietí nemá miesto na predĺženie podľa najdlhšej.",
+ "Let go to lay it along the line drawn": "Pustite tlačidlo a spoj sa položí po nakreslenej čiare",
+ "Beside what is near the mouse": "Popri tom, čo je blízko myši",
+ "Made equally long where they end": "Na konci sa vyrovnajú dĺžky",
+ "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ prepne, ktorý úsek ide prvý, V položí prekov pod myšou, F spoj dokončí, W ho rozšíri, H ho vedie popri inom, Ctrl uvoľní mriežku. S podržaným tlačidlom sa cesta kreslí voľnou rukou."
 }

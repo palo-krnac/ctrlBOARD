@@ -12,6 +12,7 @@
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/route/Bundle.h"
+#include "ctrlboard/route/Follow.h"
 #include "ctrlboard/route/Hand.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Walk.h"
@@ -969,6 +970,148 @@ TEST_CASE("Tracks drawn at once keep the rules wherever the mouse or the pads ar
         }
     }
     CHECK(clear > 200);
+}
+
+TEST_CASE("Tracks come out of several rows of pads together, as from a ball grid", "[bundle]") {
+    for (const bool across : {false, true}) {
+        Board b;
+        b.setRectangularOutline(fromMm(60), fromMm(50));
+        b.rules.clearance = fromMm(0.1);
+        b.rules.trackWidth = fromMm(0.1);
+        std::vector<int> nets;
+        for (int i = 0; i < 12; ++i) nets.push_back(b.addNet("A" + std::to_string(i)));
+        // Three rows of four balls 1 mm apart, a net each, and a row of pads: the front row's nets between the others.
+        Footprint grid;
+        grid.reference = "U1";
+        grid.position = {fromMm(10), fromMm(20)};
+        for (int i = 0; i < 12; ++i) {
+            Pad ball;
+            ball.name = std::to_string(i + 1);
+            ball.shape = PadShape::Circle;
+            ball.width = ball.height = fromMm(0.4);
+            ball.offset = across ? Point{fromMm(i / 4), fromMm(i % 4)} : Point{fromMm(i % 4), fromMm(i / 4)};
+            ball.net = nets[static_cast<std::size_t>(i)];
+            grid.pads.push_back(ball);
+        }
+        b.footprints.push_back(grid);
+        std::vector<route::BundleLane> lanes;
+        for (std::size_t i = 0; i < nets.size(); ++i) lanes.push_back({nets[i], {padPosition(b.footprints[0], b.footprints[0].pads[i]), 200'000}, {}});
+        const Point to = across ? Point{fromMm(35), fromMm(22)} : Point{fromMm(12), fromMm(42)};
+        const route::BundleWay way = route::bundleWay(b, 0, lanes, to, {});
+        REQUIRE(way.ok);
+        REQUIRE(way.clear);
+        for (std::size_t i = 0; i < lanes.size(); ++i) {
+            for (std::size_t k = 1; k < way.ways[i].size(); ++k) b.tracks.push_back({nets[i], 0, way.ways[i][k - 1], way.ways[i][k], b.rules.trackWidth});
+        }
+        for (const drc::Violation& v : drc::check(b).violations) {
+            INFO(v.message);
+            CHECK(v.type != "clearance");
+            CHECK(v.type != "short");
+        }
+    }
+}
+
+TEST_CASE("A track is laid beside another one, round its corners and arcs, and along the edge of the board", "[follow]") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(40));
+    const int other = board.addNet("X"), a = board.addNet("A");
+    const auto track = [&](double x0, double y0, double x1, double y1) { return Track{other, 0, {fromMm(x0), fromMm(y0)}, {fromMm(x1), fromMm(y1)}, fromMm(0.4)}; };
+    board.tracks = {track(10, 20, 20, 20), track(20, 20, 28, 28), track(28, 28, 40, 28), track(40, 28, 40, 10)};
+    const double keep = toMm(board.rules.trackWidth) / 2 + 0.2 + toMm(board.rules.clearance);
+    const auto beside = [&](const route::FollowWay& way, double least) {
+        REQUIRE(way.found);
+        REQUIRE(way.clear);
+        REQUIRE(way.bows.size() + 1 == way.points.size());
+        const std::vector<Point> line = way.line();
+        for (Point p : line) {
+            for (const Track& t : board.tracks) CHECK(trackDistance(toVec(p), t) >= least * 1e6);
+        }
+    };
+    // Above it, from the left to over the last bend but one; below it to the other side.
+    route::FollowWay way = route::followWay(board, a, 0, {fromMm(8), fromMm(23)}, {fromMm(36), fromMm(29)}, 0, {0, 0}, fromMm(2));
+    beside(way, keep);
+    CHECK(std::abs(toMm(way.points.back().y) - 28 - keep) < 0.01);
+    CHECK(way.points.size() >= 4);
+    way = route::followWay(board, a, 0, {fromMm(8), fromMm(17)}, {fromMm(39), fromMm(15)}, 0, {0, 0}, fromMm(2));
+    beside(way, keep);
+    CHECK(std::abs(toMm(way.points.back().x) - 40 + keep) < 0.01);
+    CHECK_FALSE(route::followWay(board, a, 0, {fromMm(8), fromMm(17)}, {fromMm(55), fromMm(5)}, 0, {0, 0}, fromMm(2)).found);
+    // An arc is followed by an arc.
+    route::roundCorners(board, {0, 1, 2, 3}, fromMm(3));
+    REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.bow != 0; }));
+    way = route::followWay(board, a, 0, {fromMm(8), fromMm(17)}, {fromMm(39), fromMm(15)}, 0, {0, 0}, fromMm(2));
+    beside(way, keep - 0.003);
+    CHECK(std::count_if(way.bows.begin(), way.bows.end(), [](Coord bow) { return bow != 0; }) == 3);
+    // Several at once beside it.
+    std::vector<int> nets;
+    for (int i = 0; i < 4; ++i) nets.push_back(board.addNet("D" + std::to_string(i)));
+    board.footprints.push_back(padRow("U1", nets, {fromMm(5), fromMm(10)}, {0, fromMm(1)}, fromMm(1.4), fromMm(0.4)));
+    std::vector<route::BundleLane> lanes;
+    for (std::size_t i = 0; i < nets.size(); ++i) lanes.push_back({nets[i], {padPosition(board.footprints[0], board.footprints[0].pads[i]), 700'000}, {}});
+    route::BundleOptions hugging;
+    hugging.hug = 2e6;
+    const route::BundleWay all = route::bundleWay(board, 0, lanes, {fromMm(38.5), fromMm(15)}, hugging);
+    REQUIRE(all.clear);
+    Board laid = board;
+    double nearest = 1e300;
+    for (std::size_t i = 0; i < nets.size(); ++i) {
+        for (std::size_t k = 1; k < all.ways[i].size(); ++k) laid.tracks.push_back({nets[i], 0, all.ways[i][k - 1], all.ways[i][k], board.rules.trackWidth});
+        for (const Track& t : board.tracks) nearest = std::min(nearest, trackDistance(toVec(all.ways[i].back()), t) / 1e6);
+    }
+    for (const drc::Violation& v : drc::check(laid).violations) {
+        INFO(v.message);
+        CHECK(v.type != "clearance");
+        CHECK(v.type != "short");
+    }
+    CHECK(nearest < keep + 0.05);   // beside it, not somewhere
+    // Along the edge, round the corner of the board.
+    Board bare;
+    bare.setRectangularOutline(fromMm(60), fromMm(40));
+    const int n = bare.addNet("A");
+    way = route::followWay(bare, n, 0, {fromMm(3), fromMm(10)}, {fromMm(30), fromMm(39)}, 0, {0, 0}, fromMm(2));
+    REQUIRE(way.clear);
+    const double in = toMm(bare.rules.edgeClearance) + toMm(bare.rules.trackWidth) / 2;
+    CHECK(std::abs(40 - toMm(way.points.back().y) - in) < 0.01);
+    CHECK(way.points.size() >= 3);
+}
+
+TEST_CASE("A line drawn freely becomes a track along the eight directions close to it", "[scribble]") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(40));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    const Point from{fromMm(5), fromMm(5)}, to{fromMm(50), fromMm(30)};
+    // A wave of the hand: to the right, up in a bow, on to the right.
+    std::vector<Point> drawn;
+    for (int i = 0; i <= 200; ++i) {
+        const double t = i / 200.0;
+        drawn.push_back({fromMm(5 + 45 * t), fromMm(5 + 25 / (1 + std::exp(-14 * (t - 0.5))) + 0.15 * std::sin(40 * t))});
+    }
+    const auto check = [&](const route::HandWay& way) {
+        REQUIRE(way.clear);
+        CHECK(way.points.front() == from);
+        CHECK(way.points.back() == to);
+        CHECK(way.points.size() <= 22);
+        for (std::size_t i = 1; i < way.points.size(); ++i) {
+            CHECK(route::alongEight(way.points[i - 1], way.points[i]));
+            CHECK(route::trackIsClear(board, a, 0, way.points[i - 1], way.points[i]));
+        }
+    };
+    route::HandWay way = route::scribbleWay(board, a, 0, from, drawn, to, 700'000);
+    check(way);
+    // It goes where the hand went, not the shortest way: low on the left, high on the right.
+    const auto heightAt = [&](double x) {
+        for (std::size_t i = 1; i < way.points.size(); ++i) {
+            const double x0 = toMm(way.points[i - 1].x), x1 = toMm(way.points[i].x);
+            if (x0 <= x && x <= x1 && x1 > x0) return toMm(way.points[i - 1].y) + (toMm(way.points[i].y) - toMm(way.points[i - 1].y)) * (x - x0) / (x1 - x0);
+        }
+        return -1.0;
+    };
+    CHECK(heightAt(15) < 8);
+    CHECK(heightAt(40) > 27);
+    // Something on the line: around it and back to the line.
+    board.footprints.push_back(padRow("X1", {b}, {fromMm(15), fromMm(5.4)}, {0, 0}, fromMm(2), fromMm(2)));
+    way = route::scribbleWay(board, a, 0, from, drawn, to, 700'000);
+    check(way);
 }
 
 TEST_CASE("The old way goes when a net is drawn anew", "[loop]") {

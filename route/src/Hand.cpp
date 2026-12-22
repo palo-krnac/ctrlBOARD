@@ -305,12 +305,18 @@ HandWay handWay(const core::Board& board, int net, int layer, Point from, Point 
     if (const std::vector<Candidate> slid = slidCorners(from, to, options); const Way* way = firstFree(slid)) return take(*way);
     if (options.shove) {
         const Coord width = options.width > 0 ? options.width : board.trackWidthOn(net, layer);
+        // The poured copper does not count here and is much to copy: without it.
+        core::Board light = board;
+        for (core::Zone& zone : light.zones) {
+            zone.fill.clear();
+            zone.filled.clear();
+        }
         int tried = 0;
         for (const Candidate& candidate : direct) {
             if (++tried > 2) break;
             std::vector<Track> laid;
             for (std::size_t i = 1; i < candidate.way.size(); ++i) laid.push_back({net, layer, candidate.way[i - 1], candidate.way[i], width});
-            Shove pushed = laid.size() == 1 ? shoveTracks(board, net, layer, laid[0].a, laid[0].b, options.width) : shoveMany(board, laid);
+            Shove pushed = laid.size() == 1 ? shoveTracks(light, net, layer, laid[0].a, laid[0].b, options.width) : shoveMany(light, laid);
             if (!pushed.ok) continue;
             take(candidate.way);
             result.pushed = true;

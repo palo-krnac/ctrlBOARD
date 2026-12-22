@@ -9,7 +9,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Ktorý úsek ide prvý, určí pohyb myši; klávesa / ho prepne.
 - Koniec spoja sa zarovnáva na posledný roh a na osi plôšok tej istej siete, s vodiacou čiarou. Ctrl vypne mriežku aj zarovnanie.
 - Okolo ťahaného spoja je rám s izolačným odstupom, cieľová plôška je v rámčeku.
-- Obchádzanie prekážok robí menej zalomení. Nad prekážkou sa spoj zastaví čo najbližšie k nej.
+- Obchádzanie prekážok robí menej zalomení a na hustej doske je asi trikrát rýchlejšie. Nad prekážkou sa spoj zastaví čo najbližšie k nej.
 - Spoj, ktorý by porušil pravidlá, je červený a nepoloží sa. Kto chce ťahať bez pravidiel, vypne v Nástrojoch „Obchádzať prekážky pri kreslení spoja“.
 - Diferenciálny pár ide tiež dvoma úsekmi po kurzor a k plôškam prichádza kolmo na ich spojnicu.
 - V položí prekov pod kurzor spolu so spojom k nemu.
@@ -18,6 +18,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Ťahanie viacerých spojov a pomôcky z Altia a Allegra
 - **Viac spojov naraz** (Doska → Ťahať viac spojov naraz, Shift+X): rámikom sa vyberú plôšky, spoje sa zídu na rozstup podľa pravidiel, idú vedľa seba a pri cieľovej súčiastke sa rozídu na jej plôšky. V presunie celý zväzok s prekovmi na druhú stranu, B a Shift+B menia rozstup, / poradie úsekov. Keď sú plôšky v opačnom poradí a spoje by sa krížili, program to povie.
+- Zväzok ide aj z viacerých radov plôšok za sebou (BGA): zadné spoje prejdú medzi prednými.
+- **M** pri zväzku vyrovná na konci dĺžky všetkých sietí: rozostúpia sa len toľko, aby sa meandre zmestili.
+- **H** vedie spoj alebo zväzok popri inom spoji či okraji dosky na odstup podľa pravidiel, okolo rohov aj oblúkov.
+- **Kreslenie voľnou rukou:** podržte tlačidlo a nakreslite cestu; po pustení z nej vznikne spoj z rovných a 45° úsekov, ktorý obíde prekážky.
 - **F** pri ťahaní dokončí spoj alebo celý zväzok sám; jeden spoj aj s prekovmi, ak na vrstve cesta nie je.
 - **Stará cesta** sa odstráni, keď sieť nakreslíte nanovo (dá sa vypnúť v Nástrojoch). Cesta, na ktorej visí odbočka alebo plôška, ostane.
 - **Shift+R** prepína odtláčanie, obchádzanie a ťahanie bez ohľadu na prekážky.

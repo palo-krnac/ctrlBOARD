@@ -6,6 +6,7 @@
 
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/route/Hand.h"
+#include "ctrlboard/route/Follow.h"
 
 namespace ctrlboard::route {
 
@@ -30,6 +31,8 @@ struct BundleOptions {
     Posture posture = Posture::Any;
     bool fixed = false;
     bool shove = false, walk = false;
+    // Along the track of another net or the edge of the board near `to`, no further from it than this (nm); 0: not.
+    double hug = 0;
 };
 
 struct BundleWay {
@@ -43,7 +46,8 @@ struct BundleWay {
     std::vector<core::Via> vias;
 };
 
-// The way of all lanes on one layer to `to`; when the lanes have ends, to those (`to` then only says from which
+// The way of all lanes on one layer (pads that stand in several rows, as those of a ball grid, come out between
+// those before them) to `to`; when the lanes have ends, to those (`to` then only says from which
 // side the hand comes).
 BundleWay bundleWay(const core::Board& board, int layer, const std::vector<BundleLane>& lanes, core::Point to, const BundleOptions& options = {});
 

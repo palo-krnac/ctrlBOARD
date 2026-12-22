@@ -1864,5 +1864,17 @@
  "Take Off the Old Way When a Net Is Drawn Anew": "Togli il vecchio percorso quando una rete viene ritracciata",
  "Show Length and Width at the Mouse": "Mostra lunghezza e larghezza vicino al mouse",
  "Narrower Track": "Pista più stretta",
- "Route Several Tracks at Once": "Traccia più piste insieme"
+ "Route Several Tracks at Once": "Traccia più piste insieme",
+ "The track runs beside the track or the board edge that is near the mouse, round its corners and arcs. H switches it off.": "La pista corre accanto alla pista o al bordo della scheda vicino al mouse, anche attorno ad angoli e archi. H lo disattiva.",
+ "The track goes to the mouse again.": "La pista segue di nuovo il mouse.",
+ "Laid as far as the rules let it: something is in the way further on.": "Tracciata fin dove le regole lo consentono: più avanti c'è qualcosa in mezzo.",
+ "%1 tracks: click each corner, a click on a pad of the target ends them all. V changes the side with vias, B and Shift+B the spacing, M makes them equally long, H runs them beside another track, F finishes, Backspace takes a corner back, Esc ends.": "%1 piste: fai clic a ogni angolo, un clic su un pad di arrivo le termina tutte. V cambia lato con dei via, B e Maiusc+B la distanza, M ne pareggia le lunghezze, H le fa correre accanto a un'altra pista, F completa, Backspace annulla un angolo, Esc termina.",
+ "Where the tracks end their nets are made equally long: the shorter ones are folded, and all run far enough apart for it. M switches it off.": "Alla fine le reti vengono portate alla stessa lunghezza: le più corte vengono piegate e tutte corrono abbastanza distanti. M lo disattiva.",
+ "The tracks keep the lengths they have.": "Le piste mantengono le loro lunghezze.",
+ "Laid, and all %1 nets made equally long.": "Tracciate, e tutte le %1 reti hanno la stessa lunghezza.",
+ "Laid; %1 of %2 nets have no room to be made as long as the longest.": "Tracciate; %1 reti su %2 non hanno spazio per allungarsi come la più lunga.",
+ "Let go to lay it along the line drawn": "Rilascia per tracciarla lungo la linea disegnata",
+ "Beside what is near the mouse": "Accanto a ciò che è vicino al mouse",
+ "Made equally long where they end": "Lunghezze pareggiate alla fine",
+ "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ cambia quale tratto viene prima, V mette un via sotto il mouse, F completa la pista, W la allarga, H la fa correre accanto a un'altra, Ctrl libera la griglia. Con il tasto premuto il percorso si disegna a mano libera."
 }

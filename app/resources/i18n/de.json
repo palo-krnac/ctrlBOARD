@@ -1864,5 +1864,17 @@
  "Take Off the Old Way When a Net Is Drawn Anew": "Alten Weg entfernen, wenn ein Netz neu gezogen wird",
  "Show Length and Width at the Mouse": "Länge und Breite an der Maus zeigen",
  "Narrower Track": "Schmalere Leiterbahn",
- "Route Several Tracks at Once": "Mehrere Leiterbahnen auf einmal ziehen"
+ "Route Several Tracks at Once": "Mehrere Leiterbahnen auf einmal ziehen",
+ "The track runs beside the track or the board edge that is near the mouse, round its corners and arcs. H switches it off.": "Die Leiterbahn läuft neben der Leiterbahn oder dem Platinenrand nahe der Maus, auch um deren Ecken und Bögen. H schaltet das ab.",
+ "The track goes to the mouse again.": "Die Leiterbahn folgt wieder der Maus.",
+ "Laid as far as the rules let it: something is in the way further on.": "Gelegt, soweit die Regeln es erlauben: weiter vorn ist etwas im Weg.",
+ "%1 tracks: click each corner, a click on a pad of the target ends them all. V changes the side with vias, B and Shift+B the spacing, M makes them equally long, H runs them beside another track, F finishes, Backspace takes a corner back, Esc ends.": "%1 Leiterbahnen: jede Ecke anklicken, ein Klick auf ein Pad des Ziels beendet alle. V wechselt die Seite mit Vias, B und Umschalt+B den Abstand, M macht sie gleich lang, H führt sie neben einer anderen Leiterbahn, F stellt fertig, Rücktaste nimmt eine Ecke zurück, Esc beendet.",
+ "Where the tracks end their nets are made equally long: the shorter ones are folded, and all run far enough apart for it. M switches it off.": "Am Ende werden die Netze gleich lang gemacht: die kürzeren werden gefaltet, und alle laufen weit genug auseinander dafür. M schaltet das ab.",
+ "The tracks keep the lengths they have.": "Die Leiterbahnen behalten ihre Längen.",
+ "Laid, and all %1 nets made equally long.": "Gelegt, alle %1 Netze sind gleich lang.",
+ "Laid; %1 of %2 nets have no room to be made as long as the longest.": "Gelegt; für %1 von %2 Netzen fehlt der Platz, sie so lang wie das längste zu machen.",
+ "Let go to lay it along the line drawn": "Loslassen legt sie entlang der gezeichneten Linie",
+ "Beside what is near the mouse": "Neben dem, was nahe der Maus ist",
+ "Made equally long where they end": "Am Ende gleich lang gemacht",
+ "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ wechselt, welches Stück zuerst kommt, V setzt ein Via unter der Maus, F stellt die Leiterbahn fertig, W macht sie breiter, H führt sie neben einer anderen, Strg löst vom Raster. Mit gehaltener Taste wird der Weg frei gezeichnet."
 }
