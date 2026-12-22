@@ -798,7 +798,7 @@ Report check(const core::Board& board) {
             }
             if (widths.empty()) continue;
             const core::Coord width = std::max_element(widths.begin(), widths.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->first;
-            const core::Coord gap = core::pairGapForImpedance(board, layer, width, netClass->diffImpedance);
+            const core::Coord gap = core::pairGapForImpedance(board, layer, width, netClass->diffImpedance, netClass->coplanarGap);
             char ohms[48];
             std::snprintf(ohms, sizeof ohms, "%.1f ohm", netClass->diffImpedance);
             if (gap <= 0) {
