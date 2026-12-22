@@ -2,7 +2,7 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## Nevydané
+## 0.5.0 – 2026-12-22
 
 ### Doska
 - Mriežka sa dá prepnúť z rozbaľovacieho okna v hornom paneli, aj počas práce; vedľa je tlačidlo na jej zobrazenie.
@@ -1627,7 +1627,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 - Balík a inštalátor pre Windows sa zostavujú len na vyžiadanie alebo pri značke verzie.
 - Príklad `examples/ctrl32-eval`: kreslená schéma dosky S3, všetky súčiastky s 3D modelom.
 
-## Nevydané
+## 0.5.0 – 2026-12-22
 
 ### Kótovanie a schéma
 - Kóta dvoma kliknutiami priamo v 3D (kláves D): prvé kliknutie odkiaľ, druhé kam. Os sa určí podľa smeru, hrana podľa miesta kliknutia (kraj, stred, vnútro steny krabičky); so Shiftom výšková kóta. Dialóg ostal ako „Kóta podľa mien“.
