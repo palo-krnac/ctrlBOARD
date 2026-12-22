@@ -5104,6 +5104,13 @@ private slots:
             settings.endArray();
         }
         MainWindow::setProjectsFolder(place.filePath("projects"));
+#ifndef Q_OS_WIN
+        // The projects folder behind a link, as the temporary one of macOS is: git names its true place.
+        if (!QFileInfo::exists(place.filePath("projects"))) {
+            QDir().mkpath(place.filePath("true place"));
+            QVERIFY(QFile::link(place.filePath("true place"), place.filePath("projects")));
+        }
+#endif
         MainWindow window;
         window.resize(1280, 800);
         window.show();

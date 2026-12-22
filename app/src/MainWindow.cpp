@@ -4335,6 +4335,13 @@ void MainWindow::tabMenu(const QPoint& where) {
     }
 }
 
+// Where a file or folder really lies: git names a folder behind a link by its true place, the window by the link.
+static QString realPath(const QString& path) {
+    const QFileInfo file(path);
+    const QString real = file.canonicalFilePath();
+    return real.isEmpty() ? QDir::cleanPath(file.absoluteFilePath()) : real;
+}
+
 bool MainWindow::removeRepository(const QString& folder) {
     const QString root = QDir::cleanPath(folder), name = QFileInfo(root).fileName();
     const bool here = QDir(root).exists();
@@ -4353,7 +4360,8 @@ bool MainWindow::removeRepository(const QString& folder) {
     if (ask.clickedButton() != yes) return false;
     const bool toTrash = here && trash->isChecked();
     // The project open now is closed with it.
-    const auto inside = [&](const QString& path) { return !path.isEmpty() && (QDir::cleanPath(QFileInfo(path).absoluteFilePath()) + QLatin1Char('/')).startsWith(root + QLatin1Char('/'), Qt::CaseInsensitive); };
+    const QString place = realPath(root) + QLatin1Char('/');
+    const auto inside = [&](const QString& path) { return !path.isEmpty() && (realPath(path) + QLatin1Char('/')).startsWith(place, Qt::CaseInsensitive); };
     if (inside(m_path)) {
         if (!confirmDiscard()) return false;
         m_session.board = core::Board{};
@@ -4461,7 +4469,8 @@ bool MainWindow::openRepository(const QString& folder) {
     QString wanted = boards.isEmpty() ? QString() : root + QLatin1Char('/') + boards.first();
     // The one worked on last, when it is one of them.
     for (const QString& recent : recentBoards()) {
-        if (recent.startsWith(root + QLatin1Char('/')) && boards.contains(recent.mid(root.size() + 1), Qt::CaseInsensitive) && QFileInfo::exists(recent)) {
+        const QString real = realPath(recent), place = realPath(root) + QLatin1Char('/');
+        if (real.startsWith(place) && boards.contains(real.mid(place.size()), Qt::CaseInsensitive) && QFileInfo::exists(recent)) {
             wanted = recent;
             break;
         }
