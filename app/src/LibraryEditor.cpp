@@ -1160,6 +1160,50 @@ std::vector<Point> cornersOfShape(int kind, Point a, Point b, Coord radius) {
     return corners;
 }
 
+// The other way round: the line (0), frame (1), circle (2) or arc (3) a polygon stands for. What cornersOfShape()
+// made of a shape gives that shape back; of any other polygon the nearest one is taken: its longest side, its box,
+// the circle around its middle, the arc from its first corner to its last by way of the middle one.
+bool shapeOfCorners(const std::vector<Point>& corners, int kind, Point& a, Point& b, Coord& radius) {
+    if (corners.size() < 3) return false;
+    Coord left = corners[0].x, right = left, bottom = corners[0].y, top = bottom;
+    for (Point p : corners) left = std::min(left, p.x), right = std::max(right, p.x), bottom = std::min(bottom, p.y), top = std::max(top, p.y);
+    const auto apart = [](Point p, Point q) { return std::hypot(static_cast<double>(p.x - q.x), static_cast<double>(p.y - q.y)); };
+    if (kind == 0) {
+        std::size_t longest = 0;
+        for (std::size_t i = 1; i < corners.size(); ++i) {
+            if (apart(corners[i], corners[(i + 1) % corners.size()]) > apart(corners[longest], corners[(longest + 1) % corners.size()]) + 1000) longest = i;
+        }
+        a = corners[longest];
+        b = corners[(longest + 1) % corners.size()];
+        radius = 0;
+        return !(a == b);
+    }
+    if (kind == 1) {
+        a = {left, bottom};
+        b = {right, top};
+        radius = 0;
+        return left < right && bottom < top;
+    }
+    if (kind == 2) {
+        const Point middle{(left + right) / 2, (bottom + top) / 2};
+        double sum = 0;
+        for (Point p : corners) sum += apart(p, middle);
+        a = middle;
+        b = {};
+        radius = static_cast<Coord>(std::llround(sum / static_cast<double>(corners.size())));
+        return radius > 0;
+    }
+    if (kind == 3) {
+        const Point first = corners.front(), last = corners.back();
+        if (first == last) return false;
+        radius = arcBow(first, last, corners[corners.size() / 2]);
+        a = first;
+        b = last;
+        return radius != 0;
+    }
+    return false;
+}
+
 }  // namespace
 
 void LibraryEditor::fillGraphics() {
@@ -1309,6 +1353,16 @@ void LibraryEditor::readTables() {
                 graphic.points = corners;
                 m_reshaped = true;
             }
+            if (graphic.kind == FootprintGraphic::Kind::Polygon && kind != FootprintGraphic::Kind::Polygon) {
+                // A polygon made something else: the line, circle or arc its corners describe.
+                m_reshaped = true;   // the table shows what it became, or the polygon again
+                const int shape = kind == FootprintGraphic::Kind::Line ? 0 : kind == FootprintGraphic::Kind::Circle ? 2 : kind == FootprintGraphic::Kind::Arc ? 3 : -1;
+                if (shapeOfCorners(graphic.points, shape, graphic.a, graphic.b, graphic.radius)) {
+                    graphic.kind = kind;
+                    graphic.points.clear();
+                }
+                continue;   // it does not become a text
+            }
             graphic.kind = kind;
             graphic.width = std::max<Coord>(0, mmValue(m_graphics, row, 7));
             if (kind != FootprintGraphic::Kind::Polygon) {
@@ -1377,6 +1431,17 @@ void LibraryEditor::readTables() {
                     polygon = true;
                     m_reshaped = true;
                 }
+            }
+            if (polygon && chosen != SymbolGraphic::Kind::Polygon) {
+                // A polygon made something else: the line, frame, circle or arc its corners describe.
+                m_reshaped = true;
+                const int shape = chosen == SymbolGraphic::Kind::Line ? 0 : chosen == SymbolGraphic::Kind::Rect ? 1
+                                : chosen == SymbolGraphic::Kind::Circle ? 2 : chosen == SymbolGraphic::Kind::Arc ? 3 : -1;
+                if (shapeOfCorners(graphic.points, shape, graphic.a, graphic.b, graphic.radius)) {
+                    graphic.kind = chosen;
+                    graphic.points.clear();
+                }
+                continue;   // it does not become a text
             }
             if (!polygon) {
                 graphic.kind = chosen == SymbolGraphic::Kind::Polygon ? SymbolGraphic::Kind::Line : chosen;
@@ -2001,6 +2066,7 @@ void LibraryEditor::askIpc() {
         put(widthMin, widthMax, known.width);
         put(tabMin, tabMax, known.secondWidth);
         put(tabLengthMin, tabLengthMax, known.tabLength);
+        put(pullMin, pullMax, known.pullBack);
         bodyX->setValue(known.bodyX);
         bodyY->setValue(known.bodyY);
         height->setValue(known.height);

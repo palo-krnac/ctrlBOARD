@@ -100,7 +100,7 @@ bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<Via>& v
         for (std::size_t i = 0; i < tracks.size(); ++i) {
             Track& t2 = tracks[i];
             if (t2.net != via.net || (!(t2.a == via.position) && !(t2.b == via.position))) continue;
-            if (t2.locked || t2.bow != 0) return false;
+            if (t2.locked) return false;   // an arc on the via stretches with it: its bow stays
             if (t2.a == via.position) t2.a = to;
             if (t2.b == via.position) t2.b = to;
             if (std::find(bent.begin(), bent.end(), i) == bent.end()) bent.push_back(i);
@@ -116,13 +116,25 @@ bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<Via>& v
         const Track start = tracks[first];
         if (start.layer != layer || start.net == net || start.net == 0) continue;
         const double reach = width / 2.0 + start.width / 2.0 + static_cast<double>(board.clearanceBetween(net, start.net));
-        const double away = segmentDistance(toVec(start.a), toVec(start.b), va, vb);
+        // An arc by its row of points: how near it comes, and the run goes along it.
+        const std::vector<Point> startWay = trackPoints(start);
+        double away = 1e300;
+        for (std::size_t k = 1; k < startWay.size(); ++k) away = std::min(away, segmentDistance(toVec(startWay[k - 1]), toVec(startWay[k]), va, vb));
         if (away >= reach - 1) continue;
         if (away < 1 || fixed.count(start.net)) return false;   // it crosses the pushing track, or may not move
         const std::vector<Vec2> hull = hullOf(va, vb, reach + 2000);
         // The run of this net's tracks through the hull: followed on both sides while its corners lie inside.
         std::vector<std::size_t> run = {first};
-        std::vector<Point> points = {start.a, start.b};
+        std::vector<Point> points = startWay;
+        // The arcs of the run: their tracks and where their rows of points lie in `points` (first, last), the row
+        // running from the arc's a to its b or the other way.
+        struct RunArc {
+            Track track;
+            std::size_t from, to;
+            bool forward;
+        };
+        std::vector<RunArc> arcs;
+        if (start.bow != 0) arcs.push_back({start, 0, points.size() - 1, true});
         const auto extend = [&](bool atEnd) {
             for (;;) {
                 const Point corner = atEnd ? points.back() : points.front();
@@ -139,14 +151,26 @@ bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<Via>& v
                     if (via.position == corner) return false;
                 }
                 const Track& next = tracks[found];
-                const Point other = next.a == corner ? next.b : next.a;
+                std::vector<Point> way = trackPoints(next);
+                const bool forward = way.front() == corner;   // from the corner on: its a first
+                if (!forward) std::reverse(way.begin(), way.end());
                 run.push_back(found);
-                if (atEnd) points.push_back(other); else points.insert(points.begin(), other);
+                if (atEnd) {
+                    const std::size_t at = points.size() - 1;
+                    points.insert(points.end(), way.begin() + 1, way.end());
+                    if (next.bow != 0) arcs.push_back({next, at, points.size() - 1, forward});
+                } else {
+                    // Put in front: the row runs the other way, and every place counted so far moves on.
+                    const std::size_t added = way.size() - 1;
+                    for (RunArc& arc : arcs) arc.from += added, arc.to += added;
+                    points.insert(points.begin(), way.rbegin(), way.rend() - 1);
+                    if (next.bow != 0) arcs.push_back({next, 0, added, !forward});
+                }
             }
         };
         if (!extend(true) || !extend(false)) return false;
         for (std::size_t i : run) {
-            if (tracks[i].locked || tracks[i].bow != 0 || tracks[i].width != start.width) return false;
+            if (tracks[i].locked || tracks[i].width != start.width) return false;
         }
         // The side of the pushing track the run is on: where the run comes nearest to it.
         double side = 0, nearest = 1e300;
@@ -197,23 +221,43 @@ bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<Via>& v
             }
         }
         std::vector<Point> bentWay;
+        // For each point of the bent way, the arc kept whole that runs from it to the next point (-1: none): an arc
+        // of the run outside the hull keeps its shape and is laid again as one arc.
+        std::vector<int> arcFrom;
         const std::size_t before = static_cast<std::size_t>(entry.along), after = static_cast<std::size_t>(exit.along);
-        for (std::size_t i = 0; i <= before; ++i) bentWay.push_back(points[i]);
-        bentWay.push_back(snap(entry.at));
-        for (Vec2 v : around) bentWay.push_back(snap(v));
-        bentWay.push_back(snap(exit.at));
-        for (std::size_t i = after + 1; i < points.size(); ++i) bentWay.push_back(points[i]);
-        // Without repeated points and without corners on a straight line.
+        const auto keptArc = [&](std::size_t i) {
+            for (std::size_t k = 0; k < arcs.size(); ++k) {
+                const bool whole = arcs[k].to <= before || arcs[k].from >= after + 1;
+                if (whole && i >= arcs[k].from && i < arcs[k].to) return static_cast<int>(k);
+            }
+            return -1;
+        };
+        for (std::size_t i = 0; i <= before; ++i) bentWay.push_back(points[i]), arcFrom.push_back(keptArc(i));
+        bentWay.push_back(snap(entry.at)), arcFrom.push_back(-1);
+        for (Vec2 v : around) bentWay.push_back(snap(v)), arcFrom.push_back(-1);
+        bentWay.push_back(snap(exit.at)), arcFrom.push_back(-1);
+        for (std::size_t i = after + 1; i < points.size(); ++i) bentWay.push_back(points[i]), arcFrom.push_back(keptArc(i));
+        // An arc cut by the hull is the bent part: its piece outside stays as its short straight pieces.
+        // Without repeated points and without corners on a straight line; the points of a kept arc stay.
         std::vector<Point> clean;
-        for (Point p : bentWay) {
-            if (!clean.empty() && std::abs(clean.back().x - p.x) < 1000 && std::abs(clean.back().y - p.y) < 1000) continue;
-            while (clean.size() >= 2) {
+        std::vector<int> cleanArc;
+        const auto onArc = [&](std::size_t i) { return arcFrom[i] >= 0 || (i > 0 && arcFrom[i - 1] >= 0); };
+        std::vector<bool> cleanKeep;
+        for (std::size_t i = 0; i < bentWay.size(); ++i) {
+            const Point p = bentWay[i];
+            const bool keep = onArc(i);
+            if (!keep && !clean.empty() && std::abs(clean.back().x - p.x) < 1000 && std::abs(clean.back().y - p.y) < 1000) continue;
+            while (!keep && clean.size() >= 2 && !cleanKeep.back()) {
                 const Vec2 u = toVec(clean[clean.size() - 2]), v = toVec(clean.back()), w = toVec(p);
                 const double lengths = std::hypot(v.x - u.x, v.y - u.y) * std::hypot(w.x - v.x, w.y - v.y);
                 if (std::abs(cross(u, v, w)) >= 1e-3 * std::max(1.0, lengths)) break;
                 clean.pop_back();
+                cleanArc.pop_back();
+                cleanKeep.pop_back();
             }
             clean.push_back(p);
+            cleanArc.push_back(arcFrom[i]);
+            cleanKeep.push_back(keep);
         }
         // The run goes; its bent pieces come at the end. Places of earlier bent pieces after a removed one shift.
         std::sort(run.begin(), run.end(), std::greater<>());
@@ -224,10 +268,25 @@ bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<Via>& v
             }
             bent.erase(std::remove(bent.begin(), bent.end(), i), bent.end());
         }
-        for (std::size_t i = 1; i < clean.size(); ++i) {
+        for (std::size_t i = 0; i + 1 < clean.size();) {
             Track piece = start;
-            piece.a = clean[i - 1];
-            piece.b = clean[i];
+            piece.bow = 0;
+            piece.id = 0;
+            piece.a = clean[i];
+            if (const int k = cleanArc[i]; k >= 0) {
+                // A whole arc again: from its first point to its last, its bow by the way its row ran.
+                std::size_t j = i;
+                while (j + 1 < clean.size() && cleanArc[j] == k) ++j;
+                const RunArc& arc = arcs[static_cast<std::size_t>(k)];
+                piece = arc.track;
+                piece.a = clean[i];
+                piece.b = clean[j];
+                piece.bow = arc.forward ? arc.track.bow : -arc.track.bow;
+                i = j;
+            } else {
+                piece.b = clean[i + 1];
+                ++i;
+            }
             bent.push_back(tracks.size());
             tracks.push_back(piece);
         }
@@ -307,7 +366,7 @@ void tidy(const Board& board, std::vector<Track>& tracks, const std::vector<Via>
     std::set<std::size_t> seen, gone;
     std::vector<Track> added;
     for (std::size_t first : pieces) {
-        if (seen.count(first)) continue;
+        if (seen.count(first) || tracks[first].bow != 0) continue;   // an arc is no corner a push left
         // The run through this piece, followed both ways through plain corners of two bent pieces.
         const Track start = tracks[first];
         std::vector<std::size_t> run = {first};
@@ -383,6 +442,7 @@ void tidy(const Board& board, std::vector<Track>& tracks, const std::vector<Via>
         for (std::size_t k = 1; k < better.size(); ++k) {
             if (better[k - 1] == better[k]) continue;
             Track piece = start;
+            if (k > 1) piece.id = 0;   // the number stays with one piece only
             piece.a = better[k - 1];
             piece.b = better[k];
             added.push_back(piece);
@@ -430,10 +490,14 @@ Shove shoveFixed(const Board& board, int net, int layer, Point a, Point b, Coord
         for (std::size_t place : pieces) {
             if (place >= tracks.size()) continue;
             const Track piece = tracks[place];
-            if (aroundCheck.track(piece.net, piece.layer, piece.a, piece.b, piece.width)) continue;
+            // An arc is looked at, and pushes on, by the first of its short pieces that is in the way of something.
+            const std::vector<Point> way = trackPoints(piece);
+            std::size_t blocked = 1;
+            while (blocked < way.size() && aroundCheck.track(piece.net, piece.layer, way[blocked - 1], way[blocked], piece.width)) ++blocked;
+            if (blocked >= way.size()) continue;
             // The pushed piece pushes on; the new track itself is not a thing it may push.
             const int before = moved;
-            if (!pushOne(board, tracks, vias, bent, shifted, moved, piece.net, piece.layer, piece.a, piece.b, piece.width, fixed)) return result;
+            if (!pushOne(board, tracks, vias, bent, shifted, moved, piece.net, piece.layer, way[blocked - 1], way[blocked], piece.width, fixed)) return result;
             more = more || moved > before;
             break;   // the places have changed: looked at again from the start
         }
@@ -445,7 +509,7 @@ Shove shoveFixed(const Board& board, int net, int layer, Point a, Point b, Coord
         const Point at = vias[v].position;
         for (std::size_t i = 0; i < tracks.size(); ++i) {
             const Track t = tracks[i];
-            if (t.net != vias[v].net || (!(t.a == at) && !(t.b == at))) continue;
+            if (t.net != vias[v].net || t.bow != 0 || (!(t.a == at) && !(t.b == at))) continue;   // an arc has stretched: it stays one arc
             const Coord dx = t.b.x - t.a.x, dy = t.b.y - t.a.y;
             if (dx == 0 || dy == 0 || std::abs(std::abs(dx) - std::abs(dy)) < 10) continue;
             const Coord m = std::min(std::abs(dx), std::abs(dy)), sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
@@ -459,6 +523,7 @@ Shove shoveFixed(const Board& board, int net, int layer, Point a, Point b, Coord
                 Track first = t, second = t;
                 first.b = corner;
                 second.a = corner;
+                second.id = 0;
                 tracks[i] = first;
                 tracks.push_back(second);
                 bent.push_back(tracks.size() - 1);
@@ -477,7 +542,11 @@ Shove shoveFixed(const Board& board, int net, int layer, Point a, Point b, Coord
     for (std::size_t place : bent) {
         if (place >= tracks.size()) continue;
         const Track& t = tracks[place];
-        if (!afterCheck.track(t.net, t.layer, t.a, t.b, t.width)) return result;
+        // An arc all along its way, not along the line between its ends.
+        const std::vector<Point> way = trackPoints(t);
+        for (std::size_t k = 1; k < way.size(); ++k) {
+            if (!afterCheck.track(t.net, t.layer, way[k - 1], way[k], t.width)) return result;
+        }
     }
     for (std::size_t v : shifted) {
         const Via& via = vias[v];
@@ -539,7 +608,24 @@ Drag dragTrack(const Board& board, int index, Point by, bool shove) {
     Drag result;
     if (index < 0 || index >= static_cast<int>(board.tracks.size())) return result;
     const Track t = board.tracks[static_cast<std::size_t>(index)];
-    if (t.locked || t.bow != 0) return result;   // an arc is moved whole, not bent
+    if (t.locked) return result;
+    if (t.bow != 0) {
+        // An arc is dragged by its middle, as in KiCad: its ends stay, it bows out further or less as far
+        // as the mouse went across the line between them (through straight to the other side too).
+        const Vec2 a = toVec(t.a), b = toVec(t.b);
+        const double length = std::hypot(b.x - a.x, b.y - a.y);
+        if (length < 1) return result;
+        const Point middle = arcMiddle(t.a, t.b, t.bow);
+        const Point to{middle.x + by.x, middle.y + by.y};
+        Track bent = t;
+        bent.bow = arcBow(t.a, t.b, to);
+        if (bent.bow == t.bow) return result;
+        // Not past a half circle: the arc would run back over its own ends.
+        if (std::abs(static_cast<double>(bent.bow)) > length / 2.0) bent.bow = static_cast<Coord>(std::llround(std::copysign(length / 2.0, static_cast<double>(bent.bow))));
+        std::vector<Track> tracks = board.tracks;
+        tracks.erase(tracks.begin() + index);
+        return settle(board, tracks, {bent}, shove);
+    }
     const Vec2 a = toVec(t.a), b = toVec(t.b);
     const double length = std::hypot(b.x - a.x, b.y - a.y);
     if (length < 1) return result;
@@ -624,18 +710,29 @@ Drag settle(const Board& board, const std::vector<Track>& tracks, const std::vec
         all.tracks.insert(all.tracks.end(), pieces.begin(), pieces.end());
         return all;
     };
+    // An arc pushes and is checked by the short straight pieces along it.
+    const auto ways = [](const Track& piece) {
+        std::vector<std::pair<Point, Point>> out;
+        const std::vector<Point> way = trackPoints(piece);
+        for (std::size_t k = 1; k < way.size(); ++k) out.push_back({way[k - 1], way[k]});
+        return out;
+    };
     for (const Track& piece : pieces) {
-        if (trackIsClear(withPieces(work), piece.net, piece.layer, piece.a, piece.b, piece.width)) continue;
-        if (!shove) return result;
-        const Shove pushed = shoveTracks(work, piece.net, piece.layer, piece.a, piece.b, piece.width);
-        if (!pushed.ok) return result;
-        work.tracks = pushed.tracks;
-        work.vias = pushed.vias;
-        result.moved += pushed.moved;
+        for (const auto& [from, to] : ways(piece)) {
+            if (trackIsClear(withPieces(work), piece.net, piece.layer, from, to, piece.width)) continue;
+            if (!shove) return result;
+            const Shove pushed = shoveTracks(work, piece.net, piece.layer, from, to, piece.width);
+            if (!pushed.ok) return result;
+            work.tracks = pushed.tracks;
+            work.vias = pushed.vias;
+            result.moved += pushed.moved;
+        }
     }
     const Board after = withPieces(work);
     for (const Track& piece : pieces) {
-        if (!trackIsClear(after, piece.net, piece.layer, piece.a, piece.b, piece.width)) return result;
+        for (const auto& [from, to] : ways(piece)) {
+            if (!trackIsClear(after, piece.net, piece.layer, from, to, piece.width)) return result;
+        }
     }
     result.ok = true;
     result.tracks = after.tracks;
@@ -665,7 +762,7 @@ Drag dragCorner(const Board& board, int index, bool atB, Point to, bool shove) {
     if (index < 0 || index >= static_cast<int>(board.tracks.size())) return result;
     const Track t = board.tracks[static_cast<std::size_t>(index)];
     const Point corner = atB ? t.b : t.a;
-    if (t.locked || t.bow != 0 || to == corner) return result;
+    if (t.locked || to == corner) return result;
     // The one other track of the net that meets the corner; no via, no pad there.
     int other = -1;
     for (std::size_t i = 0; i < board.tracks.size(); ++i) {
@@ -676,7 +773,7 @@ Drag dragCorner(const Board& board, int index, bool atB, Point to, bool shove) {
     }
     if (other < 0) return result;
     const Track u = board.tracks[static_cast<std::size_t>(other)];
-    if (u.locked || u.bow != 0 || u.width != t.width) return result;
+    if (u.locked || u.width != t.width) return result;
     for (const Via& via : board.vias) {
         if (via.position == corner) return result;
     }
@@ -689,6 +786,14 @@ Drag dragCorner(const Board& board, int index, bool atB, Point to, bool shove) {
     std::vector<Track> pieces;
     for (const Track& track : {u, t}) {
         const Point far = track.a == corner ? track.b : track.a;
+        if (track.bow != 0) {
+            // An arc keeps its bow and follows the corner with its end: it stretches and turns, no bend added.
+            Track piece = track;
+            (track.a == corner ? piece.a : piece.b) = to;
+            if (piece.a == piece.b) return result;
+            pieces.push_back(piece);
+            continue;
+        }
         const double lx = static_cast<double>(corner.x - far.x), ly = static_cast<double>(corner.y - far.y), l = std::hypot(lx, ly);
         const std::vector<Point> way = octilinear(far, to, l > 0 ? Vec2{lx / l, ly / l} : Vec2{0, 0});
         for (std::size_t k = 1; k < way.size(); ++k) {

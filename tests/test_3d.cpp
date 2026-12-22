@@ -875,3 +875,32 @@ TEST_CASE("Without the graphics card the 3D picture is lit as the card lights it
     CHECK(flatHigh - flatLow <= 3);
     CHECK(darkest < brightest * 0.8);  // a quarter of the key light, seen through the gamma of the screen
 }
+
+TEST_CASE("A blind via is a hole on the face it starts on only, a buried one is not seen", "[3d]") {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    const int net = board.addNet("A");
+    const auto holes = [&](double x) {
+        // The dark discs of drilled holes, above and below the board, near x.
+        std::pair<bool, bool> found{false, false};
+        for (const io::Triangle& triangle : io::buildScene(board).triangles) {
+            if (triangle.colour != 0x0c0f14 || std::abs(triangle.a.x - x) > 1) continue;
+            (triangle.a.z > 0 ? found.first : found.second) = true;
+        }
+        return found;
+    };
+    const auto add = [&](double x, int first, int last) {
+        Via via{net, {fromMm(x), fromMm(10)}, fromMm(0.6), fromMm(0.3)};
+        setViaLayers(board, via, first, last);
+        board.vias.push_back(via);
+    };
+    add(5, 0, 1);
+    add(15, 2, 3);
+    add(25, 1, 2);
+    board.vias.push_back({net, {fromMm(35), fromMm(10)}, fromMm(0.6), fromMm(0.3)});
+    CHECK(holes(5) == std::pair{true, false});
+    CHECK(holes(15) == std::pair{false, true});
+    CHECK(holes(25) == std::pair{false, false});
+    CHECK(holes(35) == std::pair{true, true});
+}

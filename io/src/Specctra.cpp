@@ -320,8 +320,18 @@ SessionReport applySpecctraSession(Board& board, const std::string& session) {
                 const Coord width = length(path->value(1));
                 std::vector<Point> points;
                 for (std::size_t n = 2; n + 2 < path->items.size(); n += 2) points.push_back({length(path->value(n)), length(path->value(n + 1))});
+                // A piece lying on a track already there (one sent as protected, an arc sent as its chords) is not
+                // laid a second time.
+                const auto already = [&](Point from, Point to) {
+                    const Point middle{(from.x + to.x) / 2, (from.y + to.y) / 2};
+                    for (const Track& track : board.tracks) {
+                        if (track.net != index || track.layer != layer) continue;
+                        if (trackDistance(toVec(from), track) <= 2000 && trackDistance(toVec(to), track) <= 2000 && trackDistance(toVec(middle), track) <= 2000) return true;
+                    }
+                    return false;
+                };
                 for (std::size_t n = 0; n + 1 < points.size(); ++n) {
-                    if (points[n] == points[n + 1]) continue;
+                    if (points[n] == points[n + 1] || already(points[n], points[n + 1])) continue;
                     board.tracks.push_back({index, layer, points[n], points[n + 1], width > 0 ? width : board.trackWidthOf(index)});
                     ++report.tracks;
                 }
@@ -329,7 +339,8 @@ SessionReport applySpecctraSession(Board& board, const std::string& session) {
                 const Point at{length(item.value(1)), length(item.value(2))};
                 const bool there = std::any_of(board.vias.begin(), board.vias.end(), [&](const Via& via) { return via.position == at; });
                 if (!there) {
-                    board.vias.push_back({index, at, board.viaDiameterOf(index), board.viaDrillOf(index)});
+                    const auto [diameter, drill] = board.viaSizeAt(index, at);
+                    board.vias.push_back({index, at, diameter, drill});
                     ++report.vias;
                 }
             }

@@ -149,8 +149,8 @@ FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& opti
         result.notes.push_back("micro vias need a board of more than two layers whose rules give their size (Board Setup)");
         return result;
     }
-    const Coord viaDiameter = options.viaDiameter > 0 ? options.viaDiameter : options.microVias ? board.rules.microViaDiameter : board.rules.viaDiameter;
-    const Coord viaDrill = options.viaDrill > 0 ? options.viaDrill : options.microVias ? board.rules.microViaDrill : board.rules.viaDrill;
+    const Coord viaDiameter = options.viaDiameter > 0 ? options.viaDiameter : options.microVias ? board.rules.microViaDiameter : board.viaSizeAt(0, part.position).first;
+    const Coord viaDrill = options.viaDrill > 0 ? options.viaDrill : options.microVias ? board.rules.microViaDrill : board.viaSizeAt(0, part.position).second;
     core::Board work = board;
     // A direction of the footprint's own coordinates on the board.
     const auto onBoard = [&](Vec2 local) {
@@ -214,8 +214,8 @@ FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& opti
                 return true;
             }
             // Between close pads at the narrowest width the rules allow.
-            if (board.rules.minTrackWidth <= 0 || board.rules.minTrackWidth >= width) break;
-            width = board.rules.minTrackWidth;
+            if (board.rules.neckWidthUsed() <= 0 || board.rules.neckWidthUsed() >= width) break;
+            width = board.rules.neckWidthUsed();
         }
         return false;
     };

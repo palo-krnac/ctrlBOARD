@@ -719,7 +719,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
       (via blind (at 120 104) (size 0.6) (drill 0.3) (layers "F.Cu" "In1.Cu") (net 2))
       (segment (start 115 105) (end 119.2 110.5) (width 0.3) (layer "B.Cu") (net 2))
       (zone (net 3) (net_name "GND") (layer "B.Cu") (connect_pads (clearance 0.3)) (min_thickness 0.2)
-        (fill yes (thermal_gap 0.4) (thermal_bridge_width 0.5))
+        (fill yes (mode hatch) (thermal_gap 0.4) (thermal_bridge_width 0.5) (hatch_thickness 0.6) (hatch_gap 0.9) (hatch_orientation 45))
         (polygon (pts (xy 100 100) (xy 130 100) (xy 130 120) (xy 100 120))))
       (zone (net 0) (net_name "") (layers "F&B.Cu") (keepout (tracks not_allowed) (vias not_allowed) (copperpour not_allowed))
         (polygon (pts (xy 125 115) (xy 129 115) (xy 129 119) (xy 125 119))))
@@ -951,6 +951,10 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(board.nets[board.zones[0].net].name == "GND");
     CHECK(board.zones[0].padConnection == Zone::PadConnection::Thermal);
     CHECK(board.zones[0].thermalGap == fromMm(0.4));
+    CHECK(board.zones[0].hatched);
+    CHECK(board.zones[0].hatchWidth == fromMm(0.6));
+    CHECK(board.zones[0].hatchGap == fromMm(0.9));
+    CHECK(board.zones[0].hatchAngle == 45);
     CHECK(!board.zones[0].fill.empty());
     // What each keepout forbids comes along; one that forbids nothing is left out.
     REQUIRE(board.keepouts.size() == 3);

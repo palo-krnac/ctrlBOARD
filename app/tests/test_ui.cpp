@@ -3,9 +3,11 @@
 
 #include <cmath>
 
+#include <QPlainTextEdit>
 #include <QClipboard>
 #include <QMimeData>
 #include <QSignalSpy>
+#include <limits>
 #include <QInputDialog>
 #include <QTableWidgetItem>
 #include <QTimer>
@@ -833,6 +835,36 @@ private slots:
         view.select({});
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(at0.x), toMm(at0.y)));
         QCOMPARE(view.selectedFootprints().size(), std::size_t{1});
+        // A group in a group: a click picks the outer one; opened (Ctrl+double-click), the inner one alone.
+        if (board.footprints.size() >= 3) {
+            board.footprints[0].group = board.footprints[1].group = board.footprints[2].group = 0;
+            board.groupParents.clear();
+            const int inner = board.groupAround({0, 1});
+            const int outer = board.groupAround({0, 2});
+            view.select({});
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(at0.x), toMm(at0.y)));
+            QCOMPARE(view.selectedFootprints().size(), std::size_t{3});
+            QTest::mouseDClick(&view, Qt::LeftButton, Qt::ControlModifier, at(view, toMm(at0.x), toMm(at0.y)));
+            QCOMPARE(view.enteredGroup(), outer);
+            QCOMPARE(view.selectedFootprints().size(), std::size_t{2});   // the inner group
+            view.select({});
+            const Point at2 = board.footprints[2].position;
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(at2.x), toMm(at2.y)));
+            QCOMPARE(view.selectedFootprints().size(), std::size_t{1});   // in the outer one directly: alone
+            // Moved alone inside the open group.
+            const Point was0 = board.footprints[0].position;
+            view.moveSelectedBy({fromMm(1), 0});
+            QCOMPARE(board.footprints[0].position, was0);
+            QVERIFY(session.undo());
+            // Esc with nothing selected goes out again.
+            view.select({});
+            QTest::keyClick(&view, Qt::Key_Escape);
+            QCOMPARE(view.enteredGroup(), 0);
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(at2.x), toMm(at2.y)));
+            QCOMPARE(view.selectedFootprints().size(), std::size_t{3});
+            (void)inner;
+            view.select({});
+        }
     }
 
     void theTablesOfTheLibraryEditorShowLengthsInTheChosenUnits() {
@@ -927,6 +959,32 @@ private slots:
             QVERIFY(std::abs(std::hypot(static_cast<double>(p.x - ring.a.x), static_cast<double>(p.y - ring.a.y)) - static_cast<double>(ring.radius)) < 2);
         }
         QVERIFY(table->item(0, 8)->text().count(QLatin1Char(';')) == 15);   // its corners, to be written over
+        // Back again: the same circle. A text it cannot become; the table then says polygon still.
+        table->item(0, 1)->setText(LibraryEditor::tr("Circle"));
+        QCOMPARE(editor.footprint().graphics[0].kind, FootprintGraphic::Kind::Circle);
+        QVERIFY(std::abs(editor.footprint().graphics[0].a.x - ring.a.x) <= 1 && std::abs(editor.footprint().graphics[0].a.y - ring.a.y) <= 1);
+        QVERIFY(std::abs(editor.footprint().graphics[0].radius - ring.radius) <= 1);
+        QVERIFY(editor.footprint().graphics[0].points.empty());
+        table->item(0, 1)->setText(LibraryEditor::tr("Polygon"));
+        table->item(0, 1)->setText(LibraryEditor::tr("Text"));
+        QCOMPARE(editor.footprint().graphics[0].kind, FootprintGraphic::Kind::Polygon);
+        QCOMPARE(table->item(0, 1)->text(), LibraryEditor::tr("Polygon"));
+        // A line through a polygon and back is the same line, an arc the same arc.
+        table->item(0, 1)->setText(LibraryEditor::tr("Line"));
+        table->item(0, 2)->setText("1");
+        table->item(0, 3)->setText("2");
+        table->item(0, 4)->setText("5");
+        table->item(0, 5)->setText("2");
+        table->item(0, 1)->setText(LibraryEditor::tr("Polygon"));
+        table->item(0, 1)->setText(LibraryEditor::tr("Line"));
+        QCOMPARE(editor.footprint().graphics[0].a, (Point{fromMm(1), fromMm(2)}));
+        QCOMPARE(editor.footprint().graphics[0].b, (Point{fromMm(5), fromMm(2)}));
+        table->item(0, 1)->setText(LibraryEditor::tr("Arc"));
+        table->item(0, 6)->setText("1");
+        table->item(0, 1)->setText(LibraryEditor::tr("Polygon"));
+        table->item(0, 1)->setText(LibraryEditor::tr("Arc"));
+        QCOMPARE(editor.footprint().graphics[0].a, (Point{fromMm(1), fromMm(2)}));
+        QVERIFY(std::abs(editor.footprint().graphics[0].radius - fromMm(1)) < 2000);
         // A rectangle of a symbol becomes its four corners.
         editor.setKind(LibraryEditor::Kind::Symbol);
         editor.startNew("BOX");
@@ -937,6 +995,97 @@ private slots:
         QCOMPARE(editor.symbol().graphics.back().kind, ctrlboard::core::SymbolGraphic::Kind::Polygon);
         QCOMPARE(editor.symbol().graphics.back().points,
                  (std::vector<Point>{box.a, {box.b.x, box.a.y}, box.b, {box.a.x, box.b.y}}));
+        table->item(row, 0)->setText(LibraryEditor::tr("Rectangle"));
+        QCOMPARE(editor.symbol().graphics.back().kind, ctrlboard::core::SymbolGraphic::Kind::Rect);
+        QCOMPARE(std::min(editor.symbol().graphics.back().a.x, editor.symbol().graphics.back().b.x), std::min(box.a.x, box.b.x));
+        QCOMPARE(std::max(editor.symbol().graphics.back().a.y, editor.symbol().graphics.back().b.y), std::max(box.a.y, box.b.y));
+    }
+
+    void aNetAndAPinPickedInTheSchematicAreShownOnTheBoardAndTheOtherWayRound() {
+        MainWindow window;
+        window.resize(1400, 900);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        Schematic& drawing = board.schematic;
+        const auto put = [&](Schematic& sheet, const char* reference, double x) {
+            SchSymbol part = makeSchSymbol(drawing, builtinSymbols().at("R"));
+            part.reference = reference;
+            part.position = {fromMm(x), 0};
+            sheet.symbols.push_back(part);
+        };
+        put(drawing, "R1", 0);
+        put(drawing, "R2", 25.4);
+        const auto pinOf = [&](const SchSymbol& part, int pin) { return pinPosition(part, part.symbol.pins[static_cast<std::size_t>(pin)]); };
+        drawing.wires.push_back({pinOf(drawing.symbols[0], 0), pinOf(drawing.symbols[1], 0)});
+        // A sheet below with a net of its own.
+        Schematic below;
+        put(below, "R3", 0);
+        put(below, "R4", 25.4);
+        below.wires.push_back({pinOf(below.symbols[0], 0), pinOf(below.symbols[1], 0)});
+        ctrlboard::core::SchSheetBox box;
+        box.name = "sub";
+        box.position = {fromMm(50.8), 0};
+        drawing.boxes.push_back(box);
+        drawing.children.push_back(below);
+        const int top = board.addNet("TOP"), sub = board.addNet("SUB");
+        double x = 5;
+        for (const char* reference : {"R1", "R2", "R3", "R4"}) {
+            Footprint part;
+            part.reference = reference;
+            part.position = {fromMm(x), fromMm(10)};
+            for (int i = 0; i < 2; ++i) {
+                Pad pad;
+                pad.name = std::to_string(i + 1);
+                pad.offset = {fromMm(i == 0 ? -1.5 : 1.5), 0};
+                pad.width = pad.height = fromMm(1.2);
+                pad.net = i == 0 ? (x < 15 ? top : sub) : 0;
+                part.pads.push_back(pad);
+            }
+            board.footprints.push_back(part);
+            x += 9;
+        }
+        board.tracks.push_back({sub, 0, {fromMm(21.5), fromMm(13)}, {fromMm(30.5), fromMm(13)}, fromMm(0.3)});
+        window.session().board = board;
+        window.session().notify();
+        window.showSchematic();
+        auto* view = window.findChild<BoardView*>();
+        auto* schematic = window.findChild<SchematicView*>();
+        auto* on = window.findChild<QAction*>("probeNets");
+        QVERIFY(on && on->isChecked());
+        // The wire of the top sheet: its net lights up on the board, although it has another name there.
+        schematic->select({SchematicView::Selection::Kind::Wire, 0});
+        QCOMPARE(view->highlightedNet(), top);
+        QCOMPARE(schematic->shownNetWires(), std::vector<int>{0});
+        schematic->select({});
+        QCOMPARE(view->highlightedNet(), 0);
+        QVERIFY(!schematic->showsNet());
+        // A pin clicked: the part is selected and the pad marked.
+        const SchSymbol& r2 = window.session().board.schematic.symbols[1];
+        const Point pin = pinOf(r2, 1), body = r2.position;
+        QTest::mouseClick(schematic, Qt::LeftButton, Qt::NoModifier, schematic->toScreen({pin.x, pin.y + (body.y - pin.y) / 4}).toPoint());
+        QCOMPARE(view->markedPad(), (std::pair<int, std::string>{1, "2"}));
+        QVERIFY(!schematic->grab().isNull());
+        // A track of the other net on the board: its sheet opens and the wire there is shown.
+        window.showBoard();
+        if (view->is3d()) view->set3d(false);
+        view->select({BoardView::Selection::Kind::Track, 0});
+        QCOMPARE(schematic->sheetPath(), std::vector<int>{0});
+        QCOMPARE(schematic->shownNetWires(), std::vector<int>{0});
+        QCOMPARE(view->markedPad().first, -1);
+        // A pad clicked: its pin is marked on the sheet of the part.
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 5 - 1.5, 10));
+        QCOMPARE(schematic->sheetPath(), std::vector<int>{});
+        QCOMPARE(schematic->markedPin(), (std::pair<int, int>{0, 0}));
+        QVERIFY(!view->grab().isNull());
+        // Switched off, a wire lights nothing up.
+        on->setChecked(false);
+        window.showSchematic();
+        schematic->select({SchematicView::Selection::Kind::Wire, 0});
+        QCOMPARE(view->highlightedNet(), 0);
+        QVERIFY(!schematic->showsNet());
+        on->setChecked(true);
     }
 
     void copperPoursAreDrawnSetListedAndSelected() {
@@ -975,6 +1124,8 @@ private slots:
             dialog->findChild<QCheckBox*>("hatched")->setChecked(true);
             dialog->findChild<QSpinBox*>("priority")->setValue(2);
             dialog->findChild<QDoubleSpinBox*>("clearance")->setValue(0.5);
+            dialog->findChild<QDoubleSpinBox*>("hatchAngle")->setValue(45);
+            dialog->findChild<QDoubleSpinBox*>("edgeClearance")->setValue(1.0);
             seen = true;
             dialog->accept();
         });
@@ -986,6 +1137,8 @@ private slots:
         QVERIFY(made.hatched);
         QCOMPARE(made.priority, 2);
         QCOMPARE(made.clearance, fromMm(0.5));
+        QCOMPARE(made.hatchAngle, 45.0);
+        QCOMPARE(made.edgeClearance, fromMm(1.0));
         QCOMPARE(made.outline.size(), std::size_t{4});
         // Picked by its edge; its corner dragged; Delete takes it.
         view->setTool(BoardView::Tool::Select);
@@ -1583,6 +1736,47 @@ private slots:
         QCOMPARE(board.tracks.back().width, fromMm(0.6));
     }
 
+    void cornersBecomeArcsWhileRoutingWithCtrlSlash() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(30), fromMm(30));
+        board.rules.trackWidth = fromMm(0.25);
+        const int net = board.addNet("S");
+        Footprint part;
+        part.reference = "TP1";
+        part.position = {fromMm(5), fromMm(5)};
+        Pad pad;
+        pad.name = "1";
+        pad.width = pad.height = fromMm(1);
+        pad.net = net;
+        part.pads.push_back(pad);
+        board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(900, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        QSignalSpy switched(&view, &BoardView::arcCornersChanged);
+        QTest::keyClick(&view, Qt::Key_Slash, Qt::ControlModifier);
+        QVERIFY(view.arcCorners());
+        QCOMPARE(switched.count(), 1);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 5, 5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 15));
+        // The corner at (15, 5) is an arc between the two straight pieces; the ends stay.
+        const auto arcs = std::count_if(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.bow != 0; });
+        QCOMPARE(static_cast<int>(arcs), 1);
+        QVERIFY(std::none_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.a == Point{fromMm(15), fromMm(5)} || t.b == Point{fromMm(15), fromMm(5)}; }));
+        QVERIFY(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.b == Point{fromMm(15), fromMm(15)}; }));
+        // Off again: the next corner stays sharp.
+        QTest::keyClick(&view, Qt::Key_Slash, Qt::ControlModifier);
+        QVERIFY(!view.arcCorners());
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 25, 15));
+        QVERIFY(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.a == Point{fromMm(15), fromMm(15)}; }));
+    }
+
     void aTrackOfAnImpedanceClassIsDrawnAsWideAsItsLayerAsks() {
         ctrlboard::mcp::Session session;
         session.board = sample();
@@ -1740,6 +1934,106 @@ private slots:
         QCOMPARE(board.cutouts.size(), std::size_t{2});
         QVERIFY(!view->finishDrawing());   // nothing drawn now
         QVERIFY(!view->stepBack());
+    }
+
+    void anotherProgramRoutesTheBoard() {
+#ifdef Q_OS_WIN
+        QSKIP("the stand-in for the router is a shell script");
+#endif
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        board.addNet("SIG");
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        // A stand-in for a router: reads the design, prints a line and writes a session with one track.
+        QTemporaryDir folder;
+        const QString script = folder.filePath("router.sh");
+        QFile file(script);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("grep -q '(pcb' \"$1\" || exit 3\necho routing SIG\n[ \"$2\" = none ] && exit 5\n"
+                   "echo '(session b (routes (resolution um 10) (network_out (net SIG (wire (path F.Cu 2500 50000 100000 300000 100000))))))' > \"$2\"\n");
+        file.close();
+        QAction* route = window.findChild<QAction*>("cmd:Route with an External Router...");
+        QVERIFY(route);
+        QString taken, refused, missing, printed;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("externalRouter");
+            QVERIFY(dialog);
+            auto* command = dialog->findChild<QLineEdit*>("command");
+            auto* start = dialog->findChild<QPushButton*>("start");
+            auto* state = dialog->findChild<QLabel*>("state");
+            command->setText(QStringLiteral("no-such-router-here {dsn}"));
+            start->click();
+            QTRY_VERIFY(start->isEnabled());
+            missing = state->text();
+            command->setText(QStringLiteral("sh \"%1\" {dsn} none").arg(script));
+            start->click();
+            QTRY_VERIFY(start->isEnabled());
+            refused = state->text();
+            QCOMPARE(board.tracks.size(), std::size_t(0));
+            command->setText(QStringLiteral("sh \"%1\" {dsn} {ses}").arg(script));
+            start->click();
+            QTRY_VERIFY(start->isEnabled());
+            taken = state->text();
+            printed = dialog->findChild<QPlainTextEdit*>("log")->toPlainText();
+            dialog->accept();
+        });
+        route->trigger();
+        QVERIFY2(missing.contains("could not be started"), qPrintable(missing));
+        QVERIFY2(refused.contains("(code 5)"), qPrintable(refused));
+        QVERIFY2(taken.contains("1 tracks"), qPrintable(taken));
+        QVERIFY(printed.contains("routing SIG"));
+        QCOMPARE(board.tracks.size(), std::size_t(1));
+        QCOMPARE(board.tracks[0].b.x, fromMm(30));
+        QVERIFY(window.session().undo());
+        QCOMPARE(board.tracks.size(), std::size_t(0));
+        QSettings().remove("externalRouter/command");
+    }
+
+    void aPairIsFoldedWithTheMouseAndPushesOthersAside() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(50), fromMm(30));
+        const int p = board.addNet("USB_P"), n = board.addNet("USB_N"), other = board.addNet("X");
+        board.tracks.push_back({p, 0, {fromMm(5), fromMm(15)}, {fromMm(45), fromMm(15)}, fromMm(0.2)});
+        board.tracks.push_back({n, 0, {fromMm(5), fromMm(14.6)}, {fromMm(45), fromMm(14.6)}, fromMm(0.2)});
+        board.tracks.push_back({other, 0, {fromMm(3), fromMm(16.2)}, {fromMm(47), fromMm(16.2)}, fromMm(0.2)});
+        BoardView view(session);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setFocus();
+        QStringList hints;
+        connect(&view, &BoardView::hint, [&](const QString& text) { hints << text; });
+        view.setTool(BoardView::Tool::Tune);
+        view.setTuneTarget(p, fromMm(43));
+        const auto pairLength = [&] { return (ctrlboard::core::netLength(board, p) + ctrlboard::core::netLength(board, n)) / 2; };
+        // Below, where there is room: both follow the mouse and the other track stays.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 15));
+        QVERIFY(view.isTuning());
+        QTest::mouseMove(&view, at(view, 20, 12.5));
+        QVERIFY(std::abs(pairLength() - 43e6) < 5000);
+        QVERIFY(hints.back().contains(QStringLiteral("USB_P + USB_N")));
+        QCOMPARE(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const auto& t) { return t.net == other; }), std::ptrdiff_t(1));
+        // Above, where the other track runs: it is lifted over the bumps, and Esc puts everything back.
+        QTest::mouseMove(&view, at(view, 20, 17));
+        QVERIFY(std::abs(pairLength() - 43e6) < 5000);
+        QVERIFY(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const auto& t) { return t.net == other; }) > 1);
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(board.tracks.size(), std::size_t(3));
+        QVERIFY(session.undoStack.empty());
+        // With Ctrl the track alone: its partner keeps its length.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::ControlModifier, at(view, 20, 15));
+        QTest::mouseMove(&view, at(view, 20, 17));
+        QCOMPARE(ctrlboard::core::netLength(board, n), 40e6);
+        QVERIFY(std::abs(ctrlboard::core::netLength(board, p) - 43e6) < 5000);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 17));
+        QCOMPARE(session.undoStack.size(), std::size_t(1));
+        QVERIFY(session.undo());
+        QCOMPARE(board.tracks.size(), std::size_t(3));
     }
 
     void bothTracksOfAPairAreTunedTogetherFromTheDialog() {
@@ -2024,7 +2318,8 @@ private slots:
         QCOMPARE(session.undoStack.size(), std::size_t(1));
         QVERIFY(session.undo());
         QCOMPARE(board.tracks.size(), std::size_t(2));
-        // A track of D0 1 mm below CLK all along: bumps below would reach it, so none are laid there, and it is said why.
+        // A track of D0 1 mm below CLK all along, pushing switched off: bumps below would reach it, so none are laid there, and it is said why.
+        view.setShoveTracks(false);
         board.tracks.push_back({2, 0, {fromMm(3), fromMm(9)}, {fromMm(37), fromMm(9)}, fromMm(0.2)});
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 10));
         QTest::mouseMove(&view, at(view, 20, 6));
@@ -3023,6 +3318,32 @@ private slots:
         for (int i = 0; i < nets->count(); ++i) nets->item(i)->setCheckState(Qt::Checked);
         window.findChild<QLineEdit*>("moreProbes")->setText("i(V1)");
         QCOMPARE(window.probes().size(), std::size_t{3});
+        // Several runs: a part through values, or Monte Carlo; what makes no sense is said.
+        auto* runs = window.findChild<QComboBox*>("runs");
+        QVERIFY(window.runs().empty());
+        runs->setCurrentIndex(1);
+        QVERIFY(window.findChild<QComboBox*>("sweepPart")->findText("R1") >= 0);
+        window.findChild<QComboBox*>("sweepPart")->setCurrentText("R1");
+        window.findChild<QLineEdit*>("sweepStart")->setText("1k");
+        window.findChild<QLineEdit*>("sweepStop")->setText("2k");
+        window.findChild<QLineEdit*>("sweepStep")->setText("1k");
+        QCOMPARE(window.runs().size(), std::size_t{2});
+        window.findChild<QLineEdit*>("sweepStep")->setText("-1k");
+        QVERIFY(!window.run());
+        window.findChild<QLineEdit*>("sweepStep")->setText("1k");
+        runs->setCurrentIndex(2);
+        window.findChild<QSpinBox*>("mcRuns")->setValue(5);
+        QCOMPARE(window.runs().size(), std::size_t{5});
+        QCOMPARE(window.runs()[0].label, std::string("nominal"));
+        runs->setCurrentIndex(0);
+        // A model of the library for a part: one step to undo.
+        QVERIFY(window.findChild<QPushButton*>("models"));
+        QVERIFY(window.giveModel("C1", "1N4148"));
+        QCOMPARE(session.board.schematic.symbols[2].fields.at("spice_model"), std::string("1N4148"));
+        QVERIFY(session.undo());
+        QVERIFY(session.board.schematic.symbols[2].fields.count("spice_model") == 0);
+        QVERIFY(!window.giveModel("NONE", "1N4148"));
+        QVERIFY(!window.giveModel("C1", "NONE"));
         if (ctrlboard::io::findNgspice().empty()) QSKIP("ngspice is not installed here");
         QVERIFY2(window.run(), qPrintable(window.findChild<QLabel*>("status")->text()));
         // After five time constants (0.5 ms) OUT is nearly at 5 V.
@@ -3048,6 +3369,27 @@ private slots:
         kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Op)));
         QVERIFY(window.run());
         QVERIFY(window.findChild<QTableWidget*>("values")->rowCount() >= 2);
+        // R1 through two values in time: each net once for each run.
+        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Tran)));
+        runs->setCurrentIndex(1);
+        QVERIFY2(window.run(), qPrintable(window.findChild<QLabel*>("status")->text()));
+        QCOMPARE(window.result().names.size(), std::size_t{1 + 2 * 2});
+        QVERIFY(QString::fromStdString(window.result().names[3]).endsWith("[R1=2000]"));
+        auto* plot = window.findChild<SimulationPlot*>();
+        QVERIFY(!plot->spread());
+        // Monte Carlo: a colour and a line of values for each net, the least and the most of its runs around the nominal one.
+        runs->setCurrentIndex(2);
+        QVERIFY2(window.run(), qPrintable(window.findChild<QLabel*>("status")->text()));
+        QVERIFY(plot->spread());
+        plot->setCursors(1e-4, std::numeric_limits<double>::quiet_NaN());
+        QCOMPARE(plot->cursorLines().size(), qsizetype{1 + 2});   // the head, IN and OUT
+        for (int c = 0; c < static_cast<int>(window.result().names.size()) - 1; ++c) {
+            if (!plot->nominal(c) || plot->probeOf(c) != "v(out)") continue;
+            const auto [low, high] = plot->spreadAt(c, 1e-4);
+            QVERIFY(low < plot->valueAt(c, 1e-4) && plot->valueAt(c, 1e-4) < high);
+        }
+        QVERIFY(!plot->grab().isNull());
+        runs->setCurrentIndex(0);
     }
 
     void simulationCurvesHaveGraphsByUnitAndTwoCursors() {
@@ -7548,6 +7890,15 @@ private slots:
         QVERIFY(widthFor->text() != first);
         dialog->findChild<QDoubleSpinBox*>("wanted")->setValue(50);
         QCOMPARE(widthFor->text(), first);
+        // Ground poured beside the track: less impedance, so a narrower track for 50 ohm; the choice stays when the layer changes.
+        auto* ground = dialog->findChild<QDoubleSpinBox*>("coplanarGap");
+        QVERIFY(ground && !ground->isEnabled());
+        dialog->findChild<QComboBox*>("kind")->setCurrentIndex(2);
+        QVERIFY(ground->isEnabled());
+        ground->setValue(0.1);
+        QVERIFY(widthFor->text() != first);
+        from->setCurrentIndex(4);
+        QCOMPARE(dialog->findChild<QComboBox*>("kind")->currentIndex(), 2);
         dialog->close();
     }
 

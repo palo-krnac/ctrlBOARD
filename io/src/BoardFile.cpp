@@ -124,6 +124,7 @@ json graphicsJson(const std::vector<FootprintGraphic>& list) {
         json entry = {{"layer", drawLayerName(g.layer, g.back)}};
         if (g.width != 0) entry["width"] = g.width;
         if (g.group != 0) entry["group"] = g.group;
+        if (g.id != 0) entry["id"] = g.id;
         switch (g.kind) {
             case FootprintGraphic::Kind::Line:
                 entry["line"] = json::array({g.a.x, g.a.y, g.b.x, g.b.y});
@@ -167,6 +168,7 @@ std::vector<FootprintGraphic> graphicsFrom(const json& list) {
         if (!parseDrawLayer(entry.value("layer", ""), g.layer, g.back)) continue;
         g.width = entry.value("width", Coord{0});
         g.group = entry.value("group", 0);
+        if (entry.contains("id") && entry["id"].is_number_integer()) g.id = std::max(0, entry["id"].get<int>());
         g.filled = entry.value("filled", false);
         if (entry.contains("line")) {
             const json& l = entry["line"];
@@ -961,6 +963,8 @@ std::string writeBoard(const Board& board) {
                   {"diff_pair_skew", board.rules.diffPairSkew}};
     if (board.rules.diffPairGap > 0) j["rules"]["diff_pair_gap"] = board.rules.diffPairGap;
     if (board.rules.diffPairUncoupled > 0) j["rules"]["diff_pair_uncoupled"] = board.rules.diffPairUncoupled;
+    if (board.rules.neckWidth > 0) j["rules"]["neck_width"] = board.rules.neckWidth;
+    if (board.rules.neckLength > 0) j["rules"]["neck_length"] = board.rules.neckLength;
     if (board.rules.microViaDiameter > 0 && board.rules.microViaDrill > 0) {
         j["rules"]["micro_via_diameter"] = board.rules.microViaDiameter;
         j["rules"]["micro_via_drill"] = board.rules.microViaDrill;
@@ -970,6 +974,10 @@ std::string writeBoard(const Board& board) {
         json spans = json::array();
         for (const auto& [first, last] : board.rules.viaSpans) spans.push_back({first, last});
         j["rules"]["via_spans"] = spans;
+    }
+    if (!board.rules.pairClearances.empty()) {
+        j["rules"]["pair_clearances"] = json::array();
+        for (const PairClearance& rule : board.rules.pairClearances) j["rules"]["pair_clearances"].push_back({{"a", rule.a}, {"b", rule.b}, {"clearance", rule.clearance}});
     }
     if (!board.rules.classes.empty()) {
         json classes = json::array();
@@ -981,6 +989,7 @@ std::string writeBoard(const Board& board) {
             if (netClass.viaDrill > 0) entry["via_drill"] = netClass.viaDrill;
             if (netClass.impedance > 0) entry["impedance"] = netClass.impedance;
             if (netClass.diffImpedance > 0) entry["diff_impedance"] = netClass.diffImpedance;
+            if (netClass.coplanarGap > 0) entry["coplanar_gap"] = netClass.coplanarGap;
             classes.push_back(entry);
         }
         j["rules"]["classes"] = classes;
@@ -1065,7 +1074,9 @@ std::string writeBoard(const Board& board) {
                 entry["hatched"] = true;
                 entry["hatch_width"] = zone.hatchWidth;
                 entry["hatch_gap"] = zone.hatchGap;
+                if (zone.hatchAngle != 0) entry["hatch_angle"] = zone.hatchAngle;
             }
+            if (zone.edgeClearance > 0) entry["edge_clearance"] = zone.edgeClearance;
             j["zones"].push_back(entry);
         }
     }
@@ -1083,6 +1094,10 @@ std::string writeBoard(const Board& board) {
                 out["via"] = e.via;
             } else if (e.track > 0) {
                 out["track"] = e.track;
+                out["along"] = e.along;
+            } else if (e.drawing > 0) {
+                out["drawing"] = e.drawing;
+                out["side"] = e.side;
                 out["along"] = e.along;
             } else if (e.outline >= 0) {
                 out["outline"] = e.outline;
@@ -1152,6 +1167,8 @@ std::string writeBoard(const Board& board) {
                           {"clearance", area.clearance}, {"min_track_width", area.minTrackWidth}, {"outline", json::array()}};
             for (Point p : area.outline) entry["outline"].push_back(point(p));
             if (area.trackWidth > 0) entry["track_width"] = area.trackWidth;
+            if (area.viaDiameter > 0) entry["via_diameter"] = area.viaDiameter;
+            if (area.viaDrill > 0) entry["via_drill"] = area.viaDrill;
             if (area.group != 0) entry["group"] = area.group;
             j["rule_areas"].push_back(entry);
         }
@@ -1252,6 +1269,8 @@ Board readBoard(const std::string& text) {
             rules.courtyardClearance = r.value("courtyard_clearance", rules.courtyardClearance);
             rules.diffPairSkew = r.value("diff_pair_skew", rules.diffPairSkew);
             rules.diffPairGap = r.value("diff_pair_gap", json(0)).is_number_integer() ? std::max<Coord>(0, r.value("diff_pair_gap", Coord{0})) : 0;
+            rules.neckWidth = r.value("neck_width", json(0)).is_number_integer() ? std::max<Coord>(0, r.value("neck_width", Coord{0})) : 0;
+            rules.neckLength = r.value("neck_length", json(0)).is_number_integer() ? std::max<Coord>(0, r.value("neck_length", Coord{0})) : 0;
             rules.diffPairUncoupled = r.value("diff_pair_uncoupled", json(0)).is_number_integer() ? std::max<Coord>(0, r.value("diff_pair_uncoupled", Coord{0})) : 0;
             rules.viasCovered = r.value("vias_covered", true);
             if (r.value("micro_via_diameter", json(0)).is_number_integer() && r.value("micro_via_drill", json(0)).is_number_integer()) {
@@ -1269,6 +1288,11 @@ Board readBoard(const std::string& text) {
                 if (first < 0 || last >= board.copperLayers || first == last) continue;
                 if (std::find(rules.viaSpans.begin(), rules.viaSpans.end(), std::pair{first, last}) == rules.viaSpans.end()) rules.viaSpans.push_back({first, last});
             }
+            for (const json& entry : r.value("pair_clearances", json::array())) {
+                if (!entry.is_object()) continue;
+                const PairClearance rule{entry.value("a", ""), entry.value("b", ""), entry.value("clearance", Coord{0})};
+                if (!rule.a.empty() && !rule.b.empty() && rule.clearance > 0) rules.pairClearances.push_back(rule);
+            }
             for (const json& entry : r.value("classes", json::array())) {
                 NetClass netClass;
                 netClass.name = entry.value("name", "");
@@ -1279,6 +1303,7 @@ Board readBoard(const std::string& text) {
                 netClass.viaDrill = entry.value("via_drill", Coord{0});
                 netClass.impedance = entry.value("impedance", json(0)).is_number() ? std::max(0.0, entry.value("impedance", 0.0)) : 0.0;
                 netClass.diffImpedance = entry.value("diff_impedance", json(0)).is_number() ? std::max(0.0, entry.value("diff_impedance", 0.0)) : 0.0;
+                netClass.coplanarGap = entry.value("coplanar_gap", json(0)).is_number_integer() ? std::max<Coord>(0, entry.value("coplanar_gap", Coord{0})) : 0;
                 rules.classes.push_back(netClass);
             }
             rules.maskExpansion = r.value("mask_expansion", rules.maskExpansion);
@@ -1363,6 +1388,8 @@ Board readBoard(const std::string& text) {
             zone.hatched = z.value("hatched", json(false)).is_boolean() && z.value("hatched", false);
             if (z.value("hatch_width", json(0)).is_number_integer() && z.value("hatch_width", Coord{0}) > 0) zone.hatchWidth = z.value("hatch_width", Coord{0});
             if (z.value("hatch_gap", json(0)).is_number_integer() && z.value("hatch_gap", Coord{0}) > 0) zone.hatchGap = z.value("hatch_gap", Coord{0});
+            if (z.value("hatch_angle", json(0)).is_number()) zone.hatchAngle = std::fmod(z.value("hatch_angle", 0.0), 360.0);
+            if (z.value("edge_clearance", json(0)).is_number_integer()) zone.edgeClearance = std::max<Coord>(0, z.value("edge_clearance", Coord{0}));
             board.zones.push_back(zone);
         }
         if (j.contains("drawings")) {
@@ -1387,6 +1414,10 @@ Board readBoard(const std::string& text) {
                 else if (e.value("via", json(0)).is_number_integer() && e.value("via", 0) > 0) out.via = e.value("via", 0);
                 else if (e.value("track", json(0)).is_number_integer() && e.value("track", 0) > 0) {
                     out.track = e.value("track", 0);
+                    out.along = e.value("along", json(0.0)).is_number() ? std::clamp(e.value("along", 0.0), 0.0, 1.0) : 0.0;
+                } else if (e.value("drawing", json(0)).is_number_integer() && e.value("drawing", 0) > 0) {
+                    out.drawing = e.value("drawing", 0);
+                    out.side = e.value("side", json(0)).is_number_integer() ? e.value("side", 0) : 0;
                     out.along = e.value("along", json(0.0)).is_number() ? std::clamp(e.value("along", 0.0), 0.0, 1.0) : 0.0;
                 } else {
                     out.outline = e.value("outline", -1);
@@ -1479,6 +1510,9 @@ Board readBoard(const std::string& text) {
             area.clearance = entry.value("clearance", Coord{0});
             area.minTrackWidth = entry.value("min_track_width", Coord{0});
             area.trackWidth = entry.value("track_width", json(0)).is_number_integer() ? std::max<Coord>(0, entry.value("track_width", Coord{0})) : 0;
+            const Coord diameter = entry.value("via_diameter", json(0)).is_number_integer() ? entry.value("via_diameter", Coord{0}) : 0;
+            const Coord drill = entry.value("via_drill", json(0)).is_number_integer() ? entry.value("via_drill", Coord{0}) : 0;
+            if (drill > 0 && diameter > drill) area.viaDiameter = diameter, area.viaDrill = drill;
             for (const json& p : entry.value("outline", json::array())) area.outline.push_back(toPoint(p));
             area.group = entry.value("group", json(0)).is_number_integer() ? entry.value("group", 0) : 0;
             if (area.outline.size() >= 3) board.ruleAreas.push_back(area);

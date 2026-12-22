@@ -91,11 +91,13 @@ struct FootprintGraphic {
     // Drawings of the board with the same number other than 0 are one thing: a dimension with its
     // arrows and its number. They are moved and deleted together.
     int group = 0;
+    // A drawing of the board: a number that stays with it, given when a dimension holds on to it; 0 = none.
+    int id = 0;
 };
 
 // One end of a dimension drawn on a layer, and what it holds on to: a footprint (the end keeps its
 // place on the footprint when that is moved, turned or put on the other side), a via (the end keeps
-// to its centre), a corner of the outline, or nothing.
+// to its centre), a track, a drawing of the board, a corner of the outline, or nothing.
 struct DimensionEnd {
     std::string footprint;  // reference of the footprint; empty when the end is on no footprint
     Point local;            // on a footprint: the place in the footprint's own coordinates
@@ -110,7 +112,15 @@ struct DimensionEnd {
     int track = 0;
     double along = 0;
     int trackIndex = -1;    // from dimensionEndAt(): the track under the end, which may have no id yet
-    bool held() const { return !footprint.empty() || outline >= 0 || via > 0 || viaIndex >= 0 || track > 0 || trackIndex >= 0; }
+    // On a drawing of the board: its id (FootprintGraphic::id) and which part of it. A line or an arc: `along` it
+    // as on a track. A circle: side 0 its centre, side 1 the point of it at the share `along` of a turn. A polygon:
+    // `along` its side number `side`. A text: its place.
+    int drawing = 0;
+    int side = 0;
+    int drawingIndex = -1;  // from dimensionEndAt(): the drawing under the end, which may have no id yet
+    bool held() const {
+        return !footprint.empty() || outline >= 0 || via > 0 || viaIndex >= 0 || track > 0 || trackIndex >= 0 || drawing > 0 || drawingIndex >= 0;
+    }
 };
 
 // A dimension on a layer that follows what it measures. Its drawings are those of board.drawings
@@ -238,6 +248,8 @@ struct Zone {
     bool hatched = false;
     Coord hatchWidth = fromMm(0.5);
     Coord hatchGap = fromMm(0.5);
+    double hatchAngle = 0;             // degrees the grid is turned (45 as KiCad's diagonal hatch)
+    Coord edgeClearance = 0;           // from the edge of the board and its cutouts, at least: 0 = as the rules say
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
     // Worked out with the fill: the outlines of its copper, pieces and their holes (even-odd), for drawing it
     // as one smooth surface. Empty where the fill came from somewhere else; the strokes are what counts.
@@ -280,6 +292,8 @@ struct RuleArea {
     Coord minTrackWidth = 0;
     Coord trackWidth = 0;        // the width new tracks are drawn with inside the area; 0 = as elsewhere
     int group = 0;               // of footprints, as Zone::group
+    Coord viaDiameter = 0;       // of new vias placed inside the area, both or neither; 0 = as elsewhere. The
+    Coord viaDrill = 0;          // layer of the area does not matter for them: a via is on more than one
     bool operator==(const RuleArea&) const = default;
 };
 
@@ -298,8 +312,23 @@ struct NetClass {
     Coord viaDrill = 0;
     double impedance = 0;  // ohms its tracks should have against the plane next to them; 0 = not asked
     double diffImpedance = 0;  // ohms between the two tracks of a differential pair of the class; 0 = not asked
+    // Its tracks on the outer layers run between ground poured this far from their edges (a coplanar waveguide):
+    // the pours of other nets keep exactly this gap to them, and their impedance is counted with it. 0 = no.
+    Coord coplanarGap = 0;
     bool operator==(const NetClass&) const = default;
 };
+
+// A clearance between two sides, each a pattern of net names, or a class as "@NAME": it stands in place of the
+// clearances of the classes and the board, wider or tighter. The first one that fits a pair of nets counts.
+struct PairClearance {
+    std::string a, b;
+    Coord clearance = 0;
+    bool operator==(const PairClearance&) const = default;
+};
+// Such rules as text, one on a line: "HV_* : * = 2.5" (mm; a comma or a unit mm may be written; '#' starts a
+// remark). parse returns false and says why, naming the line, when one cannot be read.
+std::string pairClearanceText(const std::vector<PairClearance>& rules);
+bool parsePairClearances(const std::string& text, std::vector<PairClearance>& rules, std::string* problem = nullptr, int* badLine = nullptr);
 
 // What a copper layer is for when tracks are routed by themselves.
 enum class LayerUse { Any, Horizontal, Vertical, Power };
@@ -331,6 +360,12 @@ struct Rules {
     // How long the tracks of a differential pair may run apart (not side by side), out of the pads
     // included; 0 = not checked.
     Coord diffPairUncoupled = 0;
+    // A track that leaves a pad between close neighbours narrows there (neck-down): to this width, never under
+    // minTrackWidth, and for this long at most from the middle of the pad. 0 = minTrackWidth, and 3 mm.
+    Coord neckWidth = 0;
+    Coord neckLength = 0;
+    Coord neckWidthUsed() const { return std::max(neckWidth, minTrackWidth); }
+    Coord neckLengthUsed() const { return neckLength > 0 ? neckLength : fromMm(3); }
     // A micro via: one between two neighbouring layers of a board of more than two, drilled by laser
     // and smaller than the maker's other vias. Both 0: the board has none, such a via is a via as any.
     Coord microViaDiameter = 0;
@@ -361,6 +396,7 @@ struct Rules {
         bool operator==(const Excluded&) const = default;
     };
     std::vector<Excluded> excluded;
+    std::vector<PairClearance> pairClearances;
     std::vector<NetClass> classes;
     // Findings whose weight differs from the usual one, by the type of finding.
     std::map<std::string, Severity> severity;
@@ -479,7 +515,11 @@ public:
     const NetClass* classOf(int net) const;
     // The gap copper of this net keeps from other copper; between two nets the larger one counts.
     Coord clearanceOf(int net) const;
-    Coord clearanceBetween(int a, int b) const { return std::max(clearanceOf(a), clearanceOf(b)); }
+    Coord clearanceBetween(int a, int b) const;
+    // The widest clearance any rule of the board asks for: nothing further apart needs measuring.
+    Coord widestClearance() const;
+    // The diameter and drill of a new via of a net at a place: of the area with rules of its own there, else those of the net.
+    std::pair<Coord, Coord> viaSizeAt(int net, Point at) const;
     // The same at a place of the board: an area with rules of its own there has the say.
     Coord clearanceAt(int a, int b, Point where, int layer) const;
     // The gap to keep from a piece of copper of net `b` when laying copper of net `a`: the clearance
@@ -510,11 +550,16 @@ public:
     std::map<int, int> groupParents;
     int topGroup(int group) const;                       // the outermost group around it (itself when in none)
     bool inGroup(int itemGroup, int group) const;        // the item's group is `group` or lies in it
+    // The group an item is picked with while `entered` is open (as KiCad's Enter Group): the group just inside
+    // `entered` that holds it, 0 when it lies in `entered` directly (picked alone), and the outermost one
+    // when it lies outside `entered` (or `entered` is 0).
+    int groupWithin(int itemGroup, int entered) const;
     // Puts groups and loose footprints into one new group around them: the outermost groups of the
     // footprints given become its inner groups, footprints in none join it themselves. Returns its number.
-    int groupAround(const std::vector<int>& footprintIndices);
-    // Undoes the outermost level of a group: its inner groups stand alone again, what was in it directly
-    // is in no group. Returns how many things it touched.
+    // With `within` (an open group), the new group goes inside it and is made of the groups just inside it.
+    int groupAround(const std::vector<int>& footprintIndices, int within = 0);
+    // Undoes one level of a group: its inner groups and what was in it directly go to the group around it
+    // (none for an outermost one). Returns how many things it touched.
     int ungroupLevel(int group);
     // The tracks and vias between the footprints of a group join it: those that lie wholly within the
     // box around the pads of its footprints and are in no other group. Returns how many joined.
@@ -677,13 +722,18 @@ TrackSurround trackSurround(const Board& board, int copperLayer);
 // width of its own, the piece inside is that wide: the track is parted at the edge of the area.
 // Returns how many tracks were added (0 when a and b are one point).
 int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width = 0);
+// The pieces layTrack() lays, without laying them; `usual` is the width outside such areas.
+std::vector<Track> trackPieces(const Board& board, int net, int layer, Point a, Point b, Coord usual);
 // The impedance in ohms of a track of this width on a copper layer, from the build of the board:
 // a microstrip on an outer layer, a stripline on an inner one. 0 when it cannot be told (a board
 // of one layer, no such layer). An estimate by the usual formulas, as in the calculator.
-double trackImpedance(const Board& board, int copperLayer, Coord width);
+// With `coplanar` a track on an outer layer has ground poured that far from both its edges.
+double trackImpedance(const Board& board, int copperLayer, Coord width, Coord coplanar = 0);
 // The width a track on that layer needs for the impedance, to a micrometre; 0 when no width
 // between 0.02 and 20 mm gives it.
-Coord widthForImpedance(const Board& board, int copperLayer, double ohms);
+Coord widthForImpedance(const Board& board, int copperLayer, double ohms, Coord coplanar = 0);
+// The gap to the ground poured beside the tracks of a net, as its class asks; 0 when it has none.
+Coord coplanarGapOf(const Board& board, int net);
 // The impedance asked of a net by its class, 0 when none.
 double impedanceOf(const Board& board, int net);
 // The differential impedance in ohms of two tracks of this width side by side on a layer, the gap
@@ -711,16 +761,19 @@ bool arcOfPath(const std::vector<Point>& path, Point& centre, Coord& radius, boo
 // written over it in millimetres. Drawings only: see addLayerDimension() for one that follows.
 std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize = 1'000'000);
 // What a point of the board lies on, for an end of a dimension: a pad of a footprint (anywhere on it,
-// its corners too) or the middle of a footprint, else a corner of the outline, else a via, else a
-// track (the end keeps its share of the way along it), else nothing.
+// its corners too) or the middle of a footprint, else a via, else a track (the end keeps its share of the
+// way along it), else a corner of the outline or of a cutout, else a drawing of a footprint (the end holds on
+// to that footprint) or of the board - not of another dimension -, else nothing.
 DimensionEnd dimensionEndAt(const Board& board, Point point);
 // Draws a dimension between two points as one group of drawings. With `follow`, an end that lies on
 // a footprint or on a corner of the outline holds on to it. Returns how many drawings were made:
 // 0 when the two points are the same.
 int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize = 1'000'000, bool follow = true);
 // Draws anew the dimensions whose ends have moved with their footprint or with the outline. A
-// dimension moved as a whole keeps its ends and lies as far from them as it was moved; one that
-// was deleted, taken apart or changed in shape no longer follows. Called after every edit.
+// dimension moved, turned or mirrored as a whole keeps its ends, and its line goes to the side and
+// distance where its middle was put; one that was deleted, taken apart or changed in shape no longer
+// follows. An end on a via or track that is gone waits where it was and takes a via or track laid
+// anew there (as the router does when it rips up and lays a route again). Called after every edit.
 // Returns how many were drawn anew.
 int refreshLayerDimensions(Board& board);
 // Rotation of a pad on the board, degrees in [0, 360).

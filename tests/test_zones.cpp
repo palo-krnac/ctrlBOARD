@@ -610,4 +610,37 @@ TEST_CASE("A pour keeps its own clearance, overlapping pours go by priority, and
     CHECK(again.zones[0].name == "GND front");
     CHECK(again.zones[0].priority == 3);
     CHECK(again.zones[0].clearance == fromMm(0.4));
+
+    // Turned 45 degrees: the sides of the openings run diagonally; still within the rules, and kept in the file.
+    grid.zones[0].hatchAngle = 45;
+    fillZones(grid);
+    std::size_t diagonal = 0, square = 0;
+    for (const ZoneArea& area : zoneAreas(grid.zones[0])) {
+        for (const auto& hole : area.holes) {
+            for (std::size_t i = 0; i < hole.size(); ++i) {
+                const Vec2 d{static_cast<double>(hole[(i + 1) % hole.size()].x - hole[i].x), static_cast<double>(hole[(i + 1) % hole.size()].y - hole[i].y)};
+                if (std::hypot(d.x, d.y) < 2e5) continue;
+                if (std::abs(std::abs(d.x) - std::abs(d.y)) < 0.05 * std::hypot(d.x, d.y)) ++diagonal;
+                else if (std::abs(d.x) < 1e3 || std::abs(d.y) < 1e3) ++square;
+            }
+        }
+    }
+    CHECK(diagonal > 100);
+    CHECK(diagonal > 4 * square);
+    requireClean(grid);
+    CHECK(io::readBoard(io::writeBoard(grid)).zones[0].hatchAngle == 45);
+
+    // Its own clearance from the board edge, wider than the rules: the copper stays further in.
+    Board kept = poured();
+    const Coord rule = kept.rules.edgeClearance;
+    kept.zones[0].edgeClearance = rule + fromMm(1);
+    fillZones(kept);
+    CHECK(!covers(kept.zones[0], {rule + fromMm(0.5), fromMm(10)}));
+    CHECK(covers(kept.zones[0], {rule + fromMm(1.3), fromMm(10)}));
+    CHECK(io::readBoard(io::writeBoard(kept)).zones[0].edgeClearance == rule + fromMm(1));
+    // Narrower than the rules does not count: the rules always hold.
+    kept.zones[0].edgeClearance = 1;
+    fillZones(kept);
+    CHECK(covers(kept.zones[0], {rule + fromMm(0.3), fromMm(10)}));
+    CHECK(!covers(kept.zones[0], {rule / 2, fromMm(10)}));
 }

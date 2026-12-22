@@ -342,6 +342,11 @@ SchConnectivity flatNets(const Schematic& schematic) {
         const auto kb = std::make_pair(splitReference(sb.reference), splitReference(sb.symbol.pins[pins[b].pin].number));
         return ka < kb;
     };
+    std::map<int, std::vector<int>> wiresOf;
+    std::map<int, std::vector<Point>> placesOf;
+    for (int w = 0; w < wireCount; ++w) wiresOf[findRoot(parent, wireAt(w))].push_back(w);
+    for (int p = 0; p < pinCount; ++p) placesOf[findRoot(parent, p)].push_back(pins[p].at);
+    for (int l = 0; l < labelCount; ++l) placesOf[findRoot(parent, labelAt(l))].push_back(schematic.labels[l].at);
     for (auto& [root, group] : groups) {
         if (group.realPins.empty()) {
             continue;
@@ -362,6 +367,8 @@ SchConnectivity flatNets(const Schematic& schematic) {
             continue;
         }
         SchNet net;
+        net.wires = wiresOf[root];
+        net.places = placesOf[root];
         if (!group.names.empty()) {
             net.name = *group.names.begin();
             if (group.names.size() > 1) {
@@ -1082,6 +1089,47 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
     }
     result.problems.insert(result.problems.end(), ownProblems.begin(), ownProblems.end());
     globalNameProblems(schematic, result.problems);
+    return result;
+}
+
+std::vector<SchNetOnSheet> netsOnSheet(const Schematic& root, const std::vector<int>& path) { return netsOnSheet(root, path, findSchematicNets(root)); }
+
+std::vector<SchNetOnSheet> netsOnSheet(const Schematic& root, const std::vector<int>& path, const SchConnectivity& known) {
+    std::vector<SchNetOnSheet> result;
+    const Schematic* sheet = root.sheetAt(path);
+    if (!sheet) return result;
+    // The sheets lie one after another in the flat drawing, in the order of sheetPaths(): so do their wires.
+    int number = 0, firstWire = 0;
+    for (const std::vector<int>& other : sheetPaths(root)) {
+        if (other == path) break;
+        firstWire += static_cast<int>(root.sheetAt(other)->wires.size());
+        ++number;
+    }
+    const Coord shift = number * kSheetPitch;
+    std::map<std::pair<Coord, Coord>, std::vector<std::pair<int, int>>> pinsAt;
+    for (std::size_t i = 0; i < sheet->symbols.size(); ++i) {
+        for (std::size_t p = 0; p < sheet->symbols[i].symbol.pins.size(); ++p) {
+            const Point at = pinPosition(sheet->symbols[i], sheet->symbols[i].symbol.pins[p]);
+            pinsAt[{at.x + shift, at.y}].push_back({static_cast<int>(i), static_cast<int>(p)});
+        }
+    }
+    std::map<std::pair<Coord, Coord>, std::vector<int>> labelsAt;
+    for (std::size_t i = 0; i < sheet->labels.size(); ++i) labelsAt[{sheet->labels[i].at.x + shift, sheet->labels[i].at.y}].push_back(static_cast<int>(i));
+    for (const SchNet& net : known.nets) {
+        SchNetOnSheet here;
+        here.name = net.name;
+        here.pins = net.pins;
+        for (int wire : net.wires) {
+            if (wire >= firstWire && wire < firstWire + static_cast<int>(sheet->wires.size())) here.wires.push_back(wire - firstWire);
+        }
+        std::set<std::pair<Coord, Coord>> seen;
+        for (Point at : net.places) {
+            if (!seen.insert({at.x, at.y}).second) continue;
+            if (const auto found = pinsAt.find({at.x, at.y}); found != pinsAt.end()) here.symbolPins.insert(here.symbolPins.end(), found->second.begin(), found->second.end());
+            if (const auto found = labelsAt.find({at.x, at.y}); found != labelsAt.end()) here.labels.insert(here.labels.end(), found->second.begin(), found->second.end());
+        }
+        result.push_back(std::move(here));
+    }
     return result;
 }
 
