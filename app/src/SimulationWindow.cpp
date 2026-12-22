@@ -28,7 +28,9 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <stdexcept>
 #include <limits>
+#include <map>
 
 #include "Theme.h"
 
@@ -38,6 +40,7 @@ using ctrlboard::io::SimResult;
 namespace {
 
 // Colours of the curves, one after the other.
+constexpr int kMostLines = 16;   // of values in a box over the curves
 const QColor kCurves[] = {QColor(0x2f, 0x80, 0xed), QColor(0xe0, 0x40, 0x3a), QColor(0x22, 0x9a, 0x4a), QColor(0xd9, 0x8b, 0x1c),
                           QColor(0x8e, 0x4f, 0xd6), QColor(0x18, 0xa5, 0xa5), QColor(0xc2, 0x3b, 0x8c), QColor(0x6b, 0x72, 0x80)};
 
@@ -179,7 +182,13 @@ QStringList SimulationPlot::cursorLines() const {
         if (!m_result.names.empty() && m_result.names[0] == "time" && dx != 0) head += QStringLiteral("   1/Δ %1").arg(engineering(1 / std::abs(dx), QStringLiteral("Hz")));
     }
     lines << head;
+    const bool several = spread();
     for (int c = 0; c + 1 < static_cast<int>(m_result.names.size()); ++c) {
+        if (several && !nominal(c)) continue;   // of Monte Carlo the nominal run
+        if (lines.size() > kMostLines) {
+            lines << QStringLiteral("…");
+            break;
+        }
         const QString unit = yUnitOf(c);
         QString line = QString::fromStdString(m_result.names[static_cast<std::size_t>(c + 1)]) + QStringLiteral(":");
         const double a = valueAt(c, m_cursorA), b = valueAt(c, m_cursorB);
@@ -235,6 +244,34 @@ std::vector<std::pair<std::vector<double>, std::vector<double>>> SimulationPlot:
     return all;
 }
 
+bool SimulationPlot::nominal(int c) const {
+    const std::size_t at = static_cast<std::size_t>(c + 1);
+    return at < m_result.names.size() && QString::fromStdString(m_result.names[at]).endsWith(QStringLiteral(" [nominal]"));
+}
+
+bool SimulationPlot::spread() const {
+    for (int c = 0; c + 1 < static_cast<int>(m_result.names.size()); ++c) {
+        if (nominal(c)) return true;
+    }
+    return false;
+}
+
+QString SimulationPlot::probeOf(int c) const {
+    const QString name = QString::fromStdString(m_result.names[static_cast<std::size_t>(c + 1)]);
+    const auto run = name.lastIndexOf(QStringLiteral(" ["));
+    return run < 0 ? name : name.left(run);
+}
+
+std::pair<double, double> SimulationPlot::spreadAt(int c, double x) const {
+    double low = 1e300, high = -1e300;
+    const QString probe = probeOf(c);
+    for (int k = 0; k + 1 < static_cast<int>(m_result.names.size()); ++k) {
+        const double y = probeOf(k) == probe ? valueAt(k, x) : std::numeric_limits<double>::quiet_NaN();
+        if (std::isfinite(y)) low = std::min(low, y), high = std::max(high, y);
+    }
+    return {low, high};
+}
+
 void SimulationPlot::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
@@ -254,6 +291,13 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
     grid.setAlpha(40);
     painter.setFont(QFont(font().family(), 8));
     const QString xUnit = unitOf(m_result.names[0]);
+    // Monte Carlo: a colour for each probe, not for each run.
+    const bool several = spread();
+    QStringList probes;
+    for (int c = 0; several && c < static_cast<int>(all.size()); ++c) {
+        if (!probes.contains(probeOf(c))) probes << probeOf(c);
+    }
+    const auto colourOf = [&](int c) { return QColor(kCurves[(several ? static_cast<int>(probes.indexOf(probeOf(c))) : c) % 8]); };
     const std::vector<std::vector<int>> groups = panes();
     const double gap = groups.size() > 1 ? 10 : 0;
     const double paneHeight = (area.height() - gap * static_cast<double>(groups.size() - 1)) / static_cast<double>(groups.size());
@@ -302,7 +346,9 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
                 painter.drawLine(QPointF(sx(x), pane.top()), QPointF(sx(x), pane.bottom()));
                 if (lowest) {
                     painter.setPen(Theme::foreground());
-                    painter.drawText(QRectF(sx(x) - 40, pane.bottom() + 4, 80, 16), Qt::AlignCenter, engineering(x, xUnit));
+                    const QString text = engineering(x, xUnit);
+                    const double wide = painter.fontMetrics().horizontalAdvance(text) + 2.0;   // the last one stays inside the window
+                    painter.drawText(QRectF(std::min(sx(x) - wide / 2, width() - wide), pane.bottom() + 4, wide, 16), Qt::AlignCenter, text);
                 }
             }
         }
@@ -311,7 +357,9 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
         // Its curves.
         painter.save();
         painter.setClipRect(pane.adjusted(-1, -1, 1, 1));
-        for (int c : groups[g]) {
+        std::vector<int> order = groups[g];
+        std::stable_partition(order.begin(), order.end(), [&](int c) { return !nominal(c); });   // the nominal run over the others
+        for (int c : order) {
             const auto& [xs, values] = all[static_cast<std::size_t>(c)];
             QPainterPath path;
             bool started = false;
@@ -321,7 +369,10 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
                 const QPointF p(sx(toX(xs[i])), sy(y));
                 if (started) path.lineTo(p); else path.moveTo(p), started = true;
             }
-            painter.setPen(QPen(kCurves[c % 8], 1.8));
+            QColor colour = colourOf(c);
+            const bool pale = several && !nominal(c);
+            if (pale) colour.setAlpha(70);
+            painter.setPen(QPen(colour, pale ? 1.0 : several ? 2.4 : 1.8));
             painter.drawPath(path);
         }
         painter.restore();
@@ -329,10 +380,23 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
     // The names in their colours, under the graphs.
     double lx = area.left();
     for (std::size_t c = 0; c < all.size(); ++c) {
-        painter.setPen(QPen(kCurves[c % 8], 3));
+        if (several && !nominal(static_cast<int>(c))) continue;
+        QString name = QString::fromStdString(m_result.names[c + 1]);
+        if (several) {
+            int runs = 0;
+            for (int k = 0; k < static_cast<int>(all.size()); ++k) runs += probeOf(k) == probeOf(static_cast<int>(c)) ? 1 : 0;
+            name = tr("%1: nominal over %2 runs").arg(probeOf(static_cast<int>(c))).arg(runs);
+        }
+        painter.setPen(Theme::foreground());
+        // Names that find no room are counted instead of being cut off.
+        const bool last = c + 1 == all.size();
+        if (lx + 30 + painter.fontMetrics().horizontalAdvance(name) > width() - (last ? 0 : 40)) {
+            if (!several) painter.drawText(QPointF(lx, height() - 6), QStringLiteral("+%1").arg(all.size() - c));
+            break;
+        }
+        painter.setPen(QPen(colourOf(static_cast<int>(c)), 3));
         painter.drawLine(QPointF(lx, height() - 10), QPointF(lx + 14, height() - 10));
         painter.setPen(Theme::foreground());
-        const QString name = QString::fromStdString(m_result.names[c + 1]);
         painter.drawText(QPointF(lx + 18, height() - 6), name);
         lx += 30 + painter.fontMetrics().horizontalAdvance(name);
     }
@@ -370,9 +434,20 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
         painter.drawLine(QPointF(m_mouseX, area.top()), QPointF(m_mouseX, area.bottom()));
         QStringList lines{engineering(x, xUnit)};
         for (std::size_t c = 0; c < all.size(); ++c) {
+            if (several && !nominal(static_cast<int>(c))) continue;
+            if (lines.size() > kMostLines) {
+                lines << QStringLiteral("…");
+                break;
+            }
             const QString yUnit = m_result.complex ? (m_phase ? QStringLiteral("°") : QStringLiteral("dB")) : unitOf(m_result.names[c + 1]);
             const double y = valueAt(static_cast<int>(c), x);
-            lines << QString::fromStdString(m_result.names[c + 1]) + QStringLiteral(" = ") + (m_result.complex ? QString::number(y, 'f', 2) + yUnit : engineering(y, yUnit));
+            const auto written = [&](double v) { return m_result.complex ? QString::number(v, 'f', 2) + yUnit : engineering(v, yUnit); };
+            QString line = (several ? probeOf(static_cast<int>(c)) : QString::fromStdString(m_result.names[c + 1])) + QStringLiteral(" = ") + written(y);
+            if (several) {
+                const auto [low, high] = spreadAt(static_cast<int>(c), x);
+                line += QStringLiteral("  (%1 … %2)").arg(written(low), written(high));
+            }
+            lines << line;
         }
         if (measured.isEmpty()) box(lines.join(QLatin1Char('\n')), m_mouseX, nextTop);
     }
@@ -470,6 +545,73 @@ SimulationWindow::SimulationWindow(ctrlboard::mcp::Session& session, QWidget* pa
     m_pick->setToolTip(tr("While it is on, a net name or a part clicked on the schematic becomes a probe: the net, the nets of the part's pins, "
                           "and the current of a source"));
     column->addWidget(m_pick);
+    // Several runs: one part through values, or every R, C and L within its tolerance (Monte Carlo).
+    {
+        auto* runForm = new QFormLayout;
+        m_runs = new QComboBox(left);
+        m_runs->setObjectName(QStringLiteral("runs"));
+        m_runs->addItem(tr("One run"));
+        m_runs->addItem(tr("A part through values"));
+        m_runs->addItem(tr("Monte Carlo"));
+        runForm->addRow(tr("Runs"), m_runs);
+        column->addLayout(runForm);
+        m_runSettings = new QStackedWidget(left);
+        m_runSettings->addWidget(new QWidget(m_runSettings));
+        {
+            auto* page = new QWidget(m_runSettings);
+            auto* f = new QFormLayout(page);
+            f->setContentsMargins(0, 0, 0, 0);
+            m_sweepPart = new QComboBox(page);
+            m_sweepPart->setObjectName(QStringLiteral("sweepPart"));
+            m_sweepPart->setEditable(true);
+            f->addRow(tr("Part"), m_sweepPart);
+            m_sweepStart = field(f, tr("From"), "sweepStart", QStringLiteral("1k"), numberHint);
+            m_sweepStop = field(f, tr("To"), "sweepStop", QStringLiteral("10k"), numberHint);
+            m_sweepStep = field(f, tr("Step"), "sweepStep", QStringLiteral("1k"), numberHint);
+            m_sweepDecade = new QSpinBox(page);
+            m_sweepDecade->setObjectName(QStringLiteral("sweepDecade"));
+            m_sweepDecade->setRange(0, 50);
+            m_sweepDecade->setSpecialValueText(tr("by the step"));
+            m_sweepDecade->setToolTip(tr("Values in each decade instead of by the step, for a value swept over several decades"));
+            f->addRow(tr("Per decade"), m_sweepDecade);
+            m_runSettings->addWidget(page);
+        }
+        {
+            auto* page = new QWidget(m_runSettings);
+            auto* f = new QFormLayout(page);
+            f->setContentsMargins(0, 0, 0, 0);
+            m_mcRuns = new QSpinBox(page);
+            m_mcRuns->setObjectName(QStringLiteral("mcRuns"));
+            m_mcRuns->setRange(2, 200);
+            m_mcRuns->setValue(20);
+            f->addRow(tr("Runs"), m_mcRuns);
+            m_mcTolerance = new QDoubleSpinBox(page);
+            m_mcTolerance->setObjectName(QStringLiteral("mcTolerance"));
+            m_mcTolerance->setRange(0, 50);
+            m_mcTolerance->setDecimals(2);
+            m_mcTolerance->setValue(5);
+            m_mcTolerance->setSuffix(QStringLiteral(" %"));
+            m_mcTolerance->setToolTip(tr("For parts without a field \"tolerance\" (1%, 0.1%)"));
+            f->addRow(tr("Tolerance"), m_mcTolerance);
+            m_mcGaussian = new QCheckBox(tr("Normal spread (3 sigma at the tolerance)"), page);
+            m_mcGaussian->setObjectName(QStringLiteral("mcGaussian"));
+            f->addRow(m_mcGaussian);
+            m_mcSeed = new QSpinBox(page);
+            m_mcSeed->setObjectName(QStringLiteral("mcSeed"));
+            m_mcSeed->setRange(0, 1000000);
+            m_mcSeed->setValue(1);
+            m_mcSeed->setToolTip(tr("The same number gives the same values again"));
+            f->addRow(tr("Seed"), m_mcSeed);
+            m_runSettings->addWidget(page);
+        }
+        column->addWidget(m_runSettings);
+        connect(m_runs, &QComboBox::currentIndexChanged, m_runSettings, &QStackedWidget::setCurrentIndex);
+        auto* models = new QPushButton(tr("SPICE Model from the Library..."), left);
+        models->setObjectName(QStringLiteral("models"));
+        models->setToolTip(tr("Gives a diode, LED, transistor, MOSFET or op-amp of the schematic a model the program knows"));
+        connect(models, &QPushButton::clicked, this, [this] { chooseModel(); });
+        column->addWidget(models);
+    }
     auto* programRow = new QHBoxLayout;
     m_program = new QLineEdit(QSettings().value(QStringLiteral("simulation/ngspice"), QString::fromStdString(ctrlboard::io::findNgspice())).toString(), left);
     m_program->setObjectName(QStringLiteral("ngspice"));
@@ -594,6 +736,95 @@ void SimulationWindow::refreshNets() {
         if ((first == 'V' || first == 'I') && m_source->findText(QString::fromStdString(symbol.reference)) < 0) m_source->addItem(QString::fromStdString(symbol.reference));
     }
     if (!source.isEmpty()) m_source->setCurrentText(source);
+    // Every part can be swept.
+    const QString part = m_sweepPart->currentText();
+    m_sweepPart->clear();
+    for (const auto& symbol : ctrlboard::core::flattenSchematic(m_session.board.schematic).symbols) {
+        if (symbol.reference.empty() || symbol.reference.front() == '#' || symbol.symbol.power) continue;
+        if (m_sweepPart->findText(QString::fromStdString(symbol.reference)) < 0) m_sweepPart->addItem(QString::fromStdString(symbol.reference));
+    }
+    if (!part.isEmpty()) m_sweepPart->setCurrentText(part);
+}
+
+std::vector<ctrlboard::io::SimRun> SimulationWindow::runs() const {
+    if (m_runs->currentIndex() == 1) {
+        const auto read = [](const QLineEdit* edit) {
+            double value = 0;
+            if (!ctrlboard::io::spiceNumber(edit->text().toStdString(), value)) throw std::invalid_argument(tr("%1 is no number").arg(edit->text()).toStdString());
+            return value;
+        };
+        return ctrlboard::io::parameterSweep(m_sweepPart->currentText().trimmed().toStdString(), read(m_sweepStart), read(m_sweepStop),
+                                             m_sweepDecade->value() > 0 ? 0 : read(m_sweepStep), m_sweepDecade->value());
+    }
+    if (m_runs->currentIndex() == 2) {
+        return ctrlboard::io::monteCarlo(m_session.board.schematic, m_mcRuns->value(), m_mcTolerance->value() / 100.0, static_cast<unsigned>(m_mcSeed->value()),
+                                         m_mcGaussian->isChecked());
+    }
+    return {};
+}
+
+bool SimulationWindow::giveModel(const std::string& reference, const std::string& name) {
+    const ctrlboard::io::SpiceLibraryModel* model = ctrlboard::io::findSpiceModel(name);
+    if (!model) return false;
+    bool found = false;
+    const std::function<void(const ctrlboard::core::Schematic&)> look = [&](const ctrlboard::core::Schematic& sheet) {
+        for (const auto& symbol : sheet.symbols) found = found || symbol.reference == reference;
+        for (const auto& child : sheet.children) look(child);
+    };
+    look(m_session.board.schematic);
+    if (!found) return false;
+    m_session.checkpoint();
+    const std::function<void(ctrlboard::core::Schematic&)> give = [&](ctrlboard::core::Schematic& sheet) {
+        for (auto& symbol : sheet.symbols) {
+            if (symbol.reference == reference) ctrlboard::io::useSpiceModel(symbol, *model);
+        }
+        for (auto& child : sheet.children) give(child);
+    };
+    give(m_session.board.schematic);
+    m_session.notify();
+    m_status->setText(tr("%1 has the model %2 now.").arg(QString::fromStdString(reference), QString::fromStdString(name)));
+    return true;
+}
+
+void SimulationWindow::chooseModel(const QString& reference) {
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("modelDialog"));
+    dialog.setWindowTitle(tr("SPICE Model from the Library"));
+    auto* form = new QFormLayout(&dialog);
+    auto* part = new QComboBox(&dialog);
+    part->setObjectName(QStringLiteral("modelPart"));
+    part->setEditable(true);
+    for (const auto& symbol : ctrlboard::core::flattenSchematic(m_session.board.schematic).symbols) {
+        if (symbol.reference.empty() || symbol.reference.front() == '#' || symbol.symbol.power) continue;
+        if (part->findText(QString::fromStdString(symbol.reference)) < 0) part->addItem(QString::fromStdString(symbol.reference));
+    }
+    if (!reference.isEmpty()) part->setCurrentText(reference);
+    form->addRow(tr("Part"), part);
+    auto* list = new QListWidget(&dialog);
+    list->setObjectName(QStringLiteral("modelList"));
+    // What each is, in the language of the program.
+    const std::map<std::string, QString> kinds = {{"diode", tr("diode")}, {"Schottky diode", tr("Schottky diode")}, {"LED", tr("LED")},
+                                                  {"Zener diode", tr("Zener diode")}, {"NPN transistor", tr("NPN transistor")},
+                                                  {"PNP transistor", tr("PNP transistor")}, {"N-channel MOSFET", tr("N-channel MOSFET")},
+                                                  {"P-channel MOSFET", tr("P-channel MOSFET")}, {"op-amp", tr("op-amp")}};
+    for (const auto& model : ctrlboard::io::spiceLibrary()) {
+        const auto kind = kinds.find(model.kind);
+        auto* item = new QListWidgetItem(QStringLiteral("%1  —  %2, %3").arg(QString::fromStdString(model.name), kind == kinds.end() ? QString::fromStdString(model.kind) : kind->second,
+                                                                              QString::fromStdString(model.rating)), list);
+        item->setData(Qt::UserRole, QString::fromStdString(model.name));
+    }
+    list->setCurrentRow(0);
+    list->setMinimumWidth(520);
+    form->addRow(tr("Model"), list);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(list, &QListWidget::itemDoubleClicked, &dialog, &QDialog::accept);
+    form->addRow(buttons);
+    if (dialog.exec() != QDialog::Accepted || !list->currentItem()) return;
+    if (!giveModel(part->currentText().trimmed().toStdString(), list->currentItem()->data(Qt::UserRole).toString().toStdString())) {
+        m_status->setText(tr("There is no part %1 on the schematic.").arg(part->currentText()));
+    }
 }
 
 SimAnalysis SimulationWindow::analysis() const {
@@ -647,8 +878,17 @@ bool SimulationWindow::run() {
     }
     QSettings().setValue(QStringLiteral("simulation/ngspice"), m_program->text());
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    m_result = ctrlboard::io::runSimulation(m_session.board.schematic, wanted, wanted.kind == SimAnalysis::Kind::Op ? std::vector<std::string>{} : probes(),
-                                            m_program->text().trimmed().toStdString(), m_session.board.name);
+    std::vector<ctrlboard::io::SimRun> several;
+    try {
+        several = runs();
+    } catch (const std::invalid_argument& wrong) {
+        QApplication::restoreOverrideCursor();
+        m_status->setText(QString::fromStdString(wrong.what()));
+        return false;
+    }
+    const std::vector<std::string> looked = wanted.kind == SimAnalysis::Kind::Op ? std::vector<std::string>{} : probes();
+    m_result = several.empty() ? ctrlboard::io::runSimulation(m_session.board.schematic, wanted, looked, m_program->text().trimmed().toStdString(), m_session.board.name)
+                               : ctrlboard::io::runSimulations(m_session.board.schematic, wanted, looked, several, m_program->text().trimmed().toStdString(), m_session.board.name);
     QApplication::restoreOverrideCursor();
     if (!m_result.error.empty()) {
         // The lines of ngspice that tell what went wrong.

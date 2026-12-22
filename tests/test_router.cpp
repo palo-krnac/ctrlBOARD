@@ -877,11 +877,152 @@ TEST_CASE("A track leaves a pad narrowed when its neighbours leave no room for i
     // and not when the narrow piece would have to be longer than allowed.
     REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, false, false).found);
     REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false, fromMm(0.5)).found);
+    // A width and a length of their own in the rules, the width never under the narrowest track.
+    REQUIRE(route::neckDown(board, mid, 0, pad, far, true, false).width == board.rules.minTrackWidth);
+    const Coord narrowest = board.rules.minTrackWidth;
+    board.rules.neckWidth = narrowest + fromMm(0.02);
+    REQUIRE(route::neckDown(board, mid, 0, pad, far, true, false).width == narrowest + fromMm(0.02));
+    board.rules.neckWidth = narrowest / 2;
+    REQUIRE(route::neckDown(board, mid, 0, pad, far, true, false).width == narrowest);
+    board.rules.neckLength = fromMm(0.2);
+    REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false).found);
+    REQUIRE(io::readBoard(io::writeBoard(board)).rules == board.rules);
+    board.rules.neckWidth = board.rules.neckLength = 0;
     board.rules.minTrackWidth = fromMm(0.6);
     REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false).found);
     board.rules.minTrackWidth = fromMm(0.1);
     board.rules.trackWidth = fromMm(0.1);
     REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false).found);
+}
+
+TEST_CASE("The autorouter keeps to the track width and the vias of an area with its own rules") {
+    // Two rows of pads leave a gap only a narrow track fits through; an area there asks for one.
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    board.rules.trackWidth = fromMm(0.6);
+    board.rules.clearance = fromMm(0.2);
+    board.rules.minTrackWidth = fromMm(0.1);
+    const int net = board.addNet("SIG"), below = board.addNet("BELOW"), above = board.addNet("ABOVE");
+    const auto part = [&](const std::string& name, int of, double x, double y, double w, double h) {
+        Footprint footprint;
+        footprint.reference = name;
+        footprint.position = {fromMm(x), fromMm(y)};
+        Pad pad;
+        pad.name = "1";
+        pad.net = of;
+        pad.width = fromMm(w);
+        pad.height = fromMm(h);
+        pad.type = PadType::ThroughHole;   // on both layers: there is no other way round
+        pad.drill = fromMm(0.8);
+        footprint.pads = {pad};
+        board.footprints.push_back(footprint);
+    };
+    part("J1", net, 5, 10, 1.5, 1.5);
+    part("J2", net, 35, 10, 1.5, 1.5);
+    part("W1", below, 20, 5, 2, 8.8);      // up to y = 9.4 and, with the next, a gap of 0.8 mm
+    part("W2", above, 20, 14.8, 2, 9.2);   // from y = 10.2
+    Board closed = board;
+    CHECK(route::autoroute(closed).routed == 0);
+    board.ruleAreas.push_back({"tight", -1, {{fromMm(17), fromMm(7)}, {fromMm(23), fromMm(7)}, {fromMm(23), fromMm(13)}, {fromMm(17), fromMm(13)}}, 0, 0, fromMm(0.25)});
+    Board routed = board;
+    CHECK(route::autoroute(routed).routed == 1);
+    for (const Track& track : routed.tracks) {
+        const bool inside = track.a.x >= fromMm(17) && track.a.x <= fromMm(23) && track.b.x >= fromMm(17) && track.b.x <= fromMm(23);
+        INFO(toMm(track.a.x) << "," << toMm(track.a.y) << " - " << toMm(track.b.x) << "," << toMm(track.b.y));
+        CHECK(track.width == (inside ? fromMm(0.25) : fromMm(0.6)));
+    }
+    for (const drc::Violation& violation : drc::check(routed).violations) {
+        INFO(violation.message);
+        CHECK(violation.severity != Severity::Error);
+    }
+    // Vias: a net whose ends are on two faces goes through one inside the area, of its size.
+    Board faces;
+    faces.setRectangularOutline(fromMm(30), fromMm(20));
+    const int down = faces.addNet("DOWN");
+    for (const auto& [name, x, side] : {std::tuple{"A", 5.0, Side::Front}, std::tuple{"B", 25.0, Side::Back}}) {
+        Footprint footprint;
+        footprint.reference = name;
+        footprint.position = {fromMm(x), fromMm(10)};
+        footprint.side = side;
+        Pad pad;
+        pad.name = "1";
+        pad.net = down;
+        pad.width = pad.height = fromMm(1);
+        footprint.pads = {pad};
+        faces.footprints.push_back(footprint);
+    }
+    RuleArea small;
+    small.outline = {{fromMm(0), fromMm(0)}, {fromMm(30), fromMm(0)}, {fromMm(30), fromMm(20)}, {fromMm(0), fromMm(20)}};
+    small.viaDiameter = fromMm(0.45);
+    small.viaDrill = fromMm(0.2);
+    faces.ruleAreas.push_back(small);
+    CHECK(route::autoroute(faces).routed == 1);
+    REQUIRE(faces.vias.size() == 1);
+    CHECK(faces.vias[0].diameter == fromMm(0.45));
+    CHECK(faces.vias[0].drill == fromMm(0.2));
+    const Board loaded = io::readBoard(io::writeBoard(faces));
+    CHECK(loaded.ruleAreas == faces.ruleAreas);
+}
+
+TEST_CASE("Clearances between two sides stand in place of those of the classes, for the check, the pours and the routers") {
+    std::vector<PairClearance> rules;
+    std::string problem;
+    int line = 0;
+    REQUIRE(parsePairClearances("# mains\nHV_* : * = 2,5 mm\n@FAST : CS# = 0.125  # tight\n\n", rules, &problem, &line));
+    REQUIRE(rules.size() == 2);
+    CHECK(rules[0] == PairClearance{"HV_*", "*", fromMm(2.5)});
+    CHECK(rules[1] == PairClearance{"@FAST", "CS#", fromMm(0.125)});
+    CHECK(pairClearanceText(rules) == "HV_* : * = 2.5\n@FAST : CS# = 0.125\n");
+    std::vector<PairClearance> again;
+    REQUIRE(parsePairClearances(pairClearanceText(rules), again));
+    CHECK(again == rules);
+    for (const char* bad : {"A : B", "A = 2", " : B = 2", "A : B = 0", "A : B = -1", "A : B = x", "A : B = 1.2.3"}) {
+        CHECK_FALSE(parsePairClearances(std::string("OK : OK = 1\n") + bad, again, &problem, &line));
+        CHECK(line == 2);
+        CHECK(again == rules);   // left as it was
+    }
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    const int hv = board.addNet("HV_L"), hv2 = board.addNet("HV_N"), sig = board.addNet("SIG"), cs = board.addNet("CS#");
+    NetClass fast;
+    fast.name = "FAST";
+    fast.patterns = {"SIG"};
+    fast.clearance = fromMm(0.3);
+    board.rules.classes.push_back(fast);
+    board.rules.pairClearances = {{"HV_*", "HV_*", fromMm(1)}, rules[0], rules[1]};
+    CHECK(board.clearanceBetween(hv, hv2) == fromMm(1));
+    CHECK(board.clearanceBetween(sig, hv) == fromMm(2.5));
+    CHECK(board.clearanceBetween(hv, sig) == fromMm(2.5));
+    CHECK(board.clearanceBetween(sig, cs) == fromMm(0.125));   // tighter than its class
+    CHECK(board.widestClearance() == fromMm(2.5));
+    // The check, 1 mm apart: too near for the mains, fine between the others.
+    board.tracks.push_back({hv, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}, fromMm(0.2)});
+    board.tracks.push_back({sig, 0, {fromMm(5), fromMm(11.2)}, {fromMm(35), fromMm(11.2)}, fromMm(0.2)});
+    board.tracks.push_back({cs, 0, {fromMm(5), fromMm(11.6)}, {fromMm(35), fromMm(11.6)}, fromMm(0.2)});
+    int near = 0;
+    for (const drc::Violation& violation : drc::check(board).violations) near += violation.type == "clearance";
+    CHECK(near == 2);
+    CHECK_FALSE(route::trackIsClear(board, sig, 0, {fromMm(5), fromMm(8)}, {fromMm(35), fromMm(8)}, fromMm(0.2)));
+    CHECK(route::trackIsClear(board, sig, 0, {fromMm(5), fromMm(7.2)}, {fromMm(35), fromMm(7.2)}, fromMm(0.2)));
+    // A net routed by itself goes round at that distance.
+    Board routed = board;
+    routed.tracks.resize(1);
+    routed.tracks[0] = {hv, 0, {fromMm(20), fromMm(5)}, {fromMm(20), fromMm(15)}, fromMm(0.4), true};
+    routed.rules.layerUse = {};
+    for (const auto& [name, x] : {std::pair{"A", 5.0}, std::pair{"B", 35.0}}) {
+        Footprint footprint;
+        footprint.reference = name;
+        footprint.position = {fromMm(x), fromMm(10)};
+        Pad pad;
+        pad.name = "1";
+        pad.net = sig;
+        pad.width = pad.height = fromMm(1);
+        footprint.pads = {pad};
+        routed.footprints.push_back(footprint);
+    }
+    CHECK(route::autoroute(routed).routed == 1);
+    for (const drc::Violation& violation : drc::check(routed).violations) CHECK(violation.type != "clearance");
+    CHECK(io::readBoard(io::writeBoard(board)).rules == board.rules);
 }
 
 TEST_CASE("Routers use the tighter clearance of an area for copper wholly inside it") {
@@ -1494,6 +1635,106 @@ TEST_CASE("A laid track is dragged across itself: its neighbours slide along, a 
     CHECK_FALSE(route::dragTrack(board, 1, {0, fromMm(2)}).ok);
 }
 
+TEST_CASE("An arc track is dragged by its middle, follows a dragged corner, and a pushed run keeps its arcs") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    const auto clean = [](const Board& checked) {
+        for (const drc::Violation& violation : drc::check(checked).violations) {
+            INFO(violation.message);
+            CHECK(violation.type != "clearance");
+            CHECK(violation.type != "short");
+        }
+    };
+    // A: straight, an arc, straight.
+    board.tracks.push_back({a, 0, {fromMm(5), fromMm(10)}, {fromMm(10), fromMm(10)}, fromMm(0.25)});
+    Track arc{a, 0, {fromMm(10), fromMm(10)}, {fromMm(20), fromMm(10)}, fromMm(0.25)};
+    arc.bow = fromMm(2);
+    arc.id = 7;
+    board.tracks.push_back(arc);
+    board.tracks.push_back({a, 0, {fromMm(20), fromMm(10)}, {fromMm(25), fromMm(10)}, fromMm(0.25)});
+    const Point middle = arcMiddle(arc.a, arc.b, arc.bow);
+    // Dragged by its middle 1 mm further out: its ends stay, it bows out 3 mm.
+    const Coord sign = middle.y > fromMm(10) ? 1 : -1;
+    route::Drag drag = route::dragTrack(board, 1, {fromMm(0.3), sign * fromMm(1)});
+    REQUIRE(drag.ok);
+    const Track& bent = drag.tracks.back();
+    CHECK(bent.a == arc.a);
+    CHECK(bent.b == arc.b);
+    CHECK(std::abs(bent.bow) == fromMm(3));
+    CHECK(bent.id == 7);
+    CHECK(drag.tracks.size() == board.tracks.size());
+    // Dragged across to the other side: it bows the other way; never past a half circle.
+    drag = route::dragTrack(board, 1, {0, -sign * fromMm(3)});
+    REQUIRE(drag.ok);
+    CHECK((drag.tracks.back().bow > 0) != (arc.bow > 0));
+    drag = route::dragTrack(board, 1, {0, sign * fromMm(30)});
+    REQUIRE(drag.ok);
+    CHECK(std::abs(drag.tracks.back().bow) == fromMm(5));
+    // The corner between the first straight track and the arc dragged: the arc stretches with its bow, no bend.
+    drag = route::dragCorner(board, 0, true, {fromMm(9), fromMm(12)});
+    REQUIRE(drag.ok);
+    {
+        const auto found = std::find_if(drag.tracks.begin(), drag.tracks.end(), [&](const Track& t) { return t.bow != 0; });
+        REQUIRE(found != drag.tracks.end());
+        CHECK(found->a == Point{fromMm(9), fromMm(12)});
+        CHECK(found->b == arc.b);
+        CHECK(found->bow == arc.bow);
+        CHECK(drag.tracks.size() == board.tracks.size() + 1);   // the straight one takes a bend, the arc none
+    }
+    // B runs past the arc; a track of A laid near it pushes B, and B's arc away from the push stays an arc.
+    Board pushed;
+    pushed.setRectangularOutline(fromMm(60), fromMm(40));
+    const int p = pushed.addNet("P"), q = pushed.addNet("Q");
+    pushed.tracks.push_back({q, 0, {fromMm(5), fromMm(20)}, {fromMm(20), fromMm(20)}, fromMm(0.25)});
+    Track far{q, 0, {fromMm(20), fromMm(20)}, {fromMm(30), fromMm(20)}, fromMm(0.25)};
+    far.bow = fromMm(2);
+    pushed.tracks.push_back(far);
+    pushed.tracks.push_back({q, 0, {fromMm(30), fromMm(20)}, {fromMm(45), fromMm(20)}, fromMm(0.25)});
+    const route::Shove shove = route::shoveTracks(pushed, p, 0, {fromMm(8), fromMm(19.6)}, {fromMm(14), fromMm(19.6)}, fromMm(0.25));
+    REQUIRE(shove.ok);
+    CHECK(shove.moved >= 1);
+    const auto arcs = std::count_if(shove.tracks.begin(), shove.tracks.end(), [&](const Track& t) { return t.net == q && t.bow == far.bow; });
+    CHECK(arcs == 1);
+    Board after = pushed;
+    after.tracks = shove.tracks;
+    after.tracks.push_back({p, 0, {fromMm(8), fromMm(19.6)}, {fromMm(14), fromMm(19.6)}, fromMm(0.25)});
+    clean(after);
+    // A push right at the arc, from either side: the arc itself is the bent part, and nothing is left too near.
+    const Point top = arcMiddle(far.a, far.b, far.bow);
+    for (const Coord away : {fromMm(0.3), fromMm(-0.3)}) {
+        const Point from{top.x - fromMm(1), top.y + away}, to{top.x + fromMm(1), top.y + away};
+        const route::Shove atArc = route::shoveTracks(pushed, p, 0, from, to, fromMm(0.25));
+        REQUIRE(atArc.ok);
+        Board done = pushed;
+        done.tracks = atArc.tracks;
+        done.tracks.push_back({p, 0, from, to, fromMm(0.25)});
+        clean(done);
+        CHECK(std::none_of(done.tracks.begin(), done.tracks.end(), [&](const Track& t) { return t.bow != 0 && t.bow != far.bow; }));
+    }
+    // A via at the end of an arc steps aside: the arc stretches to it and stays one arc.
+    Board stepped;
+    stepped.setRectangularOutline(fromMm(60), fromMm(40));
+    const int one = stepped.addNet("P"), two = stepped.addNet("Q");
+    Track toVia{two, 0, {fromMm(10), fromMm(20)}, {fromMm(20), fromMm(20)}, fromMm(0.25)};
+    toVia.bow = fromMm(-2);
+    stepped.tracks.push_back(toVia);
+    stepped.tracks.push_back({two, 1, {fromMm(20), fromMm(20)}, {fromMm(30), fromMm(20)}, fromMm(0.25)});
+    stepped.vias.push_back({two, {fromMm(20), fromMm(20)}, fromMm(0.6), fromMm(0.3)});
+    const route::Shove aside = route::shoveTracks(stepped, one, 0, {fromMm(19.5), fromMm(20.5)}, {fromMm(26), fromMm(20.5)}, fromMm(0.25));
+    REQUIRE(aside.ok);
+    CHECK_FALSE(aside.vias[0].position == Point{fromMm(20), fromMm(20)});
+    CHECK(std::count_if(aside.tracks.begin(), aside.tracks.end(), [&](const Track& t) { return t.layer == 0; }) == 1);
+    CHECK(aside.tracks[0].bow == toVia.bow);
+    CHECK(aside.tracks[0].a == toVia.a);
+    CHECK(aside.tracks[0].b == aside.vias[0].position);
+    stepped.tracks = aside.tracks;
+    stepped.vias = aside.vias;
+    stepped.tracks.push_back({one, 0, {fromMm(19.5), fromMm(20.5)}, {fromMm(26), fromMm(20.5)}, fromMm(0.25)});
+    clean(stepped);
+    (void)b;
+}
+
 namespace {
 
 // A ball grid of n x n balls at this pitch, each ball its own net (names A1, B2 ...).
@@ -1805,6 +2046,171 @@ TEST_CASE("Stairs and jogs of a track are straightened without coming closer to 
     }
     // The track by hand is where it was.
     CHECK(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.net == b; }) == 1);
+}
+
+TEST_CASE("A pair is folded where the mouse asks, its length shared by several stretches, and others are pushed aside") {
+    const auto lengthOf = [](const Board& on, int p, int n) { return (netLength(on, p) + netLength(on, n)) / 2; };
+    const auto clean = [](const Board& checked) {
+        for (const drc::Violation& violation : drc::check(checked).violations) {
+            INFO(violation.message);
+            CHECK(violation.type != "clearance");
+            CHECK(violation.type != "short");
+        }
+    };
+    Board board;
+    board.setRectangularOutline(fromMm(80), fromMm(40));
+    const int p = board.addNet("CLK_P"), n = board.addNet("CLK_N"), other = board.addNet("X");
+    const auto lay = [&](Board& on, int net, double x1, double y1, double x2, double y2) {
+        on.tracks.push_back({net, 0, {fromMm(x1), fromMm(y1)}, {fromMm(x2), fromMm(y2)}, fromMm(0.2)});
+    };
+    lay(board, p, 5, 20, 45, 20);
+    lay(board, n, 5, 19.6, 45, 19.6);
+    CHECK(route::pairPartner(board, 0) == 1);
+    const Coord target = static_cast<Coord>(std::llround(lengthOf(board, p, n) + 6e6));
+    // Above the pair near its left end, then below near its right end: the bumps stand there.
+    for (const int side : {1, -1}) {
+        Board asked = board;
+        const double at = side > 0 ? 8e6 : 32e6;
+        const route::TuneResult tuned = route::tunePairLengthAt(asked, 0, target, fromMm(3), 0, route::Corners::Cut, side, at);
+        INFO(tuned.reason);
+        REQUIRE(tuned.done);
+        CHECK(std::abs(lengthOf(asked, p, n) - static_cast<double>(target)) < 5000);
+        double low = 1e300, high = -1e300;
+        for (const Track& track : asked.tracks) {
+            for (const Point end : {track.a, track.b}) {
+                if (side > 0 ? end.y > fromMm(20.5) : end.y < fromMm(19.1)) low = std::min(low, toMm(end.x)), high = std::max(high, toMm(end.x));
+                CHECK((side > 0 ? end.y >= fromMm(19.5) : end.y <= fromMm(20.1)));
+            }
+        }
+        CHECK((side > 0 ? high < 20 : low > 25));
+        clean(asked);
+    }
+    // A track of another net above it: no room without pushing, room with it.
+    Board tight = board;
+    lay(tight, other, 2, 21.2, 60, 21.2);
+    Board stays = tight;
+    CHECK_FALSE(route::tunePairLengthAt(stays, 0, target, fromMm(3), 0, route::Corners::Cut, 1, 20e6, false).done);
+    CHECK(stays.tracks.size() == tight.tracks.size());
+    const route::TuneResult pushed = route::tunePairLengthAt(tight, 0, target, fromMm(3), 0, route::Corners::Cut, 1, 20e6, true);
+    INFO(pushed.reason);
+    REQUIRE(pushed.done);
+    CHECK(pushed.pushed >= 1);
+    CHECK(findAirwires(tight).empty());
+    clean(tight);
+    // The same for one track alone.
+    Board single;
+    single.setRectangularOutline(fromMm(80), fromMm(40));
+    const int a = single.addNet("A"), b = single.addNet("B");
+    lay(single, a, 5, 20, 45, 20);
+    lay(single, b, 2, 20.8, 60, 20.8);
+    CHECK_FALSE(route::tuneLengthAt(single, 0, fromMm(45), fromMm(2), 0, route::Corners::Cut, 1, 20e6).done);
+    const route::TuneResult one = route::tuneLengthAt(single, 0, fromMm(45), fromMm(2), 0, route::Corners::Cut, 1, 20e6, true);
+    REQUIRE(one.done);
+    CHECK(one.pushed >= 1);
+    CHECK(std::abs(netLength(single, a) - 45e6) < 5000);
+    clean(single);
+    // More than one stretch holds: a pair round a corner shares it between both.
+    Board bent;
+    bent.setRectangularOutline(fromMm(80), fromMm(60));
+    const int bp = bent.addNet("D_P"), bn = bent.addNet("D_N");
+    lay(bent, bp, 10, 10, 20, 10);
+    lay(bent, bp, 20, 10, 20, 20);
+    lay(bent, bn, 10, 9.6, 20.4, 9.6);
+    lay(bent, bn, 20.4, 9.6, 20.4, 20);
+    const Coord more = static_cast<Coord>(std::llround(lengthOf(bent, bp, bn) + 13e6));
+    CHECK_FALSE(Board(bent).tracks.empty());
+    {
+        Board once = bent;
+        CHECK_FALSE(route::tunePairLengthAt(once, 0, more, fromMm(2), 0, route::Corners::Cut, 0, -1).done);
+    }
+    const route::TuneResult shared = route::tunePairLength(bent, 0, more, fromMm(2));
+    INFO(shared.reason);
+    REQUIRE(shared.done);
+    CHECK(std::abs(lengthOf(bent, bp, bn) - static_cast<double>(more)) < 5000);
+    clean(bent);
+}
+
+TEST_CASE("Straightening moves a via that only joins two tracks, and leaves arcs, locked and pair vias alone") {
+    const auto make = [](const std::string& net) {
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        board.footprints = {test::chip("R1", 5, 5), test::chip("R2", 35, 5)};
+        board.footprints[1].side = Side::Back;
+        test::connect(board, net, "R1", "2");
+        test::connect(board, net, "R2", "1");
+        const int a = board.findNet(net);
+        const Point start = padPosition(board.footprints[0], board.footprints[0].pads[1]), end = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+        // Far up to a via and back down on the other side.
+        const Point via{fromMm(20), fromMm(20)};
+        board.tracks.push_back({a, 0, start, {start.x, via.y}, fromMm(0.25)});
+        board.tracks.push_back({a, 0, {start.x, via.y}, via, fromMm(0.25)});
+        board.tracks.push_back({a, 1, via, {end.x, via.y}, fromMm(0.25)});
+        board.tracks.push_back({a, 1, {end.x, via.y}, end, fromMm(0.25)});
+        board.vias.push_back({a, via, fromMm(0.6), fromMm(0.3)});
+        return board;
+    };
+    const auto length = [](const Board& on) {
+        double sum = 0;
+        for (const Track& track : on.tracks) sum += trackLength(track);
+        return sum;
+    };
+    const auto all = [](const Board& on) {
+        std::vector<std::size_t> list(on.tracks.size());
+        for (std::size_t i = 0; i < list.size(); ++i) list[i] = i;
+        return list;
+    };
+    Board board = make("A");
+    REQUIRE(findAirwires(board).empty());
+    const double before = length(board);
+    int moved = 0;
+    route::straighten(board, all(board), &moved);
+    CHECK(moved == 1);
+    CHECK(length(board) < before * 0.6);        // across instead of up and down (around the near pad of R2)
+    CHECK(findAirwires(board).empty());
+    CHECK(firstProblem(board).empty());
+    for (const Track& track : board.tracks) {
+        const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+        CHECK((dx == 0 || dy == 0 || dx == dy));
+    }
+    // Once more there is nothing left to do.
+    route::straighten(board, all(board), &moved);
+    CHECK(moved == 0);
+    // Something in the straight way: the via goes to where there is room, and all rules are kept.
+    Board blocked = make("A");
+    const int b = blocked.addNet("B");
+    for (int layer : {0, 1}) blocked.tracks.push_back({b, layer, {fromMm(20), fromMm(1)}, {fromMm(20), fromMm(9)}, fromMm(0.25)});
+    std::vector<std::size_t> own = {0, 1, 2, 3};
+    route::straighten(blocked, own, &moved);
+    CHECK(moved == 1);
+    CHECK(length(blocked) < length(make("A")) + 2 * 8e6);
+    CHECK(findAirwires(blocked).empty());
+    CHECK(firstProblem(blocked).empty());
+    // Locked, or of a pair: it stays.
+    Board locked = make("A");
+    locked.vias[0].locked = true;
+    route::straighten(locked, all(locked), &moved);
+    CHECK(moved == 0);
+    Board pair = make("USB_P");
+    pair.addNet("USB_N");
+    route::straighten(pair, all(pair), &moved);
+    CHECK(moved == 0);
+    CHECK(pair.vias[0].position == Point{fromMm(20), fromMm(20)});
+    // An arc between straight tracks stays an arc, and its neighbours keep their group.
+    Board bent;
+    bent.setRectangularOutline(fromMm(40), fromMm(30));
+    const int n = bent.addNet("N");
+    bent.tracks.push_back({n, 0, {fromMm(5), fromMm(5)}, {fromMm(7), fromMm(5)}, fromMm(0.25)});
+    bent.tracks.push_back({n, 0, {fromMm(7), fromMm(5)}, {fromMm(9), fromMm(7)}, fromMm(0.25)});
+    bent.tracks.push_back({n, 0, {fromMm(9), fromMm(7)}, {fromMm(9), fromMm(5)}, fromMm(0.25)});
+    bent.tracks.push_back({n, 0, {fromMm(9), fromMm(5)}, {fromMm(15), fromMm(5)}, fromMm(0.25)});
+    for (Track& track : bent.tracks) track.group = 3;
+    Track arc{n, 0, {fromMm(15), fromMm(5)}, {fromMm(20), fromMm(10)}, fromMm(0.25)};
+    arc.bow = fromMm(-1);
+    bent.tracks.push_back(arc);
+    CHECK(route::straighten(bent, all(bent)) == 3);
+    REQUIRE(bent.tracks.size() == 2);
+    CHECK(std::count_if(bent.tracks.begin(), bent.tracks.end(), [&](const Track& t) { return t.bow == arc.bow && t.a == arc.a && t.b == arc.b; }) == 1);
+    CHECK(std::count_if(bent.tracks.begin(), bent.tracks.end(), [](const Track& t) { return t.group == 3; }) == 1);
 }
 
 TEST_CASE("The conductors of one net are the same whether found for that net or for the whole board") {

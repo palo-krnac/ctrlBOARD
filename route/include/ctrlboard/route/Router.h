@@ -81,9 +81,11 @@ Result autoroute(core::Board& board, const Options& options = {});
 // net at its corners (no pad, via or other track), is laid again from corner to corner the shortest way
 // at 0, 45 and 90 degrees - straight or with one bend - wherever that keeps the clearance, edge,
 // cutout and keepout rules. A run is never made longer. Tracks not given are left as they are; the
-// tracks of the board are renumbered. Returns how many tracks fewer the board has. Poured copper is
-// not poured again.
-int straighten(core::Board& board, const std::vector<std::size_t>& tracks);
+// tracks of the board are renumbered. A via that only joins two of the given tracks is moved to where the
+// way through it is shorter (`viasMoved`: how many were); a locked one, one on a pad or on poured copper of
+// its net, and those of differential pairs and length groups stay. Arcs stay as they are. Returns how many
+// tracks fewer the board has. Poured copper is not poured again.
+int straighten(core::Board& board, const std::vector<std::size_t>& tracks, int* viasMoved = nullptr);
 
 // Rounds the corners of the given tracks: where two of them of one net, width and layer meet, with no via,
 // pad or third track there, the corner becomes an arc of that radius: one track that is an arc (Track::bow),

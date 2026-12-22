@@ -925,6 +925,14 @@ TEST_CASE("What was changed on the board goes back into the schematic") {
     everywhere.fields = true;
     REQUIRE(core::findInSchematic(board.schematic, "0722", everywhere).size() == 1);
     REQUIRE(core::findInSchematic(board.schematic, "r_0402", everywhere).size() == 1);
+    // Replaced where it is found: the name of the footprint with the fields, not without them, and never emptied.
+    {
+        core::Schematic changed = board.schematic;
+        REQUIRE(core::replaceInSchematic(changed, "0402", "0603") == 0);
+        REQUIRE(core::replaceInSchematic(changed, "R_0402", "", everywhere) == 0);
+        REQUIRE(core::replaceInSchematic(changed, "0402", "0603", everywhere) == 1);
+        REQUIRE(changed.symbols[1].footprint == "R_0603");
+    }
     REQUIRE(core::findFootprints(board, "0722") == std::vector<int>{board.findFootprint("R1")});
     REQUIRE(core::findFootprints(board, "header").size() == 1);
     REQUIRE(core::findFootprints(board, "nothing such").empty());
@@ -1903,6 +1911,205 @@ TEST_CASE("A part brings its own SPICE model, written for PSpice") {
     const auto found = std::find(rest.names.begin(), rest.names.end(), "v(out)");
     REQUIRE(found != rest.names.end());
     CHECK(std::abs(rest.real[static_cast<std::size_t>(found - rest.names.begin())][0] - 5.0 * 5e5 / (5e5 + 4700)) < 1e-6);
+}
+
+namespace {
+// A part of pins with these names, numbered from 1, each at its own place on the sheet.
+SchSymbol pinned(const std::string& reference, double x, const std::vector<std::string>& names) {
+    SchSymbol symbol;
+    symbol.reference = reference;
+    symbol.position = at(x, 0);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        SymbolPin pin;
+        pin.number = std::to_string(i + 1);
+        pin.name = names[i];
+        pin.at = {0, fromMm(2.54 * static_cast<double>(i))};
+        symbol.symbol.pins.push_back(pin);
+    }
+    return symbol;
+}
+// Net names on the pins of a part, in the order of its pins.
+void nameNets(Schematic& schematic, const SchSymbol& symbol, const std::vector<std::string>& nets) {
+    for (std::size_t i = 0; i < nets.size(); ++i) schematic.labels.push_back({nets[i], pinPosition(symbol, symbol.symbol.pins[i])});
+}
+}  // namespace
+
+TEST_CASE("The nets of a schematic are told sheet by sheet: which wires, names and pins of a sheet are of a net") {
+    Schematic top;
+    top.symbols = {part("R", "R1", 0, 0), part("R", "R2", 25.4, 0), part("GND", "#PWR1", 50.8, 0)};
+    const auto pinAt = [](const SchSymbol& symbol, int pin) { return pinPosition(symbol, symbol.symbol.pins[static_cast<std::size_t>(pin)]); };
+    top.wires.push_back({pinAt(top.symbols[0], 0), pinAt(top.symbols[1], 0)});
+    top.labels = {{"SIG", pinAt(top.symbols[0], 0)}, {"GND", pinAt(top.symbols[1], 1)}};
+    Schematic below;
+    below.symbols = {part("R", "R3", 0, 0), part("R", "R4", 25.4, 0)};
+    below.wires.push_back({pinAt(below.symbols[0], 0), pinAt(below.symbols[1], 0)});
+    SchSheetBox box;
+    box.name = "sub";
+    box.position = at(76.2, 0);
+    top.boxes = {box};
+    top.children = {below};
+    const auto find = [](const std::vector<SchNetOnSheet>& nets, const std::string& reference, const std::string& pin) {
+        for (const SchNetOnSheet& net : nets) {
+            if (std::find(net.pins.begin(), net.pins.end(), std::pair{reference, pin}) != net.pins.end()) return net;
+        }
+        return SchNetOnSheet{};
+    };
+    const std::vector<SchNetOnSheet> first = netsOnSheet(top, {}), second = netsOnSheet(top, {0});
+    const SchNetOnSheet signal = find(first, "R1", "1");
+    CHECK(signal.name == "SIG");
+    CHECK(signal.wires == std::vector<int>{0});
+    CHECK(signal.labels == std::vector<int>{0});
+    CHECK(signal.symbolPins.size() == 2);
+    // The power symbol belongs to its net although it is no pin of it.
+    const SchNetOnSheet ground = find(first, "R2", "2");
+    CHECK(std::find(ground.symbolPins.begin(), ground.symbolPins.end(), std::pair{2, 0}) != ground.symbolPins.end());
+    // On the sheet below: its own net with its own wire, and nothing of the net of the top sheet.
+    CHECK(find(second, "R3", "1").wires == std::vector<int>{0});
+    CHECK(find(second, "R3", "1").symbolPins.size() == 2);
+    CHECK(find(second, "R1", "1").wires.empty());
+    CHECK(find(second, "R1", "1").symbolPins.empty());
+    CHECK(find(first, "R3", "1").wires.empty());
+    CHECK(netsOnSheet(top, {5}).empty());
+}
+
+TEST_CASE("Runs of a simulation: a part swept through values, Monte Carlo, put together on one sweep") {
+    // A sweep: linear, by decades, and what cannot be.
+    const std::vector<io::SimRun> linear = io::parameterSweep("R1", 1000, 3000, 1000);
+    REQUIRE(linear.size() == 3);
+    CHECK(linear[0].label == "R1=1000");
+    CHECK(linear[2].values.at("R1") == "3000");
+    const std::vector<io::SimRun> decades = io::parameterSweep("C1", 1e-9, 1e-6, 0, 1);
+    REQUIRE(decades.size() == 4);
+    CHECK(decades[3].values.at("C1") == "1e-06");
+    CHECK_THROWS(io::parameterSweep("R1", 1, 10, -1));
+    CHECK_THROWS(io::parameterSweep("R1", 0, 1e6, 1));   // a million runs
+    CHECK_THROWS(io::parameterSweep("", 1, 2, 1));
+    // A part given another value, on a sheet below too.
+    Schematic schematic;
+    schematic.symbols = {part("R", "R1", 0, 0), part("C", "C1", 10, 0), part("R", "V1", 20, 0)};
+    schematic.symbols[0].value = "10k";
+    schematic.symbols[1].value = "100n";
+    schematic.symbols[1].fields["tolerance"] = "10%";
+    schematic.symbols[2].fields["spice_model"] = "DC 5";
+    Schematic below;
+    below.symbols = {part("R", "R7", 0, 0)};
+    below.symbols[0].value = "1k";
+    schematic.boxes.push_back({"sub"});
+    schematic.children.push_back(below);
+    const Schematic changed = io::withValues(schematic, {{"R1", "4.7k"}, {"R7", "2k"}, {"V1", "3"}});
+    CHECK(changed.symbols[0].value == "4.7k");
+    CHECK(changed.children[0].symbols[0].value == "2k");
+    CHECK(changed.symbols[2].fields.at("spice_model") == "DC 5");   // a source by text stays
+    // Monte Carlo: the first run nominal, the others within the tolerance of each part, the same for the same seed.
+    const std::vector<io::SimRun> runs = io::monteCarlo(schematic, 20, 0.01, 42);
+    REQUIRE(runs.size() == 20);
+    CHECK(runs[0].label == "nominal");
+    CHECK(std::stod(runs[0].values.at("R1")) == 10000);
+    bool differs = false;
+    for (const io::SimRun& run : runs) {
+        const double r = std::stod(run.values.at("R1")), c = std::stod(run.values.at("C1"));
+        CHECK(std::abs(r - 10000) <= 100.0001);       // 1 %: the default
+        CHECK(std::abs(c - 100e-9) <= 10e-9 + 1e-15);  // 10 %: its own
+        differs = differs || r != 10000;
+        CHECK(run.values.count("V1") == 0);           // a source does not vary
+    }
+    CHECK(differs);
+    const std::vector<io::SimRun> again = io::monteCarlo(schematic, 20, 0.01, 42);
+    for (std::size_t i = 0; i < runs.size(); ++i) CHECK(runs[i].values == again[i].values);
+    CHECK(io::monteCarlo(schematic, 20, 0.01, 43)[5].values != runs[5].values);
+    for (const io::SimRun& run : io::monteCarlo(schematic, 30, 0.01, 7, true)) CHECK(std::abs(std::stod(run.values.at("R1")) - 10000) <= 100.0001);
+    CHECK_THROWS(io::monteCarlo(schematic, 0, 0.01, 1));
+    // Two runs on sweeps of their own: the second taken onto the first in a straight line.
+    io::SimResult one, two;
+    one.plot = two.plot = "Transient Analysis";
+    one.names = two.names = {"time", "v(out)"};
+    one.real = {{0, 1, 2}, {0, 10, 20}};
+    one.imag = {{0, 0, 0}, {0, 0, 0}};
+    two.real = {{0, 0.5, 2}, {0, 1, 4}};
+    two.imag = {{0, 0, 0}, {0, 0, 0}};
+    const io::SimResult merged = io::mergeRuns({one, two}, {"a", "b"});
+    REQUIRE(merged.names == std::vector<std::string>{"time", "v(out) [a]", "v(out) [b]"});
+    CHECK(std::abs(merged.real[2][1] - 2) < 1e-12);   // 1 + (4 - 1) / 3
+    CHECK(std::abs(merged.real[2][2] - 4) < 1e-12);
+}
+
+TEST_CASE("Models of the library: a part takes one, the netlist carries it, and ngspice works it out") {
+    // A diode: its own element, the pins by name in SPICE's order (anode, cathode).
+    const io::SpiceLibraryModel* led = io::findSpiceModel("LED_RED");
+    REQUIRE(led);
+    CHECK(io::spiceLibrary().size() >= 20);
+    CHECK_FALSE(io::findSpiceModel("NONE"));
+    Schematic schematic;
+    schematic.symbols = {part("R", "V1", -10.16, 0), part("R", "R1", 0, 0), part("D", "D1", 10.16, 0)};
+    schematic.symbols[0].fields["spice_model"] = "DC 5";
+    schematic.symbols[1].value = "150";
+    io::useSpiceModel(schematic.symbols[2], *led);
+    CHECK(schematic.symbols[2].fields.at("spice_model") == "LED_RED");
+    CHECK(schematic.symbols[2].fields.at("spice_pins") == "2 1");   // builtin D: 1 = K, 2 = A
+    CHECK(schematic.symbols[2].fields.count("spice_primitive") == 0);
+    nameNets(schematic, schematic.symbols[0], {"IN", "GND"});
+    nameNets(schematic, schematic.symbols[1], {"IN", "OUT"});
+    nameNets(schematic, schematic.symbols[2], {"GND", "OUT"});
+    // A MOSFET on a symbol numbered G S D, called Q2: a subcircuit, written XQ2 with its nodes as D G S.
+    SchSymbol fet = pinned("Q2", 30, {"G", "S", "D"});
+    io::useSpiceModel(fet, *io::findSpiceModel("2N7002"));
+    CHECK(fet.fields.at("spice_primitive") == "X");
+    CHECK(fet.fields.at("spice_pins") == "3 1 2");
+    schematic.symbols.push_back(fet);
+    nameNets(schematic, fet, {"IN", "GND", "DRAIN"});
+    schematic.symbols.push_back(part("R", "R2", 40, 0));
+    schematic.symbols.back().value = "10k";
+    nameNets(schematic, schematic.symbols.back(), {"IN", "DRAIN"});
+    // An op-amp as a follower of 2 V between 5 V and 0 V.
+    SchSymbol amp = pinned("U1", 50, {"+", "-", "OUT", "V+", "V-"});
+    io::useSpiceModel(amp, *io::findSpiceModel("OPAMP_IDEAL"));
+    CHECK(amp.fields.count("spice_primitive") == 0);   // U is a subcircuit anyway
+    schematic.symbols.push_back(amp);
+    nameNets(schematic, amp, {"REF", "FOLLOW", "FOLLOW", "IN", "GND"});
+    schematic.symbols.push_back(part("R", "V2", 60, 0));
+    schematic.symbols.back().fields["spice_model"] = "DC 2";
+    nameNets(schematic, schematic.symbols.back(), {"REF", "GND"});
+    const std::string netlist = io::spiceNetlist(schematic, "models");
+    INFO(netlist);
+    CHECK(netlist.find("D1 OUT 0 LED_RED") != std::string::npos);
+    CHECK(netlist.find("XQ2 DRAIN IN 0 2N7002") != std::string::npos);
+    CHECK(netlist.find(".subckt 2N7002 D G S") != std::string::npos);
+    CHECK(netlist.find("XU1 REF FOLLOW FOLLOW IN 0 OPAMP_IDEAL") != std::string::npos);
+    if (io::findNgspice().empty()) return;
+    io::SimAnalysis op;
+    const io::SimResult rest = io::runSimulation(schematic, op, {"OUT", "DRAIN", "FOLLOW"});
+    INFO(rest.error + "\n" + rest.log);
+    REQUIRE(rest.error.empty());
+    const auto value = [&](const std::string& name) {
+        const auto found = std::find(rest.names.begin(), rest.names.end(), name);
+        REQUIRE(found != rest.names.end());
+        return rest.real[static_cast<std::size_t>(found - rest.names.begin())][0];
+    };
+    CHECK(value("v(out)") > 1.75);    // a red LED at about 20 mA
+    CHECK(value("v(out)") < 2.05);
+    CHECK(value("v(drain)") < 0.2);   // the MOSFET is on with 5 V on its gate
+    CHECK(std::abs(value("v(follow)") - 2.0) < 1e-3);
+    // A sweep of R1 with ngspice: the LED current, so its voltage, falls as R1 grows.
+    const io::SimResult swept = io::runSimulations(schematic, op, {"OUT"}, io::parameterSweep("R1", 100, 1000, 450));
+    INFO(swept.error);
+    REQUIRE(swept.error.empty());
+    const auto run = [&](const std::string& name) {
+        const auto found = std::find(swept.names.begin(), swept.names.end(), name);
+        REQUIRE(found != swept.names.end());
+        return swept.real[static_cast<std::size_t>(found - swept.names.begin())][0];
+    };
+    CHECK(run("v(out) [R1=100]") > run("v(out) [R1=550]"));
+    CHECK(run("v(out) [R1=550]") > run("v(out) [R1=1000]"));
+    // Monte Carlo of a transient: one curve for each run on one time axis.
+    io::SimAnalysis tran;
+    tran.kind = io::SimAnalysis::Kind::Tran;
+    tran.step = 1e-6;
+    tran.stop = 1e-4;
+    const io::SimResult spread = io::runSimulations(schematic, tran, {"OUT"}, io::monteCarlo(schematic, 3, 0.05, 1));
+    REQUIRE(spread.error.empty());
+    REQUIRE(spread.names.size() == 4);
+    CHECK(spread.names[1] == "v(out) [nominal]");
+    for (std::size_t v = 1; v < 4; ++v) CHECK(spread.real[v].size() == spread.real[0].size());
 }
 
 TEST_CASE("A symbol can write names inside its body, as a block diagram has them") {

@@ -2189,6 +2189,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                     zone.hatched = true;
                     if (const Node* width = fill->child("hatch_thickness")) zone.hatchWidth = std::max<Coord>(zone.minWidth, fromMm(width->number(0)));
                     if (const Node* gap = fill->child("hatch_gap")) zone.hatchGap = std::max<Coord>(fromMm(0.1), fromMm(gap->number(0)));
+                    if (const Node* angle = fill->child("hatch_orientation")) zone.hatchAngle = angle->number(0);
                 }
             }
             for (const std::string& layer : layers) {

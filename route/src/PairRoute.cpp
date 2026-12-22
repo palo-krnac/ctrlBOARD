@@ -138,7 +138,7 @@ PairRouteResult routeDiffPair(core::Board& board, const core::DiffPair& pair, co
     const double half = static_cast<double>(gap + width) / 2 + 500;   // from the middle line to the middle of each track
                                                                       // (half a micrometre for rounding)
     const Coord fat = gap + 2 * width;                                // both tracks as one
-    const Coord viaDiameter = board.viaDiameterOf(P), viaDrill = board.rules.viaDrill;
+    const Coord viaDiameter = board.viaDiameterOf(P), viaDrill = board.viaDrillOf(P);
     // The vias of a layer change: side by side across the line, at least as far
     // apart as the tracks.
     const double viaHalf = std::max(half, static_cast<double>(viaDiameter + board.clearanceBetween(P, N)) / 2);

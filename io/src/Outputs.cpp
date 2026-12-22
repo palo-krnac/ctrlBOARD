@@ -2496,14 +2496,18 @@ std::string spiceNetlist(const core::Schematic& schematic, const std::string& ti
             std::istringstream given(field("spice_pins"));
             for (std::string pin; given >> pin;) pins.push_back(pin);
         }
-        const char kind = static_cast<char>(std::toupper(static_cast<unsigned char>(reference.front())));
+        // The kind of element: the field spice_primitive (as KiCad's Spice_Primitive: "X" for a subcircuit, "M"
+        // for a MOSFET), else the first letter of the reference.
+        const std::string primitive = field("spice_primitive");
+        const char kind = static_cast<char>(std::toupper(static_cast<unsigned char>(primitive.empty() ? reference.front() : primitive.front())));
         const bool element = std::string("RCLDQMVIJKSWTEFGHB").find(kind) != std::string::npos && !(kind == 'J' || kind == 'S' || kind == 'W' || kind == 'T');
         const std::string model = field("spice_model");
         if (!element && model.empty()) {
             out << "* " << reference << " " << symbol.value << ": no SPICE element; give it a field spice_model to make it a subcircuit\n";
             continue;
         }
-        out << (element ? "" : "X") << reference;
+        const char first = static_cast<char>(std::toupper(static_cast<unsigned char>(reference.front())));
+        out << (!element ? (first == 'X' ? "" : "X") : first == kind ? "" : std::string(1, kind)) << reference;
         for (const std::string& pin : pins) {
             const auto found = nodeOf.find({reference, pin});
             out << " " << (found == nodeOf.end() ? "NC_" + reference + "_" + pin : found->second);

@@ -325,6 +325,7 @@ const std::vector<CheckType>& checkTypes() {
         {"silk_over_pad", "Silkscreen runs over a pad", Severity::Warning},
         {"silk_text_over_pad", "The reference or value of a part is printed over a pad", Severity::Ignore},
         {"silk_text_overlap", "Two texts on the silkscreen are printed over each other", Severity::Ignore},
+        {"silk_text_over_drawing", "A text on the silkscreen is printed over a line or shape of the silkscreen", Severity::Ignore},
         {"dangling_track", "A track ends on nothing", Severity::Warning},
         {"keepout", "A track or via is in an area where copper is not allowed", Severity::Error},
         {"keepout_part", "A part stands in an area where parts are not allowed", Severity::Error},
@@ -333,6 +334,7 @@ const std::vector<CheckType>& checkTypes() {
         {"diff_pair_gap", "The two tracks of a differential pair do not keep their gap", Severity::Warning},
         {"diff_pair_uncoupled", "The two tracks of a differential pair run apart for too long", Severity::Warning},
         {"impedance", "Tracks of a net do not have the impedance its class asks for", Severity::Warning},
+        {"coplanar", "No ground is poured beside a track whose class asks for a coplanar gap", Severity::Warning},
         {"mask_bridge", "The strip of solder mask between two pads is thinner than the maker can leave", Severity::Warning},
         {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
         {"mpn_not_offered", "No supplier's offer kept with the board is for the part, or none has it in stock", Severity::Ignore},
@@ -381,13 +383,7 @@ Report check(const core::Board& board) {
     };
     const std::vector<CopperItem> items = core::collectCopper(board);
     // The widest clearance any two nets ask for: beyond it nothing needs measuring.
-    double widest = static_cast<double>(board.rules.clearance);
-    for (const core::NetClass& netClass : board.rules.classes) {
-        widest = std::max(widest, static_cast<double>(netClass.clearance));
-    }
-    for (const core::RuleArea& area : board.ruleAreas) {
-        widest = std::max(widest, static_cast<double>(area.clearance));
-    }
+    const double widest = static_cast<double>(board.widestClearance());
 
     // Copper of different nets: too close, or touching.
     std::vector<double> itemLow(items.size()), itemHigh(items.size()), itemLowY(items.size()), itemHighY(items.size());
@@ -697,7 +693,7 @@ Report check(const core::Board& board) {
             const core::Track& track = board.tracks[t];
             const double asked = core::impedanceOf(board, track.net);
             if (asked <= 0 || track.teardrop) continue;
-            const double has = core::trackImpedance(board, track.layer, track.width);
+            const double has = core::trackImpedance(board, track.layer, track.width, core::coplanarGapOf(board, track.net));
             if (has <= 0 || std::abs(has - asked) <= asked * 0.1) continue;
             auto& entry = worst.try_emplace({track.net, track.layer}, 0.0, t, 0.0).first->second;
             if (std::abs(has - asked) > std::get<0>(entry)) {
@@ -708,14 +704,79 @@ Report check(const core::Board& board) {
         }
         for (const auto& [where, entry] : worst) {
             const core::Track& track = board.tracks[std::get<1>(entry)];
-            const double asked = core::impedanceOf(board, track.net), has = core::trackImpedance(board, track.layer, track.width);
-            const core::Coord fits = core::widthForImpedance(board, track.layer, asked);
+            const double asked = core::impedanceOf(board, track.net), has = core::trackImpedance(board, track.layer, track.width, core::coplanarGapOf(board, track.net));
+            const core::Coord fits = core::widthForImpedance(board, track.layer, asked, core::coplanarGapOf(board, track.net));
             char ohms[96];
             std::snprintf(ohms, sizeof ohms, "%.1f ohm, its class asks for %.1f ohm", has, asked);
             add("impedance", board.nets[static_cast<std::size_t>(track.net)].name + " on " + board.layerName(track.layer) + ": " + mm(std::get<2>(entry)) +
                 " of track " + mm(static_cast<double>(track.width)) + " wide has " + ohms +
                 (fits > 0 ? "; " + mm(static_cast<double>(fits)) + " would fit" : "; no width gives it on this layer"),
                 {(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2}, track.layer, core::toMm(track.width), core::toMm(fits));
+        }
+    }
+
+    // Nets whose class asks for ground beside their tracks: every half millimetre along them, on both sides, a
+    // pour of another net must stand just beyond the gap. Some of the way is always without it (at pads, vias
+    // and bends), so a quarter of it is let go. One finding for a net and a layer.
+    {
+        std::map<int, std::vector<const core::Zone*>> poured;   // by layer
+        const auto coveredAt = [&](core::Vec2 at, int layer, int net) {
+            if (poured.empty()) {
+                for (const core::Zone& zone : board.zones) poured[zone.layer].push_back(&zone);
+            }
+            for (const core::Zone* zone : poured[layer]) {
+                if (zone->net == net) continue;
+                if (!zone->filled.empty()) {
+                    bool inside = false;
+                    for (const std::vector<core::Point>& ring : zone->filled) inside = inside != core::insidePolygon(at, ring);
+                    if (inside) return true;
+                    continue;
+                }
+                const double reach = static_cast<double>(zone->minWidth) / 2;
+                for (const auto& [a, b] : zone->fill) {
+                    if (core::distance(at, core::Shape::capsule(core::toVec(a), core::toVec(b), reach)) <= 0) return true;
+                }
+            }
+            return false;
+        };
+        // The inner side of a track of a differential pair looks at its partner, not at ground: one side is enough there.
+        std::set<int> paired;
+        for (const core::DiffPair& pair : core::findDiffPairs(board)) paired.insert(pair.positive), paired.insert(pair.negative);
+        struct Bare {
+            double all = 0, without = 0;
+            core::Point at;
+        };
+        std::map<std::pair<int, int>, Bare> bare;
+        for (const core::Track& track : board.tracks) {
+            const core::Coord gap = core::coplanarGapOf(board, track.net);
+            if (gap <= 0 || track.teardrop || (track.layer != 0 && track.layer != board.copperLayers - 1)) continue;
+            const std::vector<core::Point> way = core::trackPoints(track);
+            const double off = static_cast<double>(track.width) / 2 + static_cast<double>(gap) + 50'000;
+            Bare& entry = bare[{track.net, track.layer}];
+            for (std::size_t k = 1; k < way.size(); ++k) {
+                const core::Vec2 a = core::toVec(way[k - 1]), b = core::toVec(way[k]);
+                const double length = std::hypot(b.x - a.x, b.y - a.y);
+                if (length <= 0) continue;
+                const int places = std::max(1, static_cast<int>(length / 500'000));
+                const double ux = (b.x - a.x) / length, uy = (b.y - a.y) / length;
+                for (int i = 0; i < places; ++i) {
+                    const double along = length * (i + 0.5) / places;
+                    const core::Vec2 middle{a.x + ux * along, a.y + uy * along};
+                    entry.all += length / places;
+                    const int sides = (coveredAt({middle.x - uy * off, middle.y + ux * off}, track.layer, track.net) ? 1 : 0) +
+                                      (coveredAt({middle.x + uy * off, middle.y - ux * off}, track.layer, track.net) ? 1 : 0);
+                    if (sides >= (paired.count(track.net) ? 1 : 2)) continue;
+                    if (entry.without <= 0) entry.at = {static_cast<core::Coord>(middle.x), static_cast<core::Coord>(middle.y)};
+                    entry.without += length / places;
+                }
+            }
+        }
+        for (const auto& [where, entry] : bare) {
+            if (entry.without <= entry.all / 4 || entry.without < 1e6) continue;
+            const core::Coord gap = core::coplanarGapOf(board, where.first);
+            add("coplanar", board.nets[static_cast<std::size_t>(where.first)].name + " on " + board.layerName(where.second) + ": along " + mm(entry.without) + " of " + mm(entry.all) +
+                " no ground is poured on both sides at the coplanar gap of " + mm(static_cast<double>(gap)), entry.at, where.second,
+                core::toMm(static_cast<core::Coord>(entry.without)), 0);
         }
     }
 
@@ -869,8 +930,10 @@ Report check(const core::Board& board) {
     }
 
     // Texts on the silkscreen printed over each other: the reference of one part across that of its
-    // neighbour, or across a text of the board. Not reported unless the rules ask for it.
-    if (severityOf(board, "silk_text_overlap") != core::Severity::Ignore) {
+    // neighbour, or across a text of the board; and texts across the lines and shapes of the silkscreen.
+    // Not reported unless the rules ask for it.
+    const bool overTexts = severityOf(board, "silk_text_overlap") != core::Severity::Ignore, overDrawings = severityOf(board, "silk_text_over_drawing") != core::Severity::Ignore;
+    if (overTexts || overDrawings) {
         struct Lettering {
             const core::PlacedGraphic* placed;
             std::vector<Shape> strokes;
@@ -895,7 +958,53 @@ Report check(const core::Board& board) {
         const auto named = [&](const Lettering& text) {
             return "the text " + text.placed->text + (text.placed->footprint >= 0 ? " of " + board.footprints[static_cast<std::size_t>(text.placed->footprint)].reference : std::string(" of the board"));
         };
-        for (std::size_t i = 0; i < texts.size(); ++i) {
+        for (const core::PlacedGraphic& placed : all) {
+            const core::FootprintGraphic& graphic = *placed.graphic;
+            if (!overDrawings || graphic.kind == core::FootprintGraphic::Kind::Text || graphic.layer != core::DrawLayer::Silkscreen || placed.points.empty()) continue;
+            const double half = static_cast<double>(graphic.width) / 2;
+            std::vector<Shape> strokes;
+            const auto closed = graphic.kind == core::FootprintGraphic::Kind::Polygon;
+            if (graphic.kind == core::FootprintGraphic::Kind::Circle) {
+                const Vec2 centre = core::toVec(placed.points[0]);
+                const double radius = static_cast<double>(graphic.radius);
+                if (graphic.filled) {
+                    strokes.push_back(Shape::circle(centre, radius + half));
+                } else {
+                    const int sides = 48;   // the ring as short lines: within a quarter of a percent of the radius
+                    for (int k = 0; k < sides; ++k) {
+                        const double from = 2 * 3.14159265358979323846 * k / sides, to = 2 * 3.14159265358979323846 * (k + 1) / sides;
+                        strokes.push_back(Shape::capsule({centre.x + radius * std::cos(from), centre.y + radius * std::sin(from)}, {centre.x + radius * std::cos(to), centre.y + radius * std::sin(to)}, half));
+                    }
+                }
+            } else {
+                const std::size_t count = placed.points.size();
+                for (std::size_t k = 0; k + 1 < count || (closed && k < count); ++k) {
+                    strokes.push_back(Shape::capsule(core::toVec(placed.points[k]), core::toVec(placed.points[(k + 1) % count]), half));
+                }
+            }
+            if (strokes.empty()) continue;
+            Vec2 low = strokes[0].min(), high = strokes[0].max();
+            for (const Shape& stroke : strokes) {
+                const Vec2 a = stroke.min(), b = stroke.max();
+                low = {std::min(low.x, a.x), std::min(low.y, a.y)};
+                high = {std::max(high.x, b.x), std::max(high.y, b.y)};
+            }
+            for (const Lettering& text : texts) {
+                if (text.placed->back != placed.back || text.low.x > high.x || low.x > text.high.x || text.low.y > high.y || low.y > text.high.y) continue;
+                const Shape* hit = nullptr;
+                for (const Shape& letter : text.strokes) {
+                    for (const Shape& stroke : strokes) {
+                        if (core::distance(letter, stroke) <= 0) hit = &letter;
+                    }
+                    if (!hit && closed && graphic.filled && core::insidePolygon(letter.a, placed.points)) hit = &letter;
+                    if (hit) break;
+                }
+                if (!hit) continue;
+                add("silk_text_over_drawing", named(text) + " is printed over " + (placed.footprint >= 0 ? "the silkscreen of " + board.footprints[static_cast<std::size_t>(placed.footprint)].reference : std::string("a drawing of the board")),
+                    {static_cast<core::Coord>(std::llround((hit->a.x + hit->b.x) / 2)), static_cast<core::Coord>(std::llround((hit->a.y + hit->b.y) / 2))}, placed.back ? board.copperLayers - 1 : 0, 0, 0);
+            }
+        }
+        for (std::size_t i = 0; overTexts && i < texts.size(); ++i) {
             for (std::size_t j = i + 1; j < texts.size(); ++j) {
                 const Lettering& a = texts[i];
                 const Lettering& b = texts[j];

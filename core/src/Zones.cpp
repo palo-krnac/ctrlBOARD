@@ -117,7 +117,7 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
         return;
     }
     const double radius = static_cast<double>(zone.minWidth) / 2;
-    const double edge = static_cast<double>(board.rules.edgeClearance);
+    const double edge = static_cast<double>(std::max(board.rules.edgeClearance, zone.edgeClearance));
     const auto inset = [&](const Paths64& paths, double by) {
         return Clipper2Lib::InflatePaths(paths, -by, Clipper2Lib::JoinType::Round, Clipper2Lib::EndType::Polygon, 2.0, kArc);
     };
@@ -133,9 +133,8 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
     // What it keeps away from, each grown by its distance. Copper drawn as it is (solid) stops only at its own outline.
     // Only what comes near the zone counts: its box, widened by the widest distance kept.
     const Clipper2Lib::Rect64 zoneBox = Clipper2Lib::GetBounds(region);
-    Coord widest = std::max({board.rules.clearance, board.rules.holeClearance, board.rules.edgeClearance, zone.thermalGap});
-    for (const NetClass& rules : board.rules.classes) widest = std::max(widest, rules.clearance);
-    for (const RuleArea& rules : board.ruleAreas) widest = std::max(widest, rules.clearance);
+    Coord widest = std::max({board.widestClearance(), board.rules.holeClearance, board.rules.edgeClearance, zone.edgeClearance, zone.thermalGap});
+    for (const NetClass& rules : board.rules.classes) widest = std::max(widest, rules.coplanarGap);
     const double reachOut = 1e6 + 2 * static_cast<double>(widest) + 10 * radius;
     const auto near = [&](Vec2 low, Vec2 high) {
         return high.x >= static_cast<double>(zoneBox.left) - reachOut && low.x <= static_cast<double>(zoneBox.right) + reachOut &&
@@ -181,7 +180,11 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
             if (!item.onLayer(zone.layer) || item.kind == CopperItem::Kind::Zone || !near(item.shape.min(), item.shape.max())) continue;
             if (item.net != zone.net) {
                 // An area with a wider clearance around this copper is kept; a tighter one is used for copper wholly inside it.
-                away.add(item.shape, static_cast<double>(std::max(zone.clearance, board.clearanceAround(zone.net, item.net, item.shape, zone.layer))));
+                const Coord rules = board.clearanceAround(zone.net, item.net, item.shape, zone.layer);
+                // Beside a track of a coplanar waveguide the pour stands exactly at its gap, whatever its own clearance is.
+                const bool outer = zone.layer == 0 || zone.layer == board.copperLayers - 1;
+                const Coord coplanar = outer && item.kind == CopperItem::Kind::Track ? coplanarGapOf(board, item.net) : 0;
+                away.add(item.shape, static_cast<double>(std::max(coplanar > 0 ? coplanar : zone.clearance, rules)));
             } else if (item.kind == CopperItem::Kind::Pad && zone.padConnection == Zone::PadConnection::None) {
                 away.add(item.shape, static_cast<double>(board.rules.clearance));
             }
@@ -213,10 +216,19 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
         const Paths64 inner = inset(free, width);
         if (!inner.empty()) {
             const Clipper2Lib::Rect64 box = Clipper2Lib::GetBounds(inner);
+            // The grid is laid in its own turned frame, anchored at the origin of the board, so it stays put
+            // when the outline changes; the box is taken into that frame to know how far it reaches.
+            const double turn = zone.hatchAngle * 3.14159265358979323846 / 180.0, c = std::cos(turn), s = std::sin(turn);
+            const auto out = [&](double u, double v) { return at({u * c - v * s, u * s + v * c}); };
+            double lowU = 1e300, lowV = 1e300, highU = -1e300, highV = -1e300;
+            for (const auto& [x, y] : {std::pair{box.left, box.top}, std::pair{box.right, box.top}, std::pair{box.right, box.bottom}, std::pair{box.left, box.bottom}}) {
+                const double u = static_cast<double>(x) * c + static_cast<double>(y) * s, v = -static_cast<double>(x) * s + static_cast<double>(y) * c;
+                lowU = std::min(lowU, u), highU = std::max(highU, u), lowV = std::min(lowV, v), highV = std::max(highV, v);
+            }
             Paths64 openings;
-            for (double y = std::floor(static_cast<double>(box.top) / step) * step + width / 2; y < static_cast<double>(box.bottom); y += step) {
-                for (double x = std::floor(static_cast<double>(box.left) / step) * step + width / 2; x < static_cast<double>(box.right); x += step) {
-                    openings.push_back({at({x, y}), at({x + gap, y}), at({x + gap, y + gap}), at({x, y + gap})});
+            for (double v = std::floor(lowV / step) * step + width / 2 - step; v < highV; v += step) {
+                for (double u = std::floor(lowU / step) * step + width / 2 - step; u < highU; u += step) {
+                    openings.push_back({out(u, v), out(u + gap, v), out(u + gap, v + gap), out(u, v + gap)});
                 }
             }
             const Paths64 cut = Clipper2Lib::Intersect(openings, inner, Clipper2Lib::FillRule::NonZero);

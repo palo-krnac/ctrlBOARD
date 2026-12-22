@@ -31,6 +31,13 @@ namespace {
 constexpr Coord kGrid = kSchematicGrid / 2;
 const QColor kAccent(0xff, 0x9d, 0x3c);
 
+// Where a pin meets the body of its symbol, on the sheet.
+Point pinBodyEnd(const SchSymbol& symbol, const SymbolPin& pin) {
+    const Coord length = pin.length;
+    const Point along = pin.angle == 0 ? Point{length, 0} : pin.angle == 90 ? Point{0, length} : pin.angle == 180 ? Point{-length, 0} : Point{0, -length};
+    return symbolPoint(symbol, {pin.at.x + along.x, pin.at.y + along.y});
+}
+
 // The room a placed part takes in the schematic, in nanometres.
 QRectF symbolBox(const SchSymbol& symbol) {
     double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
@@ -237,6 +244,9 @@ void SchematicView::refresh() {
     const std::string svg = ctrlboard::io::renderSchematicSvg(*drawn, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()), &globals);
     if (svg != m_svg) {
         m_svg = svg;
+        m_netWires.clear();   // the numbers of the wires may be others now
+        m_netPins.clear();
+        m_markedPin = {-1, -1};
         ++m_svgSerial;
         m_sheetPicture.reset();
         m_renderer.load(QByteArray::fromStdString(svg));
@@ -355,6 +365,31 @@ void SchematicView::startPlacing(const SymbolDef& symbol, const std::string& val
     m_placingValue = value;
     m_placingRotation = 0;
     setTool(Tool::Place);
+}
+
+void SchematicView::setShownNet(const SchNetOnSheet& net) {
+    m_netWires = net.wires;
+    m_netPins.clear();
+    for (const auto& [symbol, pin] : net.symbolPins) {
+        if (symbol < static_cast<int>(sheet().symbols.size())) {
+            const SchSymbol& part = sheet().symbols[static_cast<std::size_t>(symbol)];
+            if (pin < static_cast<int>(part.symbol.pins.size())) m_netPins.push_back(pinPosition(part, part.symbol.pins[static_cast<std::size_t>(pin)]));
+        }
+    }
+    update();
+}
+
+void SchematicView::clearShownNet() {
+    if (!showsNet()) return;
+    m_netWires.clear();
+    m_netPins.clear();
+    update();
+}
+
+void SchematicView::setMarkedPin(int symbol, int pin) {
+    if (m_markedPin == std::pair{symbol, pin}) return;
+    m_markedPin = {symbol, pin};
+    update();
 }
 
 void SchematicView::select(Selection selection) {
@@ -1813,6 +1848,19 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
     if (!isSelected(found)) {
         select(found);
     }
+    if (found.kind == Selection::Kind::Symbol && found.index < static_cast<int>(schematic.symbols.size())) {
+        // Which of its pins was clicked, anywhere along the pin.
+        const SchSymbol& part = schematic.symbols[static_cast<std::size_t>(found.index)];
+        double nearest = 6.0 / m_scale * 1e6;   // six pixels
+        int on = -1;
+        for (std::size_t p = 0; p < part.symbol.pins.size(); ++p) {
+            const SymbolPin& pin = part.symbol.pins[p];
+            if (pin.hidden || (pin.unit != 0 && part.symbol.units > 1 && pin.unit != part.unit)) continue;
+            const double away = pointSegmentDistance(toVec(raw), toVec(pinPosition(part, pin)), toVec(pinBodyEnd(part, pin)));
+            if (away < nearest) nearest = away, on = static_cast<int>(p);
+        }
+        emit pinPicked(found.index, on);
+    }
     m_dragging = true;
     m_dragMoved = false;
     m_dragFrom = event->pos();
@@ -2433,6 +2481,30 @@ void SchematicView::paintEvent(QPaintEvent*) {
             for (Coord y = low.y / kSchematicGrid * kSchematicGrid - kSchematicGrid; y <= high.y; y += kSchematicGrid) {
                 painter.drawPoint(toScreen({x, y}));
             }
+        }
+    }
+
+    // The net that is shown: its wires and its pins on this sheet, and the one pin marked.
+    if (showsNet()) {
+        QColor net = kAccent;
+        net.setAlpha(110);
+        painter.setPen(QPen(net, 7, Qt::SolidLine, Qt::RoundCap));
+        for (int wire : m_netWires) {
+            if (wire < static_cast<int>(schematic.wires.size())) painter.drawLine(toScreen(schematic.wires[wire].a), toScreen(schematic.wires[wire].b));
+        }
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(net);
+        for (Point pin : m_netPins) painter.drawEllipse(toScreen(pin), 6, 6);
+    }
+    if (m_markedPin.first >= 0 && m_markedPin.first < static_cast<int>(schematic.symbols.size())) {
+        const SchSymbol& part = schematic.symbols[static_cast<std::size_t>(m_markedPin.first)];
+        if (m_markedPin.second >= 0 && m_markedPin.second < static_cast<int>(part.symbol.pins.size())) {
+            const SymbolPin& pin = part.symbol.pins[static_cast<std::size_t>(m_markedPin.second)];
+            painter.setPen(QPen(kAccent, 5, Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(toScreen(pinPosition(part, pin)), toScreen(pinBodyEnd(part, pin)));
+            painter.setPen(QPen(kAccent, 2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawEllipse(toScreen(pinPosition(part, pin)), 9, 9);
         }
     }
 

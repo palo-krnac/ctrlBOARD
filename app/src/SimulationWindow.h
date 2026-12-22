@@ -41,6 +41,12 @@ public:
     double valueAt(int c, double x) const;
     // What the box of the cursors says, line by line.
     QStringList cursorLines() const;
+    // Runs of Monte Carlo ("v(out) [nominal]", "v(out) [#1]" ...): one colour for each probe, the runs pale and the
+    // nominal one over them; names and values once for each probe, with the least and the most of all runs.
+    bool spread() const;
+    bool nominal(int c) const;
+    QString probeOf(int c) const;                       // the name without its run
+    std::pair<double, double> spreadAt(int c, double x) const;   // of all runs of this curve's probe
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -74,6 +80,12 @@ public:
     const ctrlboard::io::SimResult& result() const { return m_result; }
     ctrlboard::io::SimAnalysis analysis() const;
     std::vector<std::string> probes() const;
+    // The runs set (a part swept, or Monte Carlo); none for one run. Throws std::invalid_argument when they make no sense.
+    std::vector<ctrlboard::io::SimRun> runs() const;
+    // A model of the library given to a part of the schematic (one step to undo); false when there is no such part.
+    bool giveModel(const std::string& reference, const std::string& model);
+    // The window to choose a part and a model of the library for it; `reference` is chosen first.
+    void chooseModel(const QString& reference = {});
     // Probes picked on the schematic while "Pick on the schematic" is on: a net is ticked in the list, anything
     // else (a current) goes into the field of more probes. Returns how many were new.
     int addProbes(const std::vector<std::string>& probes);
@@ -92,6 +104,14 @@ private:
     QLineEdit* m_more = nullptr;
     class QPushButton* m_pick = nullptr;
     QLineEdit* m_program = nullptr;
+    QComboBox* m_runs = nullptr;
+    QStackedWidget* m_runSettings = nullptr;
+    QComboBox* m_sweepPart = nullptr;
+    QLineEdit *m_sweepStart = nullptr, *m_sweepStop = nullptr, *m_sweepStep = nullptr;
+    QSpinBox* m_sweepDecade = nullptr;
+    QSpinBox *m_mcRuns = nullptr, *m_mcSeed = nullptr;
+    class QDoubleSpinBox* m_mcTolerance = nullptr;
+    QCheckBox* m_mcGaussian = nullptr;
     QStackedWidget* m_results = nullptr;
     SimulationPlot* m_plot = nullptr;
     QCheckBox* m_phase = nullptr;

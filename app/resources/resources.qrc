@@ -23,6 +23,8 @@
     <file alias="brd-unroute.svg">icons/brd-unroute.svg</file>
     <file alias="group.svg">icons/group.svg</file>
     <file alias="ungroup.svg">icons/ungroup.svg</file>
+    <file alias="group-enter.svg">icons/group-enter.svg</file>
+    <file alias="group-leave.svg">icons/group-leave.svg</file>
     <file alias="info.svg">icons/info.svg</file>
     <file alias="logout.svg">icons/logout.svg</file>
     <file alias="import.svg">icons/import.svg</file>

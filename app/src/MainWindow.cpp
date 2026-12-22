@@ -77,6 +77,9 @@
 #include <QThread>
 #include <QTimer>
 #include <QPointer>
+#include <QPlainTextEdit>
+#include <QProcess>
+#include <QTemporaryDir>
 #include <QGuiApplication>
 #include <QScrollArea>
 #include <QSet>
@@ -258,6 +261,39 @@ MainWindow::MainWindow() {
     connect(m_schematic, &SchematicView::selectionChanged, this, &MainWindow::refreshProperties);
     connect(m_view, &BoardView::selectionChanged, this, [this] { probeFromBoard(m_view); });
     connect(m_schematic, &SchematicView::selectionChanged, this, &MainWindow::probeFromSchematic);
+    // The pin clicked in the schematic is marked on the pad, the pad clicked on the board on the pin.
+    connect(m_schematic, &SchematicView::pinPicked, this, [this](int symbol, int pin) {
+        m_schematic->setMarkedPin(-1, -1);
+        const core::Schematic& sheet = m_schematic->sheet();
+        int footprint = -1;
+        std::string number;
+        if (pin >= 0 && symbol >= 0 && symbol < static_cast<int>(sheet.symbols.size())) {
+            const core::SchSymbol& part = sheet.symbols[static_cast<std::size_t>(symbol)];
+            if (pin < static_cast<int>(part.symbol.pins.size())) number = part.symbol.pins[static_cast<std::size_t>(pin)].number;
+            footprint = m_session.board.findFootprint(part.reference);
+        }
+        for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+            if (view) view->setMarkedPad(footprint, footprint < 0 ? std::string() : number);
+        }
+    });
+    connect(m_view, &BoardView::padPicked, this, [this](int footprint, int pad) {
+        m_view->setMarkedPad(-1);
+        const auto& board = m_session.board;
+        m_schematic->setMarkedPin(-1, -1);
+        if (footprint < 0 || footprint >= static_cast<int>(board.footprints.size()) || pad < 0) return;
+        const core::Footprint& part = board.footprints[static_cast<std::size_t>(footprint)];
+        const core::Schematic& sheet = m_schematic->sheet();   // probeFromBoard has opened the sheet of the part
+        for (std::size_t s = 0; s < sheet.symbols.size(); ++s) {
+            const core::SchSymbol& symbol = sheet.symbols[s];
+            if (symbol.reference != part.reference) continue;
+            for (std::size_t p = 0; p < symbol.symbol.pins.size(); ++p) {
+                const core::SymbolPin& pin = symbol.symbol.pins[p];
+                if (pin.number != part.pads[static_cast<std::size_t>(pad)].name || (pin.unit != 0 && symbol.symbol.units > 1 && pin.unit != symbol.unit)) continue;
+                m_schematic->setMarkedPin(static_cast<int>(s), static_cast<int>(p));
+                return;
+            }
+        }
+    });
     connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshProperties);
     connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshSheets);  // what is open is shown in bold
     connect(m_view, &BoardView::view3dChanged, this, [this] {
@@ -1077,6 +1113,20 @@ void MainWindow::buildActions() {
         if (onSchematic()) m_schematic->selectConnection();
         else if (!onLibrary()) activeView()->selectConnection();
     });
+    {
+        // As KiCad's Highlight Cross-probed Nets.
+        QAction* nets = add(edit, nullptr, "", QT_TR_NOOP("Show the Net in the Schematic and on the Board"), {}, [] {});
+        nets->setObjectName(QStringLiteral("probeNets"));
+        nets->setCheckable(true);
+        nets->setChecked(QSettings().value(QStringLiteral("probe/nets"), true).toBool());
+        connect(nets, &QAction::toggled, this, [this](bool on) {
+            QSettings().setValue(QStringLiteral("probe/nets"), on);
+            if (on) return;
+            m_schematic->clearShownNet();
+            if (m_probedNet > 0 && m_view->highlightedNet() == m_probedNet) m_view->setHighlightedNet(0);
+            m_probedNet = 0;
+        });
+    }
     // As KiCad's Selection Filter: what a click or a frame on the board may take.
     QMenu* filter = edit->addMenu(tr("Selection Filter"));
     filter->setObjectName(QStringLiteral("selectionFilter"));
@@ -1270,8 +1320,9 @@ void MainWindow::buildActions() {
             // Footprints that are in groups already: those groups go into the new one as they are (a group in a group).
             std::set<int> tops;
             bool loose = false;
+            const int open = activeView()->enteredGroup();
             for (int index : chosen) {
-                const int top = m_session.board.topGroup(m_session.board.footprints[static_cast<std::size_t>(index)].group);
+                const int top = m_session.board.groupWithin(m_session.board.footprints[static_cast<std::size_t>(index)].group, open);
                 if (top == 0) loose = true;
                 else tops.insert(top);
             }
@@ -1280,7 +1331,7 @@ void MainWindow::buildActions() {
                 return;
             }
             m_session.checkpoint();
-            const int group = m_session.board.groupAround(chosen);
+            const int group = m_session.board.groupAround(chosen, open);
             // The tracks and vias between them join: the group is moved with its routing.
             const int copper = m_session.board.groupCopper(group);
             m_session.notify();
@@ -1298,7 +1349,7 @@ void MainWindow::buildActions() {
             {
                 std::set<int> nested;
                 for (int index : chosen) {
-                    const int top = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                    const int top = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, activeView()->enteredGroup());
                     if (std::any_of(board.groupParents.begin(), board.groupParents.end(), [&](const auto& link) { return link.second == top; })) nested.insert(top);
                 }
                 if (!nested.empty()) {
@@ -1344,10 +1395,23 @@ void MainWindow::buildActions() {
             m_session.checkpoint();
             std::set<int> left;
             for (int index : chosen) left.insert(board.footprints[static_cast<std::size_t>(index)].group);
-            for (int index : chosen) board.footprints[static_cast<std::size_t>(index)].group = 0;
-            // A group that has no footprint left lets its tracks and vias go too.
+            // Out of its group into the group around it, if there is one.
+            const auto around = [&](int group) {
+                const auto parent = board.groupParents.find(group);
+                return parent == board.groupParents.end() ? 0 : parent->second;
+            };
+            for (int index : chosen) board.footprints[static_cast<std::size_t>(index)].group = around(board.footprints[static_cast<std::size_t>(index)].group);
+            // A group that has no footprint left lets its tracks and vias go too (into the group around it).
             for (int was : left) {
-                if (was != 0 && std::none_of(board.footprints.begin(), board.footprints.end(), [&](const core::Footprint& f) { return f.group == was; })) board.ungroupCopper(was);
+                if (was != 0 && std::none_of(board.footprints.begin(), board.footprints.end(), [&](const core::Footprint& f) { return f.group == was; }) &&
+                    std::none_of(board.groupParents.begin(), board.groupParents.end(), [&](const auto& link) { return link.second == was; })) {
+                    board.ungroupLevel(was);
+                }
+            }
+            if (activeView()->enteredGroup() != 0 && std::none_of(board.footprints.begin(), board.footprints.end(), [&](const core::Footprint& f) {
+                    return board.inGroup(f.group, activeView()->enteredGroup());
+                })) {
+                activeView()->leaveGroup();
             }
             if (drawingGroup != 0) {
                 for (core::FootprintGraphic& drawing : board.drawings) {
@@ -1355,6 +1419,18 @@ void MainWindow::buildActions() {
                 }
             }
             m_session.notify();
+        });
+        add(edit, nullptr, "group-enter", QT_TR_NOOP("Enter Group"), {}, [this, onBoard] {
+            // As KiCad: what lies inside the group of the selected footprint can be picked on its own.
+            if (!onBoard()) return;
+            if (!activeView()->enterGroup()) {
+                statusBar()->showMessage(tr("Select a footprint of a group first."), 5000);
+                return;
+            }
+            statusBar()->showMessage(tr("In the group: a click picks what is inside it. Esc or a double-click beside it goes out."), 8000);
+        });
+        add(edit, nullptr, "group-leave", QT_TR_NOOP("Leave Group"), {}, [this, onBoard] {
+            if (onBoard() && activeView()->leaveGroup() && activeView()->enteredGroup() == 0) statusBar()->showMessage(tr("Out of the group."), 4000);
         });
         add(edit, nullptr, "group-add", QT_TR_NOOP("Add to a Group..."), {}, [this, onBoard] {
             if (onBoard()) addCopperToGroup();
@@ -1419,6 +1495,23 @@ void MainWindow::buildActions() {
         connect(shove, &QAction::toggled, this, [this](bool on) {
             m_view->setShoveTracks(on);
             QSettings().setValue(QStringLiteral("board/shove"), on);
+        });
+    }
+    {
+        // As KiCad's arc corner mode (Ctrl+/ while routing): each corner of a track being laid becomes an arc.
+        QAction* rounded = add(tools, nullptr, "", QT_TR_NOOP("Round Corners While Routing"), {}, [] {});
+        rounded->setObjectName(QStringLiteral("roundWhileRouting"));
+        rounded->setCheckable(true);
+        rounded->setChecked(QSettings().value(QStringLiteral("board/arcCorners"), false).toBool());
+        m_view->setArcCorners(rounded->isChecked());
+        connect(rounded, &QAction::toggled, this, [this](bool on) {
+            m_view->setArcCorners(on);
+            QSettings().setValue(QStringLiteral("board/arcCorners"), on);
+        });
+        connect(m_view, &BoardView::arcCornersChanged, rounded, [rounded](bool on) {
+            const QSignalBlocker quiet(rounded);
+            rounded->setChecked(on);
+            QSettings().setValue(QStringLiteral("board/arcCorners"), on);
         });
     }
     {
@@ -1594,6 +1687,7 @@ void MainWindow::buildActions() {
         m_view->setFocus();
     });
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
+    add(board, nullptr, "brd-autoroute", QT_TR_NOOP("Route with an External Router..."), {}, [this] { routeExternally(); });
     add(board, nullptr, "brd-meander", QT_TR_NOOP("Tune Length with the Mouse"), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
@@ -1900,7 +1994,7 @@ void MainWindow::buildActions() {
         auto* zForm = new QFormLayout(zPage);
         auto* kind = new QComboBox(zPage);
         kind->setObjectName(QStringLiteral("kind"));
-        kind->addItems({tr("On an outer layer over a plane (microstrip)"), tr("Between two planes (stripline)")});
+        kind->addItems({tr("On an outer layer over a plane (microstrip)"), tr("Between two planes (stripline)"), tr("On an outer layer over a plane, ground poured beside it (coplanar)")});
         auto* w = box("width", 0.01, 50, 0.3, 3, tr(" mm"));
         auto* h = box("height", 0.01, 10, 0.2, 3, tr(" mm"));
         auto* nearer = box("nearer", 0, 10, 0, 3, tr(" mm"));
@@ -1908,6 +2002,7 @@ void MainWindow::buildActions() {
         auto* t = box("zcopper", 0, 500, copper, 0, tr(" µm"));
         auto* er = box("er", 1, 20, 4.3, 2, QString());
         auto* gap = box("gap", 0.01, 50, 0.2, 3, tr(" mm"));
+        auto* ground = box("coplanarGap", 0.01, 50, 0.2, 3, tr(" mm"));
         auto* zOut = new QLabel(zPage);
         zOut->setObjectName(QStringLiteral("impedanceResult"));
         zOut->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -1920,7 +2015,7 @@ void MainWindow::buildActions() {
             if (index < 1) return;
             const core::TrackSurround around = core::trackSurround(m_session.board, index - 1);
             if (around.height <= 0) return;  // a board of one layer has no plane to count against
-            kind->setCurrentIndex(around.stripline ? 1 : 0);
+            if (around.stripline || kind->currentIndex() == 1) kind->setCurrentIndex(around.stripline ? 1 : 0);   // coplanar stays coplanar
             h->setValue(core::toMm(around.height));
             nearer->setValue(around.stripline ? core::toMm(around.nearer) : 0);
             t->setValue(core::toMm(around.copper) * 1000);
@@ -1933,6 +2028,7 @@ void MainWindow::buildActions() {
         zForm->addRow(tr("Between two planes: dielectric to the nearer one"), nearer);
         zForm->addRow(tr("Copper"), t);
         zForm->addRow(tr("Permittivity of the dielectric"), er);
+        zForm->addRow(tr("Gap to the ground beside the track"), ground);
         zForm->addRow(tr("Gap of a pair"), gap);
         zForm->addRow(zOut);
         // The other way round: the width for an impedance, with the same dielectric and copper.
@@ -1944,11 +2040,14 @@ void MainWindow::buildActions() {
         zForm->addRow(widthFor);
         const auto impedance = [=] {
             const bool strip = kind->currentIndex() == 1;
+            const bool coplanar = kind->currentIndex() == 2;
             nearer->setEnabled(strip);
+            ground->setEnabled(coplanar);
             // Off the middle only when the nearer plane is said and the farther one is really farther.
             const double farther = h->value() - t->value() / 1000 - nearer->value();
             const bool offMiddle = strip && nearer->value() > 0 && farther > nearer->value();
-            const double single = offMiddle ? calc::asymmetricStripline(w->value(), nearer->value(), farther, t->value() / 1000, er->value())
+            const double single = coplanar    ? calc::coplanar(w->value(), ground->value(), h->value(), t->value() / 1000, er->value())
+                                  : offMiddle ? calc::asymmetricStripline(w->value(), nearer->value(), farther, t->value() / 1000, er->value())
                                   : strip ? calc::stripline(w->value(), h->value(), t->value() / 1000, er->value())
                                           : calc::microstrip(w->value(), h->value(), t->value() / 1000, er->value());
             const double pair = strip ? calc::differentialStripline(single, gap->value(), h->value()) : calc::differentialMicrostrip(single, gap->value(), h->value());
@@ -1956,7 +2055,8 @@ void MainWindow::buildActions() {
                               .arg(single, 0, 'f', 1).arg(pair, 0, 'f', 1));
             // A wider track has less impedance: halve between 0.02 and 20 mm.
             const auto ohmsAt = [&](double width) {
-                return offMiddle ? calc::asymmetricStripline(width, nearer->value(), farther, t->value() / 1000, er->value())
+                return coplanar    ? calc::coplanar(width, ground->value(), h->value(), t->value() / 1000, er->value())
+                       : offMiddle ? calc::asymmetricStripline(width, nearer->value(), farther, t->value() / 1000, er->value())
                        : strip   ? calc::stripline(width, h->value(), t->value() / 1000, er->value())
                                  : calc::microstrip(width, h->value(), t->value() / 1000, er->value());
             };
@@ -1971,7 +2071,7 @@ void MainWindow::buildActions() {
                 widthFor->setText(tr("%1 Ω needs a track %2 mm wide.").arg(wanted->value(), 0, 'f', 1).arg((narrow + wide) / 2, 0, 'f', 3));
             }
         };
-        for (QDoubleSpinBox* spin : {w, h, nearer, t, er, gap, wanted}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, impedance);
+        for (QDoubleSpinBox* spin : {w, h, nearer, t, er, gap, ground, wanted}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, impedance);
         connect(kind, &QComboBox::currentIndexChanged, dialog, impedance);
         impedance();
         tabs->addTab(zPage, tr("Impedance"));
@@ -2457,6 +2557,23 @@ void MainWindow::buildActions() {
         window->show();
         window->raise();
     });
+    add(schematicMenu, nullptr, "", QT_TR_NOOP("SPICE Model from the Library..."), {}, [this] {
+        // For the part selected on the sheet, a model the program knows (diode, transistor, MOSFET, op-amp).
+        auto* window = findChild<SimulationWindow*>(QStringLiteral("simulation"));
+        if (!window) window = new SimulationWindow(m_session, this);
+        window->refreshNets();
+        QString reference;
+        const core::Schematic& sheet = m_schematic->sheet();
+        for (const SchematicView::Selection& item : m_schematic->selected()) {
+            using Kind = SchematicView::Selection::Kind;
+            if ((item.kind == Kind::Symbol || item.kind == Kind::Reference || item.kind == Kind::Value) && item.index >= 0 &&
+                item.index < static_cast<int>(sheet.symbols.size())) {
+                reference = QString::fromStdString(sheet.symbols[static_cast<std::size_t>(item.index)].reference);
+                break;
+            }
+        }
+        window->chooseModel(reference);
+    });
 
     // Which page each command belongs to; one not named here is for every page.
     const int B = OnBoard, S = OnSchematic, both = OnBoard | OnSchematic;
@@ -2490,6 +2607,7 @@ void MainWindow::buildActions() {
     only(command("Grid Origin Back to the Corner"), B);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);
+    only(command("SPICE Model from the Library..."), S);
     // File: what is made for the maker of the board, or from the schematic.
     for (const char* name : {"Fabrication Files...", "Export STEP...", "Export for an External Router (DSN)...", "Export DXF...", "Gerber Viewer...",
                              "Make a Panel...", "Import Tracks of an External Router (SES)...", "Import Outline from DXF..."}) {
@@ -2503,7 +2621,7 @@ void MainWindow::buildActions() {
     only(fromDxf->menuAction(), B);
     // Edit: the selection of a drawing; arranging parts is for the board.
     for (const char* name : {"Find...", "Properties...", "Rotate", "Flip / Mirror", "Delete"}) only(command(name), both);
-    for (const char* name : {"Lock / Unlock", "Group", "Ungroup", "Add to a Group...", "Create Array..."}) only(command(name), B);
+    for (const char* name : {"Lock / Unlock", "Group", "Ungroup", "Enter Group", "Leave Group", "Add to a Group...", "Create Array..."}) only(command(name), B);
     for (QAction* action : edit->actions()) {
         if (action->menu()) only(action, B);   // Align, Distribute
     }
@@ -2738,6 +2856,8 @@ void MainWindow::buildPanels() {
     connect(m_nets, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         if (!m_refreshing) {
             m_view->setHighlightedNet(item ? item->data(0, Qt::UserRole).toInt() : 0);
+            m_probedNet = 0;
+            probeNetToSchematic(item ? item->data(0, Qt::UserRole).toInt() : 0);
         }
     });
 
@@ -4838,16 +4958,21 @@ void MainWindow::straightenTracks() {
         if ((net < 0 || changed.tracks[t].net == net) && !changed.tracks[t].locked) tracks.push_back(t);
     }
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const int fewer = route::straighten(changed, tracks);
-    if (fewer != 0 && !changed.zones.empty()) core::fillZones(changed);
+    int vias = 0;
+    const int fewer = route::straighten(changed, tracks, &vias);
+    if ((fewer != 0 || vias > 0) && !changed.zones.empty()) core::fillZones(changed);
     QApplication::restoreOverrideCursor();
-    if (fewer <= 0) {
+    if (fewer <= 0 && vias == 0) {
         statusBar()->showMessage(tr("Nothing to straighten: the tracks are as short as the rules let them be."), 8000);
         return;
     }
     m_session.checkpoint();
     m_session.board = changed;
     m_session.notify();
+    if (vias > 0) {
+        statusBar()->showMessage(tr("Tracks straightened: %1 fewer pieces, %2 vias moved.").arg(std::max(0, fewer)).arg(vias), 10000);
+        return;
+    }
     statusBar()->showMessage(net < 0 ? tr("Tracks straightened: %1 fewer pieces.").arg(fewer)
                                      : tr("Tracks of %1 straightened: %2 fewer pieces.").arg(QString::fromStdString(changed.nets[static_cast<std::size_t>(net)].name)).arg(fewer), 10000);
 }
@@ -4931,6 +5056,133 @@ void MainWindow::roundTrackCorners() {
     m_session.board = changed;
     m_session.notify();
     statusBar()->showMessage(tr("Corners rounded: %1.").arg(rounded), 10000);
+}
+
+// The board goes out as a Specctra design into a folder of its own, the program the user names routes it, and the
+// session it writes is put on the board. What the program prints is shown while it runs.
+void MainWindow::routeExternally() {
+    if (onSchematic() || onLibrary()) showPage(m_boardPage);
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("externalRouter"));
+    dialog.setWindowTitle(tr("Route with an External Router"));
+    dialog.resize(720, 460);
+    auto* all = new QVBoxLayout(&dialog);
+    auto* note = new QLabel(tr("The command that starts the router. {dsn} stands for the design the program writes for it, {ses} for the session file it is to write with the result. "
+                               "The router is a program of your own (for example FreeRouting); ctrlBOARD does not bring one."), &dialog);
+    note->setWordWrap(true);
+    all->addWidget(note);
+    QSettings settings;
+    auto* command = new QLineEdit(settings.value(QStringLiteral("externalRouter/command"), QStringLiteral("java -jar freerouting.jar -de {dsn} -do {ses}")).toString(), &dialog);
+    command->setObjectName(QStringLiteral("command"));
+    all->addWidget(command);
+    auto* log = new QPlainTextEdit(&dialog);
+    log->setObjectName(QStringLiteral("log"));
+    log->setReadOnly(true);
+    log->setMaximumBlockCount(5000);
+    all->addWidget(log, 1);
+    auto* state = new QLabel(&dialog);
+    state->setObjectName(QStringLiteral("state"));
+    state->setWordWrap(true);
+    all->addWidget(state);
+    auto* buttons = new QHBoxLayout;
+    auto* start = new QPushButton(tr("Route"), &dialog);
+    start->setObjectName(QStringLiteral("start"));
+    auto* stop = new QPushButton(tr("Stop"), &dialog);
+    stop->setObjectName(QStringLiteral("stop"));
+    stop->setEnabled(false);
+    auto* close = new QPushButton(tr("Close"), &dialog);
+    buttons->addStretch(1);
+    buttons->addWidget(start);
+    buttons->addWidget(stop);
+    buttons->addWidget(close);
+    all->addLayout(buttons);
+    connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+
+    QTemporaryDir folder;
+    QProcess process;
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    const QString design = folder.filePath(QStringLiteral("board.dsn")), session = folder.filePath(QStringLiteral("board.ses"));
+    bool stopped = false;
+    const auto done = [&](const QString& text) {
+        start->setEnabled(true);
+        stop->setEnabled(false);
+        command->setEnabled(true);
+        state->setText(text);
+    };
+    connect(start, &QPushButton::clicked, &dialog, [&] {
+        QStringList parts = QProcess::splitCommand(command->text().trimmed());
+        if (parts.isEmpty()) {
+            state->setText(tr("Write the command that starts the router."));
+            return;
+        }
+        if (!folder.isValid()) {
+            state->setText(tr("There is no temporary folder to write the design into."));
+            return;
+        }
+        QFile::remove(session);
+        try {
+            io::writeTextFile(design.toStdString(), io::specctraDsn(m_session.board));
+        } catch (const std::exception& error) {
+            state->setText(QString::fromUtf8(error.what()));
+            return;
+        }
+        settings.setValue(QStringLiteral("externalRouter/command"), command->text().trimmed());
+        for (QString& part : parts) part.replace(QStringLiteral("{dsn}"), QDir::toNativeSeparators(design)).replace(QStringLiteral("{ses}"), QDir::toNativeSeparators(session));
+        log->clear();
+        stopped = false;
+        start->setEnabled(false);
+        stop->setEnabled(true);
+        command->setEnabled(false);
+        state->setText(tr("The router is running..."));
+        const QString program = parts.takeFirst();
+        // From the folder of the board, so that a router lying beside it is found by its name.
+        // That folder may be gone or never made: then the temporary one.
+        process.setWorkingDirectory(QDir(startFolder()).exists() ? startFolder() : folder.path());
+        process.start(program, parts);
+    });
+    connect(stop, &QPushButton::clicked, &dialog, [&] {
+        stopped = true;
+        process.kill();
+    });
+    connect(&process, &QProcess::readyReadStandardOutput, &dialog, [&] {
+        const QString text = QString::fromLocal8Bit(process.readAllStandardOutput());
+        log->moveCursor(QTextCursor::End);
+        log->insertPlainText(text);
+        log->moveCursor(QTextCursor::End);
+    });
+    connect(&process, &QProcess::errorOccurred, &dialog, [&](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) done(tr("The router could not be started: %1").arg(process.errorString()));
+    });
+    connect(&process, &QProcess::finished, &dialog, [&](int code, QProcess::ExitStatus) {
+        if (stopped) {
+            done(tr("Stopped. The board is as it was."));
+            return;
+        }
+        if (!QFileInfo::exists(session)) {
+            done(tr("The router ended (code %1) and wrote no session file. The board is as it was.").arg(code));
+            return;
+        }
+        try {
+            core::Board changed = m_session.board;
+            const io::SessionReport report = io::applySpecctraSession(changed, io::readTextFile(session.toStdString()));
+            if (!changed.zones.empty()) core::fillZones(changed);
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+            QString message = tr("%1 tracks and %2 vias taken over. Check the rules (F10).").arg(report.tracks).arg(report.vias);
+            if (!report.unknownNets.empty()) message += QLatin1Char(' ') + tr("Nets the board does not have: %1.").arg(report.unknownNets.size());
+            done(message);
+        } catch (const std::exception& error) {
+            done(QString::fromUtf8(error.what()));
+        }
+    });
+    dialog.exec();
+    // Closed while it still runs: the router is ended and its result is not taken over.
+    process.disconnect();
+    if (process.state() != QProcess::NotRunning) {
+        process.kill();
+        process.waitForFinished(3000);
+    }
 }
 
 void MainWindow::tuneSelectedTrack() {
@@ -6209,9 +6461,95 @@ void MainWindow::detachPage(QWidget* page) {
     refreshProperties();
 }
 
+bool MainWindow::netProbing() const {
+    const QAction* nets = findChild<QAction*>(QStringLiteral("probeNets"));
+    return nets && nets->isChecked();
+}
+
+void MainWindow::probeNetToBoard() {
+    using Kind = SchematicView::Selection::Kind;
+    const SchematicView::Selection picked = m_schematic->selection();
+    const auto light = [&](int net) {
+        for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+            if (view && (net > 0 || view->highlightedNet() == m_probedNet)) view->setHighlightedNet(net);
+        }
+        m_probedNet = net;
+    };
+    const core::Schematic& sheet = m_schematic->sheet();
+    const bool power = picked.kind == Kind::Symbol && picked.index >= 0 && picked.index < static_cast<int>(sheet.symbols.size()) &&
+                       sheet.symbols[static_cast<std::size_t>(picked.index)].symbol.power;
+    const core::SchNetOnSheet* shown = nullptr;
+    std::vector<core::SchNetOnSheet> nets;
+    if (netProbing() && (picked.kind == Kind::Wire || picked.kind == Kind::Label || power)) {
+        nets = core::netsOnSheet(m_session.board.schematic, m_schematic->sheetPath());
+        for (const core::SchNetOnSheet& net : nets) {
+            const std::vector<int>& of = picked.kind == Kind::Wire ? net.wires : net.labels;
+            const bool here = power ? std::any_of(net.symbolPins.begin(), net.symbolPins.end(), [&](const auto& pin) { return pin.first == picked.index; })
+                                    : std::find(of.begin(), of.end(), picked.index) != of.end();
+            if (here) shown = &net;
+        }
+    }
+    if (!shown) {
+        m_schematic->clearShownNet();
+        if (m_probedNet > 0) light(0);
+        return;
+    }
+    m_schematic->setShownNet(*shown);
+    // On the board the net may have another name (a board of its own): it is found by a pad of one of its pins.
+    const auto& board = m_session.board;
+    int net = 0;
+    for (const auto& [reference, number] : shown->pins) {
+        const int footprint = board.findFootprint(reference);
+        if (footprint < 0 || net > 0) continue;
+        for (const core::Pad& pad : board.footprints[static_cast<std::size_t>(footprint)].pads) {
+            if (pad.name == number && pad.net > 0) net = pad.net;
+        }
+    }
+    if (net == 0) net = std::max(0, board.findNet(shown->name));
+    if (net > 0 || m_probedNet > 0) light(net);
+}
+
+void MainWindow::probeNetToSchematic(int net) {
+    if (net <= 0 || !netProbing()) {
+        m_schematic->clearShownNet();
+        return;
+    }
+    std::set<std::pair<std::string, std::string>> pads;
+    for (const core::Footprint& footprint : m_session.board.footprints) {
+        for (const core::Pad& pad : footprint.pads) {
+            if (pad.net == net) pads.insert({footprint.reference, pad.name});
+        }
+    }
+    const core::Schematic& root = m_session.board.schematic;
+    const std::string& name = m_session.board.nets[static_cast<std::size_t>(net)].name;
+    // On the sheet that is open when the net is there, else on the first that has it.
+    std::vector<std::vector<int>> paths = core::sheetPaths(root);
+    std::stable_partition(paths.begin(), paths.end(), [&](const std::vector<int>& path) { return path == m_schematic->sheetPath(); });
+    const core::SchConnectivity found = core::findSchematicNets(root);
+    for (const std::vector<int>& path : paths) {
+        bool known = false;
+        for (const core::SchNetOnSheet& candidate : core::netsOnSheet(root, path, found)) {
+            const bool same = pads.empty() ? candidate.name == name : std::any_of(candidate.pins.begin(), candidate.pins.end(), [&](const auto& pin) { return pads.count(pin) != 0; });
+            if (!same) continue;
+            known = true;
+            if (candidate.wires.empty() && candidate.symbolPins.empty()) break;
+            m_schematic->openSheet(path);
+            m_schematic->setShownNet(candidate);
+            return;
+        }
+        if (!known) break;   // no such net in the schematic
+    }
+    m_schematic->clearShownNet();
+}
+
 void MainWindow::probeFromSchematic() {
     if (m_probing) return;
     const QScopedValueRollback<bool> busy(m_probing, true);
+    m_schematic->setMarkedPin(-1, -1);
+    for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+        if (view) view->setMarkedPad(-1);
+    }
+    probeNetToBoard();
     const core::Schematic& sheet = m_schematic->sheet();
     // Probes for the simulation, while its window picks on the schematic.
     if (auto* simulation = findChild<SimulationWindow*>(QStringLiteral("simulation")); simulation && simulation->picking()) {
@@ -6221,6 +6559,10 @@ void MainWindow::probeFromSchematic() {
             using Kind = SchematicView::Selection::Kind;
             if (item.kind == Kind::Label && item.index >= 0 && item.index < static_cast<int>(sheet.labels.size())) {
                 probes.push_back(io::spiceNode(sheet.labels[static_cast<std::size_t>(item.index)].net));
+            } else if (item.kind == Kind::Wire) {
+                for (const core::SchNetOnSheet& net : core::netsOnSheet(m_session.board.schematic, m_schematic->sheetPath())) {
+                    if (std::find(net.wires.begin(), net.wires.end(), item.index) != net.wires.end()) probes.push_back(io::spiceNode(net.name));
+                }
             } else if ((item.kind == Kind::Symbol || item.kind == Kind::Reference || item.kind == Kind::Value) && item.index >= 0 &&
                        item.index < static_cast<int>(sheet.symbols.size())) {
                 // The nets on the part's pins, and the current through a source.
@@ -6268,6 +6610,21 @@ void MainWindow::probeFromBoard(BoardView* from) {
     if (m_probing || !from) return;
     const QScopedValueRollback<bool> busy(m_probing, true);
     const auto& board = m_session.board;
+    // The marks from before go; a net lit from the schematic too.
+    m_schematic->setMarkedPin(-1, -1);
+    for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+        if (!view) continue;
+        view->setMarkedPad(-1);
+        if (m_probedNet > 0 && view->highlightedNet() == m_probedNet) view->setHighlightedNet(0);
+    }
+    m_probedNet = 0;
+    // The net of a track, a via or poured copper is shown in the schematic.
+    {
+        using Kind = BoardView::Selection::Kind;
+        const BoardView::Selection picked = from->selection();
+        const auto netOf = [&](const auto& list) { return picked.index >= 0 && picked.index < static_cast<int>(list.size()) ? list[static_cast<std::size_t>(picked.index)].net : 0; };
+        probeNetToSchematic(picked.kind == Kind::Track ? netOf(board.tracks) : picked.kind == Kind::Via ? netOf(board.vias) : picked.kind == Kind::Zone ? netOf(board.zones) : 0);
+    }
     std::vector<int> footprints = from->selectedFootprints();
     if (footprints.empty() && from->selection().kind == BoardView::Selection::Kind::Footprint) footprints.push_back(from->selection().index);
     std::set<std::string> references;

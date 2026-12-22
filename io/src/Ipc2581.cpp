@@ -234,8 +234,16 @@ std::string ipc2581(const Board& board, const std::string& name) {
     };
     for (const Track& track : board.tracks) {
         if (track.layer < 0 || track.layer > last) continue;
-        const std::vector<Point> way = trackPoints(track);   // an arc as its short chords
-        for (std::size_t i = 1; i < way.size(); ++i) lineFeature(features[layers.copper[static_cast<std::size_t>(track.layer)]][track.net], way[i - 1], way[i], track.width);
+        std::ostream& out = features[layers.copper[static_cast<std::size_t>(track.layer)]][track.net];
+        TrackArc arc;
+        if (trackArc(track, arc)) {
+            // An arc as one Arc feature around its centre.
+            out << "<Arc startX=\"" << mm(track.a.x) << "\" startY=\"" << mm(track.a.y) << "\" endX=\"" << mm(track.b.x) << "\" endY=\"" << mm(track.b.y)
+                << "\" centerX=\"" << mm(static_cast<Coord>(std::llround(arc.centreX))) << "\" centerY=\"" << mm(static_cast<Coord>(std::llround(arc.centreY)))
+                << "\" clockwise=\"" << (arc.sweep < 0 ? "true" : "false") << "\"><LineDescRef id=\"" << shapes.line(std::max<Coord>(track.width, 1000)) << "\"/></Arc>\n";
+        } else {
+            lineFeature(out, track.a, track.b, track.width);
+        }
     }
     for (const Zone& zone : board.zones) {
         if (zone.layer < 0 || zone.layer > last) continue;

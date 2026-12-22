@@ -222,6 +222,7 @@ private:
     void findOnBoard();
     void updateSchematicFromBoard();
     void tuneSelectedTrack();
+    void routeExternally();   // another program routes the board: out as DSN, back as SES
     void autorouteDiffPair();
     void fanoutSelectedPart();
     void straightenTracks();
@@ -238,6 +239,10 @@ private:
     // Cross-probing, as KiCad does it: a part selected in the schematic is selected on the board (2D and the
     // 3D window) too, and one selected on the board in the schematic, on its sheet.
     void probeFromSchematic();
+    void probeNetToBoard();                        // the net of the wire or net name selected lights up on the board
+    void probeNetToSchematic(int net);             // a net of the board on its sheet of the schematic; 0 = none
+    bool netProbing() const;                       // Highlight the Net of What Is Selected is on
+    int m_probedNet = 0;                           // lit on the board from the schematic
     void probeFromBoard(BoardView* from);
     void attachPage(QWidget* page);
     void open3dWindow();

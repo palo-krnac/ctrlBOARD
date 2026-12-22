@@ -386,6 +386,18 @@ Point symbolPoint(const SchSymbol& symbol, Point local);
 struct SchNet {
     std::string name;
     std::vector<std::pair<std::string, std::string>> pins;  // reference, pin number
+    // Where it lies on the drawing, all sheets counted as one (see netsOnSheet() for one sheet): the numbers
+    // of its wires, and the places of its pins (of power symbols too) and net names.
+    std::vector<int> wires;
+    std::vector<Point> places;
+};
+
+// A net as it lies on one sheet: which wires, net names and pins (symbol, pin) of that sheet are of it.
+struct SchNetOnSheet {
+    std::string name;
+    std::vector<std::pair<std::string, std::string>> pins;     // on all sheets: reference, pin number
+    std::vector<int> wires, labels;
+    std::vector<std::pair<int, int>> symbolPins;
 };
 
 struct SchProblem {
@@ -420,6 +432,10 @@ struct SchConnectivity {
 // only ("power/EN" seen from outside), power symbols are known everywhere, and
 // the pins of a sheet box carry nets between a sheet and the one above it.
 SchConnectivity findSchematicNets(const Schematic& schematic);
+// Every net of the schematic that has pins, and what of it is on the sheet `path` leads to (maybe nothing).
+std::vector<SchNetOnSheet> netsOnSheet(const Schematic& root, const std::vector<int>& path);
+// The same from nets already found with findSchematicNets(root), for asking about several sheets.
+std::vector<SchNetOnSheet> netsOnSheet(const Schematic& root, const std::vector<int>& path, const SchConnectivity& known);
 
 // Pins whose ends are not on the 1.27 mm grid the wires are drawn on (KiCad's off-grid ERC warning): a wire drawn
 // to such a pin stops beside it. "off_grid" problems, with the sheet each is on.

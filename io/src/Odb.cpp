@@ -91,6 +91,10 @@ public:
     int line(Point a, Point b, Coord width, const std::string& attributes = {}) {
         return add("L " + xy(a) + " " + xy(b) + " " + std::to_string(round(width)) + " P 0" + attrs(attributes));
     }
+    // An arc from a to b around a centre, one feature (ODB++ "A": the last field says whether it runs clockwise).
+    int arc(Point a, Point b, Point centre, bool clockwise, Coord width, const std::string& attributes = {}) {
+        return add("A " + xy(a) + " " + xy(b) + " " + xy(centre) + " " + std::to_string(round(width)) + " P 0 " + (clockwise ? "Y" : "N") + attrs(attributes));
+    }
     int pad(Point at, int symbolNumber, double rotation, const std::string& attributes = {}) {
         return add("P " + xy(at) + " " + std::to_string(symbolNumber) + " P 0 8 " + clockwise(rotation) + attrs(attributes));
     }
@@ -390,8 +394,14 @@ std::map<std::string, std::string> odbFiles(const Board& board, const std::strin
         const std::string& layerName = copper[static_cast<std::size_t>(track.layer)];
         Subnet& trace = traces[netIndex(track.net)];
         trace.head = "TRC";
-        const std::vector<Point> way = trackPoints(track);   // an arc as its short chords
-        for (std::size_t i = 1; i < way.size(); ++i) trace.copper.push_back({layerName, layers[layerName].line(way[i - 1], way[i], track.width)});
+        TrackArc arc;
+        if (trackArc(track, arc)) {
+            // An arc as one arc feature around its centre.
+            const Point centre{static_cast<Coord>(std::llround(arc.centreX)), static_cast<Coord>(std::llround(arc.centreY))};
+            trace.copper.push_back({layerName, layers[layerName].arc(track.a, track.b, centre, arc.sweep < 0, track.width)});
+        } else {
+            trace.copper.push_back({layerName, layers[layerName].line(track.a, track.b, track.width)});
+        }
     }
     for (const Zone& zone : board.zones) {
         if (zone.layer < 0 || zone.layer > last) continue;

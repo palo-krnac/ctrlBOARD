@@ -15,6 +15,7 @@
 
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/Walk.h"
 
@@ -462,14 +463,15 @@ void BoardView::setTool(Tool tool) {
     cursorStyleChanged();
     emit toolChanged();
     emit hint(tool == Tool::Tune        ? tr("Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), "
-                                             "a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.")
+                                             "a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.") +
+                                              QStringLiteral(" ") + tr("A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.")
               : tool == Tool::Pair        ? tr("Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. "
                                              "A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. "
                                              "V places a via for each of the two tracks and goes on on the other side.")
               : tool == Tool::Route     ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Pour ? tr("Copper pour: click each corner of its outline; a double-click or Enter closes it and its window opens. Backspace takes a corner back, Esc ends.")
-              : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
+              : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance, track width and vias.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
                                              "It keeps copper out on every layer.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Dimension ? tr("Dimension on a layer: click the two points to measure between, then where the dimension line goes. An end put on a pad or on a corner of the board follows it. Esc ends.")
@@ -748,6 +750,12 @@ void BoardView::arraySelected(int columns, int rows, double dxMm, double dyMm) {
 
 void BoardView::setHighlightedNet(int net) {
     m_highlightedNet = net;
+    update();
+}
+
+void BoardView::setMarkedPad(int footprint, const std::string& name) {
+    if (m_markedPad == std::pair{footprint, name}) return;
+    m_markedPad = {footprint, name};
     update();
 }
 
@@ -1090,7 +1098,14 @@ Point BoardView::caught(Point point) const {
             for (Point corner : drawing.points) offer(corner);
         } else {
             offer(drawing.a);
-            if (drawing.kind != FootprintGraphic::Kind::Circle) offer(drawing.b);
+            if (drawing.kind == FootprintGraphic::Kind::Circle) {
+                // Its four outermost points, to measure across it.
+                for (const auto& [x, y] : {std::pair{1, 0}, std::pair{0, 1}, std::pair{-1, 0}, std::pair{0, -1}}) {
+                    offer({drawing.a.x + x * drawing.radius, drawing.a.y + y * drawing.radius});
+                }
+            } else if (drawing.kind != FootprintGraphic::Kind::Text) {
+                offer(drawing.b);
+            }
         }
     }
     for (const Footprint& footprint : board.footprints) {
@@ -1227,7 +1242,7 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (m_tool == Tool::Tune) {
-        tuneClick(point, event->modifiers() & Qt::ShiftModifier);
+        tuneClick(point, event->modifiers() & Qt::ShiftModifier, event->modifiers() & Qt::ControlModifier);
         return;
     }
     if (m_tool == Tool::Keepout) {
@@ -1317,16 +1332,24 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         group.erase(std::find(group.begin(), group.end(), under.index));
         group.insert(group.begin(), under.index);
         selectFootprints(group);
-    } else if (under.kind == Selection::Kind::Footprint && m_session.board.footprints[under.index].group != 0) {
+    } else if (under.kind == Selection::Kind::Footprint && pickGroup(m_session.board.footprints[under.index].group) != 0) {
         // A footprint of a group: the whole group, this one first.
         std::vector<int> group{under.index};
         for (std::size_t i = 0; i < m_session.board.footprints.size(); ++i) {
             if (static_cast<int>(i) != under.index &&
-                m_session.board.inGroup(m_session.board.footprints[i].group, m_session.board.topGroup(m_session.board.footprints[under.index].group))) group.push_back(static_cast<int>(i));
+                m_session.board.inGroup(m_session.board.footprints[i].group, pickGroup(m_session.board.footprints[under.index].group))) group.push_back(static_cast<int>(i));
         }
         selectFootprints(group);
     } else {
         select(under);
+    }
+    if (under.kind == Selection::Kind::Footprint && under.index < static_cast<int>(m_session.board.footprints.size())) {
+        const Footprint& footprint = m_session.board.footprints[static_cast<std::size_t>(under.index)];
+        int on = -1;
+        for (std::size_t p = 0; p < footprint.pads.size() && on < 0; ++p) {
+            if (ctrlboard::core::distance(ctrlboard::core::toVec(point), padShape(footprint, footprint.pads[p])) <= 0) on = static_cast<int>(p);
+        }
+        emit padPicked(under.index, on);
     }
     if (m_selection.kind == Selection::Kind::Drawing) {
         m_dragging = true;
@@ -1384,7 +1407,7 @@ void BoardView::beginFootprintDrag(QPoint from) {
         m_groupTracks.clear();
         m_groupVias.clear();
         m_groupAreas.clear();
-        if (const int group = m_session.board.topGroup(m_session.board.footprints[m_selection.index].group); group != 0) {
+        if (const int group = pickGroup(m_session.board.footprints[m_selection.index].group); group != 0) {
             for (std::size_t i = 0; i < m_session.board.tracks.size(); ++i) {
                 if (m_session.board.inGroup(m_session.board.tracks[i].group, group)) m_groupTracks.push_back({static_cast<int>(i), m_session.board.tracks[i]});
             }
@@ -1394,7 +1417,7 @@ void BoardView::beginFootprintDrag(QPoint from) {
         }
         // And its areas; poured copper is poured again where it is put down.
         m_groupAreas.clear();
-        if (const int group = m_session.board.topGroup(m_session.board.footprints[m_selection.index].group); group != 0) {
+        if (const int group = pickGroup(m_session.board.footprints[m_selection.index].group); group != 0) {
             Board& board = m_session.board;
             for (std::size_t i = 0; i < board.zones.size(); ++i) {
                 if (!board.inGroup(board.zones[i].group, group) || board.zones[i].outline.empty()) continue;
@@ -1648,6 +1671,17 @@ void BoardView::mouseDoubleClickEvent(QMouseEvent* event) {
         keepoutFinish();
         return;
     }
+    // Ctrl+double-click opens the group of the footprint (the first click picked it whole); a double-click
+    // beside everything while a group is open goes out of it.
+    if (event->button() == Qt::LeftButton && m_tool == Tool::Select && (event->modifiers() & Qt::ControlModifier) &&
+        selection().kind == Selection::Kind::Footprint) {
+        m_dragging = false;
+        if (enterGroup()) return;
+    }
+    if (event->button() == Qt::LeftButton && m_tool == Tool::Select && selection().kind == Selection::Kind::None && m_enteredGroup != 0) {
+        leaveGroup();
+        return;
+    }
     if (event->button() == Qt::LeftButton && m_tool == Tool::Select && selection().kind != Selection::Kind::None) {
         m_dragging = false;
         emit itemActivated();
@@ -1878,7 +1912,7 @@ bool BoardView::moveSelectedBy(Point step) {
             if (footprint.locked) continue;
             footprint.position = by(footprint.position);
             // Its group and every group around it: copper of an outer group goes along too.
-            for (int g = footprint.group, steps = 0; g != 0 && steps < 1000; g = board.groupParents.count(g) ? board.groupParents.at(g) : 0, ++steps) groups.insert(g);
+            for (int g = footprint.group, steps = 0; g != 0 && g != m_enteredGroup && steps < 1000; g = board.groupParents.count(g) ? board.groupParents.at(g) : 0, ++steps) groups.insert(g);
         }
         for (Track& track : board.tracks) {
             if (track.group != 0 && groups.count(track.group) && !track.locked) track.a = by(track.a), track.b = by(track.b);
@@ -1930,6 +1964,7 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         endFloating(false);
         return;
     }
+    if (event->key() == Qt::Key_Escape && !m_dragging && m_tool == Tool::Select && m_selection.kind == Selection::Kind::None && leaveGroup()) return;
     if (event->key() == Qt::Key_M && event->modifiers() == Qt::NoModifier && m_tool == Tool::Select && startMove()) return;
     if (event->key() == Qt::Key_U && event->modifiers() == Qt::NoModifier && m_tool == Tool::Select && selectConnection()) return;
     // As KiCad: Esc in the middle of a drag puts everything back where it was.
@@ -1962,6 +1997,13 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         }
         return;
     }
+    // As KiCad: Ctrl+/ switches arc corners on and off while routing (or with the route tool).
+    if (event->key() == Qt::Key_Slash && (event->modifiers() & Qt::ControlModifier) && (m_routing || m_tool == Tool::Route)) {
+        m_arcCorners = !m_arcCorners;
+        emit arcCornersChanged(m_arcCorners);
+        emit hint(m_arcCorners ? tr("Corners of the track become arcs (Ctrl+/ for sharp corners again).") : tr("Sharp corners (Ctrl+/ for arcs)."));
+        return;
+    }
     if (event->key() == Qt::Key_V && m_routing) {
         routeVia(event->modifiers() & Qt::ShiftModifier);  // with Shift only to the next layer: a blind or buried via
         return;
@@ -1981,7 +2023,7 @@ bool BoardView::copySelected() {
         for (int index : m_group) {
             if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
             copied.footprints.push_back(board.footprints[static_cast<std::size_t>(index)]);
-            for (int g = board.footprints[static_cast<std::size_t>(index)].group, steps = 0; g != 0 && steps < 1000; g = board.groupParents.count(g) ? board.groupParents.at(g) : 0, ++steps) groups.insert(g);
+            for (int g = board.footprints[static_cast<std::size_t>(index)].group, steps = 0; g != 0 && g != m_enteredGroup && steps < 1000; g = board.groupParents.count(g) ? board.groupParents.at(g) : 0, ++steps) groups.insert(g);
         }
         // The tracks and vias of their groups go along, as they are moved along.
         for (const Track& track : board.tracks) {
@@ -2115,11 +2157,13 @@ void BoardView::paste() {
     for (Track track : m_clipboard.tracks) {
         track.a = moved(track.a);
         track.b = moved(track.b);
+        track.id = 0;   // a dimension holds on to the one that was copied, not to the copy
         board.tracks.push_back(track);
         m_groupTracks.push_back({static_cast<int>(board.tracks.size()) - 1, track});
     }
     for (Via via : m_clipboard.vias) {
         via.position = moved(via.position);
+        via.id = 0;
         board.vias.push_back(via);
         m_groupVias.push_back({static_cast<int>(board.vias.size()) - 1, via});
     }
@@ -2127,6 +2171,7 @@ void BoardView::paste() {
         drawing.a = moved(drawing.a);
         drawing.b = moved(drawing.b);
         for (Point& corner : drawing.points) corner = moved(corner);
+        drawing.id = 0;
         board.drawings.push_back(drawing);
     }
     if (pasted.empty()) {
@@ -2298,7 +2343,7 @@ void BoardView::rotateSelected() {
     // A group that is selected whole turns as one block around the footprint that was picked, with the
     // tracks and vias that belong to it. Footprints picked one by one each turn where they stand.
     Board& board = m_session.board;
-    const int group = board.topGroup(board.footprints[m_selection.index].group);
+    const int group = pickGroup(board.footprints[m_selection.index].group);
     const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return board.inGroup(f.group, group); });
     const bool whole = group != 0 && static_cast<std::size_t>(members) == m_group.size() &&
                        std::all_of(m_group.begin(), m_group.end(), [&](int index) { return board.inGroup(board.footprints[index].group, group); });
@@ -2379,7 +2424,7 @@ void BoardView::flipSelected() {
     // A group that is selected whole goes to the other side as one block, mirrored about the footprint
     // that was picked, with its tracks and vias. Footprints picked one by one each flip where they stand.
     Board& board = m_session.board;
-    const int group = board.topGroup(board.footprints[m_selection.index].group);
+    const int group = pickGroup(board.footprints[m_selection.index].group);
     const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return board.inGroup(f.group, group); });
     const bool whole = group != 0 && static_cast<std::size_t>(members) == m_group.size() &&
                        std::all_of(m_group.begin(), m_group.end(), [&](int index) { return board.inGroup(board.footprints[index].group, group); });
@@ -2564,6 +2609,20 @@ void BoardView::routeClick(Point cursor) {
                 layTrack(board, m_routeNet, m_activeLayer, path[i - 1], path[i]);   // parted where an area has a track width of its own
             }
         }
+    }
+    if (m_arcCorners) {
+        // The corners of what was laid, and the one where it meets what was laid before, become arcs.
+        std::vector<Point> corners;
+        corners.push_back(m_routeLast);
+        for (std::size_t i = 1; i + 1 < path.size(); ++i) corners.push_back(path[i]);
+        std::vector<std::size_t> touching;
+        for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+            const Track& track = board.tracks[i];
+            if (track.net != m_routeNet || track.layer != m_activeLayer) continue;
+            if (std::any_of(corners.begin(), corners.end(), [&](Point c) { return track.a == c || track.b == c; })) touching.push_back(i);
+        }
+        const Coord width = board.trackWidthOn(m_routeNet, m_activeLayer);
+        ctrlboard::route::roundCorners(board, touching, m_arcRadius > 0 ? m_arcRadius : std::max<Coord>(3 * width, fromMm(0.5)));
     }
     m_routeLast = end;
     m_routePreview.clear();
@@ -2777,8 +2836,10 @@ void BoardView::pairVia(int toLayer, bool blind) {
     const Point end = m_pairAxis.back();
     const Point before = m_pairAxis[m_pairAxis.size() - 2];
     const double dx = static_cast<double>(end.x - before.x), dy = static_cast<double>(end.y - before.y), length = std::hypot(dx, dy);
-    const Coord diameter = std::max(board.viaDiameterOf(m_pairNets[0]), board.viaDiameterOf(m_pairNets[1]));
-    const Coord drill = std::max(board.viaDrillOf(m_pairNets[0]), board.viaDrillOf(m_pairNets[1]));
+    // Of the area with rules of its own the pair ends in, else of the nets.
+    const std::pair<Coord, Coord> sizes[2] = {board.viaSizeAt(m_pairNets[0], end), board.viaSizeAt(m_pairNets[1], end)};
+    const Coord diameter = std::max(sizes[0].first, sizes[1].first);
+    const Coord drill = std::max(sizes[0].second, sizes[1].second);
     const Coord apart = std::max(diameter + board.clearanceBetween(m_pairNets[0], m_pairNets[1]), drill + board.rules.holeToHole);
     const double out = static_cast<double>(apart) / 2 + 500;   // half a micrometre spare for the rounding
     const double nx = -dy / length * out, ny = dx / length * out;
@@ -2787,7 +2848,7 @@ void BoardView::pairVia(int toLayer, bool blind) {
                      {end.x - static_cast<Coord>(std::llround(nx * sign)), end.y - static_cast<Coord>(std::llround(ny * sign))}};
     if (!pairLay(m_pairAxis, vias)) return;
     for (int half = 0; half < 2; ++half) {
-        Via via{m_pairNets[half], vias[half], board.viaDiameterOf(m_pairNets[half]), board.viaDrillOf(m_pairNets[half])};
+        Via via{m_pairNets[half], vias[half], sizes[half].first, sizes[half].second};
         if (partial) {
             setViaLayers(board, via, first, last);
             sizeIfMicro(board, via);
@@ -2840,7 +2901,13 @@ Coord BoardView::tuneTarget(int net) const {
     return set == m_tuneTargets.end() ? 0 : set->second;
 }
 
-void BoardView::tuneClick(Point cursor, bool askTarget) {
+double BoardView::tunedLength() const {
+    const Board& board = m_session.board;
+    const double own = netLength(board, m_tuneBase[static_cast<std::size_t>(m_tuneTrack)].net);
+    return m_tunePair > 0 ? (own + netLength(board, m_tunePair)) / 2 : own;
+}
+
+void BoardView::tuneClick(Point cursor, bool askTarget, bool alone) {
     Board& board = m_session.board;
     if (m_tuning) {
         tuneFinish(m_tuneFolded);
@@ -2859,8 +2926,12 @@ void BoardView::tuneClick(Point cursor, bool askTarget) {
         return;
     }
     const Track& track = board.tracks[static_cast<std::size_t>(index)];
-    const double now = netLength(board, track.net);
-    const QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
+    // A track of a differential pair with its partner beside it: both are folded together; with Ctrl it alone.
+    const int partner = alone ? -1 : ctrlboard::route::pairPartner(board, index);
+    m_tunePair = partner >= 0 ? board.tracks[static_cast<std::size_t>(partner)].net : 0;
+    const double now = m_tunePair > 0 ? (netLength(board, track.net) + netLength(board, m_tunePair)) / 2 : netLength(board, track.net);
+    QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
+    if (m_tunePair > 0) net += QStringLiteral(" + ") + QString::fromStdString(board.nets[static_cast<std::size_t>(m_tunePair)].name);
     Coord target = askTarget ? 0 : tuneTarget(track.net);
     if (target <= 0) {
         bool ok = false;
@@ -2884,6 +2955,7 @@ void BoardView::tuneClick(Point cursor, bool askTarget) {
     m_tuneTrack = index;
     m_tuneLength = target;
     m_tuneBase = board.tracks;
+    m_tuneVias = board.vias;
     setHighlightedNet(track.net);
     tuneMove(cursor);
 }
@@ -2891,17 +2963,23 @@ void BoardView::tuneClick(Point cursor, bool askTarget) {
 void BoardView::tuneMove(Point cursor) {
     Board& board = m_session.board;
     board.tracks = m_tuneBase;
+    board.vias = m_tuneVias;
     m_tuneFolded = false;
     const Track track = m_tuneBase[static_cast<std::size_t>(m_tuneTrack)];
-    const QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
-    const double now = netLength(board, track.net);
+    QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
+    if (m_tunePair > 0) net += QStringLiteral(" + ") + QString::fromStdString(board.nets[static_cast<std::size_t>(m_tunePair)].name);
+    const double now = tunedLength();
     // Where along the track the mouse is, and how far to which side of it.
     const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y), length = std::hypot(dx, dy);
     if (length <= 0) return;
     const double px = static_cast<double>(cursor.x - track.a.x), py = static_cast<double>(cursor.y - track.a.y);
     const double along = (px * dx + py * dy) / length, across = (-px * dy + py * dx) / length;
     const Coord height = std::max<Coord>(static_cast<Coord>(std::llround(std::abs(across))), 2 * track.width);
-    const ctrlboard::route::TuneResult result = ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, ctrlboard::route::Corners::Cut, across >= 0 ? 1 : -1, along);
+    const auto cutCorners = ctrlboard::route::Corners::Cut;
+    const int onSide = across >= 0 ? 1 : -1;
+    const ctrlboard::route::TuneResult result =
+        m_tunePair > 0 ? ctrlboard::route::tunePairLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, cutCorners, onSide, std::clamp(along, 0.0, length), m_shove)
+                       : ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, cutCorners, onSide, std::clamp(along, 0.0, length), m_shove);
     if (result.done) {
         m_tuneFolded = true;
         emit hint(tr("%1: %2 mm of %3 mm, %4 bumps up to %5 mm high. Click keeps it, Esc drops it.")
@@ -2921,14 +2999,19 @@ void BoardView::tuneFinish(bool keep) {
     Board& board = m_session.board;
     if (keep) {
         std::vector<Track> folded = std::move(board.tracks);
+        std::vector<Via> vias = std::move(board.vias);
         board.tracks = m_tuneBase;
+        board.vias = m_tuneVias;
         m_session.checkpoint();
         board.tracks = std::move(folded);
+        board.vias = std::move(vias);
         finishEdit();
     } else {
         board.tracks = m_tuneBase;
+        board.vias = m_tuneVias;
     }
     m_tuneBase.clear();
+    m_tuneVias.clear();
     m_tuneFolded = false;
     setHighlightedNet(0);
     update();
@@ -2944,7 +3027,8 @@ void BoardView::routeVia(bool toNextLayer) {
         m_routeChanged = true;
     }
     m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
-    Via via{m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)};
+    const auto [viaDiameter, viaDrill] = board.viaSizeAt(m_routeNet, m_routeLast);
+    Via via{m_routeNet, m_routeLast, viaDiameter, viaDrill};
     if (toNextLayer && board.copperLayers > 2) {
         // Only to the layer below (from the back to the one above it): a blind or buried via.
         const int next = m_activeLayer + 1 < board.copperLayers ? m_activeLayer + 1 : m_activeLayer - 1;
@@ -2988,7 +3072,8 @@ void BoardView::changeLayer(int layer) {
     }
     // To any layer at once: the shortest blind or buried via of the rules that joins both layers, else a
     // through via. A via of the net already standing there that joins both is used.
-    Via via{m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)};
+    const auto [viaDiameter, viaDrill] = board.viaSizeAt(m_routeNet, m_routeLast);
+    Via via{m_routeNet, m_routeLast, viaDiameter, viaDrill};
     const auto [spanFirst, spanLast] = viaSpanBetween(board, layer, m_activeLayer);
     if (!(spanFirst == 0 && spanLast == board.copperLayers - 1)) {
         setViaLayers(board, via, spanFirst, spanLast);
@@ -3521,6 +3606,40 @@ void BoardView::drawOverviewLater() {
     });
 }
 
+int BoardView::pickGroup(int itemGroup) const { return m_session.board.groupWithin(itemGroup, m_enteredGroup); }
+
+bool BoardView::enterGroup() {
+    const Board& board = m_session.board;
+    if (m_selection.kind != Selection::Kind::Footprint || m_selection.index < 0 || m_selection.index >= static_cast<int>(board.footprints.size())) return false;
+    const int group = pickGroup(board.footprints[static_cast<std::size_t>(m_selection.index)].group);
+    if (group == 0) return false;
+    m_enteredGroup = group;
+    const int picked = m_selection.index;
+    select({});
+    selectFootprints({picked});
+    // The picked footprint again, now at the level inside: its inner group or itself.
+    if (const int inner = pickGroup(board.footprints[static_cast<std::size_t>(picked)].group); inner != 0) {
+        std::vector<int> members{picked};
+        for (std::size_t i = 0; i < board.footprints.size(); ++i) {
+            if (static_cast<int>(i) != picked && board.inGroup(board.footprints[i].group, inner)) members.push_back(static_cast<int>(i));
+        }
+        selectFootprints(members);
+    }
+    emit groupEntered(m_enteredGroup);
+    update();
+    return true;
+}
+
+bool BoardView::leaveGroup() {
+    if (m_enteredGroup == 0) return false;
+    const auto parent = m_session.board.groupParents.find(m_enteredGroup);
+    m_enteredGroup = parent == m_session.board.groupParents.end() ? 0 : parent->second;
+    // A group that no longer is (undone, deleted) is left as well.
+    emit groupEntered(m_enteredGroup);
+    update();
+    return true;
+}
+
 void BoardView::paintEvent(QPaintEvent*) {
     if (m_3d) {
         paint3d();
@@ -3881,6 +4000,40 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setPen(QPen(QColor(0xe5, 0x48, 0x4d), 0, Qt::DashLine));
         painter.setBrush(Qt::NoBrush);
         painter.drawPolyline(line);
+    }
+
+    // The pad of the pin picked in the schematic: filled bright, with a ring around it.
+    if (m_markedPad.first >= 0 && m_markedPad.first < static_cast<int>(board.footprints.size())) {
+        const Footprint& footprint = board.footprints[static_cast<std::size_t>(m_markedPad.first)];
+        QPen ring(QColor(0xff, 0x9d, 0x3c), 2.5);
+        ring.setCosmetic(true);
+        for (const Pad& pad : footprint.pads) {
+            if (pad.name != m_markedPad.second) continue;
+            const Shape shape = padShape(footprint, pad);
+            drawShape(painter, shape, QColor(0xff, 0x9d, 0x3c, 200));
+            const Vec2 low = shape.min(), high = shape.max();
+            painter.setPen(ring);
+            painter.setBrush(Qt::NoBrush);
+            const double edge = 0.25;
+            painter.drawRect(QRectF(low.x / 1e6 - edge, low.y / 1e6 - edge, (high.x - low.x) / 1e6 + 2 * edge, (high.y - low.y) / 1e6 + 2 * edge));
+        }
+    }
+    // An open group: a dashed frame around all of it, so it is plain what a click picks inside.
+    if (m_enteredGroup != 0) {
+        QRectF room;
+        for (const Footprint& footprint : board.footprints) {
+            if (!board.inGroup(footprint.group, m_enteredGroup)) continue;
+            const QRectF box = padBox(footprint).normalized();
+            room = room.isNull() ? box : room.united(box);
+        }
+        if (!room.isNull()) {
+            QPen frame(QColor(120, 200, 255), 1.5, Qt::DashLine);
+            frame.setCosmetic(true);
+            painter.setPen(frame);
+            painter.setBrush(Qt::NoBrush);
+            const double edge = 1.0;
+            painter.drawRect(QRectF(room.left() / 1e6 - edge, room.top() / 1e6 - edge, room.width() / 1e6 + 2 * edge, room.height() / 1e6 + 2 * edge));
+        }
     }
 
     // What is selected, outlined in white and lit up: its pads brighter and its room tinted, so it stands out

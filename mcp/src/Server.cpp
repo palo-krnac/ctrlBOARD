@@ -740,7 +740,8 @@ struct Server::Impl {
             if (zone.priority != 0) zones.back()["priority"] = zone.priority;
             if (zone.clearance > 0) zones.back()["clearance"] = toMm(zone.clearance);
             if (zone.keepIslands) zones.back()["keep_islands"] = true;
-            if (zone.hatched) zones.back()["hatched"] = json{{"width", toMm(zone.hatchWidth)}, {"gap", toMm(zone.hatchGap)}};
+            if (zone.hatched) zones.back()["hatched"] = json{{"width", toMm(zone.hatchWidth)}, {"gap", toMm(zone.hatchGap)}, {"angle", zone.hatchAngle}};
+            if (zone.edgeClearance > 0) zones.back()["edge_clearance"] = toMm(zone.edgeClearance);
         }
         json keepouts = json::array();
         for (std::size_t i = 0; i < board.keepouts.size(); ++i) {
@@ -773,11 +774,15 @@ struct Server::Impl {
                       {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
-                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)}, {"diff_pair_uncoupled", toMm(r.diffPairUncoupled)},
+                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)}, {"diff_pair_uncoupled", toMm(r.diffPairUncoupled)}, {"neck_width", toMm(r.neckWidth)}, {"neck_length", toMm(r.neckLength)},
                       {"micro_via_diameter", toMm(r.microViaDiameter)}, {"micro_via_drill", toMm(r.microViaDrill)}, {"vias_covered", r.viasCovered},
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
                       {"stencil_thickness", toMm(r.stencilThickness)}, {"paste_area_ratio", r.pasteAreaRatio}, {"paste_aspect_ratio", r.pasteAspectRatio},
                       {"excluded", r.excluded.size()}};
+        if (!r.pairClearances.empty()) {
+            rules["pair_clearances"] = json::array();
+            for (const PairClearance& rule : r.pairClearances) rules["pair_clearances"].push_back({{"a", rule.a}, {"b", rule.b}, {"clearance", toMm(rule.clearance)}});
+        }
         if (!r.viaSpans.empty()) {
             rules["via_spans"] = json::array();
             for (const auto& [first, last] : r.viaSpans) rules["via_spans"].push_back({board.layerName(first), board.layerName(last)});
@@ -798,6 +803,7 @@ struct Server::Impl {
             if (netClass.viaDrill > 0) entry["via_drill"] = toMm(netClass.viaDrill);
             if (netClass.impedance > 0) entry["impedance"] = netClass.impedance;
             if (netClass.diffImpedance > 0) entry["diff_impedance"] = netClass.diffImpedance;
+            if (netClass.coplanarGap > 0) entry["coplanar_gap"] = toMm(netClass.coplanarGap);
             classes.push_back(entry);
         }
         rules["classes"] = classes;
@@ -960,7 +966,8 @@ struct Server::Impl {
                                 "formulas; the board maker's own calculation decides.",
             {{"layer", str("Copper layer, for example F.Cu")}, {"ohms", num("The impedance wanted, for example 50")},
              {"width", num("A width in mm, to be told its impedance")},
-             {"diff_ohms", num("With 'width': the differential impedance wanted of a pair of tracks that wide, for example 90; the gap between them is told")}},
+             {"diff_ohms", num("With 'width': the differential impedance wanted of a pair of tracks that wide, for example 90; the gap between them is told")},
+             {"coplanar_gap", num("Ground poured this far from both edges of the track, in mm (a coplanar waveguide, outer layers only)")}},
             {"layer"}, false, [this](const json& args) {
                 const int layer = layerOf(text(args, "layer"));
                 if (args.contains("diff_ohms")) {
@@ -978,16 +985,23 @@ struct Server::Impl {
                 const TrackSurround around = trackSurround(board, layer);
                 if (around.height <= 0) throw ToolError("A board of one copper layer has no plane to count the impedance against");
                 json result = {{"layer", board.layerName(layer)}, {"kind", around.stripline ? "stripline" : "microstrip"}};
+                const Coord coplanar = args.contains("coplanar_gap") ? length(args, "coplanar_gap") : 0;
+                if (coplanar < 0) throw ParamError("'coplanar_gap' must not be negative");
+                if (coplanar > 0) {
+                    if (around.stripline) throw ToolError("Coplanar ground is counted on the outer layers only");
+                    result["kind"] = "coplanar";
+                    result["coplanar_gap"] = toMm(coplanar);
+                }
                 if (args.contains("width")) {
                     const Coord width = length(args, "width");
                     result["width"] = toMm(width);
-                    result["ohms"] = round3(trackImpedance(board, layer, width));
+                    result["ohms"] = round3(trackImpedance(board, layer, width, coplanar));
                 } else {
                     const double ohms = number(args, "ohms");
-                    const Coord width = widthForImpedance(board, layer, ohms);
+                    const Coord width = widthForImpedance(board, layer, ohms, coplanar);
                     if (width <= 0) throw ToolError("No track between 0.02 and 20 mm wide has this impedance on " + board.layerName(layer) + " with this build of the board");
                     result["width"] = toMm(width);
-                    result["ohms"] = round3(trackImpedance(board, layer, width));
+                    result["ohms"] = round3(trackImpedance(board, layer, width, coplanar));
                 }
                 return result;
             }});
@@ -1045,6 +1059,8 @@ struct Server::Impl {
              {"silk_clearance", num("Smallest gap between silkscreen and a pad of another part")},
              {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
              {"diff_pair_skew", num("By how much the two nets of a differential pair may differ in length; 0 = not checked")},
+             {"neck_width", num("A track that leaves a pad between close neighbours narrows to this width there, never under min_track_width; 0 = min_track_width")},
+             {"neck_length", num("For how long at most, from the middle of the pad; 0 = 3 mm")},
              {"diff_pair_gap", num("The gap the two tracks of a differential pair keep where they run side by side; 0 = not checked")},
              {"diff_pair_uncoupled", num("How long the tracks of a differential pair may run apart, not side by side (pieces out of the pads included); 0 = not checked")},
              {"micro_via_diameter", num("Diameter of a micro via: a via between two neighbouring layers gets it and is judged by it. With micro_via_drill; both 0 = the board has no micro vias")},
@@ -1053,10 +1069,13 @@ struct Server::Impl {
              {"mask_expansion", num("By how much the opening in the solder mask is larger than the pad on every side, default 0.05")},
              {"paste_shrink", num("By how much the opening in the paste stencil is smaller than the pad on every side, default 0")},
              {"mask_bridge", num("Narrowest strip of solder mask the maker leaves between two pads; 0 = not checked. Default 0.1")},
-             {"profile", str("Take the limits of a board maker first: jlcpcb, jlcpcb-4l, pcbway, elecrow, eurocircuits, aisler-hasl, aisler-enig or aisler-4l-enig. Values given beside it are set after.")},
+             {"profile", str("Take the limits of a board maker first: jlcpcb, jlcpcb-4l, pcbway, pcbway-2oz, pcbway-3oz, elecrow, eurocircuits, aisler-hasl, aisler-enig or aisler-4l-enig. Values given beside it are set after.")},
              {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
              {"paste_area_ratio", num("Least area ratio of a paste opening (floor over walls). Default 0.66 (IPC-7525)")},
              {"paste_aspect_ratio", num("Least width of a paste opening over the stencil thickness. Default 1.5")},
+             {"pair_clearances", {{"type", "array"}, {"items", {{"type", "object"}}},
+                                  {"description", "Clearances between two sides that stand in place of those of the classes and the board, wider or tighter: "
+                                                  "a list of {a, b, clearance in mm}, a and b patterns of net names (HV_*, *) or a class as @NAME. The first that fits a pair of nets counts. An empty list takes them all away."}}},
              {"via_spans", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                             {"description", "The blind and buried vias the maker drills, each as its first and last copper layer, e.g. [[\"F.Cu\", \"In1.Cu\"], [\"In1.Cu\", \"In2.Cu\"]]. "
                                             "The autorouter uses them besides through vias; the rule check reports a via that joins other layers. [] = any (the autorouter lays through vias only)."}}},
@@ -1065,7 +1084,7 @@ struct Server::Impl {
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
                 if (args.contains("profile") && !applyRuleProfile(r, text(args, "profile"))) {
-                    throw ToolError("There is no rule profile '" + text(args, "profile") + "'. Known: jlcpcb, jlcpcb-4l, pcbway, elecrow, eurocircuits, aisler-hasl, aisler-enig, aisler-4l-enig.");
+                    throw ToolError("There is no rule profile '" + text(args, "profile") + "'. Known: jlcpcb, jlcpcb-4l, pcbway, pcbway-2oz, pcbway-3oz, elecrow, eurocircuits, aisler-hasl, aisler-enig, aisler-4l-enig.");
                 }
                 const auto set = [&](const char* key, Coord& value, bool zeroAllowed = false) {
                     if (!args.contains(key)) {
@@ -1094,6 +1113,8 @@ struct Server::Impl {
                 set("diff_pair_skew", r.diffPairSkew, true);
                 set("diff_pair_gap", r.diffPairGap, true);
                 set("diff_pair_uncoupled", r.diffPairUncoupled, true);
+                set("neck_width", r.neckWidth, true);
+                set("neck_length", r.neckLength, true);
                 set("micro_via_diameter", r.microViaDiameter, true);
                 set("micro_via_drill", r.microViaDrill, true);
                 if ((r.microViaDiameter > 0) != (r.microViaDrill > 0) || (r.microViaDrill > 0 && r.microViaDrill >= r.microViaDiameter)) {
@@ -1118,6 +1139,18 @@ struct Server::Impl {
                         r.layerUse[static_cast<std::size_t>(layerOf(name))] =
                             what == "horizontal" ? LayerUse::Horizontal : what == "vertical" ? LayerUse::Vertical : what == "power" ? LayerUse::Power : LayerUse::Any;
                     }
+                }
+                if (args.contains("pair_clearances")) {
+                    if (!args["pair_clearances"].is_array()) throw ParamError("'pair_clearances' must be a list of {a, b, clearance}");
+                    std::vector<PairClearance> read;
+                    for (const json& entry : args["pair_clearances"]) {
+                        if (!entry.is_object()) throw ParamError("Every entry of 'pair_clearances' must be {a, b, clearance}");
+                        const PairClearance rule{text(entry, "a"), text(entry, "b"), length(entry, "clearance")};
+                        if (rule.a.empty() || rule.b.empty()) throw ParamError("'a' and 'b' of a pair clearance must not be empty");
+                        if (rule.clearance <= 0) throw ParamError("The clearance of a pair must be above 0");
+                        read.push_back(rule);
+                    }
+                    r.pairClearances = std::move(read);
                 }
                 if (args.contains("via_spans")) {
                     if (!args["via_spans"].is_array()) throw ParamError("'via_spans' must be a list of [first layer, last layer]");
@@ -1170,7 +1203,10 @@ struct Server::Impl {
                                "track with the build of the board (stackup_get); impedance_width tells the width for a layer. 0 = not asked.")},
              {"diff_impedance", num("Differential impedance in ohms the pairs of the class should have, for example 90 for USB or 100. "
                                     "diff_pair_route and the pair tool then lay the two tracks with the gap that gives it on the layer, "
-                                    "and the rule check compares the gap. 0 = not asked.")}},
+                                    "and the rule check compares the gap. 0 = not asked.")},
+             {"coplanar_gap", num("Its tracks on the outer layers run between ground poured this far from their edges, in mm (a coplanar "
+                                  "waveguide): the pours keep exactly this gap to them, their width and impedance are counted with it, and "
+                                  "the rule check (coplanar) tells where no ground stands beside them. 0 = no.")}},
             {"name"}, true, [this](const json& args) {
                 if (args.contains("diff_impedance") && number(args, "diff_impedance") < 0) throw ParamError("'diff_impedance' must not be negative");
                 const std::string name = text(args, "name");
@@ -1205,6 +1241,7 @@ struct Server::Impl {
                 set("track_width", netClass.trackWidth);
                 set("via_diameter", netClass.viaDiameter);
                 set("via_drill", netClass.viaDrill);
+                set("coplanar_gap", netClass.coplanarGap);
                 if (args.contains("impedance")) {
                     if (number(args, "impedance") < 0) throw ParamError("'impedance' must not be negative");
                     netClass.impedance = number(args, "impedance");
@@ -1947,7 +1984,7 @@ struct Server::Impl {
         add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "
                                 "are moved, turned and deleted together. The tracks, vias and areas (poured copper, keepouts, areas with rules of their own) "
                                 "that lie between them (wholly within the box around their pads) join the group and are moved with it. With ungroup=true they are single parts again.",
-            {{"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the footprints"}}},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the footprints"}}},
              {"with_copper", boolean("The tracks and vias between the footprints join the group. Default true.")},
              {"ungroup", boolean("Take these footprints out of their groups. Default false.")}},
             {"references"}, true, [this](const json& args) {
@@ -1958,15 +1995,22 @@ struct Server::Impl {
                 std::set<int> left;
                 for (int index : indices) left.insert(board.footprints[static_cast<std::size_t>(index)].group);
                 // Put together: footprints already in groups bring their groups along, as groups in the new one.
-                const int group = apart ? 0 : board.groupAround(indices);
+                const int open = args.value("inside", 0);
+                const int group = apart ? 0 : board.groupAround(indices, open);
                 if (apart) {
-                    for (int index : indices) board.footprints[static_cast<std::size_t>(index)].group = 0;
+                    // Out of its group into the group around it, if any.
+                    for (int index : indices) {
+                        int& in = board.footprints[static_cast<std::size_t>(index)].group;
+                        const auto parent = board.groupParents.find(in);
+                        in = parent == board.groupParents.end() ? 0 : parent->second;
+                    }
                 }
                 int copper = 0;
                 if (apart) {
                     for (int was : left) {
                         const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return f.group == was; });
-                        if (was != 0 && members == 0) copper += board.ungroupCopper(was);
+                        const bool holds = std::any_of(board.groupParents.begin(), board.groupParents.end(), [&](const auto& link) { return link.second == was; });
+                        if (was != 0 && members == 0 && !holds) copper += board.ungroupLevel(was);
                     }
                 } else if (args.value("with_copper", true)) {
                     copper = board.groupCopper(group);
@@ -1976,11 +2020,11 @@ struct Server::Impl {
 
         add("group_move", {"Move a group as a whole: its footprints with the tracks, vias and areas that belong to it (poured copper is "
                            "poured again where it lands). Locked ones stay.",
-            {{"reference", str("Reference of one footprint of the group")}, {"dx", num("How far along X, in mm")}, {"dy", num("How far along Y, in mm")}},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of one footprint of the group")}, {"dx", num("How far along X, in mm")}, {"dy", num("How far along Y, in mm")}},
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                const int group = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, args.value("inside", 0));
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int moved = board.moveGroup(group, {fromMm(number(args, "dx", 0)), fromMm(number(args, "dy", 0))});
                 refillGroupZones(group);
@@ -1989,11 +2033,11 @@ struct Server::Impl {
 
         add("group_rotate", {"Turn a group a quarter counter-clockwise as one block around one of its footprints: the others go round "
                              "it, and the tracks and vias of the group with them. Refused when a footprint of the group is locked.",
-            {{"reference", str("Reference of the footprint of the group to turn around")}},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of the footprint of the group to turn around")}},
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                const int group = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, args.value("inside", 0));
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int turned = board.rotateGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (turned == 0) throw ToolError("A footprint of the group is locked; the group is not turned");
@@ -2003,11 +2047,11 @@ struct Server::Impl {
 
         add("group_flip", {"Put a group on the other side of the board as one block, mirrored left to right about one of its footprints: "
                            "the tracks of the group go to the mirrored layer and its vias follow. Refused when a footprint of the group is locked.",
-            {{"reference", str("Reference of the footprint of the group to mirror about")}},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of the footprint of the group to mirror about")}},
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                const int group = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, args.value("inside", 0));
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int flipped = board.flipGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (flipped == 0) throw ToolError("A footprint of the group is locked; the group is not flipped");
@@ -2018,7 +2062,7 @@ struct Server::Impl {
         add("group_add_route", {"Put a route by hand into a group of footprints, so it is moved, turned and flipped with it: the "
                                 "track of the net nearest to the point (within 1 mm) and the tracks and vias it goes on through, up to "
                                 "pads and branches. With remove=true the route is taken out of its group instead (reference not needed).",
-            {{"reference", str("Reference of a footprint of the group")}, {"net", str("Name of the net of the track")},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of a footprint of the group")}, {"net", str("Name of the net of the track")},
              {"x", num("X of a point on the track, in mm")}, {"y", num("Y of a point on the track, in mm")},
              {"single", boolean("Only that one track, not the whole route. Default false.")},
              {"remove", boolean("Take the route out of its group. Default false.")}},
@@ -2038,7 +2082,7 @@ struct Server::Impl {
                 if (!args.value("remove", false)) {
                     const int index = board.findFootprint(text(args, "reference"));
                     if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                    group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                    group = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, args.value("inside", 0));
                     if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 }
                 Board::Route route;
@@ -2051,7 +2095,7 @@ struct Server::Impl {
         add("group_add_area", {"Put an area into a group of footprints, so it is moved, turned and flipped with it: poured copper (by its "
                                "index in board_info's zones), a keepout or an area with rules of its own (by index). With remove=true it "
                                "is taken out of its group instead (reference not needed).",
-            {{"reference", str("Reference of a footprint of the group")},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of a footprint of the group")},
              {"kind", {{"type", "string"}, {"enum", {"zone", "keepout", "rule_area"}}, {"description", "What kind of area"}}},
              {"index", {{"type", "integer"}, {"description", "Its index among the areas of that kind, from 0"}}},
              {"remove", boolean("Take it out of its group. Default false.")}},
@@ -2062,7 +2106,7 @@ struct Server::Impl {
                 if (!args.value("remove", false)) {
                     const int part = board.findFootprint(text(args, "reference"));
                     if (part < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                    group = board.topGroup(board.footprints[static_cast<std::size_t>(part)].group);
+                    group = board.groupWithin(board.footprints[static_cast<std::size_t>(part)].group, args.value("inside", 0));
                     if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 }
                 const auto take = [&](auto& list) {
@@ -2251,7 +2295,9 @@ struct Server::Impl {
              {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")},
              {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: square, cut at 45 degrees, or round (quarter circles laid as short straight pieces). Default square."}}},
              {"pair", boolean("Fold the track together with the track of the other net of its differential pair beside it, so the two stay "
-                              "side by side; 'target' is then the length of the pair, the mean of its two nets. Default false.")}},
+                              "side by side; 'target' is then the length of the pair, the mean of its two nets. Default false.")},
+             {"here", boolean("Lay the bumps around the point given instead of in the middle of the track. Default false.")},
+             {"push", boolean("When there is no room, push tracks and vias of other nets aside. Default false.")}},
             {"net", "x", "y", "target"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
@@ -2267,13 +2313,24 @@ struct Server::Impl {
                 }
                 const Coord amplitude = args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5);
                 const Coord spacing = args.contains("spacing") ? length(args, "spacing") : 0;
-                const route::TuneResult result = args.value("pair", false)
-                                                     ? route::tunePairLength(board, best, length(args, "target"), amplitude, spacing, cornersOf(text(args, "corners", "square")))
-                                                     : route::tuneLength(board, best, length(args, "target"), amplitude, spacing, cornersOf(text(args, "corners", "square")));
+                const bool pair = args.value("pair", false), here = args.value("here", false), push = args.value("push", false);
+                const route::Corners corners = cornersOf(text(args, "corners", "square"));
+                double around = -1;
+                if (here) {
+                    const Track& track = board.tracks[static_cast<std::size_t>(best)];
+                    const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y), all = std::hypot(dx, dy);
+                    if (all > 0) around = std::clamp(((at.x - static_cast<double>(track.a.x)) * dx + (at.y - static_cast<double>(track.a.y)) * dy) / all, 0.0, all);
+                }
+                const Coord target = length(args, "target");
+                const route::TuneResult result = pair && !here && !push ? route::tunePairLength(board, best, target, amplitude, spacing, corners)
+                                                 : pair                 ? route::tunePairLengthAt(board, best, target, amplitude, spacing, corners, 0, around, push)
+                                                                        : route::tuneLengthAt(board, best, target, amplitude, spacing, corners, 0, around, push);
                 if (!result.done) {
                     throw ToolError("The track was not changed: " + result.reason);
                 }
-                return json{{"length", result.lengthMm}, {"bumps", result.bumps}};
+                json tuned = {{"length", result.lengthMm}, {"bumps", result.bumps}};
+                if (result.pushed > 0) tuned["pushed"] = result.pushed;
+                return tuned;
             }});
 
         add("nets_match_length", {"Bring a group of nets to one length: every net shorter than the longest of them (or than 'target') "
@@ -2546,7 +2603,9 @@ struct Server::Impl {
              {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")}},
             {"net", "x", "y"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
-                Via via{net, {fromMm(number(args, "x")), fromMm(number(args, "y"))}, board.viaDiameterOf(net), board.viaDrillOf(net), args.value("locked", false)};
+                const Point at{fromMm(number(args, "x")), fromMm(number(args, "y"))};
+                const auto [viaDiameter, viaDrill] = board.viaSizeAt(net, at);
+                Via via{net, at, viaDiameter, viaDrill, args.value("locked", false)};
                 if (args.contains("from_layer") != args.contains("to_layer")) throw ToolError("Give both from_layer and to_layer, or neither");
                 if (args.contains("from_layer")) {
                     try {
@@ -2579,7 +2638,9 @@ struct Server::Impl {
             {"keep_islands", boolean("Keep pieces joined to nothing of the net (a logo, a shield). Default false.")},
             {"hatched", boolean("A grid of strokes instead of solid copper")},
             {"hatch_width", num("Width of the hatch strokes in mm. Default 0.5.")},
-            {"hatch_gap", num("Openings between the hatch strokes in mm. Default 0.5.")}};
+            {"hatch_gap", num("Openings between the hatch strokes in mm. Default 0.5.")},
+            {"hatch_angle", num("Degrees the hatch grid is turned, e.g. 45. Default 0.")},
+            {"edge_clearance", num("Clearance from the board edge and cutouts in mm, at least; 0 = as the rules say.")}};
         const auto setZone = [this](Zone& zone, const json& args) {
             if (args.contains("min_width")) zone.minWidth = length(args, "min_width");
             if (args.contains("pads")) {
@@ -2600,6 +2661,8 @@ struct Server::Impl {
             if (args.contains("hatched")) zone.hatched = args["hatched"].get<bool>();
             if (args.contains("hatch_width")) zone.hatchWidth = std::max<Coord>(fromMm(0.05), length(args, "hatch_width"));
             if (args.contains("hatch_gap")) zone.hatchGap = std::max<Coord>(fromMm(0.05), length(args, "hatch_gap"));
+            if (args.contains("hatch_angle")) zone.hatchAngle = std::fmod(number(args, "hatch_angle"), 360.0);
+            if (args.contains("edge_clearance")) zone.edgeClearance = std::max<Coord>(0, fromMm(number(args, "edge_clearance")));
             if (args.value("whole_board", false)) zone.outline.clear();
             if (args.contains("outline")) {
                 const json& points = args["outline"];
@@ -2852,7 +2915,9 @@ struct Server::Impl {
              {"layer", str("Copper layer, or all (default)")},
              {"clearance", num("Clearance inside the area in mm; leave out to keep the board's")},
              {"min_track_width", num("Narrowest track inside the area in mm; leave out to keep the board's")},
-             {"track_width", num("Width new tracks get inside the area in mm (track_add without a width, tracks drawn by hand): a track is parted at the edge of the area. Leave out to keep the width of the net.")}},
+             {"track_width", num("Width new tracks get inside the area in mm (track_add without a width, tracks drawn by hand): a track is parted at the edge of the area. Leave out to keep the width of the net. The autorouter keeps to it too.")},
+             {"via_diameter", num("Diameter new vias get inside the area in mm (by hand, by via_add, fanout and the autorouter), with via_drill; leave both out to keep those of the net")},
+             {"via_drill", num("Their drill in mm")}},
             {}, true, [this](const json& args) {
                 RuleArea area;
                 area.name = text(args, "name", "");
@@ -2870,7 +2935,10 @@ struct Server::Impl {
                 if (args.contains("clearance")) area.clearance = length(args, "clearance");
                 if (args.contains("min_track_width")) area.minTrackWidth = length(args, "min_track_width");
                 if (args.contains("track_width")) area.trackWidth = length(args, "track_width");
-                if (area.clearance <= 0 && area.minTrackWidth <= 0 && area.trackWidth <= 0) throw ToolError("Give the area a clearance, a narrowest track or a track width of its own");
+                if (args.contains("via_diameter")) area.viaDiameter = length(args, "via_diameter");
+                if (args.contains("via_drill")) area.viaDrill = length(args, "via_drill");
+                if ((area.viaDiameter > 0) != (area.viaDrill > 0) || (area.viaDrill > 0 && area.viaDrill >= area.viaDiameter)) throw ToolError("A via of the area needs via_diameter and a smaller via_drill");
+                if (area.clearance <= 0 && area.minTrackWidth <= 0 && area.trackWidth <= 0 && area.viaDiameter <= 0) throw ToolError("Give the area a clearance, a narrowest track, a track width or a via of its own");
                 board.ruleAreas.push_back(area);
                 return json{{"index", board.ruleAreas.size() - 1}, {"rule_areas", board.ruleAreas.size()}};
             }});
@@ -2972,7 +3040,7 @@ struct Server::Impl {
         add("tracks_straighten", {"Straighten tracks: jogs and stairs are laid again from corner to corner the shortest way at "
                                   "0, 45 and 90 degrees, straight or with one bend, wherever that keeps the rules. Only runs of tracks "
                                   "of one width on one layer with nothing else of the net at their corners change; a run is never "
-                                  "made longer. Locked tracks stay as they are.",
+                                  "made longer. A via that only joins two tracks is moved where that makes the way shorter. Locked tracks and vias stay as they are.",
             {{"nets", strings("Names of the nets. Leave out for every net.")}}, {}, true,
             [this](const json& args) {
                 std::set<int> nets;
@@ -2984,9 +3052,10 @@ struct Server::Impl {
                 for (std::size_t t = 0; t < board.tracks.size(); ++t) {
                     if ((all || nets.count(board.tracks[t].net)) && !board.tracks[t].locked) tracks.push_back(t);
                 }
-                const int fewer = route::straighten(board, tracks);
-                if (fewer != 0) fillZones(board);
-                return json{{"tracks_fewer", fewer}, {"tracks", board.tracks.size()}};
+                int vias = 0;
+                const int fewer = route::straighten(board, tracks, &vias);
+                if (fewer != 0 || vias > 0) fillZones(board);
+                return json{{"tracks_fewer", fewer}, {"tracks", board.tracks.size()}, {"vias_moved", vias}};
             }});
 
         add("tracks_round_corners", {"Round the corners of tracks: where two tracks of one net, width and layer meet with no via, pad "
@@ -4069,6 +4138,12 @@ struct Server::Impl {
              {"points", integer("ac: points per decade. Default 20.")},
              {"probes", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Nets (OUT) or what ngspice writes (i(V1)). Default: all."}}},
              {"max_points", integer("At most this many points come back. Default 200.")},
+             {"sweep", {{"type", "object"},
+                        {"description", "Run again for each value of one part: {part: R1, start, stop, step} or {part, start, stop, per_decade}. "
+                                        "Every probe comes back once for each run, named '<probe> [R1=1k]'."}}},
+             {"monte_carlo", {{"type", "object"},
+                              {"description", "Run again with the resistors, capacitors and inductors varied within their tolerance (field "
+                                              "'tolerance', else this one): {runs: 20, tolerance: 0.05, seed: 1, gaussian: false}. The first run is nominal."}}},
              {"ngspice", str("Path of ngspice when it is not found on its own")}},
             {"analysis"}, false, [this](const json& args) {
                 io::SimAnalysis analysis;
@@ -4092,7 +4167,31 @@ struct Server::Impl {
                 if (analysis.kind == io::SimAnalysis::Kind::Tran && (analysis.step <= 0 || analysis.stop <= analysis.step)) throw ParamError("tran needs 'step' and a longer 'stop'");
                 std::vector<std::string> probes;
                 for (const json& probe : args.value("probes", json::array())) probes.push_back(probe.get<std::string>());
-                const io::SimResult result = io::runSimulation(board.schematic, analysis, probes, args.value("ngspice", std::string()), board.name);
+                std::vector<io::SimRun> runs;
+                try {
+                    if (args.contains("sweep")) {
+                        const json& sweep = args["sweep"];
+                        if (!sweep.is_object()) throw ParamError("'sweep' is an object");
+                        const auto in = [&](const char* key, double otherwise) {
+                            if (!sweep.contains(key)) return otherwise;
+                            double read = 0;
+                            const std::string written = sweep[key].is_string() ? sweep[key].get<std::string>() : sweep[key].dump();
+                            if (!io::spiceNumber(written, read)) throw ParamError(std::string("'sweep.") + key + "' is no number");
+                            return read;
+                        };
+                        const std::string part = sweep.value("part", std::string());
+                        if (part.empty()) throw ParamError("'sweep' needs 'part'");
+                        runs = io::parameterSweep(part, in("start", 0), in("stop", 0), in("step", 0), sweep.value("per_decade", 0));
+                    } else if (args.contains("monte_carlo")) {
+                        const json& mc = args["monte_carlo"];
+                        if (!mc.is_object()) throw ParamError("'monte_carlo' is an object");
+                        runs = io::monteCarlo(board.schematic, mc.value("runs", 20), mc.value("tolerance", 0.05), mc.value("seed", 1u), mc.value("gaussian", false));
+                    }
+                } catch (const std::invalid_argument& wrong) {
+                    throw ParamError(wrong.what());
+                }
+                const io::SimResult result = runs.empty() ? io::runSimulation(board.schematic, analysis, probes, args.value("ngspice", std::string()), board.name)
+                                                          : io::runSimulations(board.schematic, analysis, probes, runs, args.value("ngspice", std::string()), board.name);
                 if (!result.error.empty()) {
                     std::string said;
                     std::istringstream lines(result.log);
@@ -4116,7 +4215,52 @@ struct Server::Impl {
                     }
                     values[result.names[v]] = column;
                 }
-                return json{{"plot", result.plot}, {"points", result.points()}, {"values", values}};
+                json answer{{"plot", result.plot}, {"points", result.points()}, {"values", values}};
+                if (!runs.empty()) {
+                    json list = json::array();
+                    for (const io::SimRun& run : runs) list.push_back({{"label", run.label}, {"values", run.values}});
+                    answer["runs"] = list;
+                }
+                return answer;
+            }});
+
+        add("sch_spice_model", {"The SPICE models the program knows (diodes, LEDs, Zener diodes, transistors, MOSFETs, an op-amp), or one of "
+                                "them given to a part of the schematic: its fields spice_model and spice_lib are set, and spice_pins from "
+                                "the names of its pins (A K, C B E, D G S, + - OUT V+ V-) when they tell the order.",
+            {{"reference", str("The part to give the model; without it the models are listed")},
+             {"model", str("The name of the model, as the list gives it (1N4148, 2N7002, OPAMP_IDEAL ...)")}},
+            {}, true, [this](const json& args) {
+                if (!args.contains("reference")) {
+                    json list = json::array();
+                    for (const io::SpiceLibraryModel& model : io::spiceLibrary())
+                        list.push_back({{"name", model.name}, {"kind", model.kind}, {"nodes", model.pins}, {"note", model.note}});
+                    return json{{"models", list}};
+                }
+                const io::SpiceLibraryModel* model = io::findSpiceModel(text(args, "model"));
+                if (!model) throw ToolError("There is no model '" + text(args, "model") + "'; call without a reference for the list");
+                const std::string reference = text(args, "reference");
+                int given = 0;
+                const std::function<void(Schematic&)> give = [&](Schematic& sheet) {
+                    for (SchSymbol& symbol : sheet.symbols) {
+                        if (symbol.reference == reference) io::useSpiceModel(symbol, *model), ++given;
+                    }
+                    for (Schematic& child : sheet.children) give(child);
+                };
+                give(board.schematic);
+                if (given == 0) throw ToolError("There is no part '" + reference + "' on the schematic");
+                const SchSymbol* first = nullptr;
+                const std::function<void(const Schematic&)> find = [&](const Schematic& sheet) {
+                    for (const SchSymbol& symbol : sheet.symbols) {
+                        if (!first && symbol.reference == reference) first = &symbol;
+                    }
+                    for (const Schematic& child : sheet.children) find(child);
+                };
+                find(board.schematic);
+                const auto field = [&](const char* name) {
+                    const auto found = first->fields.find(name);
+                    return found == first->fields.end() ? std::string() : found->second;
+                };
+                return json{{"reference", reference}, {"model", model->name}, {"units", given}, {"spice_pins", field("spice_pins")}, {"spice_primitive", field("spice_primitive")}};
             }});
 
         add("transistor_losses", {"The losses of a transistor switching in a half bridge and the temperature of its junction, from the "

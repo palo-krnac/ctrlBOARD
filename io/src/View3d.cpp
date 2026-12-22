@@ -507,7 +507,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         }
         for (int side = 0; side < 2; ++side) {
             const int layer = side == 0 ? 0 : bottomLayer;
-            if ((side == 1 && bottomLayer == 0) || (item.layer >= 0 && item.layer != layer)) {
+            if ((side == 1 && bottomLayer == 0) || !item.onLayer(layer)) {   // a blind via has copper on the face it starts on only
                 continue;
             }
             std::uint32_t colour = colourOf(style.layer(layer, board.copperLayers));
@@ -564,8 +564,15 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         }
     }
     for (const Via& via : board.vias) {
-        if (!viaIsThrough(board, via)) continue;  // a blind or buried via is not a hole through the board
-        hole({toMm(via.position.x), toMm(via.position.y)}, toMm(via.drill) / 2);
+        const Vec2 at{toMm(via.position.x), toMm(via.position.y)};
+        const double r = toMm(via.drill) / 2;
+        if (viaIsThrough(board, via)) {
+            hole(at, r);
+            continue;
+        }
+        // A blind via is a hole seen from the face it starts on only; of a buried one nothing is seen.
+        if (viaFirstLayer(board, via) == 0) build.disc(at, r, top + 0.03, kHole, 0);
+        if (viaLastLayer(board, via) == board.copperLayers - 1) build.disc(at, r, -0.03, kHole, 0);
     }
 
     // The silkscreen, printed on the board: lines, circles, outlines of

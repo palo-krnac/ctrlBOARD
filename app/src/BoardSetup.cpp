@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalBlocker>
@@ -79,6 +80,8 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     row(drawing, tr("Via drill"), "via_drill", rules.viaDrill, 0.1);
     row(drawing, tr("Micro via diameter (between neighbouring layers; 0 = none)"), "micro_via_diameter", rules.microViaDiameter, 0);
     row(drawing, tr("Micro via drill"), "micro_via_drill", rules.microViaDrill, 0);
+    row(drawing, tr("Narrowed track at tight pads: width (0 = narrowest track)"), "neck_width", rules.neckWidth, 0);
+    row(drawing, tr("Narrowed track at tight pads: length at most (0 = 3 mm)"), "neck_length", rules.neckLength, 0);
     QFormLayout* gaps = group(tr("Clearances"));
     row(gaps, tr("Copper to copper"), "clearance", rules.clearance, 0.05);
     row(gaps, tr("Copper to board edge"), "edge_clearance", rules.edgeClearance, 0);
@@ -159,8 +162,9 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
                                "(GND*, +24V, ETH_*). An empty cell means: as the board rules."), classesPage);
     note->setWordWrap(true);
     classesLayout->addWidget(note);
-    m_classes = new QTableWidget(0, 8, classesPage);
-    m_classes->setHorizontalHeaderLabels({tr("Class"), tr("Nets"), tr("Clearance"), tr("Track width"), tr("Via diameter"), tr("Via drill"), tr("Impedance (Ω)"), tr("Pair impedance (Ω)")});
+    m_classes = new QTableWidget(0, 9, classesPage);
+    m_classes->setHorizontalHeaderLabels({tr("Class"), tr("Nets"), tr("Clearance"), tr("Track width"), tr("Via diameter"), tr("Via drill"), tr("Impedance (Ω)"), tr("Pair impedance (Ω)"), tr("Coplanar gap")});
+    m_classes->horizontalHeaderItem(8)->setToolTip(tr("The tracks of the class on the outer layers run between ground poured this far from their edges (a coplanar waveguide). The pours keep exactly this gap to them and the impedance is counted with it."));
     m_classes->horizontalHeaderItem(7)->setToolTip(tr("The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap."));
     m_classes->horizontalHeaderItem(6)->setToolTip(tr("The impedance the tracks of the class should have. The rule check compares each track with the build of the board on the page Layers."));
     m_classes->verticalHeader()->setVisible(false);
@@ -183,6 +187,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
         m_classes->setItem(at, 5, new QTableWidgetItem(cellLength(netClass.viaDrill)));
         m_classes->setItem(at, 6, new QTableWidgetItem(netClass.impedance > 0 ? QString::number(netClass.impedance, 'g', 6) : QString()));
         m_classes->setItem(at, 7, new QTableWidgetItem(netClass.diffImpedance > 0 ? QString::number(netClass.diffImpedance, 'g', 6) : QString()));
+        m_classes->setItem(at, 8, new QTableWidgetItem(cellLength(netClass.coplanarGap)));
     }
     auto* classButtons = new QHBoxLayout;
     auto* addButton = new QPushButton(tr("Add Class"), classesPage);
@@ -200,6 +205,15 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     nets->setTextInteractionFlags(Qt::TextSelectableByMouse);
     classesLayout->addLayout(classButtons);
     classesLayout->addWidget(nets);
+    // Clearances between two sides, as text.
+    auto* pairNote = new QLabel(tr("Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. "
+                                   "Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts."), classesPage);
+    pairNote->setWordWrap(true);
+    auto* pairText = new QPlainTextEdit(QString::fromStdString(ctrlboard::core::pairClearanceText(rules.pairClearances)), classesPage);
+    pairText->setObjectName(QStringLiteral("pair_clearances"));
+    pairText->setMaximumHeight(90);
+    classesLayout->addWidget(pairNote);
+    classesLayout->addWidget(pairText);
     connect(addButton, &QPushButton::clicked, this, &BoardSetup::addClass);
     connect(removeButton, &QPushButton::clicked, this, [this] {
         if (m_classes->currentRow() >= 0) {
@@ -346,7 +360,7 @@ void BoardSetup::addClass() {
     const int at = m_classes->rowCount();
     m_classes->insertRow(at);
     m_classes->setItem(at, 0, new QTableWidgetItem(tr("Class %1").arg(at + 1)));
-    for (int column = 1; column < 8; ++column) {
+    for (int column = 1; column < m_classes->columnCount(); ++column) {
         m_classes->setItem(at, column, new QTableWidgetItem);
     }
     m_classes->setCurrentCell(at, 0);
@@ -366,6 +380,8 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.diffPairSkew = value("diff_pair_skew");
     rules.diffPairGap = value("diff_pair_gap");
     rules.diffPairUncoupled = value("diff_pair_uncoupled");
+    rules.neckWidth = value("neck_width");
+    rules.neckLength = value("neck_length");
     rules.microViaDiameter = value("micro_via_diameter");
     rules.microViaDrill = value("micro_via_drill");
     if (problem && ((rules.microViaDiameter > 0) != (rules.microViaDrill > 0) || (rules.microViaDrill > 0 && rules.microViaDrill >= rules.microViaDiameter))) {
@@ -408,6 +424,12 @@ Rules BoardSetup::rules(QString* problem) const {
         *problem = tr("The via drill must be smaller than the via diameter.");
     }
 
+    if (const auto* pairText = findChild<QPlainTextEdit*>(QStringLiteral("pair_clearances"))) {
+        int badLine = 0;
+        if (!ctrlboard::core::parsePairClearances(pairText->toPlainText().toStdString(), rules.pairClearances, nullptr, &badLine) && problem) {
+            *problem = tr("Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5").arg(badLine);
+        }
+    }
     rules.classes.clear();
     for (int at = 0; at < m_classes->rowCount(); ++at) {
         NetClass netClass;
@@ -427,6 +449,7 @@ Rules BoardSetup::rules(QString* problem) const {
             const double pair = m_classes->item(at, 7) ? m_classes->item(at, 7)->text().trimmed().replace(',', '.').toDouble(&fine) : 0;
             netClass.diffImpedance = fine && pair > 0 ? pair : 0;
         }
+        netClass.coplanarGap = lengthIn(m_classes, at, 8);
         if (netClass.name.empty()) {
             if (problem) *problem = tr("A class of nets needs a name.");
             continue;

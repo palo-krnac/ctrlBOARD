@@ -599,6 +599,21 @@ TEST_CASE("The board goes out to another autorouter as a Specctra design and its
     CHECK(board.vias[0].position == Point{fromMm(15), fromMm(12)});
     CHECK(board.vias[0].net == board.findNet("SIG"));
     CHECK_THROWS(io::applySpecctraSession(board, "(pcb x)"));
+    // Wires that are there already (sent as protected, an arc as its chords) come back without being laid twice.
+    {
+        Track bend{board.findNet("SIG"), 0, {fromMm(30), fromMm(10)}, {fromMm(34), fromMm(10)}, fromMm(0.25)};
+        bend.bow = fromMm(1);
+        board.tracks.push_back(bend);
+        const std::size_t before = board.tracks.size();
+        std::string wire = "(wire (path F.Cu 2500";
+        for (const Point p : trackPoints(bend)) wire += " " + std::to_string(p.x / 100) + " " + std::to_string(p.y / 100);
+        wire += "))";
+        const std::string again = "(session s (routes (resolution um 10) (network_out (net SIG " + wire +
+                                  " (wire (path F.Cu 2500 58000 100000 150000 100000)) (wire (path F.Cu 2500 0 50000 10000 50000))))))";
+        CHECK(io::applySpecctraSession(board, again).tracks == 1);   // only the new one
+        CHECK(board.tracks.size() == before + 1);
+        CHECK(board.tracks[before - 1].bow == fromMm(1));
+    }
 }
 
 TEST_CASE("The manufacturing files read back show what was written") {
@@ -772,8 +787,10 @@ TEST_CASE("The Gerber reader draws aperture macros and polygon apertures") {
         "D10*\nX10000000Y10000000D03*\nD11*\nX20000000Y10000000D03*\nD12*\nX30000000Y10000000D03*\n"
         "D13*\nX40000000Y10000000D03*\nD14*\nX50000000Y10000000D03*\nD15*\nX60000000Y10000000D03*\nD16*\nX70000000Y10000000D03*\n"
         "D17*\nX80000000Y10000000D03*\nD18*\nX90000000Y10000000D03*\nM02*\n");
-    CHECK(image.notUnderstood == 2);   // the moire and the aperture of a macro that was not given
-    REQUIRE(image.regions.size() == 8);
+    CHECK(image.notUnderstood == 1);   // the aperture of a macro that was not given
+    REQUIRE(image.regions.size() == 8 + 6);   // the moire last: two rings of two halves, and a cross
+    CHECK(box(image.regions[8]) == std::pair<Point, Point>{{fromMm(77.5), fromMm(10)}, {fromMm(82.5), fromMm(12.5)}});
+    CHECK(box(image.regions[12]) == std::pair<Point, Point>{{fromMm(77), fromMm(9.95)}, {fromMm(83), fromMm(10.05)}});
     // 2 x 1 at (10, 10).
     CHECK(box(image.regions[0]) == std::pair<Point, Point>{{fromMm(9), fromMm(9.5)}, {fromMm(11), fromMm(10.5)}});
     // The same turned by a quarter: 1 x 2 at (20, 10).
@@ -794,7 +811,7 @@ TEST_CASE("The Gerber reader draws aperture macros and polygon apertures") {
     const double half = std::sqrt(0.5);
     CHECK(std::abs(static_cast<double>(box(image.regions[7]).second.x) - (70 + half) * 1e6) < 2);
     // What was not understood is still put down as a dot, so the place is seen.
-    CHECK(image.flashes.size() == 2);
+    CHECK(image.flashes.size() == 1);
     // On a clear layer what a macro draws takes away, and what it takes away draws.
     const io::GerberImage cleared = io::readGerber("%FSLAX46Y46*%\n%MOMM*%\n%AMRING*1,1,1,0,0*\n1,0,0.5,0,0*%\n%ADD13RING*%\n%LPC*%\nD13*\nX0Y0D03*\nM02*\n");
     REQUIRE(cleared.regions.size() == 2);
@@ -957,8 +974,13 @@ TEST_CASE("The board as one IPC-2581 file: layers, packages, nets, copper, holes
     const int net = board.findNet("A");
     board.footprints[0].pads[1].net = net;
 
+    Track bend{net, 0, {fromMm(20), fromMm(4)}, {fromMm(24), fromMm(4)}, fromMm(0.25)};
+    bend.bow = fromMm(1);
+    board.tracks.push_back(bend);
     const std::string xml = io::ipc2581(board, "sample");
     CHECK(has(xml, "<IPC-2581 revision=\"C\" xmlns=\"http://webstds.ipc.org/2581\""));
+    // The arc track as one Arc around its centre.
+    CHECK(count(xml, "<Arc startX=\"20\" startY=\"4\" endX=\"24\" endY=\"4\" centerX=\"22\"") == 1);
     CHECK(xml.substr(xml.size() - 12) == "</IPC-2581>\n");
     // Copper on two layers, mask, paste and the drill through the board.
     CHECK(has(xml, "<Layer name=\"F.Cu\" layerFunction=\"SIGNAL\" side=\"TOP\""));
@@ -1116,6 +1138,12 @@ void checkOdbJob(const std::map<std::string, std::string>& files, const std::str
                 ++records;
                 REQUIRE(w.size() == 8);
                 CHECK(std::stoi(w[5]) < symbols);
+            } else if (w[0] == "A") {
+                // An arc: start, end, centre, symbol, polarity, dcode, clockwise.
+                ++records;
+                REQUIRE(w.size() == 11);
+                CHECK(std::stoi(w[7]) < symbols);
+                CHECK((w[10] == "Y" || w[10] == "N"));
             } else if (w[0] == "P") {
                 ++records;
                 REQUIRE(w.size() == 8);
@@ -1130,7 +1158,7 @@ void checkOdbJob(const std::map<std::string, std::string>& files, const std::str
             }
             // The attributes of a feature name only attributes of the file.
             const auto semicolon = line.find(';');
-            if (semicolon != std::string::npos && (w[0] == "L" || w[0] == "P" || w[0] == "S")) {
+            if (semicolon != std::string::npos && (w[0] == "L" || w[0] == "A" || w[0] == "P" || w[0] == "S")) {
                 std::istringstream list(line.substr(semicolon + 1));
                 for (std::string item; std::getline(list, item, ',');) {
                     if (item.empty() || item == ";") continue;
@@ -1251,8 +1279,17 @@ TEST_CASE("The board as an ODB++ job: matrix, layers, profile, parts and nets th
     pour.outline = {{fromMm(1), fromMm(1)}, {fromMm(10), fromMm(1)}, {fromMm(10), fromMm(8)}, {fromMm(1), fromMm(8)}};
     board.zones.push_back(pour);
     fillZones(board);
+    // An arc track: one arc feature, not a row of chords.
+    Track bend{board.findNet("A"), 0, {fromMm(20), fromMm(4)}, {fromMm(24), fromMm(4)}, fromMm(0.25)};
+    bend.bow = fromMm(1);
+    board.tracks.push_back(bend);
     const auto files = io::odbFiles(board, "Sample Board");
     checkOdbJob(files, "sample_board");
+    {
+        int arcs = 0;
+        for (const std::string& line : odbLines(files.at("sample_board/steps/pcb/layers/top/features"))) arcs += line.rfind("A 20 4 24 4 ", 0) == 0;
+        CHECK(arcs == 1);
+    }
     const std::string matrix = files.at("sample_board/matrix/matrix");
     // Four copper layers between the masks, the drill through the board and the one of the blind via.
     CHECK(has(matrix, "NAME=top\n"));
@@ -1363,4 +1400,52 @@ TEST_CASE("A track that is an arc: kept in the file, one circular stroke in the 
     CHECK(board.tracks[0].layer == board.copperLayers - 1);
     const Point middle = trackMiddle(board.tracks[0]);
     CHECK(middle.y == fromMm(15));
+}
+
+TEST_CASE("Block apertures, repeated parts and turned, mirrored and grown apertures of a Gerber file") {
+    const std::string head = "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1*%\n%ADD11R,2X1*%\n%ADD12O,3X1*%\n";
+    // A block of a pad and a line, put down twice; its own polarity turned about on a clear layer.
+    const io::GerberImage blocks = io::readGerber(head +
+        "%ABD20*%\nD10*\nX1000000Y0D03*\nX0Y0D02*\nX0Y2000000D01*\n%AB*%\n"
+        "D20*\nX10000000Y10000000D03*\n%LPC*%\nX20000000Y10000000D03*\nM02*\n");
+    CHECK(blocks.notUnderstood == 0);
+    REQUIRE(blocks.flashes.size() == 2);
+    REQUIRE(blocks.strokes.size() == 2);
+    CHECK(blocks.flashes[0].at == Point{fromMm(11), fromMm(10)});
+    CHECK(blocks.flashes[1].at == Point{fromMm(21), fromMm(10)});
+    CHECK_FALSE(blocks.flashes[0].clear);
+    CHECK(blocks.flashes[1].clear);
+    CHECK(blocks.strokes[0].b == Point{fromMm(10), fromMm(12)});
+    // A block inside a block, and a block turned by a quarter and grown.
+    const io::GerberImage nested = io::readGerber(head +
+        "%ABD20*%\n%ABD21*%\nD11*\nX2000000Y0D03*\n%AB*%\nD21*\nX0Y0D03*\nX0Y5000000D03*\n%AB*%\n"
+        "%LR90*%\n%LS2*%\nD20*\nX0Y0D03*\nM02*\n");
+    CHECK(nested.notUnderstood == 0);
+    REQUIRE(nested.flashes.size() == 2);
+    CHECK(nested.flashes[0].at == Point{0, fromMm(4)});
+    CHECK(nested.flashes[1].at == Point{fromMm(-10), fromMm(4)});
+    CHECK(nested.flashes[0].width == fromMm(2));    // 2 x 1 turned and twice as large
+    CHECK(nested.flashes[0].height == fromMm(4));
+    // Three across and two up; SR alone ends it.
+    const io::GerberImage repeated = io::readGerber(head +
+        "%SRX3Y2I5.0J4.0*%\nD10*\nX1000000Y1000000D03*\nG36*\nX0Y0D02*\nX1000000Y0D01*\nX0Y1000000D01*\nX0Y0D01*\nG37*\n%SR*%\nX50000000Y0D03*\nM02*\n");
+    CHECK(repeated.notUnderstood == 0);
+    CHECK(repeated.flashes.size() == 7);
+    CHECK(repeated.regions.size() == 6);
+    CHECK(std::any_of(repeated.flashes.begin(), repeated.flashes.end(), [](const io::GerberImage::Flash& f) { return f.at == Point{fromMm(11), fromMm(5)}; }));
+    // Turned askew a rectangle and an obround are outlines; mirrored, a macro changes sides.
+    const io::GerberImage turned = io::readGerber(head + "%AMFLAG*21,1,2,1,3,0,0*%\n%ADD13FLAG*%\n%LR45*%\nD11*\nX0Y0D03*\nD12*\nX10000000Y0D03*\n%LR0*%\n%LMX*%\nD13*\nX20000000Y0D03*\nM02*\n");
+    CHECK(turned.notUnderstood == 0);
+    REQUIRE(turned.regions.size() == 3);
+    const auto right = [](const io::GerberImage::Region& region) {
+        Coord most = region.corners[0].x;
+        for (const Point p : region.corners) most = std::max(most, p.x);
+        return toMm(most);
+    };
+    CHECK(right(turned.regions[0]) == Catch::Approx(1.5 / std::sqrt(2.0)).margin(0.001));
+    CHECK(right(turned.regions[1]) == Catch::Approx(10 + 1 / std::sqrt(2.0) + 0.5).margin(0.005));
+    CHECK(right(turned.regions[2]) == Catch::Approx(18));
+    // A repeat that would fill the memory is refused, a stray end of a block counted.
+    CHECK(io::readGerber(head + "%SRX1000000Y1000000I1J1*%\nD10*\nX0Y0D03*\n%SR*%\nM02*\n").notUnderstood == 1);
+    CHECK(io::readGerber(head + "%AB*%\nM02*\n").notUnderstood == 1);
 }

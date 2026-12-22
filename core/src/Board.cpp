@@ -93,33 +93,63 @@ bool Board::inGroup(int itemGroup, int group) const {
     return false;
 }
 
-int Board::groupAround(const std::vector<int>& footprintIndices) {
+int Board::groupWithin(int itemGroup, int entered) const {
+    if (entered == 0 || !inGroup(itemGroup, entered)) return topGroup(itemGroup);
+    if (itemGroup == entered) return 0;
+    for (int steps = 0; steps < 1000; ++steps) {
+        const auto parent = groupParents.find(itemGroup);
+        if (parent == groupParents.end() || parent->second == entered) break;
+        itemGroup = parent->second;
+    }
+    return itemGroup;
+}
+
+int Board::groupAround(const std::vector<int>& footprintIndices, int within) {
     const int around = freeGroup();
     for (int index : footprintIndices) {
         if (index < 0 || index >= static_cast<int>(footprints.size())) continue;
         Footprint& footprint = footprints[static_cast<std::size_t>(index)];
-        const int top = topGroup(footprint.group);
+        const int top = groupWithin(footprint.group, within);
         if (top == 0) footprint.group = around;
         else if (top != around) groupParents[top] = around;
     }
+    if (within != 0) groupParents[around] = within;
     return around;
 }
 
 int Board::ungroupLevel(int group) {
     if (group == 0) return 0;
+    const auto own = groupParents.find(group);
+    const int up = own == groupParents.end() ? 0 : own->second;
     int touched = 0;
     for (auto it = groupParents.begin(); it != groupParents.end();) {
-        if (it->second == group) {
-            it = groupParents.erase(it);
+        if (it->second == group && it->first != group) {
             ++touched;
-        } else {
-            ++it;
+            if (up == 0) {
+                it = groupParents.erase(it);
+                continue;
+            }
+            it->second = up;
         }
+        ++it;
     }
     for (Footprint& footprint : footprints) {
-        if (footprint.group == group) footprint.group = 0, ++touched;
+        if (footprint.group == group) footprint.group = up, ++touched;
     }
-    touched += ungroupCopper(group);
+    if (up == 0) {
+        touched += ungroupCopper(group);
+    } else {
+        const auto lift = [&](auto& items) {
+            for (auto& item : items) {
+                if (item.group == group) item.group = up, ++touched;
+            }
+        };
+        lift(tracks);
+        lift(vias);
+        lift(zones);
+        lift(keepouts);
+        lift(ruleAreas);
+    }
     groupParents.erase(group);
     return touched;
 }
@@ -452,6 +482,100 @@ void Board::addGroupedDrawings(std::vector<FootprintGraphic> made) {
 
 namespace {
 
+// The point at a share of the way along a row of points, and the share at which a point lies nearest to it.
+Point pointOnWay(const std::vector<Point>& way, double share) {
+    if (way.empty()) return {};
+    const auto piece = [&](std::size_t i) { return std::hypot(static_cast<double>(way[i].x - way[i - 1].x), static_cast<double>(way[i].y - way[i - 1].y)); };
+    double total = 0;
+    for (std::size_t i = 1; i < way.size(); ++i) total += piece(i);
+    double left = total * std::clamp(share, 0.0, 1.0);
+    for (std::size_t i = 1; i < way.size(); ++i) {
+        const double length = piece(i);
+        if (left <= length || i + 1 == way.size()) {
+            const double u = length > 0 ? std::min(1.0, left / length) : 0;
+            return {way[i - 1].x + static_cast<Coord>(std::llround(static_cast<double>(way[i].x - way[i - 1].x) * u)),
+                    way[i - 1].y + static_cast<Coord>(std::llround(static_cast<double>(way[i].y - way[i - 1].y) * u))};
+        }
+        left -= length;
+    }
+    return way.back();
+}
+
+double shareOfWay(const std::vector<Point>& way, Point point) {
+    double total = 0, best = 0, nearest = 1e300;
+    for (std::size_t i = 1; i < way.size(); ++i) {
+        const double dx = static_cast<double>(way[i].x - way[i - 1].x), dy = static_cast<double>(way[i].y - way[i - 1].y), length = std::hypot(dx, dy);
+        if (length <= 0) continue;
+        const double u = std::clamp((static_cast<double>(point.x - way[i - 1].x) * dx + static_cast<double>(point.y - way[i - 1].y) * dy) / (length * length), 0.0, 1.0);
+        const double away = std::hypot(static_cast<double>(way[i - 1].x - point.x) + dx * u, static_cast<double>(way[i - 1].y - point.y) + dy * u);
+        if (away < nearest) nearest = away, best = total + length * u;
+        total += length;
+    }
+    return total > 0 ? best / total : 0;
+}
+
+// The point of a drawing a dimension holds on to (see DimensionEnd::drawing); false when it no longer has it.
+bool drawingPoint(const FootprintGraphic& drawing, int side, double along, Point& now) {
+    switch (drawing.kind) {
+        case FootprintGraphic::Kind::Line: now = pointOnWay({drawing.a, drawing.b}, along); return true;
+        case FootprintGraphic::Kind::Arc: now = pointOnWay(arcPoints(drawing.a, drawing.b, drawing.radius), along); return true;
+        case FootprintGraphic::Kind::Circle: {
+            now = drawing.a;
+            if (side != 0) {
+                const double angle = along * 2 * 3.14159265358979323846, radius = static_cast<double>(drawing.radius);
+                now.x += static_cast<Coord>(std::llround(radius * std::cos(angle)));
+                now.y += static_cast<Coord>(std::llround(radius * std::sin(angle)));
+            }
+            return true;
+        }
+        case FootprintGraphic::Kind::Polygon: {
+            const std::size_t count = drawing.points.size();
+            if (side < 0 || static_cast<std::size_t>(side) >= count) return false;   // it has fewer corners now
+            now = pointOnWay({drawing.points[static_cast<std::size_t>(side)], drawing.points[(static_cast<std::size_t>(side) + 1) % count]}, along);
+            return true;
+        }
+        case FootprintGraphic::Kind::Text: now = drawing.a; return true;
+    }
+    return false;
+}
+
+// Whether a point lies on a drawing, on what part of it, and the exact place there.
+bool drawingAt(const FootprintGraphic& drawing, Point point, int& side, double& along, Point& at) {
+    side = 0;
+    along = 0;
+    const double reach = static_cast<double>(drawing.width) / 2 + 1000.0;   // on its stroke, a micrometre more
+    const auto near = [&](Point p) { return std::hypot(static_cast<double>(p.x - point.x), static_cast<double>(p.y - point.y)); };
+    const auto onWay = [&](const std::vector<Point>& way) {
+        along = shareOfWay(way, point);
+        at = pointOnWay(way, along);
+        return near(at) <= reach;
+    };
+    switch (drawing.kind) {
+        case FootprintGraphic::Kind::Line: return !(drawing.a == drawing.b) && onWay({drawing.a, drawing.b});
+        case FootprintGraphic::Kind::Arc: return onWay(arcPoints(drawing.a, drawing.b, drawing.radius));
+        case FootprintGraphic::Kind::Circle: {
+            if (near(drawing.a) <= 1000.0) {
+                at = drawing.a;
+                return true;
+            }
+            if (std::abs(near(drawing.a) - static_cast<double>(drawing.radius)) > reach) return false;
+            along = std::atan2(static_cast<double>(point.y - drawing.a.y), static_cast<double>(point.x - drawing.a.x)) / (2 * 3.14159265358979323846);
+            if (along < 0) along += 1;
+            side = 1;
+            return drawingPoint(drawing, side, along, at);
+        }
+        case FootprintGraphic::Kind::Polygon:
+            for (std::size_t i = 0; i < drawing.points.size(); ++i) {
+                if (!onWay({drawing.points[i], drawing.points[(i + 1) % drawing.points.size()]})) continue;
+                side = static_cast<int>(i);
+                return true;
+            }
+            return false;
+        case FootprintGraphic::Kind::Text: at = drawing.a; return near(at) <= 1000.0;
+    }
+    return false;
+}
+
 // Where an end of a dimension is now; false when what it held on to is gone.
 bool endNow(const Board& board, const DimensionEnd& end, Point& now) {
     if (!end.footprint.empty()) {
@@ -474,27 +598,20 @@ bool endNow(const Board& board, const DimensionEnd& end, Point& now) {
             if (track.id != end.track) continue;
             const double t = std::clamp(end.along, 0.0, 1.0);
             if (track.bow != 0) {
-                // Along the arc: the point at that share of its way.
-                const std::vector<Point> way = trackPoints(track);
-                double total = 0;
-                for (std::size_t i = 1; i < way.size(); ++i) total += std::hypot(static_cast<double>(way[i].x - way[i - 1].x), static_cast<double>(way[i].y - way[i - 1].y));
-                double left = total * t;
-                for (std::size_t i = 1; i < way.size(); ++i) {
-                    const double piece = std::hypot(static_cast<double>(way[i].x - way[i - 1].x), static_cast<double>(way[i].y - way[i - 1].y));
-                    if (left <= piece || i + 1 == way.size()) {
-                        const double u = piece > 0 ? std::min(1.0, left / piece) : 0;
-                        now = {way[i - 1].x + static_cast<Coord>(std::llround(static_cast<double>(way[i].x - way[i - 1].x) * u)),
-                               way[i - 1].y + static_cast<Coord>(std::llround(static_cast<double>(way[i].y - way[i - 1].y) * u))};
-                        return true;
-                    }
-                    left -= piece;
-                }
+                now = pointOnWay(trackPoints(track), t);   // along the arc: the point at that share of its way
+                return true;
             }
             now = {track.a.x + static_cast<Coord>(std::llround(static_cast<double>(track.b.x - track.a.x) * t)),
                    track.a.y + static_cast<Coord>(std::llround(static_cast<double>(track.b.y - track.a.y) * t))};
             return true;
         }
         return false;  // deleted or laid anew: the end stays where it was
+    }
+    if (end.drawing > 0) {
+        for (const FootprintGraphic& drawing : board.drawings) {
+            if (drawing.id == end.drawing) return drawingPoint(drawing, end.side, end.along, now);
+        }
+        return false;  // deleted
     }
     if (end.outline >= 0) {
         if (end.cutout >= static_cast<int>(board.cutouts.size())) return false;
@@ -520,7 +637,52 @@ Point footprintLocal(const Footprint& footprint, Point onBoard) {
 
 }  // namespace
 
+namespace {
+DimensionEnd solidEndAt(const Board& board, Point point);
+}  // namespace
+
 DimensionEnd dimensionEndAt(const Board& board, Point point) {
+    DimensionEnd end = solidEndAt(board, point);
+    if (end.held()) return end;
+    // Drawings: of a footprint - the end holds on to that footprint -, then of the board.
+    int side = 0;
+    double along = 0;
+    Point at;
+    for (const PlacedGraphic& placed : placedGraphics(board)) {
+        const FootprintGraphic& drawing = *placed.graphic;
+        if (drawing.kind == FootprintGraphic::Kind::Text && placed.footprint >= 0) continue;
+        if (placed.footprint >= 0) {
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(placed.footprint)];
+            if (footprint.reference.empty() || board.findFootprint(footprint.reference) != placed.footprint) continue;
+            FootprintGraphic there = drawing;   // where it lies on the board
+            if (placed.points.empty()) continue;
+            there.a = placed.points.front();
+            there.b = placed.points.back();
+            if (drawing.kind == FootprintGraphic::Kind::Polygon) there.points = placed.points;
+            if (drawing.kind == FootprintGraphic::Kind::Arc && footprint.side == Side::Back) there.radius = -drawing.radius;
+            if (!drawingAt(there, point, side, along, at)) continue;
+            end.at = at;
+            end.footprint = footprint.reference;
+            end.local = footprintLocal(footprint, end.at);
+            return end;
+        }
+        const std::size_t index = static_cast<std::size_t>(&drawing - board.drawings.data());
+        const bool ofDimension = drawing.group != 0 && std::any_of(board.layerDimensions.begin(), board.layerDimensions.end(),
+                                                                   [&](const LayerDimension& other) { return other.group == drawing.group; });
+        if (ofDimension || !drawingAt(drawing, point, side, along, at)) continue;
+        end.at = at;
+        end.drawing = drawing.id;
+        end.drawingIndex = static_cast<int>(index);
+        end.side = side;
+        end.along = along;
+        return end;
+    }
+    return end;
+}
+
+namespace {
+
+DimensionEnd solidEndAt(const Board& board, Point point) {
     DimensionEnd end;
     end.at = point;
     for (const Footprint& footprint : board.footprints) {
@@ -551,17 +713,19 @@ DimensionEnd dimensionEndAt(const Board& board, Point point) {
             return end;
         }
     }
-    // On a track: where along it (a straight one; an arc by the share of its chord).
+    // On a track: where along it (an arc by the share of its length).
     for (std::size_t i = 0; i < board.tracks.size(); ++i) {
         const Track& track = board.tracks[i];
         if (track.teardrop || track.a == track.b) continue;
         if (trackDistance(toVec(point), track) > static_cast<double>(track.width) / 2.0 + 1.0) continue;
         const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y);
-        const double t = std::clamp((static_cast<double>(point.x - track.a.x) * dx + static_cast<double>(point.y - track.a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+        const double t = track.bow != 0 ? shareOfWay(trackPoints(track), point)
+                                        : std::clamp((static_cast<double>(point.x - track.a.x) * dx + static_cast<double>(point.y - track.a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
         end.track = track.id;
         end.trackIndex = static_cast<int>(i);
         end.along = t;
-        if (track.bow == 0) end.at = {track.a.x + static_cast<Coord>(std::llround(dx * t)), track.a.y + static_cast<Coord>(std::llround(dy * t))};
+        if (track.bow != 0) end.at = pointOnWay(trackPoints(track), t);
+        else end.at = {track.a.x + static_cast<Coord>(std::llround(dx * t)), track.a.y + static_cast<Coord>(std::llround(dy * t))};
         return end;
     }
     for (std::size_t i = 0; i < board.outline.size(); ++i) {
@@ -584,6 +748,8 @@ DimensionEnd dimensionEndAt(const Board& board, Point point) {
     return end;
 }
 
+}  // namespace
+
 int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize, bool follow) {
     LayerDimension dimension;
     dimension.a = follow ? dimensionEndAt(board, a) : DimensionEnd{{}, {}, -1, a};
@@ -599,6 +765,17 @@ int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer la
         }
         end->via = via.id;
         end->viaIndex = -1;
+    }
+    for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
+        if (end->drawingIndex < 0 || end->drawingIndex >= static_cast<int>(board.drawings.size())) continue;
+        FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(end->drawingIndex)];
+        if (drawing.id <= 0) {
+            int highest = 0;
+            for (const FootprintGraphic& other : board.drawings) highest = std::max(highest, other.id);
+            drawing.id = highest + 1;
+        }
+        end->drawing = drawing.id;
+        end->drawingIndex = -1;
     }
     // A track held on to gets its number the same way.
     for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
@@ -647,10 +824,46 @@ int refreshLayerDimensions(Board& board) {
             same = now.kind == was[i].kind && now.a.x - was[i].a.x == moved.x && now.a.y - was[i].a.y == moved.y &&
                    (now.kind != FootprintGraphic::Kind::Line || (now.b.x - was[i].b.x == moved.x && now.b.y - was[i].b.y == moved.y));
         }
-        if (!same) {
-            drop();  // deleted, taken apart, turned or redrawn by hand: plain drawings from now on
+        // Turned or mirrored as a whole (alone, or with what it measures): the drawings are the old ones under
+        // one turn, maybe with a mirror. The ends keep holding; the dimension line goes to the side of the ends
+        // and at the distance where its middle was put.
+        bool turned = false;
+        Vec2 lineMiddle{0, 0};
+        if (!same && !own.empty() && own.size() == was.size() && was.size() > 2) {
+            const FootprintGraphic& before = was[2];
+            const FootprintGraphic& after = board.drawings[own[2]];
+            const Vec2 wasWay{static_cast<double>(before.b.x - before.a.x), static_cast<double>(before.b.y - before.a.y)};
+            const Vec2 nowWay{static_cast<double>(after.b.x - after.a.x), static_cast<double>(after.b.y - after.a.y)};
+            for (const bool mirror : {false, true}) {
+                if (turned || after.kind != FootprintGraphic::Kind::Line) break;
+                const double sx = mirror ? -1.0 : 1.0;
+                const double turn = std::atan2(nowWay.y, nowWay.x) - std::atan2(wasWay.y, sx * wasWay.x);
+                const double c = std::cos(turn), sn = std::sin(turn);
+                const auto map = [&](Point p) {
+                    const double x = sx * static_cast<double>(p.x), y = static_cast<double>(p.y);
+                    return Vec2{x * c - y * sn, x * sn + y * c};
+                };
+                const Vec2 shift{static_cast<double>(after.a.x) - map(before.a).x, static_cast<double>(after.a.y) - map(before.a).y};
+                const auto near = [&](Point from, Point to) {
+                    const Vec2 m = map(from);
+                    return std::hypot(m.x + shift.x - static_cast<double>(to.x), m.y + shift.y - static_cast<double>(to.y)) <= 20.0;
+                };
+                bool fits = std::abs(std::hypot(wasWay.x, wasWay.y) - std::hypot(nowWay.x, nowWay.y)) <= 20.0;
+                for (std::size_t i = 0; fits && i < own.size(); ++i) {
+                    const FootprintGraphic& now = board.drawings[own[i]];
+                    fits = now.kind == was[i].kind && near(was[i].a, now.a) && (now.kind != FootprintGraphic::Kind::Line || near(was[i].b, now.b));
+                }
+                if (fits) {
+                    turned = true;
+                    lineMiddle = {(static_cast<double>(after.a.x) + static_cast<double>(after.b.x)) / 2.0, (static_cast<double>(after.a.y) + static_cast<double>(after.b.y)) / 2.0};
+                }
+            }
+        }
+        if (!same && !turned) {
+            drop();  // deleted, taken apart or redrawn by hand: plain drawings from now on
             continue;
         }
+        if (turned) moved = {0, 0};
         // The layer and the size of the number may have been changed in the window: they stay.
         dimension.layer = board.drawings[own.front()].layer;
         dimension.back = board.drawings[own.front()].back;
@@ -685,10 +898,50 @@ int refreshLayerDimensions(Board& board) {
                 end->corners = static_cast<int>(ring.size());
             }
         }
+        // A via or track that is gone (ripped up and laid anew by the router gets a new one): one laid where the
+        // end was is taken in its place. When there is none yet, the end waits where it was for one.
+        for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
+            if (end->via > 0 && std::none_of(board.vias.begin(), board.vias.end(), [&](const Via& via) { return via.id == end->via; })) {
+                for (Via& via : board.vias) {
+                    if (std::hypot(static_cast<double>(via.position.x - end->at.x), static_cast<double>(via.position.y - end->at.y)) > static_cast<double>(via.diameter) / 2.0 + 1.0) continue;
+                    if (via.id <= 0) {
+                        int highest = 0;
+                        for (const Via& other : board.vias) highest = std::max(highest, other.id);
+                        via.id = highest + 1;
+                    }
+                    end->via = via.id;
+                    break;
+                }
+            }
+            if (end->track > 0 && std::none_of(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.id == end->track; })) {
+                for (Track& track : board.tracks) {
+                    if (track.teardrop || track.a == track.b || track.bow != 0) continue;
+                    if (trackDistance(toVec(end->at), track) > static_cast<double>(track.width) / 2.0 + 1.0) continue;
+                    if (track.id <= 0) {
+                        int highest = 0;
+                        for (const Track& other : board.tracks) highest = std::max(highest, other.id);
+                        track.id = highest + 1;
+                    }
+                    const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y);
+                    end->track = track.id;
+                    end->along = std::clamp((static_cast<double>(end->at.x - track.a.x) * dx + static_cast<double>(end->at.y - track.a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+                    break;
+                }
+            }
+        }
+        const auto waiting = [&](const DimensionEnd& end) {
+            return (end.via > 0 && std::none_of(board.vias.begin(), board.vias.end(), [&](const Via& via) { return via.id == end.via; })) ||
+                   (end.track > 0 && std::none_of(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.id == end.track; }));
+        };
         Point a = dimension.a.at, b = dimension.b.at;
-        if (!endNow(board, dimension.a, a)) dimension.a = DimensionEnd{{}, {}, -1, dimension.a.at};
-        if (!endNow(board, dimension.b, b)) dimension.b = DimensionEnd{{}, {}, -1, dimension.b.at};
-        const bool changed = !(a == dimension.a.at) || !(b == dimension.b.at) || moved.x != 0 || moved.y != 0;
+        if (!endNow(board, dimension.a, a) && !waiting(dimension.a)) dimension.a = DimensionEnd{{}, {}, -1, dimension.a.at};
+        if (!endNow(board, dimension.b, b) && !waiting(dimension.b)) dimension.b = DimensionEnd{{}, {}, -1, dimension.b.at};
+        if (turned && !(a == b)) {
+            // The side and the distance of the dimension line from where its middle went.
+            const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
+            offset = static_cast<Coord>(std::llround((-(lineMiddle.x - static_cast<double>(a.x)) * dy + (lineMiddle.y - static_cast<double>(a.y)) * dx) / length));
+        }
+        const bool changed = !(a == dimension.a.at) || !(b == dimension.b.at) || moved.x != 0 || moved.y != 0 || turned;
         if (changed && !(a == b)) {
             std::vector<FootprintGraphic> made = dimensionDrawings(a, b, offset, dimension.layer, dimension.back, dimension.textSize);
             for (std::size_t i = 0; i < made.size(); ++i) {
@@ -803,7 +1056,7 @@ Coord Board::trackWidthOn(int net, int layer) const {
     if (net > 0 && net < static_cast<int>(nets.size()) && nets[net].trackWidth > 0) return nets[net].trackWidth;
     const NetClass* netClass = classOf(net);
     if (netClass && netClass->trackWidth <= 0 && netClass->impedance > 0) {
-        const Coord fits = widthForImpedance(*this, layer, netClass->impedance);
+        const Coord fits = widthForImpedance(*this, layer, netClass->impedance, netClass->coplanarGap);
         if (fits > 0) return fits;
     }
     return trackWidthOf(net);
@@ -834,6 +1087,101 @@ const NetClass* Board::classOf(int net) const {
 Coord Board::clearanceOf(int net) const {
     const NetClass* netClass = classOf(net);
     return netClass && netClass->clearance > 0 ? netClass->clearance : rules.clearance;
+}
+
+Coord Board::clearanceBetween(int a, int b) const {
+    if (!rules.pairClearances.empty() && a > 0 && b > 0 && a < static_cast<int>(nets.size()) && b < static_cast<int>(nets.size())) {
+        const auto fits = [&](const std::string& side, int net) {
+            if (side.empty() || side[0] != '@') return matchesPattern(nets[static_cast<std::size_t>(net)].name, side);
+            const NetClass* netClass = classOf(net);
+            return netClass && matchesPattern(netClass->name, side.substr(1));
+        };
+        for (const PairClearance& rule : rules.pairClearances) {
+            if (rule.clearance > 0 && ((fits(rule.a, a) && fits(rule.b, b)) || (fits(rule.a, b) && fits(rule.b, a)))) return rule.clearance;
+        }
+    }
+    return std::max(clearanceOf(a), clearanceOf(b));
+}
+
+Coord Board::widestClearance() const {
+    Coord widest = rules.clearance;
+    for (const NetClass& netClass : rules.classes) widest = std::max(widest, netClass.clearance);
+    for (const PairClearance& rule : rules.pairClearances) widest = std::max(widest, rule.clearance);
+    for (const RuleArea& area : ruleAreas) widest = std::max(widest, area.clearance);
+    return widest;
+}
+
+std::pair<Coord, Coord> Board::viaSizeAt(int net, Point at) const {
+    for (const RuleArea& area : ruleAreas) {
+        if (area.viaDiameter <= 0 || area.viaDrill <= 0 || area.outline.size() < 3) continue;
+        if (insidePolygon(toVec(at), area.outline)) return {area.viaDiameter, area.viaDrill};
+    }
+    return {viaDiameterOf(net), viaDrillOf(net)};
+}
+
+std::string pairClearanceText(const std::vector<PairClearance>& rules) {
+    std::string text;
+    for (const PairClearance& rule : rules) {
+        // In micrometres and finer, without zeros at the end and without the locale's comma.
+        std::string mm = std::to_string(rule.clearance / 1'000'000), part = std::to_string(1'000'000 + rule.clearance % 1'000'000).substr(1);
+        while (!part.empty() && part.back() == '0') part.pop_back();
+        text += rule.a + " : " + rule.b + " = " + mm + (part.empty() ? "" : "." + part) + "\n";
+    }
+    return text;
+}
+
+bool parsePairClearances(const std::string& text, std::vector<PairClearance>& rules, std::string* problem, int* badLine) {
+    std::vector<PairClearance> read;
+    const auto trimmed = [](const std::string& part) {
+        const std::size_t first = part.find_first_not_of(" \t\r"), last = part.find_last_not_of(" \t\r");
+        return first == std::string::npos ? std::string() : part.substr(first, last - first + 1);
+    };
+    int number = 0;
+    for (std::size_t at = 0; at <= text.size();) {
+        const std::size_t end = std::min(text.find('\n', at), text.size());
+        std::string line = text.substr(at, end - at);
+        at = end + 1;
+        ++number;
+        // '#' only at the start of a line or after a space: a net may be called CS#.
+        for (std::size_t hash = line.find('#'); hash != std::string::npos; hash = line.find('#', hash + 1)) {
+            if (hash == 0 || line[hash - 1] == ' ' || line[hash - 1] == '\t') {
+                line.resize(hash);
+                break;
+            }
+        }
+        line = trimmed(line);
+        if (line.empty()) continue;
+        const auto refuse = [&](const std::string& why) {
+            if (badLine) *badLine = number;
+            if (problem) *problem = "line " + std::to_string(number) + ": " + why;
+            return false;
+        };
+        const std::size_t equals = line.rfind('='), colon = line.find(" : ");
+        if (equals == std::string::npos || colon == std::string::npos || colon > equals) return refuse("write it as  NETS : NETS = clearance in mm");
+        PairClearance rule{trimmed(line.substr(0, colon)), trimmed(line.substr(colon + 3, equals - colon - 3)), 0};
+        std::string value = trimmed(line.substr(equals + 1));
+        if (value.size() > 2 && value.compare(value.size() - 2, 2, "mm") == 0) value = trimmed(value.substr(0, value.size() - 2));
+        // Read by hand: the same whatever decimal sign the system uses.
+        double mm = 0, scale = 0;
+        bool digits = false, fine = true;
+        for (const char c : value) {
+            if (c >= '0' && c <= '9') {
+                digits = true;
+                if (scale > 0) mm += (c - '0') * scale, scale /= 10;
+                else mm = mm * 10 + (c - '0');
+            } else if ((c == '.' || c == ',') && scale == 0) {
+                scale = 0.1;
+            } else {
+                fine = false;
+            }
+        }
+        if (rule.a.empty() || rule.b.empty()) return refuse("both sides need the name of a net, a pattern or @class");
+        if (!fine || !digits || mm <= 0 || mm > 100) return refuse("the clearance must be a number of mm above 0 and up to 100");
+        rule.clearance = fromMm(mm);
+        read.push_back(rule);
+    }
+    rules = std::move(read);
+    return true;
 }
 
 Coord Board::viaDiameterOf(int net) const {
@@ -1259,12 +1607,10 @@ TrackSurround trackSurround(const Board& board, int copperLayer) {
     return around;
 }
 
-int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width) {
-    if (a == b) return 0;
-    const Coord usual = width > 0 ? width : board.trackWidthOn(net, layer);
-    const auto counts = [&](const RuleArea& area) {
-        return width <= 0 && area.trackWidth > 0 && area.outline.size() >= 3 && (area.layer < 0 || area.layer == layer);
-    };
+std::vector<Track> trackPieces(const Board& board, int net, int layer, Point a, Point b, Coord usual) {
+    std::vector<Track> pieces;
+    if (a == b) return pieces;
+    const auto counts = [&](const RuleArea& area) { return area.trackWidth > 0 && area.outline.size() >= 3 && (area.layer < 0 || area.layer == layer); };
     // Where the track crosses the edge of such an area: as parts of its length.
     const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y);
     std::vector<double> cuts{0.0, 1.0};
@@ -1294,7 +1640,6 @@ int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width) {
         return usual;
     };
     // Pieces of one width that follow each other stay one track.
-    int added = 0;
     Point from = a;
     Coord wide = 0;
     for (std::size_t i = 1; i < cuts.size(); ++i) {
@@ -1302,37 +1647,43 @@ int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width) {
         const Coord here = widthAt((cuts[i - 1] + cuts[i]) / 2);
         if (wide != 0 && here != wide) {
             const Point split = at(cuts[i - 1]);
-            if (!(from == split)) {
-                board.tracks.push_back({net, layer, from, split, wide});
-                ++added;
-            }
+            if (!(from == split)) pieces.push_back({net, layer, from, split, wide});
             from = split;
         }
         wide = here;
     }
-    if (!(from == b)) {
-        board.tracks.push_back({net, layer, from, b, wide != 0 ? wide : usual});
-        ++added;
-    }
-    return added;
+    if (!(from == b)) pieces.push_back({net, layer, from, b, wide != 0 ? wide : usual});
+    return pieces;
 }
 
-double trackImpedance(const Board& board, int copperLayer, Coord width) {
+int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width) {
+    if (a == b) return 0;
+    if (width > 0) {
+        board.tracks.push_back({net, layer, a, b, width});
+        return 1;
+    }
+    const std::vector<Track> pieces = trackPieces(board, net, layer, a, b, board.trackWidthOn(net, layer));
+    board.tracks.insert(board.tracks.end(), pieces.begin(), pieces.end());
+    return static_cast<int>(pieces.size());
+}
+
+double trackImpedance(const Board& board, int copperLayer, Coord width, Coord coplanar) {
     const TrackSurround around = trackSurround(board, copperLayer);
     if (around.height <= 0 || width <= 0) return 0;
     const double w = toMm(width), t = toMm(around.copper);
+    if (!around.stripline && coplanar > 0) return calc::coplanar(w, toMm(coplanar), toMm(around.height), t, around.epsilon);
     if (!around.stripline) return calc::microstrip(w, toMm(around.height), t, around.epsilon);
     const double nearer = toMm(around.nearer), farther = toMm(around.height) - t - nearer;
     return farther > nearer ? calc::asymmetricStripline(w, nearer, farther, t, around.epsilon) : calc::stripline(w, toMm(around.height), t, around.epsilon);
 }
 
-Coord widthForImpedance(const Board& board, int copperLayer, double ohms) {
+Coord widthForImpedance(const Board& board, int copperLayer, double ohms, Coord coplanar) {
     // A wider track has less impedance: halve the range until a micrometre is left.
     Coord narrow = 20'000, wide = 20'000'000;
-    if (ohms <= 0 || trackImpedance(board, copperLayer, narrow) < ohms || trackImpedance(board, copperLayer, wide) > ohms) return 0;
+    if (ohms <= 0 || trackImpedance(board, copperLayer, narrow, coplanar) < ohms || trackImpedance(board, copperLayer, wide, coplanar) > ohms) return 0;
     while (wide - narrow > 1'000) {
         const Coord middle = (narrow + wide) / 2;
-        (trackImpedance(board, copperLayer, middle) > ohms ? narrow : wide) = middle;
+        (trackImpedance(board, copperLayer, middle, coplanar) > ohms ? narrow : wide) = middle;
     }
     return (narrow + wide) / 2 / 1'000 * 1'000;
 }
@@ -1365,6 +1716,11 @@ Coord pairGapOn(const Board& board, int positive, int negative, int copperLayer,
         if (fits > 0) return fits;
     }
     return board.rules.diffPairGap > 0 ? board.rules.diffPairGap : board.clearanceBetween(positive, negative);
+}
+
+Coord coplanarGapOf(const Board& board, int net) {
+    const NetClass* netClass = board.classOf(net);
+    return netClass ? netClass->coplanarGap : 0;
 }
 
 double impedanceOf(const Board& board, int net) {
@@ -1531,6 +1887,12 @@ const std::vector<RuleProfile>& ruleProfiles() {
         // copper 0.2 mm, ring 0.15 mm, drill 0.2 mm without extra charge, via hole to hole 11 mil.
         {"pcbway", "PCBWay", "pcbway.com manufacturing tolerances and capabilities (12/2026), 1 oz copper, normal values",
          fromMm(0.12), fromMm(0.12), fromMm(0.50), fromMm(0.20), fromMm(0.15), fromMm(0.20), fromMm(0.28), fromMm(0.20), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
+        // The same table of PCBWay for thicker outer copper: track and gap 0.15 mm at 2 oz, 0.2 mm at 3 oz. The
+        // rest is not given by copper weight and is as for 1 oz.
+        {"pcbway-2oz", "PCBWay, 2 oz copper", "pcbway.com manufacturing tolerances (12/2026), 70 um outer copper, normal values",
+         fromMm(0.15), fromMm(0.15), fromMm(0.50), fromMm(0.20), fromMm(0.15), fromMm(0.20), fromMm(0.28), fromMm(0.20), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
+        {"pcbway-3oz", "PCBWay, 3 oz copper", "pcbway.com manufacturing tolerances (12/2026), 105 um outer copper, normal values",
+         fromMm(0.20), fromMm(0.20), fromMm(0.50), fromMm(0.20), fromMm(0.15), fromMm(0.20), fromMm(0.28), fromMm(0.20), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
         // community.aisler.net, "2 Layer 1.6mm HASL Design Rules" and "PCB Design Rules": track 0.2 mm,
         // gap 0.15 mm, via drill 0.3 mm with a ring of 0.2 mm, holes for leads from 0.5 mm, drills
         // 0.3 mm apart, copper 0.25 mm from a hole without copper and 0.3 mm from the edge, mask
