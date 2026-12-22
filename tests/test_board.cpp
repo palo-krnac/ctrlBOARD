@@ -341,6 +341,88 @@ TEST_CASE("A text of several lines, and letters narrower than they are by themse
     REQUIRE(std::abs((narrow[0] + narrow[1]) / 2 - fromMm(10)) < fromMm(0.01));
 }
 
+TEST_CASE("Placement uncrosses connections, brings capacitors to supply pins and closes up when the board is tight") {
+    // A row of locked parts and as many wired to them, in an order that makes the wires cross.
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    for (int i = 0; i < 5; ++i) {
+        Footprint fixed = test::chip("U" + std::to_string(i + 1), 5 + 7 * i, 16);
+        fixed.locked = true;
+        board.footprints.push_back(fixed);
+    }
+    for (int i = 0; i < 5; ++i) board.footprints.push_back(test::chip("R" + std::to_string(i + 1), 5 + 7 * i, -8));
+    for (int i = 0; i < 5; ++i) {
+        const std::string net = "N" + std::to_string(i + 1);
+        test::connect(board, net, "R" + std::to_string(i + 1), "1");
+        test::connect(board, net, "U" + std::to_string(5 - i), "1");
+    }
+    const PlaceResult placed = autoPlace(board);
+    CHECK(placed.placed == 5);
+    CHECK(placed.crossings == 0);
+    CHECK(placed.wiresMm < 5 * 6);
+    CHECK(placed.channel == fromMm(0.6));
+
+    // Improving never makes it worse, and does the same every time.
+    Board plain = board, better = board;
+    PlaceOptions all;
+    all.onlyOutside = false;
+    PlaceOptions first = all;
+    first.improve = false;
+    const PlaceResult before = autoPlace(plain, first), after = autoPlace(better, all);
+    CHECK(after.wiresMm + 3 * after.crossings <= before.wiresMm + 3 * before.crossings + 0.001);
+    Board again = board;
+    autoPlace(again, all);
+    for (std::size_t i = 0; i < again.footprints.size(); ++i) CHECK(again.footprints[i].position == better.footprints[i].position);
+
+    // Ten capacitors between supply and ground, and a chip with two supply pins: five by each pin, none left in the middle.
+    Board supply;
+    supply.setRectangularOutline(fromMm(60), fromMm(40));
+    Footprint chip;
+    chip.reference = "U1";
+    chip.position = {fromMm(15), fromMm(20)};
+    chip.locked = true;
+    for (int i = 0; i < 6; ++i) {
+        Pad pad;
+        pad.name = std::to_string(i + 1);
+        pad.width = pad.height = fromMm(1);
+        pad.offset = {fromMm(i < 3 ? -5 : 5), fromMm(-4 + 4 * (i % 3))};
+        chip.pads.push_back(pad);
+    }
+    supply.footprints.push_back(chip);
+    for (int i = 0; i < 10; ++i) supply.footprints.push_back(test::chip("C" + std::to_string(i + 1), 3 + 5 * i, -8));
+    for (const char* pin : {"1", "4"}) test::connect(supply, "+3V3", "U1", pin);
+    test::connect(supply, "GND", "U1", "6");
+    for (int i = 0; i < 10; ++i) {
+        test::connect(supply, "+3V3", "C" + std::to_string(i + 1), "1");
+        test::connect(supply, "GND", "C" + std::to_string(i + 1), "2");
+    }
+    CHECK(autoPlace(supply).placed == 10);
+    int left = 0, right = 0;
+    for (int i = 0; i < 10; ++i) {
+        const Point at = supply.footprints[static_cast<std::size_t>(i) + 1].position;
+        CHECK(std::hypot(toMm(at.x) - 15, toMm(at.y) - 20) < 16);
+        (at.x < fromMm(15) ? left : right)++;
+    }
+    CHECK(left >= 3);
+    CHECK(right >= 3);
+
+    // Room for all only when they stand closer than asked.
+    Board tight;
+    tight.setRectangularOutline(fromMm(12), fromMm(8));
+    for (int i = 0; i < 40; ++i) tight.footprints.push_back(test::chip("R" + std::to_string(i + 1), 3 * i, -8));
+    Board loose = tight;
+    PlaceOptions wide;
+    wide.tighten = false;
+    const PlaceResult asked = autoPlace(loose, wide), closer = autoPlace(tight);
+    CHECK(asked.placed < 40);
+    CHECK(closer.placed > asked.placed);
+    CHECK(closer.channel < fromMm(0.6));
+    for (const Footprint& footprint : tight.footprints) {
+        const bool out = std::find(closer.noRoom.begin(), closer.noRoom.end(), footprint.reference) != closer.noRoom.end();
+        CHECK((footprint.position.y < 0) == out);   // what found no room waits where it was
+    }
+}
+
 TEST_CASE("Parts waiting outside the board are placed near what they are wired to") {
     Board board;
     board.setRectangularOutline(fromMm(40), fromMm(30));

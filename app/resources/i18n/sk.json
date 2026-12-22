@@ -1859,5 +1859,7 @@
  "Narrowed track at tight pads: width (0 = narrowest track)": "Zúžený spoj pri tesných plôškach: šírka (0 = najužší spoj)",
  "Narrowed track at tight pads: length at most (0 = 3 mm)": "Zúžený spoj pri tesných plôškach: najväčšia dĺžka (0 = 3 mm)",
  "A text on the silkscreen is printed over a line or shape of the silkscreen": "Text potlače je vytlačený cez čiaru alebo tvar potlače",
- "Route": "Viesť"
+ "Route": "Viesť",
+ "Connections %1 mm, %2 crossings.": "Spojenia %1 mm, kríženia: %2.",
+ "The board is tight: %1 mm between parts.": "Doska je tesná: medzi súčiastkami %1 mm."
 }

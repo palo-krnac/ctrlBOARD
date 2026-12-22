@@ -1790,5 +1790,7 @@
  "Narrowed track at tight pads: width (0 = narrowest track)": "Pista ristretta alle piazzole vicine: larghezza (0 = pista più stretta)",
  "Narrowed track at tight pads: length at most (0 = 3 mm)": "Pista ristretta alle piazzole vicine: lunghezza massima (0 = 3 mm)",
  "A text on the silkscreen is printed over a line or shape of the silkscreen": "Un testo della serigrafia è stampato sopra una linea o una forma della serigrafia",
- "Route": "Sbroglia"
+ "Route": "Sbroglia",
+ "Connections %1 mm, %2 crossings.": "Collegamenti %1 mm, incroci: %2.",
+ "The board is tight: %1 mm between parts.": "La scheda è stretta: %1 mm tra i componenti."
 }
