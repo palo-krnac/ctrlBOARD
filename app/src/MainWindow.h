@@ -8,6 +8,7 @@
 
 #include <QFileIconProvider>
 
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -183,7 +184,8 @@ private:
     void editSheet();
     // What belongs to which page: a command, a menu or a panel is shown on its pages only, as in KiCad
     // where the schematic, the board and the library each have their own menus.
-    enum PageMask { OnBoard = 1, OnSchematic = 2, OnLibrary = 4, OnAll = 7 };
+    // A document is the start page or a file of a project, on a tab beside them.
+    enum PageMask { OnBoard = 1, OnSchematic = 2, OnLibrary = 4, OnDocument = 8, OnAll = 15 };
     // What a row of the project panel stands for.
     enum class ProjectItem { Group, Sheet, Board, View3d, Library, Output, File, Repository };
     QFileIconProvider m_fileIcons;
@@ -198,6 +200,28 @@ private:
     void branchesDialog();
     void rememberRepository(const QString& url, const QString& folder);
     void forgetRepository(const QString& folder);
+    // Asks, takes the project off the list, closes it when it is the one open, and - when asked to - moves its
+    // folder to the trash. False when the user thought better of it.
+    bool removeRepository(const QString& folder);
+    // Projects of other programs (KiCad, EAGLE, Altium): the file that stands for the project `path` belongs
+    // to, or empty when it is no such file. The board made from it is kept beside it as .ctrlboard.
+    static QString foreignProject(const QString& path);
+    static QString convertedPath(const QString& project);
+    // Makes the .ctrlboard file of a project unless it is there already; returns its path, or empty with the problem.
+    QString convertProject(const QString& project, QString* problem);
+    bool openForeign(const QString& path);
+    void importBoard();   // asks for the file
+    // Reads the 3D models the KiCad project beside a freshly converted board names, and keeps them in it.
+    void modelsOfConverted();
+    // ---- tabs beside the board, the schematic and the library
+    class DocumentPage* openDocument(const QString& path);
+    void closeTab(int index);
+    void updateTabs();              // the tabs show while there is one besides the three pages
+    void tabMenu(const QPoint& where);
+    void showWork();                // from the start page or a file to the board (or the schematic, when there is no board yet)
+    QWidget* m_start = nullptr;     // the start page
+    std::function<void()> m_refreshStart;
+    static QStringList boardsNearby();   // boards on the disk where projects are, the latest first
     bool gitProblem(const QString& title, const QString& what);
     QString m_gitRoot, m_gitBranch;
     QStringList m_gitFiles;
