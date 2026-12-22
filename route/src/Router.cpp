@@ -537,6 +537,7 @@ private:
     void findAreaCells() {
         for (const core::RuleArea& area : m_board.ruleAreas) {
             if (area.outline.size() < 3) continue;
+            m_areaClearances = m_areaClearances || area.clearance > 0;
             if (area.trackWidth > 0 && m_areaWidths.size() < 100 && std::find(m_areaWidths.begin(), m_areaWidths.end(), area.trackWidth) == m_areaWidths.end()) m_areaWidths.push_back(area.trackWidth);
             const std::pair via{area.viaDiameter, area.viaDrill};
             if (area.viaDiameter > 0 && area.viaDrill > 0 && m_areaVias.size() < 200 && std::find(m_areaVias.begin(), m_areaVias.end(), via) == m_areaVias.end()) m_areaVias.push_back(via);
@@ -550,9 +551,12 @@ private:
                     break;
                 }
             }
+            m_viaBoxes.assign(m_areaVias.size() + 1, {});
+            for (int cell = 0; cell < m_cells; ++cell) m_viaBoxes[m_viaClass[static_cast<std::size_t>(cell)]].add(cell % m_width, cell / m_width);
         }
         if (m_areaWidths.empty()) return;
         m_widthClass.assign(static_cast<std::size_t>(m_cells) * m_layers, 0);
+        m_widthBoxes.assign(static_cast<std::size_t>(m_layers) * (2 * m_areaWidths.size() + 1), {});
         std::vector<std::uint8_t> own(static_cast<std::size_t>(m_cells));
         for (int layer = 0; layer < m_layers; ++layer) {
             for (int cell = 0; cell < m_cells; ++cell) {
@@ -579,11 +583,25 @@ private:
                     if (widest != 0) m_widthClass[static_cast<std::size_t>(layer) * m_cells + static_cast<std::size_t>(y * m_width + x)] = static_cast<std::uint8_t>(2 * (widest - 1) + (edge ? 2 : 1));
                 }
             }
+            for (int cell = 0; cell < m_cells; ++cell) {
+                const std::size_t kind = m_widthClass[static_cast<std::size_t>(layer) * m_cells + static_cast<std::size_t>(cell)];
+                m_widthBoxes[static_cast<std::size_t>(layer) * (2 * m_areaWidths.size() + 1) + kind].add(cell % m_width, cell / m_width);
+            }
         }
     }
 
     // Whether a cell belongs to the width (or via) being marked just now.
     bool counts(int cell) const { return !m_only || m_only[cell] == m_onlyClass; }
+    // The cells of each class lie in a box: what is nowhere near it need not be looked at.
+    struct CellBox {
+        int x0 = std::numeric_limits<int>::max(), y0 = std::numeric_limits<int>::max(), x1 = -1, y1 = -1;
+        void add(int x, int y) { x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y); }
+    };
+    bool beside(const Shape& shape, double reach) const {
+        if (!m_onlyBox) return false;
+        const Vec2 low = shape.min(), high = shape.max();
+        return m_onlyBox->x1 < 0 || cellX(m_onlyBox->x0) > high.x + reach || cellX(m_onlyBox->x1) < low.x - reach || cellY(m_onlyBox->y0) > high.y + reach || cellY(m_onlyBox->y1) < low.y - reach;
+    }
 
     // Calls put(half) for every half width tracks have on a layer, the marks of each going only to its cells.
     template <typename Put>
@@ -598,10 +616,13 @@ private:
         for (std::size_t i = 0; i < m_areaWidths.size(); ++i) {
             const double inside = static_cast<double>(m_areaWidths[i]) / 2;
             m_onlyClass = static_cast<std::uint8_t>(2 * i + 1);
+            m_onlyBox = &m_widthBoxes[static_cast<std::size_t>(layer) * (2 * m_areaWidths.size() + 1) + m_onlyClass];
             put(inside);
             m_onlyClass = static_cast<std::uint8_t>(2 * i + 2);
+            ++m_onlyBox;
             put(std::max(inside, half));
         }
+        m_onlyBox = nullptr;
         m_only = nullptr;
     }
     // The same for vias: put(half its diameter, half its drill).
@@ -617,13 +638,16 @@ private:
         put(half, drill);
         for (std::size_t i = 0; i < m_areaVias.size(); ++i) {
             m_onlyClass = static_cast<std::uint8_t>(i + 1);
+            m_onlyBox = &m_viaBoxes[i + 1];
             put(static_cast<double>(m_areaVias[i].first) / 2, static_cast<double>(m_areaVias[i].second) / 2);
         }
+        m_onlyBox = nullptr;
         m_only = nullptr;
     }
 
     // Raises every cell of `grid` whose centre is closer than `reach` to the shape.
     void mark(std::uint8_t* grid, const Shape& shape, double reach, std::uint8_t level) {
+        if (beside(shape, reach)) return;
         const double g = static_cast<double>(m_grid);
         const int x0 = std::max(0, static_cast<int>(std::floor((shape.min().x - reach - static_cast<double>(m_originX)) / g)));
         const int x1 = std::min(m_width - 1, static_cast<int>(std::ceil((shape.max().x + reach - static_cast<double>(m_originX)) / g)));
@@ -649,7 +673,7 @@ private:
     // The gap copper of `net` keeps from a piece of other copper. The clearance of every net is looked up
     // once: finding the class of a net by its name for every pair of pieces was a good part of the run.
     core::Coord gapTo(int net, const CopperItem& item, int layer) const {
-        if (!m_board.ruleAreas.empty()) return m_board.clearanceAround(net, item.net, item.shape, layer);
+        if (m_areaClearances) return m_board.clearanceAround(net, item.net, item.shape, layer);
         if (!m_board.rules.pairClearances.empty()) {
             const auto key = std::minmax(net, item.net);
             const auto found = m_pairGap.find(key);
@@ -686,6 +710,7 @@ private:
         return cells;
     }
     void markPad(std::uint8_t* grid, std::size_t pad, const Shape& shape, double reach, std::uint8_t level) {
+        if (beside(shape, reach)) return;
         for (int cell : padCells(pad, shape, reach)) {
             if (grid[cell] < level && counts(cell)) grid[cell] = level;
         }
@@ -694,6 +719,7 @@ private:
     // another net through and laid again later is not worked out a second time.
     void markLaid(std::uint8_t* grid, const CopperItem& item, double reach, std::uint8_t level) { markCapsule(grid, item.shape, reach, level); }
     void markCapsule(std::uint8_t* grid, const Shape& capsule, double reach, std::uint8_t level) {
+        if (beside(capsule, reach)) return;
         // Tracks, vias and holes are capsules: two ends and a radius say all of the shape.
         if (capsule.kind != Shape::Kind::Capsule) {
             mark(grid, capsule, reach, level);
@@ -1516,10 +1542,10 @@ private:
             m_copperLow[i] = m_copper[i].shape.min();
             m_copperHigh[i] = m_copper[i].shape.max();
         }
-        // The pieces sorted into squares of the board, for the checks of short tracks. Not with areas of
-        // rules of their own: there a clearance can be wider than any the nets have.
+        // The pieces sorted into squares of the board, for the checks of short tracks, widened by the
+        // widest clearance of the nets, of rules between nets and of areas with rules of their own.
         m_binned = 0;
-        if (m_board.ruleAreas.empty()) {
+        {
             const double reach = static_cast<double>(m_board.widestClearance()) + kSlack;
             m_binsAcross = std::max(1, static_cast<int>(std::ceil(static_cast<double>(m_width) * static_cast<double>(m_grid) / kBin)));
             m_binsDown = std::max(1, static_cast<int>(std::ceil(static_cast<double>(m_height) * static_cast<double>(m_grid) / kBin)));
@@ -2573,6 +2599,9 @@ private:
     std::vector<std::uint8_t> m_widthClass, m_viaClass;             // which of them a cell has
     const std::uint8_t* m_only = nullptr;                           // marks go only to cells of this class
     std::uint8_t m_onlyClass = 0;
+    bool m_areaClearances = false;                                  // an area has a clearance of its own
+    const CellBox* m_onlyBox = nullptr;                             // where the cells of that class are
+    std::vector<CellBox> m_widthBoxes, m_viaBoxes;                  // by layer and class; by class
     mutable std::vector<core::Coord> m_netClearance;  // of every net, by its class; the rules do not change while routing
     std::vector<std::map<double, std::vector<int>>> m_padCells;  // for each pad and reach, the cells it blocks
     struct KeyHash {

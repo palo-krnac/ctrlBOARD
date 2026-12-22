@@ -970,25 +970,25 @@ struct Server::Impl {
              {"coplanar_gap", num("Ground poured this far from both edges of the track, in mm (a coplanar waveguide, outer layers only)")}},
             {"layer"}, false, [this](const json& args) {
                 const int layer = layerOf(text(args, "layer"));
+                const Coord coplanar = args.contains("coplanar_gap") ? length(args, "coplanar_gap") : 0;
+                if (coplanar < 0) throw ParamError("'coplanar_gap' must not be negative");
+                if (coplanar > 0 && trackSurround(board, layer).stripline) throw ToolError("Coplanar ground is counted on the outer layers only");
                 if (args.contains("diff_ohms")) {
                     if (!args.contains("width") || args.contains("ohms")) throw ToolError("With 'diff_ohms' give 'width', and not 'ohms'");
                     const Coord width = length(args, "width");
-                    const Coord gap = pairGapForImpedance(board, layer, width, number(args, "diff_ohms"));
+                    const Coord gap = pairGapForImpedance(board, layer, width, number(args, "diff_ohms"), coplanar);
                     if (gap <= 0) {
                         throw ToolError("No gap between 0.05 and 5 mm gives two tracks of that width this differential impedance on " + board.layerName(layer) +
-                                        "; one such track has " + std::to_string(round3(trackImpedance(board, layer, width))) + " ohm, and a pair never more than twice that");
+                                        "; one such track has " + std::to_string(round3(trackImpedance(board, layer, width, coplanar))) + " ohm, and a pair never more than twice that");
                     }
-                    return json{{"layer", board.layerName(layer)}, {"width", toMm(width)}, {"gap", toMm(gap)}, {"diff_ohms", round3(pairImpedance(board, layer, width, gap))},
-                                {"ohms", round3(trackImpedance(board, layer, width))}};
+                    return json{{"layer", board.layerName(layer)}, {"width", toMm(width)}, {"gap", toMm(gap)}, {"diff_ohms", round3(pairImpedance(board, layer, width, gap, coplanar))},
+                                {"ohms", round3(trackImpedance(board, layer, width, coplanar))}};
                 }
                 if (args.contains("ohms") == args.contains("width")) throw ToolError("Give 'ohms' or 'width', one of the two");
                 const TrackSurround around = trackSurround(board, layer);
                 if (around.height <= 0) throw ToolError("A board of one copper layer has no plane to count the impedance against");
                 json result = {{"layer", board.layerName(layer)}, {"kind", around.stripline ? "stripline" : "microstrip"}};
-                const Coord coplanar = args.contains("coplanar_gap") ? length(args, "coplanar_gap") : 0;
-                if (coplanar < 0) throw ParamError("'coplanar_gap' must not be negative");
                 if (coplanar > 0) {
-                    if (around.stripline) throw ToolError("Coplanar ground is counted on the outer layers only");
                     result["kind"] = "coplanar";
                     result["coplanar_gap"] = toMm(coplanar);
                 }

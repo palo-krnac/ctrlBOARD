@@ -740,8 +740,9 @@ double impedanceOf(const Board& board, int net);
 // between their edges; 0 when it cannot be told. And the gap two tracks of that width need for a
 // differential impedance, to a micrometre: 0 when no gap between 0.05 and 5 mm gives it (a pair
 // far apart has twice the impedance of one track, never more).
-double pairImpedance(const Board& board, int copperLayer, Coord width, Coord gap);
-Coord pairGapForImpedance(const Board& board, int copperLayer, Coord width, double ohms);
+// With `coplanar` ground is poured that far from the outer edge of both, on an outer layer.
+double pairImpedance(const Board& board, int copperLayer, Coord width, Coord gap, Coord coplanar = 0);
+Coord pairGapForImpedance(const Board& board, int copperLayer, Coord width, double ohms, Coord coplanar = 0);
 // The gap to lay the two tracks of a pair with on a layer, their width being `width`: the one that
 // gives the differential impedance the class of the positive net asks for, else the pair gap of the
 // rules, else the clearance between the two nets.

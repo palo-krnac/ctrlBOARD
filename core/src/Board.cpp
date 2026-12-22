@@ -1688,23 +1688,24 @@ Coord widthForImpedance(const Board& board, int copperLayer, double ohms, Coord 
     return (narrow + wide) / 2 / 1'000 * 1'000;
 }
 
-double pairImpedance(const Board& board, int copperLayer, Coord width, Coord gap) {
+double pairImpedance(const Board& board, int copperLayer, Coord width, Coord gap, Coord coplanar) {
     const TrackSurround around = trackSurround(board, copperLayer);
     const double single = trackImpedance(board, copperLayer, width);
     if (single <= 0 || gap <= 0) return 0;
+    if (!around.stripline && coplanar > 0) return calc::differentialCoplanar(toMm(width), toMm(gap), toMm(coplanar), toMm(around.height), toMm(around.copper), around.epsilon);
     return around.stripline ? calc::differentialStripline(single, toMm(gap), toMm(around.height)) : calc::differentialMicrostrip(single, toMm(gap), toMm(around.height));
 }
 
-Coord pairGapForImpedance(const Board& board, int copperLayer, Coord width, double ohms) {
+Coord pairGapForImpedance(const Board& board, int copperLayer, Coord width, double ohms, Coord coplanar) {
     // Tracks further apart have more impedance between them: halve the range until a micrometre is left.
     Coord near = 50'000, far = 5'000'000;
-    if (ohms <= 0 || pairImpedance(board, copperLayer, width, near) <= 0 || pairImpedance(board, copperLayer, width, near) > ohms ||
-        pairImpedance(board, copperLayer, width, far) < ohms) {
+    if (ohms <= 0 || pairImpedance(board, copperLayer, width, near, coplanar) <= 0 || pairImpedance(board, copperLayer, width, near, coplanar) > ohms ||
+        pairImpedance(board, copperLayer, width, far, coplanar) < ohms) {
         return 0;
     }
     while (far - near > 1'000) {
         const Coord middle = (near + far) / 2;
-        (pairImpedance(board, copperLayer, width, middle) < ohms ? near : far) = middle;
+        (pairImpedance(board, copperLayer, width, middle, coplanar) < ohms ? near : far) = middle;
     }
     return (near + far) / 2 / 1'000 * 1'000;
 }
@@ -1712,7 +1713,7 @@ Coord pairGapForImpedance(const Board& board, int copperLayer, Coord width, doub
 Coord pairGapOn(const Board& board, int positive, int negative, int copperLayer, Coord width) {
     const NetClass* netClass = board.classOf(positive);
     if (netClass && netClass->diffImpedance > 0) {
-        const Coord fits = pairGapForImpedance(board, copperLayer, width, netClass->diffImpedance);
+        const Coord fits = pairGapForImpedance(board, copperLayer, width, netClass->diffImpedance, netClass->coplanarGap);
         if (fits > 0) return fits;
     }
     return board.rules.diffPairGap > 0 ? board.rules.diffPairGap : board.clearanceBetween(positive, negative);
