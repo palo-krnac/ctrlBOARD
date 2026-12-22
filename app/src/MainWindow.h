@@ -143,6 +143,9 @@ private:
     // The session changed (from the window or from an agent over MCP).
     void sessionChanged();
     void refreshSheets();
+    // What is open now - the board, a sheet, the 3D view, the library or a file on a tab - in bold and chosen in
+    // the project tree, its folders unfolded. The tree itself stays as it is, so a click never moves it.
+    void showInTree();
     void refreshLayers(bool rebuild = false);
     void refreshNets();
     void refreshProperties();

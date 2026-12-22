@@ -1896,5 +1896,7 @@
  "No boards yet": "Zatiaľ žiadne dosky",
  "Takes the project off the list, and its folder to the trash when you say so": "Odoberie projekt zo zoznamu a na požiadanie presunie jeho priečinok do koša",
  "Import a Board": "Importovať dosku",
- "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Projekty KiCadu, EAGLE a Altia (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)"
+ "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Projekty KiCadu, EAGLE a Altia (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)",
+ "A click shows it on a tab of its own": "Kliknutím sa zobrazí na vlastnej karte",
+ "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Kliknutím sa zobrazí s ostatnými výrobnými súbormi svojho priečinka v prehliadači Gerberov"
 }

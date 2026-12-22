@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include <QScrollBar>
 #include <QAbstractButton>
 #include <QGraphicsView>
 #include <QPdfWriter>
@@ -5307,10 +5308,23 @@ private slots:
         auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
         const auto open = [&](const QString& name) -> QWidget* {
             for (QTreeWidgetItemIterator it(tree); *it; ++it) {
-                if ((*it)->data(0, Qt::UserRole).toString().endsWith(name)) {
-                    emit tree->itemDoubleClicked(*it, 0);
-                    return tabs->currentWidget();
+                if (!(*it)->data(0, Qt::UserRole).toString().endsWith(name)) continue;
+                // With the mouse, as a user does it: a click for a file, a second one at once for a board.
+                for (QTreeWidgetItem* parent = (*it)->parent(); parent; parent = parent->parent()) parent->setExpanded(true);
+                tree->scrollToItem(*it);
+                const QPoint at = tree->visualItemRect(*it).center();
+                if (!tree->viewport()->rect().contains(at)) return nullptr;
+                const int scrolled = tree->verticalScrollBar()->value();
+                QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+                const bool board = name.endsWith(QStringLiteral("pcb"));
+                if (board) {
+                    QTest::mouseDClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+                } else {
+                    // The tree stays where it was, with the file that is open chosen in it.
+                    if (tree->verticalScrollBar()->value() != scrolled || !tree->currentItem() || !tree->currentItem()->font(0).bold()) return nullptr;
+                    if (!tree->currentItem()->data(0, Qt::UserRole).toString().endsWith(name)) return nullptr;
                 }
+                return tabs->currentWidget();
             }
             return nullptr;
         };
@@ -5355,6 +5369,13 @@ private slots:
         // Opened again: the same tab.
         QCOMPARE(open(QStringLiteral("/README.md")), readme);
         QCOMPARE(tabs->count(), before + opened);
+        // The tree follows the tabs too.
+        tabs->setCurrentWidget(copper);
+        QVERIFY(tree->currentItem()->data(0, Qt::UserRole).toString().endsWith(QStringLiteral("/board-B_Cu.gbr")));
+        window.showSchematic();
+        QVERIFY(tree->currentItem() && tree->currentItem()->font(0).bold());
+        QVERIFY(!tree->currentItem()->data(0, Qt::UserRole).toString().endsWith(QStringLiteral(".gbr")));
+        tabs->setCurrentWidget(readme);
         // On a file the commands of the board are not at hand, and Esc in the Gerber viewer closes nothing.
         QVERIFY(!window.findChild<QAction*>(QStringLiteral("cmd:Delete"))->isVisible());
         tabs->setCurrentWidget(copper);
@@ -5553,6 +5574,14 @@ private slots:
         qInfo() << "downloaded, converted and opened in" << clock.elapsed() << "ms:" << QString::fromStdString(window.session().board.name);
         QTest::qWait(500);
         picture(&window, "project-board.png");
+        if (auto* view = window.findChild<BoardView*>()) {
+            const auto& parts = window.session().board.footprints;
+            qInfo() << "3D models:" << std::count_if(parts.begin(), parts.end(), [](const auto& part) { return part.model != nullptr; }) << "of" << parts.size();
+            view->set3d(true);
+            QTest::qWait(4000);
+            picture(&window, "project-3d.png");
+            view->set3d(false);
+        }
         auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
         const QStringList files = qEnvironmentVariable("CTRLBOARD_PICTURE_FILES").split(QLatin1Char(';'), Qt::SkipEmptyParts);
         for (int i = 0; i < files.size(); ++i) {

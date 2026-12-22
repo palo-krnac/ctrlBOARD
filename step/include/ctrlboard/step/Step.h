@@ -29,6 +29,9 @@ bool available();
 // colours of the file. Throws std::runtime_error with a message for the user.
 std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Placement& placement = {});
 
+// A VRML 2.0 model (.wrl) as KiCad and most CAD programs write it, in millimetres. Throws std::runtime_error.
+std::shared_ptr<const core::Mesh3> readVrml(const std::string& text);
+
 // Writes the board as a STEP file for a mechanical CAD program: the board itself as one solid with its
 // cut-outs and every drilled hole, and - with `parts` - each component that has a 3D model as a block
 // of the room that model takes, named by its reference, and the enclosure and other blocks around
@@ -40,11 +43,12 @@ struct BoardStepResult {
 };
 BoardStepResult writeBoardStep(const core::Board& board, const std::string& path, bool parts = true);
 
-// Finds the STEP files that footprints name. A footprint says something like
+// Finds the STEP files that footprints name, and VRML files (.wrl) where there is no STEP file of the name. A footprint says something like
 // "${KICAD8_3DMODEL_DIR}/Package_SO.3dshapes/SOIC-8.wrl"; the file is looked
 // up by its name, with the ending .step or .stp, anywhere below the folder.
 class ModelFinder {
 public:
+    ModelFinder() = default;
     explicit ModelFinder(const std::string& folder);
     // More places to look in; a file found earlier keeps its place.
     void addFolder(const std::string& folder);
@@ -53,12 +57,13 @@ public:
     std::shared_ptr<const core::Mesh3> find(const std::string& named, const Placement& placement = {});
     // The name of the first file whose name starts like this, or "".
     std::string nameStartingWith(const std::string& start) const;
-    int filesFound() const { return static_cast<int>(m_files.size()); }
+    int filesFound() const { return static_cast<int>(m_files.size() + m_vrml.size()); }
     int missing() const { return m_missing; }
     int unreadable() const { return m_unreadable; }
 
 private:
     std::map<std::string, std::string> m_files;  // lower-case name without ending -> path
+    std::map<std::string, std::string> m_vrml;   // the same for the VRML files
     std::map<std::string, std::shared_ptr<const core::Mesh3>> m_read;
     int m_missing = 0;
     int m_unreadable = 0;
@@ -73,6 +78,8 @@ std::vector<std::string> kicadModelFolders();
 // STEP file of that name found below `folders`, placed as KiCad places it. A part on the back is turned
 // half round, as the importer turns its pads. Returns how many got a model.
 int kicadModels(core::Board& board, const std::vector<std::string>& folders);
+// The same with a finder kept between boards: what it has read once is not read again.
+int kicadModels(core::Board& board, ModelFinder& finder);
 // True when a footprint's modelName is a KiCad model path, not the name of a model in a library.
 bool namesKicadModel(const std::string& modelName);
 

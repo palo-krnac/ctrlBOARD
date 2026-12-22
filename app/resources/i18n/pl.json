@@ -1827,5 +1827,7 @@
  "No boards yet": "Nie ma jeszcze płytek",
  "Takes the project off the list, and its folder to the trash when you say so": "Usuwa projekt z listy, a na życzenie przenosi jego folder do kosza",
  "Import a Board": "Importuj płytkę",
- "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Projekty KiCad, EAGLE i Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)"
+ "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Projekty KiCad, EAGLE i Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)",
+ "A click shows it on a tab of its own": "Kliknięcie pokazuje go na osobnej karcie",
+ "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Kliknięcie pokazuje go z innymi plikami produkcyjnymi folderu w przeglądarce Gerber"
 }

@@ -82,5 +82,3 @@ std::vector<OfficeSheet> readOfficeSheets(const std::string& bytes);
 QString readOfficeWriting(const std::string& bytes);
 // The rows of a CSV file; the separator (comma, semicolon or tab) is found from the first lines.
 std::vector<QStringList> readCsv(const QString& text);
-// A VRML 2.0 model (.wrl) as KiCad and most CAD programs write it, in millimetres.
-std::shared_ptr<const ctrlboard::core::Mesh3> readVrml(const std::string& text);
