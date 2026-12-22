@@ -1790,5 +1790,7 @@
  "Narrowed track at tight pads: width (0 = narrowest track)": "Zwężona ścieżka przy ciasnych polach: szerokość (0 = najwęższa ścieżka)",
  "Narrowed track at tight pads: length at most (0 = 3 mm)": "Zwężona ścieżka przy ciasnych polach: długość najwyżej (0 = 3 mm)",
  "A text on the silkscreen is printed over a line or shape of the silkscreen": "Tekst opisu jest wydrukowany na linii lub kształcie opisu",
- "Route": "Prowadź"
+ "Route": "Prowadź",
+ "Connections %1 mm, %2 crossings.": "Połączenia %1 mm, skrzyżowania: %2.",
+ "The board is tight: %1 mm between parts.": "Płytka jest ciasna: %1 mm między elementami."
 }

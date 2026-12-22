@@ -1790,5 +1790,7 @@
  "Narrowed track at tight pads: width (0 = narrowest track)": "Verengte Leiterbahn an engen Pads: Breite (0 = schmalste Leiterbahn)",
  "Narrowed track at tight pads: length at most (0 = 3 mm)": "Verengte Leiterbahn an engen Pads: Länge höchstens (0 = 3 mm)",
  "A text on the silkscreen is printed over a line or shape of the silkscreen": "Ein Text des Bestückungsdrucks liegt über einer Linie oder Form des Bestückungsdrucks",
- "Route": "Verlegen"
+ "Route": "Verlegen",
+ "Connections %1 mm, %2 crossings.": "Verbindungen %1 mm, Kreuzungen: %2.",
+ "The board is tight: %1 mm between parts.": "Die Leiterplatte ist eng: %1 mm zwischen den Bauteilen."
 }

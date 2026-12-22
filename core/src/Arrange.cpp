@@ -10,6 +10,7 @@
 #include <functional>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 
 namespace ctrlboard::core {
 
@@ -186,8 +187,67 @@ Room roomOf(const Footprint& footprint) {
 
 }  // namespace
 
-PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
+namespace {
+
+// Whether points lie inside a polygon, asked very often: squares no side of it runs through are answered once.
+class Inside {
+public:
+    explicit Inside(const std::vector<Point>& polygon) : m_polygon(polygon) {
+        if (polygon.size() < 3) return;
+        Coord right = polygon[0].x, top = polygon[0].y;
+        m_left = right, m_bottom = top;
+        for (Point p : polygon) {
+            m_left = std::min(m_left, p.x), right = std::max(right, p.x);
+            m_bottom = std::min(m_bottom, p.y), top = std::max(top, p.y);
+        }
+        m_step = std::max<Coord>({fromMm(0.5), (right - m_left) / 400, (top - m_bottom) / 400});
+        m_across = static_cast<int>((right - m_left) / m_step) + 1;
+        m_up = static_cast<int>((top - m_bottom) / m_step) + 1;
+        m_squares.assign(static_cast<std::size_t>(m_across) * static_cast<std::size_t>(m_up), 0);
+        const double half = static_cast<double>(m_step) / 2;
+        for (std::size_t i = 0; i < polygon.size(); ++i) {
+            const Vec2 a = toVec(polygon[i]), b = toVec(polygon[(i + 1) % polygon.size()]);
+            const auto column = [&](double x) { return static_cast<int>((x - static_cast<double>(m_left)) / static_cast<double>(m_step)); };
+            const auto row = [&](double y) { return static_cast<int>((y - static_cast<double>(m_bottom)) / static_cast<double>(m_step)); };
+            for (int y = std::max(0, row(std::min(a.y, b.y)) - 1); y <= std::min(m_up - 1, row(std::max(a.y, b.y)) + 1); ++y) {
+                for (int x = std::max(0, column(std::min(a.x, b.x)) - 1); x <= std::min(m_across - 1, column(std::max(a.x, b.x)) + 1); ++x) {
+                    // Nearer to its middle than its corners are: the side may run through it.
+                    if (pointSegmentDistance(middleOf(x, y), a, b) <= half * 1.4143) m_squares[at(x, y)] = kMixed;
+                }
+            }
+        }
+        for (int y = 0; y < m_up; ++y) {
+            for (int x = 0; x < m_across; ++x) {
+                char& square = m_squares[at(x, y)];
+                if (square != kMixed) square = insidePolygon(middleOf(x, y), polygon) ? kIn : kOut;
+            }
+        }
+    }
+    bool operator()(Point p) const {
+        if (m_squares.empty() || p.x < m_left || p.y < m_bottom) return false;
+        const Coord x = (p.x - m_left) / m_step, y = (p.y - m_bottom) / m_step;
+        if (x >= m_across || y >= m_up) return false;
+        const char square = m_squares[at(static_cast<int>(x), static_cast<int>(y))];
+        return square == kMixed ? insidePolygon(toVec(p), m_polygon) : square == kIn;
+    }
+
+private:
+    static constexpr char kOut = 0, kIn = 1, kMixed = 2;
+    std::size_t at(int x, int y) const { return static_cast<std::size_t>(y) * static_cast<std::size_t>(m_across) + static_cast<std::size_t>(x); }
+    Vec2 middleOf(int x, int y) const {
+        return {static_cast<double>(m_left + x * m_step) + static_cast<double>(m_step) / 2, static_cast<double>(m_bottom + y * m_step) + static_cast<double>(m_step) / 2};
+    }
+    std::vector<Point> m_polygon;
+    Coord m_left = 0, m_bottom = 0, m_step = 1;
+    int m_across = 0, m_up = 0;
+    std::vector<char> m_squares;
+};
+
+PlaceResult placeOnce(Board& board, const PlaceOptions& options) {
     PlaceResult result;
+    result.channel = options.channel;
+    std::vector<double> rotations;   // as they were
+    for (const Footprint& footprint : board.footprints) rotations.push_back(footprint.rotation);
     if (board.outline.size() < 3) {
         return result;
     }
@@ -196,7 +256,14 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
         left = std::min(left, p.x), right = std::max(right, p.x);
         bottom = std::min(bottom, p.y), top = std::max(top, p.y);
     }
-    const auto onBoard = [&](Point p) { return insidePolygon(toVec(p), board.outline); };
+    const Inside onBoard(board.outline);
+    std::vector<Inside> closed;   // openings, and areas where no part may stand
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        if (cutout.size() >= 3) closed.emplace_back(cutout);
+    }
+    for (const Keepout& keepout : board.keepouts) {
+        if (keepout.parts && keepout.outline.size() >= 3) closed.emplace_back(keepout.outline);
+    }
     const Coord edge = board.rules.edgeClearance + fromMm(0.3);
     const Coord grid = std::max<Coord>(options.grid, fromMm(0.05));
     const std::size_t count = board.footprints.size();
@@ -244,6 +311,54 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
             }
         }
     }
+    // Pins joined to each other: those of the nets that pull, and a pin of a part on supply nets only with the
+    // supply pin of a chip it was given.
+    struct Pin {
+        int part = 0, pad = 0;
+    };
+    std::vector<std::vector<Pin>> joined;
+    {
+        std::vector<std::vector<Pin>> pins(board.nets.size());
+        std::vector<std::set<int>> partsOf(board.nets.size());
+        for (std::size_t i = 0; i < count; ++i) {
+            const Footprint& part = board.footprints[i];
+            for (std::size_t p = 0; p < part.pads.size(); ++p) {
+                const int net = part.pads[p].net;
+                if (net <= 0 || net >= static_cast<int>(pins.size())) continue;
+                pins[static_cast<std::size_t>(net)].push_back({static_cast<int>(i), static_cast<int>(p)});
+                partsOf[static_cast<std::size_t>(net)].insert(static_cast<int>(i));
+            }
+        }
+        const auto large = [&](int net) { return partsOf[static_cast<std::size_t>(net)].size() > 8; };
+        for (std::size_t net = 1; net < pins.size(); ++net) {
+            if (partsOf[net].size() >= 2 && !large(static_cast<int>(net))) joined.push_back(pins[net]);
+        }
+        std::map<std::pair<int, int>, int> served;   // how many small parts a supply pin of a chip has
+        for (std::size_t i = 0; i < count; ++i) {
+            const Footprint& part = board.footprints[i];
+            if (!movable[i] || part.pads.size() != 2) continue;
+            const int a = part.pads[0].net, b = part.pads[1].net;
+            if (a <= 0 || b <= 0 || a == b || a >= static_cast<int>(pins.size()) || b >= static_cast<int>(pins.size()) || !wired[i].empty()) continue;
+            if (!large(a) && !large(b)) continue;
+            // The net on fewer parts is the supply, the other the ground.
+            const int supplyPad = partsOf[static_cast<std::size_t>(a)].size() <= partsOf[static_cast<std::size_t>(b)].size() ? 0 : 1;
+            const int supply = supplyPad == 0 ? a : b, ground = supplyPad == 0 ? b : a;
+            const Pin* best = nullptr;
+            int fewest = 0;
+            for (const Pin& pin : pins[static_cast<std::size_t>(supply)]) {
+                const Footprint& chip = board.footprints[static_cast<std::size_t>(pin.part)];
+                if (chip.pads.size() < 5 || !partsOf[static_cast<std::size_t>(ground)].count(pin.part) || !(movable[static_cast<std::size_t>(pin.part)] || standing[static_cast<std::size_t>(pin.part)])) continue;
+                const auto known = served.find({pin.part, pin.pad});
+                const int has = known == served.end() ? 0 : known->second;
+                // The least served pin; among those the chip with the most pins.
+                if (!best || has < fewest || (has == fewest && chip.pads.size() > board.footprints[static_cast<std::size_t>(best->part)].pads.size())) best = &pin, fewest = has;
+            }
+            if (!best) continue;
+            ++served[{best->part, best->pad}];
+            joined.push_back({*best, {static_cast<int>(i), supplyPad}});
+            ++wired[i][best->part];
+        }
+    }
     // The largest first: they are the hardest to find room for, and the small parts gather around them.
     std::vector<int> order;
     for (std::size_t i = 0; i < count; ++i) {
@@ -255,58 +370,87 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
     };
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return area(a) > area(b); });
 
-    const auto fits = [&](int index, Point at) {
+    std::vector<char> through(count, 0);
+    for (std::size_t i = 0; i < count; ++i) {
+        through[i] = std::any_of(board.footprints[i].pads.begin(), board.footprints[i].pads.end(), [](const Pad& pad) { return pad.type != PadType::Smd; });
+    }
+    const auto fits = [&](int index, Point at, bool amongParts = true) {
         const Room& room = rooms[static_cast<std::size_t>(index)];
         const Coord l = at.x + room.left, r = at.x + room.right, b = at.y + room.bottom, t = at.y + room.top;
         if (l - edge < left || r + edge > right || b - edge < bottom || t + edge > top) return false;
-        for (Point corner : {Point{l, b}, Point{r, b}, Point{r, t}, Point{l, t}}) {
-            if (!onBoard(corner)) return false;
-        }
-        for (const std::vector<Point>& cutout : board.cutouts) {
-            for (Point corner : {Point{l, b}, Point{r, b}, Point{r, t}, Point{l, t}, at}) {
-                if (insidePolygon(toVec(corner), cutout)) return false;
-            }
-        }
-        for (const Keepout& keepout : board.keepouts) {
-            if (!keepout.parts || keepout.outline.size() < 3) continue;
-            for (Point corner : {Point{l, b}, Point{r, b}, Point{r, t}, Point{l, t}, at}) {
-                if (insidePolygon(toVec(corner), keepout.outline)) return false;
-            }
-        }
-        const Side side = board.footprints[static_cast<std::size_t>(index)].side;
-        for (std::size_t other = 0; other < count; ++other) {
+        for (std::size_t other = 0; amongParts && other < count; ++other) {
             if (static_cast<int>(other) == index || !standing[other]) continue;
             const Footprint& there = board.footprints[other];
-            // Parts on opposite sides share the room, unless one of them goes through the board.
-            const auto through = [](const Footprint& f) { return std::any_of(f.pads.begin(), f.pads.end(), [](const Pad& pad) { return pad.type != PadType::Smd; }); };
-            if (there.side != side && !through(there) && !through(board.footprints[static_cast<std::size_t>(index)])) continue;
             const Room& taken = rooms[other];
             if (l < there.position.x + taken.right + options.channel && r > there.position.x + taken.left - options.channel &&
                 b < there.position.y + taken.top + options.channel && t > there.position.y + taken.bottom - options.channel) {
-                return false;
+                // Parts on opposite sides share the room, unless one of them goes through the board.
+                if (there.side == board.footprints[static_cast<std::size_t>(index)].side || through[other] || through[static_cast<std::size_t>(index)]) return false;
+            }
+        }
+        for (Point corner : {Point{l, b}, Point{r, b}, Point{r, t}, Point{l, t}}) {
+            if (!onBoard(corner)) return false;
+        }
+        for (const Inside& shut : closed) {
+            for (Point corner : {Point{l, b}, Point{r, b}, Point{r, t}, Point{l, t}, at}) {
+                if (shut(corner)) return false;
             }
         }
         return true;
     };
     const auto snap = [&](Coord v) { return static_cast<Coord>(std::llround(static_cast<double>(v) / static_cast<double>(grid))) * grid; };
+    std::vector<char> occupied;   // kept between calls for its memory
     // The place nearest to where the part wants to be: rings of the grid around that point, outwards.
     const auto settle = [&](int index, Point wanted, Point& found) {
         const Point centre{snap(wanted.x), snap(wanted.y)};
-        const int rings = static_cast<int>(std::max(right - left, top - bottom) / grid) + 2;
+        // A part whose place is far from its middle may have it outside the board.
+        const Room& own = rooms[static_cast<std::size_t>(index)];
+        const Coord reach = std::max({own.right, own.top, -own.left, -own.bottom, Coord{0}});
+        const Coord span = std::max({right - left, top - bottom, std::abs(centre.x - left), std::abs(centre.x - right), std::abs(centre.y - bottom), std::abs(centre.y - top)});
+        const int rings = static_cast<int>((span + reach) / grid) + 2;
+        // The places of the grid where the part would stand in the room of another: a rectangle for each of them.
+        const auto below = [&](Coord v) { return v >= 0 ? v / grid : -((-v + grid - 1) / grid); };
+        const Coord firstX = below(left - reach - centre.x) + 1, lastX = below(right + reach - centre.x);
+        const Coord firstY = below(bottom - reach - centre.y) + 1, lastY = below(top + reach - centre.y);
+        if (firstX > lastX || firstY > lastY) return false;
+        const std::size_t across = static_cast<std::size_t>(lastX - firstX + 1);
+        occupied.assign(across * static_cast<std::size_t>(lastY - firstY + 1), 0);
+        const Side side = board.footprints[static_cast<std::size_t>(index)].side;
+        for (std::size_t other = 0; other < count; ++other) {
+            if (static_cast<int>(other) == index || !standing[other]) continue;
+            const Footprint& there = board.footprints[other];
+            if (there.side != side && !through[other] && !through[static_cast<std::size_t>(index)]) continue;
+            const Room& taken = rooms[other];
+            // As in fits(): strictly between the two sides.
+            const Coord x0 = std::max(firstX, below(there.position.x + taken.left - options.channel - own.right - centre.x) + 1);
+            const Coord x1 = std::min(lastX, below(there.position.x + taken.right + options.channel - own.left - centre.x - 1));
+            const Coord y0 = std::max(firstY, below(there.position.y + taken.bottom - options.channel - own.top - centre.y) + 1);
+            const Coord y1 = std::min(lastY, below(there.position.y + taken.top + options.channel - own.bottom - centre.y - 1));
+            if (x0 > x1) continue;
+            for (Coord y = y0; y <= y1; ++y) {
+                const auto row = occupied.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(y - firstY) * across);
+                std::fill(row + static_cast<std::ptrdiff_t>(x0 - firstX), row + static_cast<std::ptrdiff_t>(x1 - firstX + 1), char{1});
+            }
+        }
         for (int ring = 0; ring <= rings; ++ring) {
             double nearest = 1e300;
             bool any = false;
-            for (int dx = -ring; dx <= ring; ++dx) {
-                for (int dy = -ring; dy <= ring; ++dy) {
-                    if (std::max(std::abs(dx), std::abs(dy)) != ring) continue;
-                    const Point at{centre.x + dx * grid, centre.y + dy * grid};
-                    if (!fits(index, at)) continue;
-                    const double away = std::hypot(static_cast<double>(at.x - wanted.x), static_cast<double>(at.y - wanted.y));
-                    if (away < nearest) {
-                        nearest = away;
-                        found = at;
-                        any = true;
-                    }
+            const auto look = [&](Coord dx, Coord dy) {
+                if (dx < firstX || dx > lastX || dy < firstY || dy > lastY || occupied[static_cast<std::size_t>(dy - firstY) * across + static_cast<std::size_t>(dx - firstX)]) return;
+                const Point at{centre.x + dx * grid, centre.y + dy * grid};
+                const double away = std::hypot(static_cast<double>(at.x - wanted.x), static_cast<double>(at.y - wanted.y));
+                if (away >= nearest || !fits(index, at, false)) return;
+                nearest = away;
+                found = at;
+                any = true;
+            };
+            // The rim of the ring only, and of that what lies on the board.
+            for (Coord dx = std::max<Coord>(-ring, firstX); dx <= std::min<Coord>(ring, lastX); ++dx) {
+                if (std::abs(dx) == ring) {
+                    for (Coord dy = std::max<Coord>(-ring, firstY); dy <= std::min<Coord>(ring, lastY); ++dy) look(dx, dy);
+                } else {
+                    look(dx, -ring);
+                    look(dx, ring);
                 }
             }
             if (any) return true;
@@ -326,6 +470,15 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
 
     const Point middle{(left + right) / 2, (bottom + top) / 2};
     std::vector<char> done(count, 0);
+    // Rooms no place was found for: nothing that size is looked for again, the board only gets fuller.
+    std::vector<std::tuple<Side, bool, Coord, Coord>> hopeless;
+    const auto noHope = [&](int index) {
+        const Room& room = rooms[static_cast<std::size_t>(index)];
+        for (const auto& [side, bored, w, h] : hopeless) {
+            if (side == board.footprints[static_cast<std::size_t>(index)].side && (!bored || through[static_cast<std::size_t>(index)]) && room.right - room.left >= w && room.top - room.bottom >= h) return true;
+        }
+        return false;
+    };
     const auto smdOnly = [](const Footprint& f) { return std::all_of(f.pads.begin(), f.pads.end(), [](const Pad& pad) { return pad.type == PadType::Smd; }); };
     for (int index : order) {
         Footprint& part = board.footprints[static_cast<std::size_t>(index)];
@@ -348,9 +501,14 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
             for (int turn = 0; turn < (options.rotate ? 2 : 1); ++turn) {
                 part.rotation = rotationWas + 90.0 * turn;
                 rooms[static_cast<std::size_t>(index)] = roomOf(part);
+                if (noHope(index)) continue;
                 for (Point wish : wishes) {
                     Point found;
-                    if (!settle(index, wish, found)) continue;
+                    if (!settle(index, wish, found)) {
+                        const Room& room = rooms[static_cast<std::size_t>(index)];
+                        hopeless.emplace_back(part.side, static_cast<bool>(through[static_cast<std::size_t>(index)]), room.right - room.left, room.top - room.bottom);
+                        break;   // no place anywhere: from another wish neither
+                    }
                     // Turned only for a real gain - more than a step of the grid nearer. A surface-mount part
                     // wired to nothing that stands yet is turned only when it has no room otherwise.
                     double score = std::hypot(static_cast<double>(found.x - wish.x), static_cast<double>(found.y - wish.y));
@@ -378,7 +536,6 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
             standing[static_cast<std::size_t>(index)] = 1;
             done[static_cast<std::size_t>(index)] = wishes.size() > 1 ? 2 : 1;  // 2: stands at an edge and stays there
             ++result.placed;
-            if (part.rotation != rotationWas) ++result.turned;
             if (part.side != sideWas) ++result.flipped;
         } else {
             part.rotation = rotationWas;
@@ -398,6 +555,219 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
             standing[static_cast<std::size_t>(index)] = 1;
         }
     }
+
+    // ---- shorter connections that cross less ----------------------------------------
+    // The pins of a net are joined by the shortest tree; a crossing counts as 3 mm, about what the via it costs does.
+    struct Wire {
+        Vec2 a, b;
+        Vec2 low, high;
+    };
+    const double kCrossing = 3e6;
+    std::vector<std::vector<int>> netsOf(count);
+    for (std::size_t n = 0; n < joined.size(); ++n) {
+        for (const Pin& pin : joined[n]) {
+            std::vector<int>& mine = netsOf[static_cast<std::size_t>(pin.part)];
+            if (mine.empty() || mine.back() != static_cast<int>(n)) mine.push_back(static_cast<int>(n));
+        }
+    }
+    const auto wiresOf = [&](int net) {
+        std::vector<Wire> wires;
+        std::vector<Vec2> at;
+        std::vector<int> part;
+        for (const Pin& pin : joined[static_cast<std::size_t>(net)]) {
+            if (!standing[static_cast<std::size_t>(pin.part)]) continue;
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(pin.part)];
+            at.push_back(toVec(padPosition(footprint, footprint.pads[static_cast<std::size_t>(pin.pad)])));
+            part.push_back(pin.part);
+        }
+        const std::size_t size = at.size();
+        if (size < 2) return wires;
+        std::vector<double> away(size, 1e300);
+        std::vector<std::size_t> from(size, 0);
+        std::vector<char> in(size, 0);
+        away[0] = 0;
+        for (std::size_t step = 0; step < size; ++step) {
+            std::size_t next = size;
+            for (std::size_t k = 0; k < size; ++k) {
+                if (!in[k] && (next == size || away[k] < away[next])) next = k;
+            }
+            in[next] = 1;
+            // Two pins of one part are no connection the place of parts could change.
+            if (step > 0 && part[next] != part[from[next]]) {
+                const Vec2 a = at[from[next]], b = at[next];
+                wires.push_back({a, b, {std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)}});
+            }
+            for (std::size_t k = 0; k < size; ++k) {
+                const double d = part[k] == part[next] ? 0 : std::hypot(at[k].x - at[next].x, at[k].y - at[next].y);
+                if (!in[k] && d < away[k]) away[k] = d, from[k] = next;
+            }
+        }
+        return wires;
+    };
+    const auto lengthOf = [](const std::vector<Wire>& wires) {
+        double sum = 0;
+        for (const Wire& w : wires) sum += std::hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+        return sum;
+    };
+    long long work = 0;   // crossings looked at: a bound on the time that is the same on every computer
+    const auto crossingsOf = [&](const std::vector<Wire>& one, const std::vector<Wire>& other) {
+        int found = 0;
+        for (const Wire& p : one) {
+            for (const Wire& q : other) {
+                ++work;
+                if (p.low.x >= q.high.x || q.low.x >= p.high.x || p.low.y >= q.high.y || q.low.y >= p.high.y) continue;
+                const auto side = [](Vec2 a, Vec2 b, Vec2 c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+                if (side(p.a, p.b, q.a) * side(p.a, p.b, q.b) < 0 && side(q.a, q.b, p.a) * side(q.a, q.b, p.b) < 0) ++found;
+            }
+        }
+        return found;
+    };
+    std::vector<std::vector<Wire>> wires(joined.size());
+    for (std::size_t n = 0; n < joined.size(); ++n) wires[n] = wiresOf(static_cast<int>(n));
+    // What the wires of some nets cost, among themselves and against all others.
+    const auto costOf = [&](const std::vector<int>& nets) {
+        double cost = 0;
+        for (std::size_t k = 0; k < nets.size(); ++k) {
+            const std::vector<Wire>& mine = wires[static_cast<std::size_t>(nets[k])];
+            cost += lengthOf(mine);
+            for (std::size_t n = 0; n < wires.size(); ++n) {
+                const auto place = std::lower_bound(nets.begin(), nets.end(), static_cast<int>(n));
+                const bool own = place != nets.end() && *place == static_cast<int>(n);
+                if (own && place - nets.begin() <= static_cast<std::ptrdiff_t>(k)) continue;   // each pair once
+                cost += kCrossing * crossingsOf(mine, wires[n]);
+            }
+        }
+        return cost;
+    };
+    const auto refresh = [&](const std::vector<int>& nets) {
+        for (int n : nets) wires[static_cast<std::size_t>(n)] = wiresOf(n);
+    };
+    // Tries a change of one or two parts: kept when the cost falls by a tenth of a millimetre at least.
+    struct Stand {
+        int part;
+        Point position;
+        double rotation;
+        Side side;
+    };
+    const auto put = [&](const Stand& stand) {
+        Footprint& part = board.footprints[static_cast<std::size_t>(stand.part)];
+        const bool turned = part.rotation != stand.rotation || part.side != stand.side;
+        part.position = stand.position;
+        part.rotation = stand.rotation;
+        part.side = stand.side;
+        if (turned) rooms[static_cast<std::size_t>(stand.part)] = roomOf(part);
+    };
+    const auto standOf = [&](int index) {
+        const Footprint& part = board.footprints[static_cast<std::size_t>(index)];
+        return Stand{index, part.position, part.rotation, part.side};
+    };
+    const auto attempt = [&](const std::vector<Stand>& next, const std::vector<int>& nets, double before) {
+        std::vector<Stand> was;
+        for (const Stand& stand : next) was.push_back(standOf(stand.part));
+        for (const Stand& stand : next) put(stand);
+        bool good = true;
+        for (const Stand& stand : next) good = good && fits(stand.part, stand.position);
+        if (good) {
+            refresh(nets);
+            if (costOf(nets) < before - 1e5) return true;
+        }
+        for (const Stand& stand : was) put(stand);
+        if (good) refresh(nets);
+        return false;
+    };
+    const long long kMostWork = 400'000'000;
+    for (int pass = 0; options.improve && pass < 6 && work < kMostWork; ++pass) {
+        bool better = false;
+        for (int index : order) {
+            const std::size_t at = static_cast<std::size_t>(index);
+            if (done[at] != 1 || netsOf[at].empty() || work >= kMostWork) continue;
+            // To where its pins would be nearest to those they are joined to, and turned in place or there.
+            const std::vector<int> nets = netsOf[at];
+            for (int turn = 0; turn < (options.rotate ? 4 : 1); ++turn) {
+                const Stand now = standOf(index);
+                const double before = costOf(nets);
+                Stand next = now;
+                next.rotation = std::fmod(now.rotation + 90.0 * turn, 360.0);
+                if (turn > 0 && attempt({next}, nets, before)) {
+                    better = true;
+                    continue;
+                }
+                put(next);
+                std::vector<Coord> xs, ys;
+                for (int n : nets) {
+                    for (const Pin& mine : joined[static_cast<std::size_t>(n)]) {
+                        if (mine.part != index) continue;
+                        const Footprint& part = board.footprints[at];
+                        const Point from = padPosition(part, part.pads[static_cast<std::size_t>(mine.pad)]);
+                        for (const Pin& other : joined[static_cast<std::size_t>(n)]) {
+                            if (other.part == index || !standing[static_cast<std::size_t>(other.part)]) continue;
+                            const Footprint& there = board.footprints[static_cast<std::size_t>(other.part)];
+                            const Point to = padPosition(there, there.pads[static_cast<std::size_t>(other.pad)]);
+                            xs.push_back(to.x - (from.x - part.position.x));
+                            ys.push_back(to.y - (from.y - part.position.y));
+                        }
+                    }
+                }
+                if (!xs.empty()) {
+                    std::nth_element(xs.begin(), xs.begin() + static_cast<std::ptrdiff_t>(xs.size() / 2), xs.end());
+                    std::nth_element(ys.begin(), ys.begin() + static_cast<std::ptrdiff_t>(ys.size() / 2), ys.end());
+                    standing[at] = 0;
+                    const bool found = settle(index, {xs[xs.size() / 2], ys[ys.size() / 2]}, next.position);
+                    standing[at] = 1;
+                    put(now);
+                    if (found && attempt({next}, nets, before)) better = true;
+                } else {
+                    put(now);
+                }
+            }
+            // In exchange for another part: each takes the place of the other.
+            for (int other : order) {
+                const std::size_t there = static_cast<std::size_t>(other);
+                if (other <= index || done[there] != 1 || work >= kMostWork) continue;
+                Stand one = standOf(index), two = standOf(other);
+                if (one.side != two.side) continue;
+                std::swap(one.position, two.position);
+                // Not looked at when the two could not stand so: most pairs of unlike parts.
+                std::vector<int> both = nets;
+                both.insert(both.end(), netsOf[there].begin(), netsOf[there].end());
+                std::sort(both.begin(), both.end());
+                both.erase(std::unique(both.begin(), both.end()), both.end());
+                const std::vector<Stand> was{standOf(index), standOf(other)};
+                put(one), put(two);
+                const bool room = fits(index, one.position) && fits(other, two.position);
+                put(was[0]), put(was[1]);
+                if (room && attempt({one, two}, both, costOf(both))) better = true;
+            }
+        }
+        if (!better) break;
+    }
+    for (std::size_t k = 0; k < count; ++k) result.turned += done[k] != 0 && board.footprints[k].rotation != rotations[k];
+    for (std::size_t n = 0; n < wires.size(); ++n) {
+        result.wiresMm += lengthOf(wires[n]) / 1e6;
+        for (std::size_t m = n + 1; m < wires.size(); ++m) result.crossings += crossingsOf(wires[n], wires[m]);
+    }
+    return result;
+}
+
+}  // namespace
+
+PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
+    Board best = board;
+    PlaceOptions now = options;
+    PlaceResult result = placeOnce(best, now);
+    // Not all found room: everything once more, closer together. The first try that places the most is kept.
+    const Coord narrowest = std::min(options.channel, std::max(board.rules.courtyardClearance, Coord{0}));
+    for (int attempt = 0; attempt < 2 && options.tighten && !result.noRoom.empty() && now.channel > narrowest; ++attempt) {
+        now.channel = attempt == 0 ? std::max(narrowest, options.channel / 2) : narrowest;
+        now.grid = std::min(options.grid, attempt == 0 ? fromMm(0.25) : fromMm(0.1));
+        Board tried = board;
+        PlaceResult closer = placeOnce(tried, now);
+        if (closer.placed > result.placed) {
+            result = std::move(closer);
+            best = std::move(tried);
+        }
+    }
+    board = std::move(best);
     return result;
 }
 

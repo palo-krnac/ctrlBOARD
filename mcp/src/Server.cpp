@@ -1953,12 +1953,15 @@ struct Server::Impl {
 
         add("autoplace", {"Put footprints on the board by themselves: the largest first, each as near as it can stand to the parts "
                           "it is wired to, none in the room of another, with a channel between them for tracks. Sides and "
-                          "rotations stay unless rotate or both_sides is given; locked parts stay. By default only the parts standing outside the board outline are "
+                          "rotations stay unless rotate or both_sides is given; locked parts stay. A decoupling capacitor goes to a supply pin of a chip. "
+                          "Then parts are moved and exchanged for shorter connections that cross less (wires_mm, crossings). By default only the parts standing outside the board outline are "
                           "placed (new parts wait there after sch_to_board). A start to work on, not a finished layout.",
             {{"all", boolean("Place every unlocked part anew, not only those outside the outline. Default false.")},
              {"rotate", boolean("A part may be turned by 90 degrees when it then stands nearer to what it is wired to. Default false.")},
              {"both_sides", boolean("A surface-mount part with no room on its side goes to the other side of the board. Default false.")},
-             {"channel", num("Free room kept between two parts, in mm. Default 0.6.")},
+             {"channel", num("Free room kept between two parts, in mm. Default 0.6. When not all parts find room it is made narrower, unless tighten is false; the answer tells what it is.")},
+             {"tighten", boolean("Place closer together when not all parts find room. Default true.")},
+             {"improve", boolean("Move and exchange the placed parts for shorter connections with fewer crossings. Default true.")},
              {"grid", num("Grid of the places tried, in mm. Default 0.5.")}},
             {}, true, [this](const json& args) {
                 if (board.outline.size() < 3) throw ToolError("The board has no outline to place the parts in");
@@ -1966,11 +1969,14 @@ struct Server::Impl {
                 options.onlyOutside = !args.value("all", false);
                 options.rotate = args.value("rotate", false);
                 options.bothSides = args.value("both_sides", false);
+                options.tighten = args.value("tighten", true);
+                options.improve = args.value("improve", true);
                 if (args.contains("channel")) options.channel = fromMm(number(args, "channel"));
                 if (args.contains("grid")) options.grid = fromMm(number(args, "grid"));
                 if (options.channel < 0 || options.grid < fromMm(0.05)) throw ToolError("'channel' must not be negative and 'grid' at least 0.05");
                 const PlaceResult placed = autoPlace(board, options);
-                return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}, {"kept_at_edge", placed.atEdge}};
+                return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}, {"kept_at_edge", placed.atEdge},
+                            {"channel", toMm(placed.channel)}, {"wires_mm", round3(placed.wiresMm)}, {"crossings", placed.crossings}};
             }});
 
         add("silk_tidy", {"Move the texts of the footprints on the silkscreen (reference, value) that are printed over a pad, or over the "

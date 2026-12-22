@@ -1790,5 +1790,7 @@
  "Narrowed track at tight pads: width (0 = narrowest track)": "Piste rétrécie aux pastilles serrées : largeur (0 = piste la plus étroite)",
  "Narrowed track at tight pads: length at most (0 = 3 mm)": "Piste rétrécie aux pastilles serrées : longueur maximale (0 = 3 mm)",
  "A text on the silkscreen is printed over a line or shape of the silkscreen": "Un texte de la sérigraphie est imprimé sur une ligne ou une forme de la sérigraphie",
- "Route": "Router"
+ "Route": "Router",
+ "Connections %1 mm, %2 crossings.": "Connexions %1 mm, croisements : %2.",
+ "The board is tight: %1 mm between parts.": "La carte est serrée : %1 mm entre les composants."
 }

@@ -1790,5 +1790,7 @@
  "Narrowed track at tight pads: width (0 = narrowest track)": "Звужена доріжка біля тісних площинок: ширина (0 = найвужча доріжка)",
  "Narrowed track at tight pads: length at most (0 = 3 mm)": "Звужена доріжка біля тісних площинок: довжина щонайбільше (0 = 3 мм)",
  "A text on the silkscreen is printed over a line or shape of the silkscreen": "Текст шовкографії надруковано поверх лінії або фігури шовкографії",
- "Route": "Трасувати"
+ "Route": "Трасувати",
+ "Connections %1 mm, %2 crossings.": "З'єднання %1 мм, перетини: %2.",
+ "The board is tight: %1 mm between parts.": "Плата тісна: %1 мм між компонентами."
 }

@@ -33,18 +33,26 @@ std::vector<int> arrayFootprint(Board& board, int index, int columns, int rows, 
 // Puts footprints on the board by themselves: the largest first, each as near as it can stand to
 // the parts it is wired to, none in the room of another, with a channel left between them for
 // tracks. Parts keep their side and their rotation; locked parts and parts not named stay and are
-// stood around. It is a start to work on by hand, not a finished layout.
+// stood around. A part on supply nets only (a decoupling capacitor) goes to a supply pin of a chip that has
+// both its nets, one to a pin as far as they go. Then parts are moved, turned (when they may be) and
+// exchanged for as long as the connections grow shorter or cross less. It is a start to work on by hand,
+// not a finished layout.
 struct PlaceOptions {
     Coord channel = fromMm(0.6);   // free room kept between the rooms of two parts
     Coord grid = fromMm(0.5);      // the places tried lie on this grid
     bool onlyOutside = true;       // only parts that stand outside the board outline (new, parked parts)
     bool rotate = false;           // a part may be turned by 90 degrees when it then stands nearer to what it is wired to
+    bool tighten = true;           // when not all find room, once more with a narrower channel, down to the gap between courtyards
+    bool improve = true;           // move, turn and exchange the placed parts for shorter connections that cross less
     bool bothSides = false;        // a surface-mount part with no room on its side goes to the other side
 };
 struct PlaceResult {
     int placed = 0;
     int turned = 0;   // of those, turned by 90 degrees
     int flipped = 0;  // of those, put on the other side
+    Coord channel = 0;        // the room between parts in the end: narrower than asked when the board is tight
+    double wiresMm = 0;       // the straight connections between the pins, supply nets left out
+    int crossings = 0;        // how often two of them cross
     std::vector<std::string> noRoom;  // references of parts the board has no room for; they stay where they were
     // Parts that stand across the edge of the board - a connector that reaches over it - are left where
     // they are, and the others keep out of their room.

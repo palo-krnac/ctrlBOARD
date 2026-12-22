@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Automatické rozmiestnenie
+- Súčiastky sa po rozložení posúvajú, otáčajú a vymieňajú, kým sa spojenia skracujú a menej krížia. Na ukážke prepínača ubudla tretina krížení a autorouter spojí 93 sietí z 95 namiesto 85.
+- Keď sa všetko nezmestí, súčiastky sa uložia hustejšie. Blokovací kondenzátor ide k napájaciemu vývodu obvodu.
+- Na veľkej doske je rozmiestnenie desaťkrát rýchlejšie (STMBL 4.0: 35 s → 3 s).
+
 ### Pravidlá a impedancia
 - Diferenciálny pár v triede s koplanárnou medzerou: impedancia a medzera páru sa počítajú aj so zemou rozliatou vedľa neho (kontrola, ťahanie, kalkulačka, MCP `impedance_width`).
 - Autorouter je na doske s oblasťami s vlastnými pravidlami rýchlejší (skúšobná doska 50 s → 31 s, rovnaký výsledok).

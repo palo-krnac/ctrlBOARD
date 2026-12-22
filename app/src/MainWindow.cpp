@@ -2251,7 +2251,9 @@ void MainWindow::buildActions() {
         options.rotate = QSettings().value(QStringLiteral("board/placeTurns"), false).toBool();
         options.bothSides = QSettings().value(QStringLiteral("board/placeBothSides"), false).toBool();
         core::Board changed = board;
+        QApplication::setOverrideCursor(Qt::WaitCursor);
         const core::PlaceResult placed = core::autoPlace(changed, options);
+        QApplication::restoreOverrideCursor();
         if (placed.placed > 0) {
             m_session.checkpoint();
             m_session.board = changed;
@@ -2259,6 +2261,8 @@ void MainWindow::buildActions() {
         }
         QString message = tr("%1 parts placed.").arg(placed.placed);
         if (placed.turned > 0 || placed.flipped > 0) message += QLatin1Char(' ') + tr("Turned: %1, put on the other side: %2.").arg(placed.turned).arg(placed.flipped);
+        if (placed.placed > 0) message += QLatin1Char(' ') + tr("Connections %1 mm, %2 crossings.").arg(placed.wiresMm, 0, 'f', 0).arg(placed.crossings);
+        if (placed.placed > 0 && placed.channel < options.channel) message += QLatin1Char(' ') + tr("The board is tight: %1 mm between parts.").arg(core::toMm(placed.channel), 0, 'f', 2);
         if (!placed.noRoom.empty()) message += QLatin1Char(' ') + tr("No room on the board for %1 parts; they stay where they were.").arg(placed.noRoom.size());
         statusBar()->showMessage(message, 10000);
     });
