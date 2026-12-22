@@ -11,7 +11,7 @@
 #include <QWidget>
 
 #include <QImage>
-#include <QPicture>
+#include "DrawingList.h"
 #include <memory>
 #include <optional>
 #include <functional>
@@ -49,6 +49,8 @@ public:
     // track end of one of its nets starts between the two, every further click is a corner of the
     // line between the tracks, a click on a pad of the pair or Esc ends.
     bool layingPair() const { return m_pairing; }
+    // The picture on the screen is drawn for the view as it is, not stretched from one before.
+    bool isSharp() const { return m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY; }
     bool isRouting() const { return m_routing; }   // a track is being drawn
     // The Bundle tool draws several tracks at once, as Altium's multi-routing and Allegro's group routing: a frame
     // around pads (or ends of tracks) takes one of each net, every click is a corner of all, a click on a pad of
@@ -311,8 +313,22 @@ private:
     QImage m_base;
     // What lies on the board, written down once while it stays the same (see drawBoardOver); the kept picture is
     // drawn from it, by another thread when only the view moved.
+    // The texts that belong to the board - the numbers and nets of pads, the texts and references of the parts - as
+    // they are written into the kept picture, each at the size the zoom gives it.
+    struct Label {
+        enum class Kind { Pad, Text, Reference } kind = Kind::Text;
+        QPointF at;            // millimetres: the middle; of a reference the middle of the upper edge of its part
+        QString words, net;    // of a pad: its number and its net
+        double width = 0, height = 0;   // of the pad, of the text its height (millimetres)
+        double angle = 0;
+        QColor colour;
+    };
+    std::vector<Label> boardLabels(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::PlacedGraphic>& drawings, const std::vector<char>* only = nullptr) const;
+    // `place`: millimetres of the board to pixels of the widget; `seen`: the pixels wanted.
+    static void drawLabels(QPainter& painter, const std::vector<Label>& labels, double scale, const std::function<QPointF(QPointF)>& place, const QRectF& seen);
     struct BoardDrawing {
-        QPicture under, over;
+        DrawingList under, over;
+        std::vector<Label> labels;
     };
     std::shared_ptr<const BoardDrawing> m_boardDrawing;
     std::size_t m_boardDrawingKey = 0;
@@ -325,7 +341,11 @@ private:
         std::shared_ptr<const BoardDrawing> drawing;
     };
     BaseJob baseJob() const;
-    static QImage drawBase(const BaseJob& job, const std::function<void(QPainter&)>& under, const std::function<void(QPainter&)>& over);
+    // `seen` for the two: the part of the board wanted, millimetres.
+    static QImage drawBase(const BaseJob& job, const std::function<void(QPainter&, const QRectF& seen)>& under, const std::function<void(QPainter&, const QRectF& seen)>& over,
+                           const std::vector<Label>& labels, bool bands);
+    static QImage drawBase(const BaseJob& job);   // from its drawing
+    bool m_viewMoved = false;   // only the view changed since the last picture: the board need not be looked at again
     void drawBaseLater();
     void drawOverviewLater();
     static void drawBoardUnder(QPainter& under, const ctrlboard::core::Board& kept);
@@ -338,8 +358,8 @@ private:
     double m_overviewScale = 1, m_overviewCentreX = 0, m_overviewCentreY = 0;
     std::size_t m_baseKey = 0;
     double m_baseScale = 0, m_baseCentreX = 0, m_baseCentreY = 0;  // the view the kept picture was drawn in
-    std::size_t baseDrawingKey(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::CopperItem>& copper) const;
-    const CopperPicture& copperPicture(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::CopperItem>& copper,
+    std::size_t baseDrawingKey(const ctrlboard::core::Board& board, std::size_t copperKey) const;
+    const CopperPicture& copperPicture(const ctrlboard::core::Board& board, std::size_t key,
                                        CopperPicture& cache, bool withAirwires) const;
     // While parts are dragged: the board without them (the picture under the drag is drawn from it), the
     // missing connections that do not touch them, and the pads of each net that stay, for the lines the
@@ -347,7 +367,8 @@ private:
     struct DragStill {
         bool valid = false;
         ctrlboard::core::Board board;
-        std::vector<ctrlboard::core::CopperItem> copper;
+        std::vector<ctrlboard::core::CopperItem> copper;   // without the pours
+        std::size_t copperKey = 0;
         CopperPicture picture;
         std::vector<ctrlboard::core::Airwire> airwires;
         std::map<int, std::vector<ctrlboard::core::Point>> padsOfNet;
@@ -357,7 +378,7 @@ private:
     void drawMoving(QPainter& painter, const std::vector<ctrlboard::core::CopperItem>& copper,
                     const std::vector<ctrlboard::core::PlacedGraphic>& drawings, const std::vector<int>& order) const;
     void drawPlacedGraphic(QPainter& painter, const ctrlboard::core::PlacedGraphic& placed) const;
-    const CopperPicture& copperPicture(const std::vector<ctrlboard::core::CopperItem>& copper) const;
+    const CopperPicture& copperPicture(std::size_t key) const;
 
     // Something a track can start or end on.
     struct Anchor {

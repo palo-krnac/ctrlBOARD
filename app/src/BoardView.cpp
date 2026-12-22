@@ -29,9 +29,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
-#include <QPicture>
 #include <QPointer>
-#include <QThreadPool>
 #include <QApplication>
 #include <QWheelEvent>
 
@@ -164,14 +162,16 @@ bool isConvex(const QPolygonF& outline) {
 
 // A number that changes when any copper changes: where it is, how large, its layer and net, and which pad,
 // track, via or piece of pour it is.
-std::size_t copperKey(const std::vector<CopperItem>& copper, int layers) {
+// `copper` is that of the board without its pours: those are gone through as they lie in memory, four numbers at
+// a time, because there can be hundreds of thousands of strokes and this is asked for every picture.
+std::size_t copperKey(const std::vector<CopperItem>& copper, const Board& board) {
     std::size_t key = 1469598103934665603ull;
     const auto mix = [&](double value) {
         std::int64_t bits = 0;
         std::memcpy(&bits, &value, sizeof bits);
         key = (key ^ static_cast<std::size_t>(bits)) * 1099511628211ull;
     };
-    mix(layers);
+    mix(board.copperLayers);
     mix(static_cast<double>(copper.size()));
     for (const CopperItem& item : copper) {
         for (double value : {static_cast<double>(item.kind), static_cast<double>(item.net), static_cast<double>(item.layer),
@@ -184,6 +184,21 @@ std::size_t copperKey(const std::vector<CopperItem>& copper, int layers) {
             mix(p.x);
             mix(p.y);
         }
+    }
+    for (const Zone& zone : board.zones) {
+        mix(zone.net);
+        mix(zone.layer);
+        mix(static_cast<double>(zone.minWidth));
+        mix(static_cast<double>(zone.fill.size()));
+        std::uint64_t lanes[4] = {1, 2, 3, 4};
+        for (const auto& [from, to] : zone.fill) {
+            const std::uint64_t values[4] = {static_cast<std::uint64_t>(from.x), static_cast<std::uint64_t>(from.y), static_cast<std::uint64_t>(to.x), static_cast<std::uint64_t>(to.y)};
+            for (int i = 0; i < 4; ++i) {
+                lanes[i] = (lanes[i] ^ values[i]) * 0x9e3779b97f4a7c15ull;
+                lanes[i] ^= lanes[i] >> 32;
+            }
+        }
+        for (const std::uint64_t lane : lanes) key = (key ^ static_cast<std::size_t>(lane)) * 1099511628211ull;
     }
     return key == 0 ? 1 : key;
 }
@@ -210,6 +225,7 @@ QRectF padBox(const Footprint& footprint) {
 BoardView::BoardView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
     m_zoomTimer.setInterval(15);
     connect(&m_zoomTimer, &QTimer::timeout, this, [this] { zoomStep(); });
+    setAttribute(Qt::WA_OpaquePaintEvent);   // the picture fills it all
     m_sharpen.setSingleShot(true);
     m_sharpen.setInterval(120);
     connect(&m_sharpen, &QTimer::timeout, this, [this] {
@@ -440,7 +456,7 @@ void BoardView::zoomAbout(QPointF anchor, double scale) {
     const Point after = toBoard(anchor);
     m_centreX += toMm(before.x - after.x);
     m_centreY += toMm(before.y - after.y);
-    m_fast = true;  // the kept picture is stretched until the wheel rests
+    m_fast = m_viewMoved = true;  // the kept picture is stretched until the wheel rests
     m_sharpen.start();
     update();
 }
@@ -1660,7 +1676,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         m_autoFit = false;
         m_centreX -= delta.x() / m_scale * side();
         m_centreY += delta.y() / m_scale;
-        m_fast = true;  // the kept picture is moved until the view rests
+        m_fast = m_viewMoved = true;  // the kept picture is moved until the view rests
         m_sharpen.start();
         update();
         return;
@@ -3560,13 +3576,12 @@ void BoardView::routeFinish() {
 
 // ---- painting -----------------------------------------------------------------
 
-const BoardView::CopperPicture& BoardView::copperPicture(const std::vector<CopperItem>& copper) const {
-    return copperPicture(m_session.board, copper, m_copperPicture, true);
+const BoardView::CopperPicture& BoardView::copperPicture(std::size_t key) const {
+    return copperPicture(m_session.board, key, m_copperPicture, true);
 }
 
-const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, const std::vector<CopperItem>& copper, CopperPicture& m_copperPicture,
+const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, std::size_t key, CopperPicture& m_copperPicture,
                                                          bool withAirwires) const {
-    const std::size_t key = copperKey(copper, board.copperLayers);
     if (key == m_copperPicture.key && m_highlightedNet == m_copperPicture.highlighted) return m_copperPicture;
     if (key != m_copperPicture.key) m_copperPicture.airwires = withAirwires ? findAirwires(board) : std::vector<Airwire>{};
     m_copperPicture.key = key;
@@ -3577,7 +3592,7 @@ const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, con
         return item.kind == CopperItem::Kind::Zone && item.index >= 0 && item.index < static_cast<int>(board.zones.size()) &&
                !board.zones[static_cast<std::size_t>(item.index)].filled.empty();
     };
-    for (const CopperItem& item : copper) {
+    for (const CopperItem& item : collectCopper(board)) {
         if (item.layer < 0 || item.kind == CopperItem::Kind::Via || outlined(item)) continue;   // through-hole copper is drawn by itself
         const int group = (item.kind == CopperItem::Kind::Zone ? 0 : 2) + (m_highlightedNet > 0 && item.net == m_highlightedNet ? 1 : 0);
         CopperPicture::Piece piece;
@@ -3671,7 +3686,8 @@ void BoardView::makeStill() {
     for (std::size_t v = rest.vias.size(); v-- > 0;) {
         if (vias.count(static_cast<int>(v))) rest.vias.erase(rest.vias.begin() + static_cast<std::ptrdiff_t>(v));
     }
-    still.copper = collectCopper(rest);
+    still.copper = collectCopper(rest, false);
+    still.copperKey = copperKey(still.copper, rest);
     m_still = std::move(still);
 }
 
@@ -3744,8 +3760,7 @@ void BoardView::drawMoving(QPainter& painter, const std::vector<CopperItem>& cop
 
 // Everything the picture kept by paintEvent depends on: the copper, the rest of the board that is drawn
 // into it, what is shown and how, and the view. A change of any of it draws the picture again.
-std::size_t BoardView::baseDrawingKey(const Board& board, const std::vector<CopperItem>& copper) const {
-    std::size_t key = copperKey(copper, board.copperLayers);
+std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const {
     const auto mix = [&](double value) {
         std::int64_t bits = 0;
         std::memcpy(&bits, &value, sizeof bits);
@@ -3808,7 +3823,29 @@ std::size_t BoardView::baseDrawingKey(const Board& board, const std::vector<Copp
             for (Point p : graphic.points) point(p);
         }
     }
+    // The texts written into the picture.
+    const auto words = [&](const std::string& text) { mix(static_cast<double>(std::hash<std::string>{}(text) >> 12)); };
+    for (const Footprint& footprint : board.footprints) {
+        words(footprint.reference);
+        for (const Pad& pad : footprint.pads) {
+            words(pad.name);
+            mix(pad.net);
+        }
+        for (const FootprintGraphic& graphic : footprint.graphics) {
+            if (graphic.kind != FootprintGraphic::Kind::Text) continue;
+            words(graphicText(footprint, graphic));
+            mix(static_cast<double>(graphic.size));
+            mix(graphic.rotation);
+        }
+    }
+    for (const Net& net : board.nets) words(net.name);
+    words(Appearance::font(12).family().toStdString());
     for (const FootprintGraphic& graphic : board.drawings) {
+        if (graphic.kind == FootprintGraphic::Kind::Text) {
+            words(graphic.text);
+            mix(static_cast<double>(graphic.size));
+            mix(graphic.rotation);
+        }
         mix(static_cast<double>(graphic.kind));
         mix(static_cast<double>(graphic.layer));
         mix(graphic.back ? 1 : 0);
@@ -3951,16 +3988,25 @@ BoardView::BaseJob BoardView::baseJob() const {
 }
 
 // The picture of the board as `job` sees it: the board, the grid over it, then the copper and the drawings.
-QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter&)>& under, const std::function<void(QPainter&)>& over) {
-    QImage image(QSize(qRound(job.size.width() * job.ratio), qRound(job.size.height() * job.ratio)), QImage::Format_ARGB32_Premultiplied);
+QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter&, const QRectF&)>& under, const std::function<void(QPainter&, const QRectF&)>& over,
+                           const std::vector<Label>& labels, bool bands) {
+    QImage image(QSize(qRound(job.size.width() * job.ratio), qRound(job.size.height() * job.ratio)), QImage::Format_RGB32);
     image.setDevicePixelRatio(job.ratio);
-    QPainter base(&image);
-    base.fillRect(QRectF(QPointF(0, 0), QSizeF(job.size)), job.canvas);
+    const auto place = [&job](QPointF p) {
+        return QPointF((p.x() - job.centreX) * job.scale * job.side + job.size.width() / 2.0, job.size.height() / 2.0 - (p.y() - job.centreY) * job.scale);
+    };
+    const auto draw = [&](QPainter& base, const QRectF& band) {
+    base.fillRect(band, job.canvas);
     base.setRenderHint(QPainter::Antialiasing);
+    base.save();
     base.translate(job.size.width() / 2.0, job.size.height() / 2.0);
     base.scale(job.scale * job.side, -job.scale);
     base.translate(-job.centreX, -job.centreY);
-    under(base);
+    // What the band shows, in millimetres (Y up), with a margin: nothing else is drawn.
+    const double top = job.centreY + (job.size.height() / 2.0 - band.top()) / job.scale, bottom = job.centreY + (job.size.height() / 2.0 - band.bottom()) / job.scale;
+    const double edge = 2 / job.scale;
+    const QRectF seen(QPointF(job.centreX - job.size.width() / 2.0 / job.scale - edge, bottom - edge), QPointF(job.centreX + job.size.width() / 2.0 / job.scale + edge, top + edge));
+    under(base, seen);
     // The grid: dots, thinned out until they stand far enough apart to be of use.
     if (job.grid > 0) {
         double step = job.grid;
@@ -3976,7 +4022,7 @@ QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter
         pen.setCapStyle(Qt::RoundCap);
         base.setPen(pen);
         const double left = job.centreX - job.size.width() / 2.0 / job.scale, right = job.centreX + job.size.width() / 2.0 / job.scale;
-        const double low = job.centreY - job.size.height() / 2.0 / job.scale, high = job.centreY + job.size.height() / 2.0 / job.scale;
+        const double low = bottom, high = top;
         // Through the grid origin of the board.
         const double ox = job.origin.x(), oy = job.origin.y();
         QVector<QPointF> points;
@@ -3998,8 +4044,138 @@ QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter
         base.drawLine(job.origin - QPointF(r * 1.6, 0), job.origin + QPointF(r * 1.6, 0));
         base.drawLine(job.origin - QPointF(0, r * 1.6), job.origin + QPointF(0, r * 1.6));
     }
-    over(base);
+    over(base, seen);
+    base.restore();
+    drawLabels(base, labels, job.scale, place, band);
+    };
+    if (bands) {
+        DrawingList::inBands(image, draw);
+    } else {
+        QPainter base(&image);
+        draw(base, QRectF(QPointF(0, 0), QSizeF(job.size)));
+    }
     return image;
+}
+
+QImage BoardView::drawBase(const BaseJob& job) {
+    const double pixel = 1 / (job.scale * job.ratio);
+    return drawBase(job, [&](QPainter& p, const QRectF& seen) { job.drawing->under.play(p, seen, pixel); },
+                    [&](QPainter& p, const QRectF& seen) { job.drawing->over.play(p, seen, pixel); }, job.drawing->labels, true);
+}
+
+std::vector<BoardView::Label> BoardView::boardLabels(const Board& board, const std::vector<PlacedGraphic>& drawings, const std::vector<char>* only) const {
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const auto wanted = [&](int footprint) {
+        return !only || (footprint >= 0 && footprint < static_cast<int>(only->size()) && (*only)[static_cast<std::size_t>(footprint)]);
+    };
+    std::vector<Label> labels;
+    // The pads say what they are: their number and the net they belong to, once they are large enough to read.
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        if (!wanted(static_cast<int>(f))) continue;
+        const Footprint& footprint = board.footprints[f];
+        for (const Pad& pad : footprint.pads) {
+            if (pad.drill == 0 && !layerVisible(footprint.side == Side::Back ? board.copperLayers - 1 : 0)) continue;
+            const Shape shape = padShape(footprint, pad);
+            const Vec2 low = shape.min(), high = shape.max();
+            Label label;
+            label.kind = Label::Kind::Pad;
+            label.at = QPointF((low.x + high.x) / 2e6, (low.y + high.y) / 2e6);
+            label.width = (high.x - low.x) / 1e6;
+            label.height = (high.y - low.y) / 1e6;
+            label.words = QString::fromStdString(pad.name);
+            if (pad.net > 0 && pad.net < static_cast<int>(board.nets.size())) label.net = QString::fromStdString(board.nets[static_cast<std::size_t>(pad.net)].name);
+            if (label.words.isEmpty() && label.net.isEmpty()) continue;
+            label.colour = pad.drill > 0 ? QColor(255, 255, 255, 235) : QColor(0x10, 0x14, 0x1c, 230);  // over a hole: light
+            labels.push_back(std::move(label));
+        }
+    }
+    // Texts of the footprints: reference, value and notes, at their own size.
+    for (const PlacedGraphic& placed : drawings) {
+        const FootprintGraphic& g = *placed.graphic;
+        if (g.kind != FootprintGraphic::Kind::Text || placed.text.empty() || !graphicVisible(placed) || (only && !wanted(placed.footprint))) continue;
+        Label label;
+        label.at = mm(placed.points[0]);
+        label.words = QString::fromStdString(placed.text);
+        label.height = toMm(g.size);
+        label.angle = placed.rotation;
+        label.colour = Appearance::colour(g.layer == DrawLayer::Silkscreen ? (placed.back ? style.silkBack : style.silk)
+                                          : g.layer == DrawLayer::Fabrication ? style.fab : style.drawing);
+        labels.push_back(std::move(label));
+    }
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        if (!wanted(static_cast<int>(f)) || hasSilkReference(board.footprints[f])) continue;  // the footprint writes its reference itself
+        const QRectF box = padBox(board.footprints[f]);
+        Label label;
+        label.kind = Label::Kind::Reference;
+        label.at = QPointF((box.left() + box.right()) / 2e6, box.bottom() / 1e6);
+        label.words = QString::fromStdString(board.footprints[f].reference);
+        label.colour = Appearance::colour(style.boardText);
+        labels.push_back(std::move(label));
+    }
+    return labels;
+}
+
+void BoardView::drawLabels(QPainter& painter, const std::vector<Label>& labels, double scale, const std::function<QPointF(QPointF)>& place, const QRectF& seen) {
+    painter.setBrush(Qt::NoBrush);
+    for (const Label& label : labels) {
+        const QPointF at = place(label.at);
+        if (label.kind == Label::Kind::Pad) {
+            const double w = label.width * scale, h = label.height * scale;
+            const bool upright = h > w * 1.3;
+            const double along = upright ? h : w, across = upright ? w : h;
+            if (across < 11 || along < 16 || !seen.intersects(QRectF(at.x() - w / 2, at.y() - h / 2, w, h))) continue;
+            painter.save();
+            painter.translate(at);
+            if (upright) painter.rotate(-90);
+            painter.setPen(label.colour);
+            const auto write = [&](const QString& words, const QRectF& room) {
+                if (words.isEmpty()) return;
+                // As large as fits: by the height of the room and by the length of the words.
+                const double size = std::min(room.height() * 0.8, room.width() / (0.62 * static_cast<double>(words.size())));
+                if (size < 5) return;
+                painter.setFont(Appearance::font(static_cast<int>(std::min(size, 28.0))));
+                painter.drawText(room, Qt::AlignCenter, words);
+            };
+            if (label.net.isEmpty()) {
+                write(label.words, QRectF(-along / 2 + 1, -across / 2, along - 2, across));
+            } else {
+                write(label.words, QRectF(-along / 2 + 1, -across / 2, along - 2, across * 0.45));
+                write(label.net, QRectF(-along / 2 + 1, -across * 0.08, along - 2, across * 0.55));
+            }
+            painter.restore();
+        } else if (label.kind == Label::Kind::Text) {
+            const double pixels = label.height * scale;
+            if (pixels < 5) continue;  // too small to read
+            const double reach = pixels * (0.5 * static_cast<double>(label.words.size()) + 1.5);
+            if (!seen.intersects(QRectF(at.x() - reach, at.y() - reach, 2 * reach, 2 * reach))) continue;
+            painter.save();
+            painter.setPen(label.colour);
+            painter.translate(at);
+            painter.rotate(-label.angle);
+            // Large letters are filled outlines: a font of every size the zoom passes through is dear to make.
+            if (pixels > 48) {
+                const QFont font = Appearance::font(48);
+                QPainterPath path;
+                path.addText(QPointF(0, 0), font, label.words);
+                const QFontMetricsF metrics(font);
+                const double k = std::floor(pixels) / 48;
+                painter.scale(k, k);
+                painter.translate(-metrics.horizontalAdvance(label.words) / 2, (metrics.ascent() - metrics.descent()) / 2);
+                painter.fillPath(path, label.colour);
+            } else {
+                painter.setFont(Appearance::font(static_cast<int>(pixels)));
+                painter.drawText(QRectF(-500, -pixels, 1000, 2 * pixels), Qt::AlignCenter, label.words);
+            }
+            painter.restore();
+        } else if (scale > 6) {
+            const QFont font = Appearance::font(static_cast<int>(std::clamp(scale * 0.9, 9.0, 16.0)));
+            const QRectF room(at.x() - 100, at.y() - font.pixelSize() - 6, 200, font.pixelSize() + 4);
+            if (!seen.intersects(room)) continue;
+            painter.setPen(label.colour);
+            painter.setFont(font);
+            painter.drawText(room, Qt::AlignHCenter | Qt::AlignBottom, label.words);
+        }
+    }
 }
 
 // Draws the kept picture of the view as it is now by another thread; it takes the place of the stretched one
@@ -4012,8 +4188,8 @@ void BoardView::drawBaseLater() {
     const std::size_t key = m_baseKey;
     const bool flipped = m_flipped;
     QPointer<BoardView> self(this);
-    QThreadPool::globalInstance()->start([job, key, flipped, self] {
-        QImage image = drawBase(job, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->under); }, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->over); });
+    DrawingList::inBackground([job, key, flipped, self] {
+        QImage image = drawBase(job);
         QMetaObject::invokeMethod(qApp, [image = std::move(image), job, key, flipped, self]() mutable {
             if (!self) return;
             self->m_baseBusy = false;
@@ -4024,7 +4200,11 @@ void BoardView::drawBaseLater() {
                 self->m_baseCentreY = job.centreY;
                 self->m_baseFlipped = flipped;
             }
-            self->update();   // when the view has moved on, the next picture is begun from paintEvent
+            // When the view has moved on, the next picture is begun from paintEvent. The board is not looked at for it;
+            // the picture after the rest does that, so that a change made meanwhile is never missed.
+            self->m_viewMoved = true;
+            self->m_sharpen.start();
+            self->update();
         }, Qt::QueuedConnection);
     });
 }
@@ -4033,8 +4213,7 @@ void BoardView::drawBaseLater() {
 // out or panned, it fills what the kept picture of the window does not reach.
 void BoardView::drawOverviewLater() {
     if (m_overviewBusy || !m_boardDrawing) return;
-    QRectF box = m_boardDrawing->under.boundingRect().isEmpty() ? QRectF(m_boardDrawing->over.boundingRect())
-                                                                : QRectF(m_boardDrawing->under.boundingRect()).united(m_boardDrawing->over.boundingRect());
+    QRectF box = m_boardDrawing->under.isEmpty() ? m_boardDrawing->over.bounds() : m_boardDrawing->under.bounds().united(m_boardDrawing->over.bounds());
     if (box.isEmpty()) return;
     box.adjust(-box.width() * 0.5, -box.height() * 0.5, box.width() * 0.5, box.height() * 0.5);   // the empty room around it too
     BaseJob job = baseJob();
@@ -4047,8 +4226,8 @@ void BoardView::drawOverviewLater() {
     const std::size_t key = m_boardDrawingKey;
     const bool flipped = m_flipped;
     QPointer<BoardView> self(this);
-    QThreadPool::globalInstance()->start([job, key, flipped, self] {
-        QImage image = drawBase(job, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->under); }, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->over); });
+    DrawingList::inBackground([job, key, flipped, self] {
+        QImage image = drawBase(job);
         QMetaObject::invokeMethod(qApp, [image = std::move(image), job, key, flipped, self]() mutable {
             if (!self) return;
             self->m_overviewBusy = false;
@@ -4107,9 +4286,14 @@ void BoardView::paintEvent(QPaintEvent*) {
     // What changes seldom - the board, the grid, the copper and the drawings of the footprints - is drawn
     // into a picture kept while none of it changes; moving the mouse, picking and drawing a track then only
     // draw what lies on top of it.
-    const std::vector<CopperItem> copper = collectCopper(board);
     // While parts are dragged, the picture is of the board without them, and they are drawn over it.
     const bool dragging = m_dragging && m_dragMoved && m_selection.kind == Selection::Kind::Footprint && !m_group.empty();
+    // The view glides or is pushed along: the board is as it was in the picture before, so nothing of it is gone
+    // through again. The picture that follows when the view rests looks at everything.
+    const bool moving = m_viewMoved && !dragging && !m_base.isNull() && m_baseKey != 0 && m_copperPicture.key != 0 && m_highlightedNet == m_copperPicture.highlighted && smoothZoom() &&
+                        m_boardDrawing && m_boardDrawingKey == m_baseKey && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
+    m_viewMoved = false;
+    const std::vector<CopperItem> copper = moving ? std::vector<CopperItem>{} : collectCopper(board, false);
     if (!dragging) {
         m_still = DragStill{};
     } else if (!m_still.valid) {
@@ -4119,7 +4303,8 @@ void BoardView::paintEvent(QPaintEvent*) {
     const std::vector<CopperItem>& keptCopper = dragging ? m_still.copper : copper;
     const qreal ratio = devicePixelRatioF();
     const QSize pixels(qRound(width() * ratio), qRound(height() * ratio));
-    const std::size_t baseKey = baseDrawingKey(kept, keptCopper) ^ (dragging ? 0x9e3779b97f4a7c15ull : 0);
+    const std::size_t copperNow = dragging ? m_still.copperKey : moving ? 0 : copperKey(copper, board);
+    const std::size_t baseKey = moving ? m_baseKey : baseDrawingKey(kept, copperNow) ^ (dragging ? 0x9e3779b97f4a7c15ull : 0);
     const bool sameView = m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY && m_baseFlipped == m_flipped;
     const bool sameContent = baseKey == m_baseKey && m_base.size() == pixels && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
     // While the view is panned or zoomed, the kept picture is moved and stretched with it; it is drawn anew
@@ -4129,7 +4314,7 @@ void BoardView::paintEvent(QPaintEvent*) {
     const bool stretched = sameContent && !sameView && (m_fast || later);
     const bool rebuild = !sameContent || (!sameView && !stretched);
 
-    const CopperPicture& picture = dragging ? copperPicture(kept, keptCopper, m_still.picture, false) : copperPicture(keptCopper);
+    const CopperPicture& picture = dragging ? copperPicture(kept, copperNow, m_still.picture, false) : moving ? m_copperPicture : copperPicture(copperNow);
     // Back to front, the active layer last so it lies on top.
     std::vector<int> order;
     for (int layer = kept.copperLayers - 1; layer >= 0; --layer) {
@@ -4141,14 +4326,13 @@ void BoardView::paintEvent(QPaintEvent*) {
         order.push_back(m_activeLayer);
     }
     // Silkscreen, fabrication outlines and courtyards of the footprints.
-    const std::vector<PlacedGraphic> drawings = placedGraphics(board);
+    const bool record = smoothZoom() && !dragging && stretched && (!m_boardDrawing || m_boardDrawingKey != baseKey);
+    const std::vector<PlacedGraphic> drawings = rebuild || record || dragging ? placedGraphics(board) : std::vector<PlacedGraphic>{};
     const std::vector<PlacedGraphic> keptDrawings = dragging ? placedGraphics(kept) : std::vector<PlacedGraphic>{};
     if (rebuild) {
-        // What the window shows, in millimetres (Y up), with a margin: nothing else is drawn.
-        const QRectF seen(QPointF(m_centreX - width() / 2.0 / m_scale - 1, m_centreY - height() / 2.0 / m_scale - 1),
-                          QPointF(m_centreX + width() / 2.0 / m_scale + 1, m_centreY + height() / 2.0 / m_scale + 1));
-        m_base = drawBase(baseJob(), [&](QPainter& p) { drawBoardUnder(p, kept); },
-                          [&](QPainter& p) { drawBoardOver(p, kept, keptCopper, picture, order, dragging ? keptDrawings : drawings, seen); });
+        m_base = drawBase(baseJob(), [&](QPainter& p, const QRectF&) { drawBoardUnder(p, kept); },
+                          [&](QPainter& p, const QRectF& seen) { drawBoardOver(p, kept, keptCopper, picture, order, dragging ? keptDrawings : drawings, seen); },
+                          boardLabels(kept, dragging ? keptDrawings : drawings), false);
         m_baseKey = baseKey;
         m_baseScale = m_scale;
         m_baseCentreX = m_centreX;
@@ -4158,19 +4342,15 @@ void BoardView::paintEvent(QPaintEvent*) {
     // For the pictures drawn by another thread: what lies on the board, written down once while it stays the same.
     // Made when the view begins to move, not on every change of the board.
     const bool wanted = smoothZoom() && !dragging && stretched;
-    if (wanted && (!m_boardDrawing || m_boardDrawingKey != baseKey)) {
+    if (record) {
         auto drawing = std::make_shared<BoardDrawing>();
-        {
-            QPainter under(&drawing->under), over(&drawing->over);
-            under.setRenderHint(QPainter::Antialiasing);
-            over.setRenderHint(QPainter::Antialiasing);
-            drawBoardUnder(under, kept);
-            drawBoardOver(over, kept, keptCopper, picture, order, drawings, QRectF());
-        }
+        drawing->under = DrawingList::record([&](QPainter& p) { drawBoardUnder(p, kept); });
+        drawing->over = DrawingList::record([&](QPainter& p) { drawBoardOver(p, kept, keptCopper, picture, order, drawings, QRectF()); });
+        drawing->labels = boardLabels(kept, drawings);
         m_boardDrawing = std::move(drawing);
         m_boardDrawingKey = baseKey;
     }
-    if (wanted && stretched && !m_fast) drawBaseLater();
+    if (wanted) drawBaseLater();   // while the view still glides too: one picture after another
     if (wanted && m_overviewKey != baseKey) drawOverviewLater();
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
@@ -4186,8 +4366,12 @@ void BoardView::paintEvent(QPaintEvent*) {
     if (stretched) {
         // Where the board was in the kept picture, to where it is now; around it, what the picture of the whole
         // board shows, so that zooming out does not show empty edges.
-        painter.fillRect(rect(), canvas);
-        if (!m_overview.isNull() && m_overviewKey == m_baseKey && m_overviewFlipped == m_flipped) {
+        const double k = m_scale / m_baseScale;
+        const QPointF middle(width() / 2.0 + (m_baseCentreX - m_centreX) * m_scale * side(), height() / 2.0 - (m_baseCentreY - m_centreY) * m_scale);
+        const bool covers = QRectF(middle.x() - width() / 2.0 * k, middle.y() - height() / 2.0 * k, width() * k, height() * k).contains(QRectF(rect()));
+        if (!covers) painter.fillRect(rect(), canvas);
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        if (!covers && !m_overview.isNull() && m_overviewKey == m_baseKey && m_overviewFlipped == m_flipped) {
             painter.save();
             const double o = m_scale / m_overviewScale;
             painter.translate(width() / 2.0 + (m_overviewCentreX - m_centreX) * m_scale * side(), height() / 2.0 - (m_overviewCentreY - m_centreY) * m_scale);
@@ -4196,12 +4380,12 @@ void BoardView::paintEvent(QPaintEvent*) {
             painter.drawImage(QPointF(0, 0), m_overview);
             painter.restore();
         }
-        const double k = m_scale / m_baseScale;
-        painter.translate(width() / 2.0 + (m_baseCentreX - m_centreX) * m_scale * side(), height() / 2.0 - (m_baseCentreY - m_centreY) * m_scale);
+        painter.translate(middle);
         painter.scale(k, k);
         painter.translate(-width() / 2.0, -height() / 2.0);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
     }
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.drawImage(QPointF(0, 0), m_base);
     painter.restore();
     if (dragging) {
@@ -4607,74 +4791,15 @@ void BoardView::paintEvent(QPaintEvent*) {
     }
     painter.restore();
 
-    // The pads say what they are: their number and the net they belong to, once they are large enough to read.
-    for (const Footprint& footprint : board.footprints) {
-        for (const Pad& pad : footprint.pads) {
-            const Shape shape = padShape(footprint, pad);
-            const double w = (shape.max().x - shape.min().x) / 1e6 * m_scale, h = (shape.max().y - shape.min().y) / 1e6 * m_scale;
-            const bool upright = h > w * 1.3;
-            const double along = upright ? h : w, across = upright ? w : h;
-            if (across < 11 || along < 16) continue;
-            if (pad.drill == 0 && !layerVisible(footprint.side == Side::Back ? board.copperLayers - 1 : 0)) continue;
-            const QString number = QString::fromStdString(pad.name);
-            const QString net = pad.net > 0 && pad.net < static_cast<int>(board.nets.size()) ? QString::fromStdString(board.nets[pad.net].name) : QString();
-            const QPointF centre = toScreen({static_cast<Coord>((shape.min().x + shape.max().x) / 2), static_cast<Coord>((shape.min().y + shape.max().y) / 2)});
-            painter.save();
-            painter.translate(centre);
-            if (upright) painter.rotate(-90);
-            const auto write = [&](const QString& words, QRectF room, QColor colour) {
-                if (words.isEmpty()) return;
-                // As large as fits: by the height of the room and by the length of the words.
-                const double size = std::min(room.height() * 0.8, room.width() / (0.62 * words.size()));
-                if (size < 5) return;
-                QFont font = Appearance::font(10);
-                font.setPixelSize(static_cast<int>(std::min(size, 28.0)));
-                painter.setFont(font);
-                painter.setPen(colour);
-                painter.drawText(room, Qt::AlignCenter, words);
-            };
-            const QColor ink = pad.drill > 0 ? QColor(255, 255, 255, 235) : QColor(0x10, 0x14, 0x1c, 230);  // over a hole: light
-            if (net.isEmpty()) {
-                write(number, QRectF(-along / 2 + 1, -across / 2, along - 2, across), ink);
-            } else {
-                write(number, QRectF(-along / 2 + 1, -across / 2, along - 2, across * 0.45), ink);
-                write(net, QRectF(-along / 2 + 1, -across * 0.08, along - 2, across * 0.55), ink);
-            }
-            painter.restore();
+    // The texts of the parts being dragged: those of the rest are in the kept picture. And of the parts picked: the
+    // light laid over them would dim the ones in the picture.
+    if (m_selection.kind == Selection::Kind::Footprint && !m_group.empty()) {
+        std::vector<char> picked(board.footprints.size(), 0);
+        for (int f : m_group) {
+            if (f >= 0 && f < static_cast<int>(picked.size())) picked[static_cast<std::size_t>(f)] = 1;
         }
-    }
-
-    // Texts and marks are drawn in pixels, so they keep their size.
-    painter.setPen(Appearance::colour(style.boardText));
-    const QFont font = Appearance::font(static_cast<int>(std::clamp(m_scale * 0.9, 9.0, 16.0)));
-    painter.setFont(font);
-    // Texts of the footprints: reference, value and notes, at their own size.
-    for (const PlacedGraphic& placed : drawings) {
-        const FootprintGraphic& g = *placed.graphic;
-        if (g.kind != FootprintGraphic::Kind::Text || placed.text.empty() || !graphicVisible(placed)) continue;
-        const double pixels = toMm(g.size) * m_scale;
-        if (pixels < 5) continue;  // too small to read
-        QColor colour = Appearance::colour(g.layer == DrawLayer::Silkscreen ? (placed.back ? style.silkBack : style.silk)
-                                           : g.layer == DrawLayer::Fabrication ? style.fab : style.drawing);
-        QFont textFont = Appearance::font(static_cast<int>(pixels));
-        painter.save();
-        painter.setPen(colour);
-        painter.setFont(textFont);
-        painter.translate(toScreen(placed.points[0]));
-        painter.rotate(-placed.rotation);
-        painter.drawText(QRectF(-500, -pixels, 1000, 2 * pixels), Qt::AlignCenter, QString::fromStdString(placed.text));
-        painter.restore();
-    }
-    painter.setPen(Appearance::colour(style.boardText));
-    painter.setFont(font);
-    if (m_scale > 6) {
-        for (const Footprint& footprint : board.footprints) {
-            if (hasSilkReference(footprint)) continue;  // the footprint writes its reference itself
-            const QRectF box = padBox(footprint);
-            const QPointF top = toScreen({static_cast<Coord>((box.left() + box.right()) / 2), static_cast<Coord>(box.bottom())});
-            painter.drawText(QRectF(top.x() - 100, top.y() - font.pixelSize() - 6, 200, font.pixelSize() + 4),
-                             Qt::AlignHCenter | Qt::AlignBottom, QString::fromStdString(footprint.reference));
-        }
+        drawLabels(painter, boardLabels(board, dragging ? drawings : placedGraphics(board), &picked), m_scale,
+                   [this](QPointF p) { return QPointF((p.x() - m_centreX) * m_scale * side() + width() / 2.0, height() / 2.0 - (p.y() - m_centreY) * m_scale); }, QRectF(rect()));
     }
     QPen ring(QColor(0xff, 0x45, 0x45), 2);
     painter.setPen(ring);
