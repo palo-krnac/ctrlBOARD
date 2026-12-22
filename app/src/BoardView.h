@@ -13,6 +13,7 @@
 #include <QImage>
 #include <QPicture>
 #include <memory>
+#include <optional>
 #include <functional>
 #include <memory>
 #include <QPainterPath>
@@ -60,6 +61,13 @@ public:
     bool completeRoute();
     // The next wider (1) or narrower (-1) width for the track being drawn. False when none is.
     bool nextWidth(int direction);
+    // H while drawing: the track (or the bundle) runs beside a track or the board's edge near the mouse, round its
+    // corners and arcs (Allegro's contour hug).
+    bool switchHug();
+    bool hugging() const { return m_hug; }
+    // M while several are drawn: their nets are made equally long where they end.
+    bool switchBundleMatch();
+    bool isScribbling() const { return m_scribbling; }   // the way is being drawn with the button held
     void routingChanged();   // pushing or walking around was switched: what is shown is worked out again
     ctrlboard::core::Coord routeWidthNow() const;
     // When a net is drawn anew the old way goes, as in Altium and KiCad.
@@ -466,6 +474,18 @@ private:
     ctrlboard::core::Point m_routeStart;         // where this track began
     int m_routeStartLayer = 0;
     bool m_removeOldWay = true;
+    bool m_hug = false;
+    bool m_bundleMatch = false;
+    mutable bool m_routeHugged = false;                          // routePath followed something
+    mutable std::vector<ctrlboard::core::Coord> m_routeBows;     // of each piece routePath gave; empty: all straight
+    std::vector<ctrlboard::core::Point> routeLine(const std::vector<ctrlboard::core::Point>& path) const;   // with its arcs in short pieces
+    // The way drawn freely with the button held (Allegro's scribble), laid when it is let go.
+    bool m_scribblePressed = false, m_scribbling = false;
+    std::vector<ctrlboard::core::Point> m_scribble;
+    std::optional<ctrlboard::route::HandWay> m_routeGiven;       // what routePath gives, whatever the cursor
+    void scribbleDone();
+    ctrlboard::route::HandOptions routeOptions(const RouteTarget& target) const;
+    bool bundleEvened(ctrlboard::core::Point cursor);            // the last stroke of the bundle laid with equal lengths
     bool m_routeFactsShown = true;
     // Several tracks at once.
     struct BundleStep {

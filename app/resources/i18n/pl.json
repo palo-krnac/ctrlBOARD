@@ -1864,5 +1864,17 @@
  "Take Off the Old Way When a Net Is Drawn Anew": "Usuwaj starą drogę, gdy sieć jest rysowana na nowo",
  "Show Length and Width at the Mouse": "Pokazuj długość i szerokość przy myszy",
  "Narrower Track": "Węższa ścieżka",
- "Route Several Tracks at Once": "Prowadź wiele ścieżek naraz"
+ "Route Several Tracks at Once": "Prowadź wiele ścieżek naraz",
+ "The track runs beside the track or the board edge that is near the mouse, round its corners and arcs. H switches it off.": "Ścieżka biegnie wzdłuż ścieżki lub krawędzi płytki blisko myszy, także wokół jej narożników i łuków. H to wyłącza.",
+ "The track goes to the mouse again.": "Ścieżka znów podąża za myszą.",
+ "Laid as far as the rules let it: something is in the way further on.": "Poprowadzono, dokąd pozwoliły reguły: dalej coś jest na drodze.",
+ "%1 tracks: click each corner, a click on a pad of the target ends them all. V changes the side with vias, B and Shift+B the spacing, M makes them equally long, H runs them beside another track, F finishes, Backspace takes a corner back, Esc ends.": "Ścieżek: %1. Klikaj narożniki, kliknięcie pada celu kończy wszystkie. V zmienia stronę przelotkami, B i Shift+B odstęp, M wyrównuje ich długości, H prowadzi je wzdłuż innej ścieżki, F kończy samo, Backspace cofa narożnik, Esc kończy.",
+ "Where the tracks end their nets are made equally long: the shorter ones are folded, and all run far enough apart for it. M switches it off.": "Na końcu sieci ścieżek są wyrównywane do jednej długości: krótsze są składane w meandry, a wszystkie biegną dość daleko od siebie. M to wyłącza.",
+ "The tracks keep the lengths they have.": "Ścieżki zachowują swoje długości.",
+ "Laid, and all %1 nets made equally long.": "Poprowadzono, wszystkie sieci (%1) mają jednakową długość.",
+ "Laid; %1 of %2 nets have no room to be made as long as the longest.": "Poprowadzono; %1 z %2 sieci nie ma miejsca na wydłużenie do najdłuższej.",
+ "Let go to lay it along the line drawn": "Puść przycisk, a ścieżka ułoży się wzdłuż narysowanej linii",
+ "Beside what is near the mouse": "Wzdłuż tego, co jest blisko myszy",
+ "Made equally long where they end": "Na końcu wyrównane długości",
+ "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ zmienia, który odcinek jest pierwszy, V stawia przelotkę pod myszą, F kończy ścieżkę, W ją poszerza, H prowadzi ją wzdłuż innej, Ctrl zwalnia siatkę. Z wciśniętym przyciskiem drogę rysuje się odręcznie."
 }

@@ -15,6 +15,7 @@
 
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/route/Follow.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/Walk.h"
@@ -1342,7 +1343,39 @@ bool BoardView::switchPosture() {
 
 std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
     const Board& board = m_session.board;
+    m_routeBows.clear();
+    m_routeHugged = false;
+    if (m_routeGiven) {
+        m_routeWidths = m_routeGiven->widths;
+        m_shoveValid = false;
+        if (blocked) *blocked = !m_routeGiven->clear;
+        return m_routeGiven->points;
+    }
     const RouteTarget target = routeTarget(cursor);
+    if (m_hug && !target.landing) {
+        ctrlboard::route::FollowWay beside = ctrlboard::route::followWay(board, m_routeNet, m_activeLayer, m_routeLast, cursor, m_routeWidth, m_routeBefore, std::max(pixelsToNm(40), 1.5e6));
+        if (beside.found && beside.clear) {
+            m_routeHugged = true;
+            m_routeWidths.assign(beside.bows.size(), 0);
+            m_routeBows = std::move(beside.bows);
+            m_shoveValid = false;
+            if (blocked) *blocked = false;
+            return beside.points;
+        }
+    }
+    ctrlboard::route::HandWay way = ctrlboard::route::handWay(board, m_routeNet, m_activeLayer, m_routeLast, target.point, routeOptions(target));
+    m_routeWidths = way.widths;
+    m_shoveValid = way.pushed;
+    if (way.pushed) {
+        m_shoved = std::move(way.tracks);
+        m_shovedVias = std::move(way.vias);
+    }
+    if (blocked) *blocked = !way.clear;
+    return way.points;
+}
+
+ctrlboard::route::HandOptions BoardView::routeOptions(const RouteTarget& target) const {
+    const Board& board = m_session.board;
     ctrlboard::route::HandOptions options;
     options.posture = m_posture;
     options.fixed = m_postureFixed;
@@ -1363,15 +1396,7 @@ std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
         options.endAxis = longAxis(footprint, footprint.pads[static_cast<std::size_t>(target.pad)], &options.endHalf);
         options.padAtEnd = true;
     }
-    ctrlboard::route::HandWay way = ctrlboard::route::handWay(board, m_routeNet, m_activeLayer, m_routeLast, target.point, options);
-    m_routeWidths = way.widths;
-    m_shoveValid = way.pushed;
-    if (way.pushed) {
-        m_shoved = std::move(way.tracks);
-        m_shovedVias = std::move(way.vias);
-    }
-    if (blocked) *blocked = !way.clear;
-    return way.points;
+    return options;
 }
 
 // ---- mouse and keys -----------------------------------------------------------
@@ -1408,6 +1433,10 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         m_cursor = point;
         routeClick(point);
         m_routeMoved = false;
+        // Held and moved on, the way is drawn freely from here.
+        m_scribblePressed = m_routing;
+        m_scribbling = false;
+        m_scribble = {point};
         return;
     }
     if (m_tool == Tool::Pair) {
@@ -1749,6 +1778,19 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
     }
     if (m_routing) {
         m_routeMoved = true;
+        if (m_scribblePressed && (event->buttons() & Qt::LeftButton)) {
+            m_scribble.push_back(m_cursor);
+            const Point first = m_scribble.front();
+            if (!m_scribbling && std::hypot(static_cast<double>(m_cursor.x - first.x), static_cast<double>(m_cursor.y - first.y)) > pixelsToNm(25)) m_scribbling = true;
+            if (m_scribbling) {
+                m_routePreview = {m_routeLast, m_routeLast};
+                m_routeWidths = {0};
+                m_routeBows.clear();
+                m_routeBlocked = false;
+                update();
+                return;
+            }
+        }
         routePosture(m_cursor, m_routeLast);
         m_routePreview = routePath(m_cursor, &m_routeBlocked);
         update();
@@ -1770,6 +1812,13 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::LeftButton) {
         m_orbiting = false;
+    }
+    if (event->button() == Qt::LeftButton && m_scribblePressed) {
+        m_scribblePressed = false;
+        if (m_scribbling) {
+            scribbleDone();
+            return;
+        }
     }
     if (event->button() == Qt::LeftButton && m_bundleBand) {
         m_bandTo = event->pos();
@@ -2169,6 +2218,11 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         return;
     }
     if (event->key() == Qt::Key_F && event->modifiers() == Qt::NoModifier && completeRoute()) return;
+    if (event->key() == Qt::Key_H && event->modifiers() == Qt::NoModifier && (m_routing || m_bundling)) {
+        switchHug();
+        return;
+    }
+    if (event->key() == Qt::Key_M && event->modifiers() == Qt::NoModifier && switchBundleMatch()) return;
     if (event->key() == Qt::Key_W && nextWidth(event->modifiers().testFlag(Qt::ShiftModifier) ? -1 : 1)) return;
     if (event->key() == Qt::Key_Escape && m_floating) {
         endFloating(false);
@@ -2200,6 +2254,9 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
             pairFinish();
         } else if (m_tool == Tool::Bundle && !m_bundleLanes.empty()) {
             bundleFinish();
+        } else if (m_routing && m_scribbling) {
+            m_scribbling = m_scribblePressed = false;   // only the line drawn by hand is given up
+            update();
         } else if (m_routing) {
             routeFinish();
         } else if (m_tool != Tool::Select) {
@@ -2794,7 +2851,7 @@ void BoardView::routeClick(Point cursor) {
             if (track.width != board.trackWidthOn(m_routeNet, m_activeLayer) && track.width != board.rules.neckWidthUsed()) m_routeWidth = track.width;
         }
         setHighlightedNet(m_routeNet);
-        emit hint(tr("/ switches which piece comes first, V sets a via under the mouse, Ctrl leaves the grid, Backspace takes the last piece back."));
+        emit hint(tr("/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely."));
         return;
     }
     // A click on a pad of no net brings that pad into the net of the track, and the track ends there.
@@ -2826,7 +2883,8 @@ void BoardView::routeClick(Point cursor) {
         m_routeChanged = true;
     }
     m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer, m_routeBefore});
-    const std::vector<Coord> widths = m_routeWidths;   // as routePath has just said
+    const std::vector<Coord> widths = m_routeWidths, bows = m_routeBows;   // as routePath has just said
+    const std::vector<Point> drawn = routeLine(path);
     if (m_shoveValid) {
         board.tracks = m_shoved;   // the tracks in the way, pushed aside
         board.vias = m_shovedVias; // and the vias, stepped aside
@@ -2834,7 +2892,11 @@ void BoardView::routeClick(Point cursor) {
     }
     for (std::size_t i = 1; i < path.size(); ++i) {
         if (!(path[i - 1] == path[i])) {
-            if (i <= widths.size() && widths[i - 1] > 0) {
+            if (i <= bows.size() && bows[i - 1] != 0) {
+                Track arc{m_routeNet, m_activeLayer, path[i - 1], path[i], routeWidthNow()};
+                arc.bow = bows[i - 1];
+                board.tracks.push_back(arc);
+            } else if (i <= widths.size() && widths[i - 1] > 0) {
                 // Narrowed beside a pad, between neighbours too close for its width.
                 board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], widths[i - 1]});
             } else {
@@ -2856,9 +2918,9 @@ void BoardView::routeClick(Point cursor) {
         const Coord width = routeWidthNow();
         ctrlboard::route::roundCorners(board, touching, m_arcRadius > 0 ? m_arcRadius : std::max<Coord>(3 * width, fromMm(0.5)));
     }
-    for (std::size_t i = path.size() - 1; i > 0; --i) {
-        if (path[i - 1] == path[i]) continue;
-        const double x = static_cast<double>(path[i].x - path[i - 1].x), y = static_cast<double>(path[i].y - path[i - 1].y), l = std::hypot(x, y);
+    for (std::size_t i = drawn.size() - 1; i > 0; --i) {
+        if (drawn[i - 1] == drawn[i]) continue;
+        const double x = static_cast<double>(drawn[i].x - drawn[i - 1].x), y = static_cast<double>(drawn[i].y - drawn[i - 1].y), l = std::hypot(x, y);
         m_routeBefore = {x / l, y / l};
         break;
     }
@@ -3488,6 +3550,7 @@ void BoardView::routeFinish() {
         return;
     }
     m_routing = false;
+    m_scribbling = m_scribblePressed = false;
     setHighlightedNet(0);
     if (m_routeChanged) {
         finishEdit();
@@ -4256,7 +4319,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         if (even || m_routeWidths.size() + 1 != path.size()) {
             painter.setPen(QPen(colour, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             QPolygonF line;
-            for (Point p : path) line << mm(p);
+            for (Point p : routeLine(path)) line << mm(p);
             painter.drawPolyline(line);
         } else {
             for (std::size_t i = 1; i < path.size(); ++i) {
@@ -4264,7 +4327,17 @@ void BoardView::paintEvent(QPaintEvent*) {
                 painter.drawLine(mm(path[i - 1]), mm(path[i]));
             }
         }
-        drawRouteGuides(painter, path, blocked);
+        if (m_scribbling) {
+            // The line as the hand draws it.
+            QPen pen(QColor(255, 255, 255, 210), 2, Qt::DotLine);
+            pen.setCosmetic(true);
+            painter.setPen(pen);
+            QPolygonF line;
+            for (Point p : m_scribble) line << mm(p);
+            painter.drawPolyline(line);
+        } else {
+            drawRouteGuides(painter, routeLine(path), blocked);
+        }
     }
 
     // The pair being laid: what the next click would add, both tracks.

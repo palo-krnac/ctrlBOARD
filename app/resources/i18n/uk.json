@@ -1864,5 +1864,17 @@
  "Take Off the Old Way When a Net Is Drawn Anew": "Прибирати старий шлях, коли мережу прокладено наново",
  "Show Length and Width at the Mouse": "Показувати довжину й ширину біля миші",
  "Narrower Track": "Вужча доріжка",
- "Route Several Tracks at Once": "Вести кілька доріжок одночасно"
+ "Route Several Tracks at Once": "Вести кілька доріжок одночасно",
+ "The track runs beside the track or the board edge that is near the mouse, round its corners and arcs. H switches it off.": "Доріжка йде вздовж доріжки або краю плати біля миші, також навколо кутів і дуг. H це вимикає.",
+ "The track goes to the mouse again.": "Доріжка знову йде за мишею.",
+ "Laid as far as the rules let it: something is in the way further on.": "Прокладено, доки дозволили правила: далі щось на шляху.",
+ "%1 tracks: click each corner, a click on a pad of the target ends them all. V changes the side with vias, B and Shift+B the spacing, M makes them equally long, H runs them beside another track, F finishes, Backspace takes a corner back, Esc ends.": "Доріжок: %1. Клацайте кути, клацання на майданчику цілі завершує всі. V змінює бік перехідними отворами, B і Shift+B – відстань, M вирівнює їхні довжини, H веде їх уздовж іншої доріжки, F завершує, Backspace скасовує кут, Esc закінчує.",
+ "Where the tracks end their nets are made equally long: the shorter ones are folded, and all run far enough apart for it. M switches it off.": "Наприкінці мережі вирівнюються до однакової довжини: коротші складаються в меандри, і всі йдуть досить далеко одна від одної. M це вимикає.",
+ "The tracks keep the lengths they have.": "Доріжки зберігають свої довжини.",
+ "Laid, and all %1 nets made equally long.": "Прокладено, усі мережі (%1) однакової довжини.",
+ "Laid; %1 of %2 nets have no room to be made as long as the longest.": "Прокладено; %1 з %2 мереж не мають місця, щоб стати такими довгими, як найдовша.",
+ "Let go to lay it along the line drawn": "Відпустіть, щоб прокласти вздовж намальованої лінії",
+ "Beside what is near the mouse": "Уздовж того, що біля миші",
+ "Made equally long where they end": "Наприкінці довжини вирівнюються",
+ "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ змінює, який відрізок іде першим, V ставить перехідний отвір під мишею, F завершує доріжку, W розширює її, H веде вздовж іншої, Ctrl звільняє від сітки. З натиснутою кнопкою шлях малюється від руки."
 }

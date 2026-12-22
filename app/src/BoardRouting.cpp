@@ -12,7 +12,9 @@
 #include "BoardView.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Length.h"
+#include "ctrlboard/route/Follow.h"
 #include "ctrlboard/route/Router.h"
+#include "ctrlboard/route/Tune.h"
 #include "ctrlboard/route/Walk.h"
 
 using namespace ctrlboard::core;
@@ -58,6 +60,44 @@ bool BoardView::nextWidth(int direction) {
     emit hint(next == own ? tr("Track %1 mm wide, as the rules of its net say.").arg(toMm(next)) : tr("Track %1 mm wide, until it ends.").arg(toMm(next)));
     update();
     return true;
+}
+
+std::vector<Point> BoardView::routeLine(const std::vector<Point>& path) const {
+    if (m_routeBows.empty() || m_routeBows.size() + 1 != path.size()) return path;
+    route::FollowWay way;
+    way.points = path;
+    way.bows = m_routeBows;
+    return way.line();
+}
+
+bool BoardView::switchHug() {
+    m_hug = !m_hug;
+    routingChanged();
+    emit hint(m_hug ? tr("The track runs beside the track or the board edge that is near the mouse, round its corners and arcs. H switches it off.")
+                    : tr("The track goes to the mouse again."));
+    return m_hug;
+}
+
+void BoardView::scribbleDone() {
+    // As few straight and slanted pieces as stay near the line drawn, on to the pad when it ended on one.
+    m_scribbling = false;
+    const RouteTarget target = routeTarget(m_cursor);
+    const route::HandWay way = route::scribbleWay(m_session.board, m_routeNet, m_activeLayer, m_routeLast, m_scribble, target.point,
+                                                  std::clamp(pixelsToNm(14), 0.25e6, 3e6), routeOptions(target));
+    m_scribble.clear();
+    if (way.points.size() < 2) {
+        emit hint(tr("There is no way to there within the rules of the board: another layer (V sets a via), or something has to move."));
+        update();
+        return;
+    }
+    m_routeGiven = way;
+    m_routeGiven->clear = true;   // what could be laid of it keeps the rules
+    routeClick(way.clear ? m_cursor : way.points.back());
+    m_routeGiven.reset();
+    m_routeMoved = false;
+    m_routePreview.clear();
+    if (!way.clear) emit hint(tr("Laid as far as the rules let it: something is in the way further on."));
+    update();
 }
 
 void BoardView::routingChanged() {
@@ -245,7 +285,7 @@ void BoardView::bundleBegin() {
     m_posture = route::Posture::Any;
     m_postureFixed = false;
     m_bundleWay = {};
-    emit hint(tr("%1 tracks: click each corner, a click on a pad of the target ends them all. V changes the side with vias, B and Shift+B the spacing, F finishes, Backspace takes a corner back, Esc ends.")
+    emit hint(tr("%1 tracks: click each corner, a click on a pad of the target ends them all. V changes the side with vias, B and Shift+B the spacing, M makes them equally long, H runs them beside another track, F finishes, Backspace takes a corner back, Esc ends.")
                   .arg(m_bundleLanes.size()));
     update();
 }
@@ -296,6 +336,7 @@ route::BundleWay BoardView::bundleTo(Point cursor, const std::vector<route::Bund
     options.fixed = m_postureFixed;
     options.shove = m_shove;
     options.walk = m_walk;
+    options.hug = m_hug ? std::max(pixelsToNm(40), 1.5e6) : 0;
     route::BundleWay way = route::bundleWay(board, m_activeLayer, lanes, snapped(cursor), options);
     m_bundleLands = std::any_of(lanes.begin(), lanes.end(), [](const route::BundleLane& lane) { return lane.end.has_value(); });
     return way;
@@ -354,6 +395,10 @@ bool BoardView::bundleLay(const route::BundleWay& way) {
 void BoardView::bundleClick() {
     const route::BundleWay way = bundleTo(m_cursor);
     const bool lands = m_bundleLands;
+    if (lands && way.clear && m_bundleMatch && bundleEvened(m_cursor)) {
+        bundleFinish();
+        return;
+    }
     if (!bundleLay(way)) {
         m_bundleWay = way;
         update();
@@ -413,6 +458,60 @@ void BoardView::bundleVia(int toLayer) {
     update();
 }
 
+bool BoardView::switchBundleMatch() {
+    if (!m_bundling) return false;
+    m_bundleMatch = !m_bundleMatch;
+    emit hint(m_bundleMatch ? tr("Where the tracks end their nets are made equally long: the shorter ones are folded, and all run far enough apart for it. M switches it off.")
+                            : tr("The tracks keep the lengths they have."));
+    update();
+    return true;
+}
+
+// Laid with more and more room between the tracks until the bumps that make the shorter nets longer fit. The best
+// that was found is kept. False when nothing could be laid.
+bool BoardView::bundleEvened(Point cursor) {
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const Coord spacing = m_bundleSpacing;
+    std::vector<int> nets;
+    for (const route::BundleLane& lane : m_bundleLanes) nets.push_back(lane.net);
+    std::optional<Board> best;
+    int bestFailed = static_cast<int>(nets.size()) + 1;
+    route::BundleWay bestWay;
+    for (Coord more = 0; more <= fromMm(2.4) && bestFailed > 0; more += fromMm(0.2)) {
+        m_bundleSpacing = spacing + more;
+        const route::BundleWay way = bundleTo(cursor);
+        if (!way.ok || !way.clear || !m_bundleLands) break;
+        Board with = m_session.board;
+        if (way.pushed) {
+            with.tracks = way.tracks;
+            with.vias = way.vias;
+        }
+        for (std::size_t i = 0; i < way.ways.size(); ++i) {
+            for (std::size_t k = 1; k < way.ways[i].size(); ++k) {
+                if (!(way.ways[i][k - 1] == way.ways[i][k])) layTrack(with, m_bundleLanes[i].net, m_activeLayer, way.ways[i][k - 1], way.ways[i][k]);
+            }
+        }
+        const route::MatchResult matched = route::matchLengths(with, nets, fromMm(0.1));
+        if (matched.failed < bestFailed) {
+            bestFailed = matched.failed;
+            best = std::move(with);
+            bestWay = way;
+        }
+    }
+    m_bundleSpacing = spacing;
+    QApplication::restoreOverrideCursor();
+    if (!best) return false;
+    if (!m_bundleChanged) {
+        m_session.checkpoint();
+        m_bundleChanged = true;
+    }
+    m_session.board.tracks = best->tracks;
+    m_session.board.vias = best->vias;
+    if (bestFailed == 0) emit hint(tr("Laid, and all %1 nets made equally long.").arg(nets.size()));
+    else emit hint(tr("Laid; %1 of %2 nets have no room to be made as long as the longest.").arg(bestFailed).arg(nets.size()));
+    return true;
+}
+
 bool BoardView::changeBundleSpacing(int direction) {
     if (!m_bundling) return false;
     m_bundleSpacing = std::clamp<Coord>(m_bundleSpacing + direction * fromMm(0.05), 0, fromMm(5));
@@ -444,6 +543,17 @@ void BoardView::bundleComplete() {
     if (best < 0 || !bundleEnds(best, m_cursor, lanes)) {
         emit hint(tr("No part on this layer has pads of these nets to end on."));
         return;
+    }
+    if (m_bundleMatch) {
+        // As a click on the pad of that part does it.
+        for (const route::BundleLane& lane : lanes) {
+            if (!lane.end) continue;
+            if (bundleEvened(lane.end->at)) {
+                bundleFinish();
+                return;
+            }
+            break;
+        }
     }
     const route::BundleWay way = bundleTo(m_cursor, &lanes);
     if (bundleLay(way)) bundleFinish();
@@ -523,7 +633,7 @@ QStringList BoardView::routeFacts() const {
     const auto mm = [](double nanometres) { return QString::number(nanometres / 1e6, 'f', 2); };
     QStringList facts;
     if (m_routing) {
-        const double now = length(m_routePreview);
+        const double now = length(routeLine(m_routePreview));
         double laid = now;
         if (!m_routeSteps.empty()) {
             const double before = [&] {
@@ -538,6 +648,11 @@ QStringList BoardView::routeFacts() const {
         facts << QStringLiteral("%1   %2 mm").arg(QString::fromStdString(board.nets[static_cast<std::size_t>(m_routeNet)].name), QString::number(toMm(routeWidthNow())));
         facts << tr("Length %1 mm").arg(mm(laid));
         if (const Coord target = tuneTarget(m_routeNet); target > 0) facts << tr("Whole net %1 of %2 mm").arg(mm(netLength(board, m_routeNet) + now), mm(static_cast<double>(target)));
+        if (m_scribbling) {
+            facts << tr("Let go to lay it along the line drawn");
+            return facts;
+        }
+        if (m_routeHugged) facts << tr("Beside what is near the mouse");
         const RouteTarget end = routeTarget(m_cursor);
         if (end.landing) {
             facts << (m_routeBlocked ? tr("No way within the rules") : tr("A click ends it here"));
@@ -559,6 +674,8 @@ QStringList BoardView::routeFacts() const {
             for (const std::vector<Point>& way : m_bundleWay.ways) shortest = std::min(shortest, length(way)), longest = std::max(longest, length(way));
             facts << tr("Length %1 to %2 mm").arg(mm(shortest), mm(longest));
         }
+        if (m_bundleMatch) facts << tr("Made equally long where they end");
+        if (m_hug) facts << tr("Beside what is near the mouse");
         if (m_bundleSpacing > 0) facts << tr("Spacing + %1 mm").arg(mm(static_cast<double>(m_bundleSpacing)));
         if (m_bundleWay.ok && !m_bundleWay.clear) facts << tr("No way within the rules");
         else if (m_bundleWay.reason == "crossed") facts << tr("The pads stand in another order");

@@ -38,8 +38,9 @@ Vec2 between(Vec2 a, Vec2 b) {
     return l > 0 ? Vec2{x / l, y / l} : Vec2{0, 0};
 }
 
-// The direction of the row the points stand in: of the two furthest apart, along one of the eight.
-Vec2 rowOf(const std::vector<Vec2>& points) {
+// The direction of the row the points stand in: of the two furthest apart, along one of the eight. For points in
+// several rows (a ball grid) the row that lies across the way to `aim`.
+Vec2 rowOf(const std::vector<Vec2>& points, Vec2 aim) {
     double best = -1;
     Vec2 row{1, 0};
     for (std::size_t i = 0; i < points.size(); ++i) {
@@ -48,7 +49,78 @@ Vec2 rowOf(const std::vector<Vec2>& points) {
             if (away > best) best = away, row = between(points[i], points[j]);
         }
     }
-    return best > 0 ? eighth(row) : Vec2{1, 0};
+    if (best <= 0) return {1, 0};
+    row = eighth(row);
+    double low = 1e300, high = -1e300;
+    Vec2 mean{0, 0};
+    for (const Vec2& p : points) {
+        low = std::min(low, dot(p, leftOf(row))), high = std::max(high, dot(p, leftOf(row)));
+        mean = plus(mean, p, 1.0 / static_cast<double>(points.size()));
+    }
+    if (high - low < 250'000) return row;
+    return std::abs(aim.x - mean.x) > std::abs(aim.y - mean.y) ? Vec2{0, 1} : Vec2{1, 0};
+}
+
+// Out of several rows: each end that has others before it goes at 45 degrees into a gap between them and straight
+// on, to the line all are clear of. `prefer`: to which side first.
+struct Escape {
+    std::vector<std::vector<Vec2>> ways;      // from the end to that line; empty for one that is in front
+    std::vector<std::optional<BundleEnd>> ends;
+    bool rows = false;
+};
+
+Escape escape(const std::vector<std::optional<BundleEnd>>& ends, Vec2 out, const std::vector<Field>& fields, const std::vector<std::vector<double>>& apart, int prefer) {
+    Escape result;
+    result.ends = ends;
+    result.ways.resize(ends.size());
+    const Vec2 side = leftOf(out);
+    std::vector<std::size_t> order;
+    double front = -1e300;
+    for (std::size_t i = 0; i < ends.size(); ++i) {
+        if (!ends[i]) continue;
+        order.push_back(i);
+        front = std::max(front, dot(toVec(ends[i]->at), out) + ends[i]->reach + 100'000);
+    }
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return dot(toVec(ends[a]->at), out) > dot(toVec(ends[b]->at), out) + 1000; });
+    std::vector<std::pair<std::size_t, std::vector<Vec2>>> taken;
+    const auto fits = [&](std::size_t i, const std::vector<Vec2>& way) {
+        for (std::size_t k = 1; k < way.size(); ++k) {
+            if (!segmentFree(fields[i], way[k - 1], way[k])) return false;
+            for (const auto& [j, other] : taken) {
+                for (std::size_t m = 1; m < other.size(); ++m) {
+                    if (core::segmentDistance(way[k - 1], way[k], other[m - 1], other[m]) < apart[i][j]) return false;
+                }
+            }
+        }
+        return true;
+    };
+    for (std::size_t i : order) {
+        const Vec2 at = toVec(ends[i]->at);
+        const double room = front - dot(at, out);
+        const auto wayBy = [&](double shift) {
+            std::vector<Vec2> way{at};
+            if (shift != 0) way.push_back(plus(plus(at, out, std::abs(shift)), side, shift));
+            way.push_back(plus(plus(at, out, room), side, shift));
+            return way;
+        };
+        std::vector<Vec2> way = wayBy(0);
+        bool found = fits(i, way);
+        for (double shift = 50'000; !found && shift <= std::min(room, 1'500'000.0); shift += 50'000) {
+            for (const int to : {prefer, -prefer}) {
+                const std::vector<Vec2> bent = wayBy(shift * to);
+                if (!fits(i, bent)) continue;
+                way = bent;
+                found = result.rows = true;
+                break;
+            }
+        }
+        if (way.size() > 2) {
+            result.ways[i] = way;
+            result.ends[i] = BundleEnd{{static_cast<Coord>(std::llround(way.back().x)), static_cast<Coord>(std::llround(way.back().y))}, 0};
+        }
+        taken.push_back({i, way});
+    }
+    return result;
 }
 
 // The tracks between a row of ends and the lanes, seen from the row: `out` away from it, `side` to the left of
@@ -146,13 +218,17 @@ std::vector<Point> squared(const std::vector<Vec2>& line, bool keepLast) {
     std::vector<Point> out;
     for (const Vec2& p : way) out.push_back({static_cast<Coord>(std::llround(p.x)), static_cast<Coord>(std::llround(p.y))});
     std::vector<Vec2> directions;
-    for (std::size_t i = 1; i < way.size(); ++i) directions.push_back(eighth(between(way[i - 1], way[i])));
+    for (std::size_t i = 1; i < way.size(); ++i) {
+        const Vec2 is = between(way[i - 1], way[i]), near = eighth(is);
+        directions.push_back(dot(is, near) > 1 - 1e-7 || std::hypot(way[i].x - way[i - 1].x, way[i].y - way[i - 1].y) < 2000 ? near : Vec2{2, 2});   // along a curve: as it is
+    }
     const auto level = [](Vec2 d) { return std::abs(d.y) < 1e-6; };
     const auto upright = [](Vec2 d) { return std::abs(d.x) < 1e-6; };
     const auto pull = [&](std::size_t moving, std::size_t fixed, Vec2 d, const Vec2* next) {
         // The point put on the line through the fixed one, along what the next piece leaves free.
         Point& p = out[moving];
         const Point& q = out[fixed];
+        if (d.x > 1.5) return;
         if (level(d)) p.y = q.y;
         else if (upright(d)) p.x = q.x;
         else {
@@ -172,6 +248,7 @@ std::vector<Point> squared(const std::vector<Vec2>& line, bool keepLast) {
         const std::size_t c = out.size() - 2;
         const Vec2 in = directions[c - 1], on = directions[c];
         const Point a = out[c - 1], b = out[c + 1];
+        if (in.x > 1.5 || on.x > 1.5) return out;
         if (level(on) || upright(on)) {
             if (level(on)) out[c].y = b.y; else out[c].x = b.x;
             if (!level(in) && !upright(in)) {
@@ -187,10 +264,12 @@ double laneWidth(const Board& board, int net, int layer) { return static_cast<do
 
 }  // namespace
 
-BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>& lanes, Point to, const BundleOptions& options) {
+namespace {
+
+BundleWay attempt(const Board& board, int layer, const std::vector<BundleLane>& lanes, Point to, const BundleOptions& options, const std::vector<Field>& fields,
+                  const std::vector<std::vector<double>>& gaps, int preferStart, int preferEnd, bool& rows) {
     BundleWay result;
     result.reason = "short";
-    if (lanes.size() < 2) return result;
     std::vector<Vec2> starts, ends;
     std::vector<std::optional<BundleEnd>> from, on;
     for (const BundleLane& lane : lanes) {
@@ -213,10 +292,14 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
     const Vec2 aim = landing ? middleOf(ends, {0, 1}) : toVec(to);
     Vec2 out = options.leave;
     if (out.x == 0 && out.y == 0) {
-        out = leftOf(rowOf(starts));
+        out = leftOf(rowOf(starts, aim));
         const Vec2 c = middleOf(starts, leftOf(out));
         if (dot({aim.x - c.x, aim.y - c.y}, out) < 0) out = {-out.x, -out.y};
     }
+    const Escape leaving = escape(from, out, fields, gaps, preferStart);
+    rows = rows || leaving.rows;
+    from = leaving.ends;
+    for (std::size_t i = 0; i < starts.size(); ++i) starts[i] = toVec(from[i]->at);
     const Vec2 side = leftOf(out), zero = middleOf(starts, side);
 
     // The lanes from right to left as the rows go, and their places around the middle.
@@ -225,8 +308,7 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
     std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return dot(starts[a], side) < dot(starts[b], side); });
     std::vector<double> apart, place{0};
     for (std::size_t k = 1; k < order.size(); ++k) {
-        const int a = lanes[order[k - 1]].net, b = lanes[order[k]].net;
-        apart.push_back((laneWidth(board, a, layer) + laneWidth(board, b, layer)) / 2 + static_cast<double>(board.clearanceBetween(a, b)) + static_cast<double>(options.spacing) + 1000);
+        apart.push_back(gaps[order[k - 1]][order[k]] + static_cast<double>(options.spacing));
         place.push_back(place.back() + apart.back());
     }
     const double half = place.back() / 2;
@@ -238,10 +320,11 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
         Vec2 in;       // the direction the lanes arrive in
         Vec2 zero;
         Gather fan;
+        Escape rows;
     };
     std::vector<Close> closes;
     if (landing) {
-        const Vec2 row = rowOf(ends);
+        const Vec2 row = rowOf(ends, zero);
         std::vector<Vec2> arrive{leftOf(row), {row.y, -row.x}};
         if (ends.size() == 1) arrive = {out, side, {-side.x, -side.y}};
         const Vec2 way{aim.x - zero.x, aim.y - zero.y};
@@ -249,11 +332,17 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
         for (const Vec2& in : arrive) {
             // The lanes seen by one who comes in: the same order from right to left, or they would cross.
             const Vec2 left = leftOf(in);
+            const Escape entering = escape(on, {-in.x, -in.y}, fields, gaps, preferEnd);
+            rows = rows || entering.rows;
+            std::vector<Vec2> places0;
+            for (const auto& end : entering.ends) {
+                if (end) places0.push_back(toVec(end->at));
+            }
             bool same = true;
             double before = -1e300;
             for (std::size_t k : order) {
                 if (!lanes[k].end) continue;
-                const double at = dot(toVec(lanes[k].end->at), left);
+                const double at = dot(toVec(entering.ends[k]->at), left);
                 same = same && at > before;
                 before = at;
             }
@@ -267,16 +356,15 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
             for (double& p : places) p = -p;
             for (std::size_t k = 1; k < places.size(); ++k) gaps.push_back(places[k] - places[k - 1]);
             gaps.push_back(0);
-            Close close{in, middleOf(ends, left), {}};
-            close.fan = gather(on, back, places, gaps, close.zero, {-in.x, -in.y});
+            Close close{in, middleOf(places0, left), {}, entering};
+            close.fan = gather(entering.ends, back, places, gaps, close.zero, {-in.x, -in.y});
             closes.push_back(close);
         }
         if (closes.empty()) return result;
     } else {
-        closes.push_back({{0, 0}, {}, {}});
+        closes.push_back({{0, 0}, {}, {}, {}});
     }
 
-    const ClearanceCheck check(board);
     const auto lay = [&](const std::vector<Vec2>& axis, const Close& close, std::vector<std::vector<Point>>& ways) {
         ways.assign(lanes.size(), {});
         for (std::size_t k = 0; k < order.size(); ++k) {
@@ -285,7 +373,9 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
             const std::vector<Vec2>& first = open.ways[order[k]];
             // The lane is reached before its first corner.
             if (dot({lane[1].x - first.back().x, lane[1].y - first.back().y}, out) < -1) return false;
-            std::vector<Vec2> line(first.begin(), first.end());
+            const std::vector<Vec2>& before = leaving.ways[order[k]];
+            std::vector<Vec2> line(before.begin(), before.end());
+            line.insert(line.end(), first.begin(), first.end());
             line.insert(line.end(), lane.begin() + 1, lane.end() - 1);
             const bool lands = landing && lanes[order[k]].end.has_value();
             if (lands) {
@@ -293,6 +383,8 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
                 if (dot({last.back().x - lane[lane.size() - 2].x, last.back().y - lane[lane.size() - 2].y}, close.in) < -1) return false;
                 if (axis.size() == 2 && dot({last.back().x - first.back().x, last.back().y - first.back().y}, close.in) < -1) return false;
                 line.insert(line.end(), last.rbegin(), last.rend());
+                const std::vector<Vec2>& behind = close.rows.ways[order[k]];
+                line.insert(line.end(), behind.rbegin(), behind.rend());
             } else {
                 line.push_back(lane.back());
             }
@@ -303,7 +395,7 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
     const auto free = [&](const std::vector<std::vector<Point>>& ways) {
         for (std::size_t i = 0; i < ways.size(); ++i) {
             for (std::size_t k = 1; k < ways[i].size(); ++k) {
-                if (!check.track(lanes[i].net, layer, ways[i][k - 1], ways[i][k], board.trackWidthOn(lanes[i].net, layer))) return false;
+                if (!segmentFree(fields[i], toVec(ways[i][k - 1]), toVec(ways[i][k]))) return false;
             }
         }
         return true;
@@ -316,6 +408,45 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
         result.last = last;
     };
     const auto rounded = [](Vec2 p) { return Point{static_cast<Coord>(std::llround(p.x)), static_cast<Coord>(std::llround(p.y))}; };
+
+    // The board with the copper of all of them made that of the first.
+    const auto asOne = [&] {
+        Board merged = board;
+        std::set<int> nets;
+        for (const BundleLane& lane : lanes) nets.insert(lane.net);
+        const int one = lanes.front().net;
+        for (core::Footprint& part : merged.footprints) {
+            for (core::Pad& pad : part.pads) {
+                if (nets.count(pad.net)) pad.net = one;
+            }
+        }
+        for (Track& track : merged.tracks) {
+            if (nets.count(track.net)) track.net = one;
+        }
+        for (Via& via : merged.vias) {
+            if (nets.count(via.net)) via.net = one;
+        }
+        return merged;
+    };
+    if (options.hug > 0 && !landing) {
+        const Board merged = asOne();
+        const Coord fat = static_cast<Coord>(2 * half + laneWidth(board, lanes.front().net, layer));
+        for (const double room : {0.4142 * half + 20'000, half + 20'000}) {
+            const FollowWay beside = followWay(merged, lanes.front().net, layer, rounded(plus(zero, out, open.length + room)), to, fat, out, options.hug + half);
+            if (!beside.found || !beside.clear) continue;
+            std::vector<Vec2> axis{zero};
+            for (Point p : beside.line()) {
+                const Vec2 v = toVec(p);
+                if (std::hypot(v.x - axis.back().x, v.y - axis.back().y) < 5) continue;
+                if (axis.size() >= 2 && dot(between(axis[axis.size() - 2], axis.back()), between(axis.back(), v)) > 1 - 1e-6) axis.pop_back();
+                axis.push_back(v);
+            }
+            std::vector<std::vector<Point>> along;
+            if (axis.size() < 2 || !lay(axis, closes.front(), along) || !free(along)) continue;
+            take(std::move(along), between(axis[axis.size() - 2], axis.back()), true);
+            return result;
+        }
+    }
 
     HandOptions hand;
     hand.posture = options.posture;
@@ -383,6 +514,12 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
     }
     if (shapes.empty()) return result;
     if (options.shove) {
+        // The poured copper does not count here and is much to copy: without it.
+        core::Board light = board;
+        for (core::Zone& zone : light.zones) {
+            zone.fill.clear();
+            zone.filled.clear();
+        }
         for (std::size_t i = 0; i < shapes.size() && i < 2; ++i) {
             if (!lay(shapes[i].axis, *shapes[i].close, ways)) continue;
             std::vector<Track> laid;
@@ -391,7 +528,7 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
                     if (!(ways[k][j - 1] == ways[k][j])) laid.push_back({lanes[k].net, layer, ways[k][j - 1], ways[k][j], board.trackWidthOn(lanes[k].net, layer)});
                 }
             }
-            Shove pushed = shoveMany(board, laid);
+            Shove pushed = shoveMany(light, laid);
             if (!pushed.ok) continue;
             const std::vector<Vec2>& axis = shapes[i].axis;
             take(ways, between(axis[axis.size() - 2], axis.back()), true);
@@ -403,21 +540,8 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
     }
     if (options.walk) {
         // Around what is in the way as one broad track to which the copper of all of them is its own.
-        Board merged = board;
-        std::set<int> nets;
-        for (const BundleLane& lane : lanes) nets.insert(lane.net);
+        const Board merged = asOne();
         const int one = lanes.front().net;
-        for (core::Footprint& part : merged.footprints) {
-            for (core::Pad& pad : part.pads) {
-                if (nets.count(pad.net)) pad.net = one;
-            }
-        }
-        for (Track& track : merged.tracks) {
-            if (nets.count(track.net)) track.net = one;
-        }
-        for (Via& via : merged.vias) {
-            if (nets.count(via.net)) via.net = one;
-        }
         const Coord fat = static_cast<Coord>(2 * half + laneWidth(board, one, layer));
         for (const Close& close : closes) {
             for (const double room : {0.4142 * half + 20'000, half + 20'000}) {
@@ -446,6 +570,34 @@ BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>
         take(std::move(ways), between(axis[axis.size() - 2], axis.back()), false);
     }
     return result;
+}
+
+}  // namespace
+
+BundleWay bundleWay(const Board& board, int layer, const std::vector<BundleLane>& lanes, Point to, const BundleOptions& options) {
+    BundleWay best;
+    best.reason = "short";
+    if (lanes.size() < 2) return best;
+    const std::vector<core::CopperItem> copper = core::collectCopper(board);
+    const std::vector<Shape> holes = core::mechanicalHoles(board);
+    std::vector<Field> fields;
+    std::vector<std::vector<double>> gaps(lanes.size(), std::vector<double>(lanes.size(), 0));   // between the middles of two tracks
+    for (std::size_t i = 0; i < lanes.size(); ++i) {
+        fields.push_back(fieldFrom(board, copper, holes, lanes[i].net, layer, 0));
+        for (std::size_t j = 0; j < lanes.size(); ++j) {
+            gaps[i][j] = (laneWidth(board, lanes[i].net, layer) + laneWidth(board, lanes[j].net, layer)) / 2 + static_cast<double>(board.clearanceBetween(lanes[i].net, lanes[j].net)) + 1000;
+        }
+    }
+    // Out of several rows a track may go to either side of the one before it: the sides are tried until the order
+    // is that of the other end and the way is clear.
+    for (const auto& [start, end] : {std::pair{1, 1}, std::pair{-1, 1}, std::pair{1, -1}, std::pair{-1, -1}}) {
+        bool rows = false;
+        BundleWay way = attempt(board, layer, lanes, to, options, fields, gaps, start, end, rows);
+        if (way.clear) return way;
+        if ((way.ok && !best.ok) || (!best.ok && way.reason == "crossed")) best = std::move(way);
+        if (!rows) break;
+    }
+    return best;
 }
 
 std::vector<BundleEnd> bundleVias(const Board& board, const std::vector<BundleLane>& lanes, Point at, Vec2 direction) {
