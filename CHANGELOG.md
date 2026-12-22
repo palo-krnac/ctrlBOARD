@@ -2,6 +2,12 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Pravidlá a impedancia
+- Diferenciálny pár v triede s koplanárnou medzerou: impedancia a medzera páru sa počítajú aj so zemou rozliatou vedľa neho (kontrola, ťahanie, kalkulačka, MCP `impedance_width`).
+- Autorouter je na doske s oblasťami s vlastnými pravidlami rýchlejší (skúšobná doska 50 s → 31 s, rovnaký výsledok).
+
 ## 0.5.0 – 2026-12-22
 
 ### Doska

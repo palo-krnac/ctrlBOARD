@@ -2050,7 +2050,8 @@ void MainWindow::buildActions() {
                                   : offMiddle ? calc::asymmetricStripline(w->value(), nearer->value(), farther, t->value() / 1000, er->value())
                                   : strip ? calc::stripline(w->value(), h->value(), t->value() / 1000, er->value())
                                           : calc::microstrip(w->value(), h->value(), t->value() / 1000, er->value());
-            const double pair = strip ? calc::differentialStripline(single, gap->value(), h->value()) : calc::differentialMicrostrip(single, gap->value(), h->value());
+            const double pair = coplanar ? calc::differentialCoplanar(w->value(), gap->value(), ground->value(), h->value(), t->value() / 1000, er->value())
+                                : strip ? calc::differentialStripline(single, gap->value(), h->value()) : calc::differentialMicrostrip(single, gap->value(), h->value());
             zOut->setText(tr("One track: %1 Ω\nA pair with that gap: %2 Ω differential\nAn estimate by the usual formulas; the board maker's own calculation decides.")
                               .arg(single, 0, 'f', 1).arg(pair, 0, 'f', 1));
             // A wider track has less impedance: halve between 0.02 and 20 mm.
