@@ -26,6 +26,7 @@ struct HandOptions {
     bool padAtStart = false, padAtEnd = false;   // where the track may be narrowed between close neighbours
     bool landing = false;        // the end is a pad, a via or a track of the net: nothing else will do
     bool shove = false, walk = false;
+    core::Coord width = 0;       // of the track; 0: the width of the net on the layer
 };
 
 struct HandWay {

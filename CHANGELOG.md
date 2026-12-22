@@ -16,6 +16,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Spoj sa dá ukončiť aj na inom spoji tej istej siete. Plôšky na druhej strane dosky ho už nepriťahujú.
 - Posúvaný hotový spoj sadá na mriežku a do osi plôšok a spojov svojej siete.
 
+### Ťahanie viacerých spojov a pomôcky z Altia a Allegra
+- **Viac spojov naraz** (Doska → Ťahať viac spojov naraz, Shift+X): rámikom sa vyberú plôšky, spoje sa zídu na rozstup podľa pravidiel, idú vedľa seba a pri cieľovej súčiastke sa rozídu na jej plôšky. V presunie celý zväzok s prekovmi na druhú stranu, B a Shift+B menia rozstup, / poradie úsekov. Keď sú plôšky v opačnom poradí a spoje by sa krížili, program to povie.
+- **F** pri ťahaní dokončí spoj alebo celý zväzok sám; jeden spoj aj s prekovmi, ak na vrstve cesta nie je.
+- **Stará cesta** sa odstráni, keď sieť nakreslíte nanovo (dá sa vypnúť v Nástrojoch). Cesta, na ktorej visí odbočka alebo plôška, ostane.
+- **Shift+R** prepína odtláčanie, obchádzanie a ťahanie bez ohľadu na prekážky.
+- **W** a **Shift+W** pri ťahaní menia šírku spoja; spoj začatý na konci iného preberie jeho šírku.
+- Pri myši je okienko so sieťou, šírkou, dĺžkou a vzdialenosťou k plôške; pri skupine dĺžok aj dĺžka celej siete oproti cieľu.
+
 ### Projekty a 3D
 - Oprava: súbory v strome projektu (obrázky, PDF, Gerbery a ďalšie) sa myšou nedali otvoriť, strom po kliknutí skočil na začiatok. Teraz sa súbor otvorí jedným kliknutím a strom ostane na mieste. Dosky sa otvárajú dvojklikom.
 - V strome je zvýraznené to, čo je práve otvorené (doska, list schémy, 3D, knižnica alebo súbor), aj po prepnutí karty.

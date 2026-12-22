@@ -455,6 +455,7 @@ void BoardView::setTool(Tool tool) {
         set3d(true);  // dimensions live in the 3D view
     }
     if (m_pairing) pairFinish();
+    if (m_bundling || !m_bundleLanes.empty()) bundleFinish();
     if (m_tuning) tuneFinish(false);
     m_tool = tool;
     m_keepoutCorners.clear();
@@ -468,6 +469,7 @@ void BoardView::setTool(Tool tool) {
               : tool == Tool::Pair        ? tr("Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. "
                                              "A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. "
                                              "V places a via for each of the two tracks and goes on on the other side.")
+              : tool == Tool::Bundle      ? tr("Several tracks: draw a frame around the pads they start from, or click the pads one by one and then a free place.")
               : tool == Tool::Route     ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Pour ? tr("Copper pour: click each corner of its outline; a double-click or Enter closes it and its window opens. Backspace takes a corner back, Esc ends.")
@@ -1321,6 +1323,13 @@ bool BoardView::switchPosture() {
         update();
         return true;
     }
+    if (m_bundling) {
+        m_posture = m_posture == Posture::Diagonal ? Posture::Straight : Posture::Diagonal;
+        m_postureFixed = true;
+        m_bundleWay = bundleTo(m_cursor);
+        update();
+        return true;
+    }
     if (!m_routing) return false;
     const std::vector<Point> now = routePath(m_cursor);
     const bool straight = now.size() < 2 || now[0].x == now[1].x || now[0].y == now[1].y;
@@ -1341,6 +1350,7 @@ std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
     options.landing = target.landing;
     options.shove = m_shove;
     options.walk = m_walk;
+    options.width = m_routeWidth;
     for (const Footprint& footprint : board.footprints) {
         for (const Pad& pad : footprint.pads) {
             if (pad.net != m_routeNet || !(padPosition(footprint, pad) == m_routeLast)) continue;
@@ -1382,6 +1392,10 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
             routeFinish();
             return;
         }
+        if (event->button() == Qt::RightButton && m_bundling) {
+            bundleFinish();
+            return;
+        }
         m_panning = true;
         m_panFrom = event->pos();
         return;
@@ -1398,6 +1412,10 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
     }
     if (m_tool == Tool::Pair) {
         pairClick(point);
+        return;
+    }
+    if (m_tool == Tool::Bundle) {
+        bundlePress(point, event->modifiers().testFlag(Qt::ShiftModifier));
         return;
     }
     if (m_tool == Tool::Tune) {
@@ -1739,6 +1757,11 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         if (!m_pairAxis.empty()) routePosture(m_cursor, m_pairAxis.back());
         update();
     }
+    if (m_bundleBand) {
+        m_bandTo = event->pos();
+        update();
+    }
+    if (m_bundling) bundleMove();
 }
 
 void BoardView::mouseReleaseEvent(QMouseEvent* event) {
@@ -1747,6 +1770,11 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::LeftButton) {
         m_orbiting = false;
+    }
+    if (event->button() == Qt::LeftButton && m_bundleBand) {
+        m_bandTo = event->pos();
+        bundleBand();
+        return;
     }
     if (event->button() == Qt::LeftButton && m_dragging) {
         m_dragging = false;
@@ -2037,6 +2065,10 @@ bool BoardView::stepBack() {
         pairBack();
         return true;
     }
+    if (m_bundling) {
+        bundleBack();
+        return true;
+    }
     return false;
 }
 
@@ -2051,6 +2083,11 @@ bool BoardView::finishDrawing() {
     }
     if (m_pairing) {
         pairFinish();
+        return true;
+    }
+    if (m_tool == Tool::Bundle && !m_bundleLanes.empty()) {
+        if (!m_bundling && m_bundleLanes.size() >= 2) bundleBegin();
+        else bundleFinish();
         return true;
     }
     if (m_routing) {
@@ -2123,6 +2160,16 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         pairVia();
         return;
     }
+    if (m_bundling && event->key() == Qt::Key_V) {
+        bundleVia();
+        return;
+    }
+    if (m_bundling && event->key() == Qt::Key_B) {
+        changeBundleSpacing(event->modifiers().testFlag(Qt::ShiftModifier) ? -1 : 1);
+        return;
+    }
+    if (event->key() == Qt::Key_F && event->modifiers() == Qt::NoModifier && completeRoute()) return;
+    if (event->key() == Qt::Key_W && nextWidth(event->modifiers().testFlag(Qt::ShiftModifier) ? -1 : 1)) return;
     if (event->key() == Qt::Key_Escape && m_floating) {
         endFloating(false);
         return;
@@ -2151,6 +2198,8 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
             tuneFinish(false);
         } else if (m_pairing) {
             pairFinish();
+        } else if (m_tool == Tool::Bundle && !m_bundleLanes.empty()) {
+            bundleFinish();
         } else if (m_routing) {
             routeFinish();
         } else if (m_tool != Tool::Select) {
@@ -2730,11 +2779,19 @@ void BoardView::routeClick(Point cursor) {
         m_routeSteps.clear();
         m_routeNet = anchor.net;
         m_routeLast = anchor.point;
+        m_routeStart = anchor.point;
         m_routeBefore = {0, 0};
+        m_routeWidth = 0;
         m_posture = ctrlboard::route::Posture::Any;
         m_postureFixed = false;
         if (anchor.layer >= 0) {
             setActiveLayer(anchor.layer);
+        }
+        m_routeStartLayer = m_activeLayer;
+        // On from the end of a track it is as wide as that one (as in Altium); a narrowed bit beside a pad is no guide.
+        for (const Track& track : board.tracks) {
+            if (track.net != m_routeNet || track.layer != m_activeLayer || !(track.a == m_routeLast || track.b == m_routeLast)) continue;
+            if (track.width != board.trackWidthOn(m_routeNet, m_activeLayer) && track.width != board.rules.neckWidthUsed()) m_routeWidth = track.width;
         }
         setHighlightedNet(m_routeNet);
         emit hint(tr("/ switches which piece comes first, V sets a via under the mouse, Ctrl leaves the grid, Backspace takes the last piece back."));
@@ -2781,7 +2838,7 @@ void BoardView::routeClick(Point cursor) {
                 // Narrowed beside a pad, between neighbours too close for its width.
                 board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], widths[i - 1]});
             } else {
-                layTrack(board, m_routeNet, m_activeLayer, path[i - 1], path[i]);   // parted where an area has a track width of its own
+                layTrack(board, m_routeNet, m_activeLayer, path[i - 1], path[i], m_routeWidth);   // parted where an area has a track width of its own
             }
         }
     }
@@ -2796,7 +2853,7 @@ void BoardView::routeClick(Point cursor) {
             if (track.net != m_routeNet || track.layer != m_activeLayer) continue;
             if (std::any_of(corners.begin(), corners.end(), [&](Point c) { return track.a == c || track.b == c; })) touching.push_back(i);
         }
-        const Coord width = board.trackWidthOn(m_routeNet, m_activeLayer);
+        const Coord width = routeWidthNow();
         ctrlboard::route::roundCorners(board, touching, m_arcRadius > 0 ? m_arcRadius : std::max<Coord>(3 * width, fromMm(0.5)));
     }
     for (std::size_t i = path.size() - 1; i > 0; --i) {
@@ -2814,6 +2871,17 @@ void BoardView::routeClick(Point cursor) {
     }
     // Ending on a pad, via or track end of the net finishes the track.
     if (target.landing && target.point == end) {
+        if (m_removeOldWay && !m_routeSteps.empty()) {
+            std::vector<Track> mine;
+            for (const Track& track : board.tracks) {
+                const auto& old = m_routeSteps.front().tracks;
+                if (track.net == m_routeNet && std::none_of(old.begin(), old.end(), [&](const Track& was) {
+                        return was.net == track.net && was.layer == track.layer && was.width == track.width && was.a == track.a && was.b == track.b;
+                    })) mine.push_back(track);
+            }
+            const int gone = ctrlboard::route::removeOldWay(board, m_routeNet, mine, m_routeStart, m_routeStartLayer, end, m_activeLayer);
+            if (gone > 0) emit hint(tr("The old way was taken off. Ctrl+Z brings it back."));
+        }
         routeFinish();
     } else {
         update();
@@ -3316,6 +3384,8 @@ void BoardView::viaWhileDrawing(bool toNextLayer) {
         const Board& board = m_session.board;
         if (toNextLayer && board.copperLayers > 2) pairVia(m_activeLayer + 1 < board.copperLayers ? m_activeLayer + 1 : m_activeLayer - 1, true);
         else pairVia();
+    } else if (m_bundling) {
+        bundleVia(toNextLayer && m_session.board.copperLayers > 2 ? (m_activeLayer + 1 < m_session.board.copperLayers ? m_activeLayer + 1 : m_activeLayer - 1) : -1);
     } else if (m_routing) {
         routeVia(toNextLayer);
     }
@@ -3327,6 +3397,10 @@ void BoardView::changeLayer(int layer) {
     if (layer == m_activeLayer) return;
     if (m_pairing) {
         pairVia(layer);
+        return;
+    }
+    if (m_bundling) {
+        bundleVia(layer);
         return;
     }
     if (!m_routing) {
@@ -3378,7 +3452,7 @@ void BoardView::drawRouteGuides(QPainter& painter, const std::vector<Point>& pat
         QPainterPath middle(mm(path.front()));
         for (std::size_t i = 1; i < path.size(); ++i) middle.lineTo(mm(path[i]));
         QPainterPathStroker stroker;
-        stroker.setWidth(toMm(board.trackWidthOn(m_routeNet, m_activeLayer) + 2 * board.clearanceOf(m_routeNet)));
+        stroker.setWidth(toMm(routeWidthNow() + 2 * board.clearanceOf(m_routeNet)));
         stroker.setCapStyle(Qt::RoundCap);
         stroker.setJoinStyle(Qt::RoundJoin);
         stroker.setCurveThreshold(0.01);
@@ -4177,7 +4251,7 @@ void BoardView::paintEvent(QPaintEvent*) {
                 painter.drawLine(mm(was.a), mm(was.b));
             }
         }
-        const double width = toMm(board.trackWidthOn(m_routeNet, m_activeLayer));
+        const double width = toMm(routeWidthNow());
         const bool even = std::all_of(m_routeWidths.begin(), m_routeWidths.end(), [](Coord w) { return w == 0; });
         if (even || m_routeWidths.size() + 1 != path.size()) {
             painter.setPen(QPen(colour, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -4215,6 +4289,8 @@ void BoardView::paintEvent(QPaintEvent*) {
             }
         }
     }
+
+    drawBundle(painter);
 
     // Copper pours with an outline of their own: a thin dashed frame in the colour of their layer, where
     // their edge is taken to select them.
@@ -4543,6 +4619,12 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
     }
     // The cross of the cursor, where the next click lands on the grid.
+    if (m_bundleBand) {
+        painter.setPen(QPen(QColor(0x4c, 0xc2, 0xff), 1, Qt::DashLine));
+        painter.setBrush(QColor(0x4c, 0xc2, 0xff, 30));
+        painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
+    }
+    drawRouteFacts(painter);
     if (m_cursorInside) {
         Appearance::paintCursor(painter, toScreen(snapped(m_cursor)), rect(), canvas);
     }

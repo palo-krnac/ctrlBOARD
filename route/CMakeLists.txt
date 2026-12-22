@@ -7,6 +7,7 @@ add_library(ctrlboard_route STATIC
   src/Shove.cpp
   src/Corners.cpp
   src/Hand.cpp
+  src/Bundle.cpp
 )
 add_library(ctrlboard::route ALIAS ctrlboard_route)
 

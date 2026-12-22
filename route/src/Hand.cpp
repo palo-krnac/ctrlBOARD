@@ -293,7 +293,7 @@ HandWay handWay(const core::Board& board, int net, int layer, Point from, Point 
     }
     const std::vector<core::CopperItem> copper = core::collectCopper(board);
     const std::vector<Shape> holes = core::mechanicalHoles(board);
-    const Field field = fieldFrom(board, copper, holes, net, layer, 0);
+    const Field field = fieldFrom(board, copper, holes, net, layer, 0, options.width);
     const std::vector<Candidate> direct = candidates(from, to, options);
     const auto firstFree = [&](const std::vector<Candidate>& ways) -> const Way* {
         for (const Candidate& candidate : ways) {
@@ -304,13 +304,13 @@ HandWay handWay(const core::Board& board, int net, int layer, Point from, Point 
     if (const Way* way = firstFree(direct)) return take(*way);
     if (const std::vector<Candidate> slid = slidCorners(from, to, options); const Way* way = firstFree(slid)) return take(*way);
     if (options.shove) {
-        const Coord width = board.trackWidthOn(net, layer);
+        const Coord width = options.width > 0 ? options.width : board.trackWidthOn(net, layer);
         int tried = 0;
         for (const Candidate& candidate : direct) {
             if (++tried > 2) break;
             std::vector<Track> laid;
             for (std::size_t i = 1; i < candidate.way.size(); ++i) laid.push_back({net, layer, candidate.way[i - 1], candidate.way[i], width});
-            Shove pushed = laid.size() == 1 ? shoveTracks(board, net, layer, laid[0].a, laid[0].b) : shoveMany(board, laid);
+            Shove pushed = laid.size() == 1 ? shoveTracks(board, net, layer, laid[0].a, laid[0].b, options.width) : shoveMany(board, laid);
             if (!pushed.ok) continue;
             take(candidate.way);
             result.pushed = true;
@@ -320,14 +320,14 @@ HandWay handWay(const core::Board& board, int net, int layer, Point from, Point 
         }
     }
     const auto around = [&](Point end) -> Way {
-        Way way = walkAround(board, net, layer, from, end);
+        Way way = walkAround(board, net, layer, from, end, options.width);
         return way.size() >= 2 ? way : Way{};
     };
     if (options.walk) {
         if (const Way way = around(to); !way.empty()) return take(way);
     }
     // Between neighbours too close for the track: narrowed beside the pad.
-    const Coord full = board.trackWidthOn(net, layer), narrow = board.rules.neckWidthUsed();
+    const Coord full = options.width > 0 ? options.width : board.trackWidthOn(net, layer), narrow = board.rules.neckWidthUsed();
     if ((options.padAtStart || options.padAtEnd) && narrow > 0 && narrow < full) {
         const Field thin = fieldFrom(board, copper, holes, net, layer, 0, narrow);
         for (const auto& ways : {direct, slidCorners(from, to, options)}) {
