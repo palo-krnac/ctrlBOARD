@@ -10,6 +10,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Priečinky veľkého projektu sú na začiatku zbalené.
 - 3D modely dosky z KiCadu sa hľadajú v celom stiahnutom projekte, aj pri iných revíziách, a berú sa aj súbory WRL. Súčiastka bez vlastného modelu dostane model rovnakého puzdra z knižnice. OLIMEX ESP32-POE Rev M2: model majú všetky skutočné súčiastky (126), bez modelu sú len logá a značky.
 - Projekty skonvertované verziou 0.6.0 si modely doplnia pri najbližšom otvorení.
+- Oprava balenia pre macOS: obraz disku pri 0.6.0 nevznikol, chýbala v ňom jedna knižnica.
 
 ## 0.6.0 – 2026-12-22
 
