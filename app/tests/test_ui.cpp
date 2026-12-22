@@ -10072,21 +10072,21 @@ private slots:
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         const Footprint& r1 = session.board.footprints[0];
-        const QPoint oldPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint();
+        // Near a corner of the pad: in its middle is its number, whose edges are drawn twice once the part is let go.
+        const QPoint beside(-8, 8);
+        const QPoint oldPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint() + beside;
         const QImage before = view.grab().toImage();
         // Drag R1 five millimetres to the right and three up, and look at it before letting go.
         QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 10));
         QTest::mouseMove(&view, at(view, 10, 11));
         QTest::mouseMove(&view, at(view, 13, 13));
-        const QPoint newPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint();
+        const QPoint newPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint() + beside;
         QVERIFY(newPad != oldPad);
         const QImage during = view.grab().toImage();
         QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 13, 13));
         const QImage after = view.grab().toImage();
         // The pad is where the part is now, and gone from where it was, while dragging as after.
-        // The number of the pad is there too, a shade darker once let go: it is then in the kept picture as well.
-        const QColor moved = during.pixelColor(newPad), rests = after.pixelColor(newPad);
-        QVERIFY(std::abs(moved.red() - rests.red()) + std::abs(moved.green() - rests.green()) + std::abs(moved.blue() - rests.blue()) < 24);
+        QCOMPARE(during.pixel(newPad), after.pixel(newPad));
         QVERIFY(during.pixel(newPad) != before.pixel(newPad));
         QCOMPARE(during.pixel(oldPad), after.pixel(oldPad));
         QVERIFY(during.pixel(oldPad) != before.pixel(oldPad));
