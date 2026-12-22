@@ -11,6 +11,7 @@
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/route/Bundle.h"
 #include "ctrlboard/route/Hand.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Walk.h"
@@ -793,6 +794,216 @@ TEST_CASE("A track under the mouse runs along the eight directions to its very e
     CHECK(way.clear);
     CHECK(way.points.back().x < fromMm(15));
     CHECK(way.points.back().x > fromMm(14));
+}
+
+namespace {
+// A row of pads of the nets, `step` apart (nm) along x or y.
+Footprint padRow(const std::string& reference, const std::vector<int>& nets, Point at, Point step, Coord w, Coord h) {
+    Footprint part;
+    part.reference = reference;
+    part.position = at;
+    for (std::size_t i = 0; i < nets.size(); ++i) {
+        Pad pad;
+        pad.name = std::to_string(i + 1);
+        pad.offset = {step.x * static_cast<Coord>(i), step.y * static_cast<Coord>(i)};
+        pad.width = w;
+        pad.height = h;
+        pad.net = nets[i];
+        part.pads.push_back(pad);
+    }
+    return part;
+}
+}  // namespace
+
+TEST_CASE("Several tracks are drawn at once: together from their pads, side by side, open again on to the pads", "[bundle]") {
+    Board board;
+    board.setRectangularOutline(fromMm(80), fromMm(60));
+    board.rules.clearance = fromMm(0.15);
+    board.rules.trackWidth = fromMm(0.15);
+    std::vector<int> nets;
+    for (int i = 0; i < 8; ++i) nets.push_back(board.addNet("D" + std::to_string(i)));
+    const auto rules = [&](const Board& b) {
+        for (const drc::Violation& v : drc::check(b).violations) {
+            INFO(v.message);
+            CHECK(v.type != "clearance");
+            CHECK(v.type != "short");
+        }
+    };
+    const auto lay = [](Board& b, const route::BundleWay& way, const std::vector<route::BundleLane>& lanes, int layer) {
+        for (std::size_t i = 0; i < way.ways.size(); ++i) {
+            for (std::size_t k = 1; k < way.ways[i].size(); ++k) b.tracks.push_back({lanes[i].net, layer, way.ways[i][k - 1], way.ways[i][k], b.trackWidthOn(lanes[i].net, layer)});
+        }
+    };
+    // Pads finer and coarser than the tracks need, level and upright rows; the other row in each place around it.
+    for (const Coord pitch : {fromMm(0.4), fromMm(0.65), fromMm(1.27)}) {
+        struct Where { Point at, step; Coord w, h; bool turned; };
+        std::vector<int> back(nets.rbegin(), nets.rend());
+        const std::vector<Where> places = {
+            {{fromMm(20), fromMm(45)}, {pitch, 0}, fromMm(0.22), fromMm(1.4), false},   // above: the same order
+            {{fromMm(45), fromMm(50)}, {pitch, 0}, fromMm(0.22), fromMm(1.4), false},   // above and to the side
+            {{fromMm(60), fromMm(30)}, {0, -pitch}, fromMm(1.4), fromMm(0.22), false},  // to the right, upright
+        };
+        for (const Where& place : places) {
+            Board b = board;
+            b.footprints.push_back(padRow("U1", nets, {fromMm(20), fromMm(10)}, {pitch, 0}, fromMm(0.22), fromMm(1.4)));
+            b.footprints.push_back(padRow("U2", nets, place.at, place.step, place.w, place.h));
+            std::vector<route::BundleLane> lanes;
+            for (std::size_t i = 0; i < nets.size(); ++i) {
+                lanes.push_back({nets[i], {padPosition(b.footprints[0], b.footprints[0].pads[i]), 700'000}, route::BundleEnd{padPosition(b.footprints[1], b.footprints[1].pads[i]), 700'000}});
+            }
+            route::BundleOptions options;
+            options.posture = route::Posture::Straight;
+            const route::BundleWay way = route::bundleWay(b, 0, lanes, {}, options);
+            INFO("pitch " << pitch << " at " << place.at.x << " " << place.at.y << " " << way.reason);
+            REQUIRE(way.ok);
+            REQUIRE(way.clear);
+            for (std::size_t i = 0; i < lanes.size(); ++i) {
+                CHECK(way.ways[i].front() == lanes[i].start.at);
+                CHECK(way.ways[i].back() == lanes[i].end->at);
+                for (std::size_t k = 1; k < way.ways[i].size(); ++k) CHECK(route::alongEight(way.ways[i][k - 1], way.ways[i][k]));
+            }
+            lay(b, way, lanes, 0);
+            rules(b);
+            CHECK(findAirwires(b).empty());
+        }
+    }
+    // The other row in the other order: said, not crossed.
+    Board b = board;
+    b.footprints.push_back(padRow("U1", nets, {fromMm(20), fromMm(10)}, {fromMm(0.65), 0}, fromMm(0.3), fromMm(1.4)));
+    std::vector<route::BundleLane> lanes;
+    for (std::size_t i = 0; i < nets.size(); ++i) lanes.push_back({nets[i], {padPosition(b.footprints[0], b.footprints[0].pads[i]), 700'000}, {}});
+    std::vector<route::BundleLane> crossed = lanes;
+    for (std::size_t i = 0; i < nets.size(); ++i) crossed[i].end = route::BundleEnd{{fromMm(40) - static_cast<Coord>(i) * fromMm(0.65), fromMm(50)}, 700'000};
+    CHECK_FALSE(route::bundleWay(b, 0, crossed, {}, {}).ok);
+    CHECK(route::bundleWay(b, 0, crossed, {}, {}).reason == "crossed");
+
+    // To the mouse, then on from there round a corner; a wider spacing; vias for all, and on on the back.
+    route::BundleWay way = route::bundleWay(b, 0, lanes, {fromMm(35), fromMm(25)}, {});
+    REQUIRE(way.clear);
+    lay(b, way, lanes, 0);
+    rules(b);
+    for (std::size_t i = 0; i < lanes.size(); ++i) lanes[i].start = {way.ways[i].back(), 0};
+    route::BundleOptions on;
+    on.leave = way.last;
+    on.spacing = fromMm(0.2);
+    way = route::bundleWay(b, 0, lanes, {fromMm(50), fromMm(40)}, on);
+    REQUIRE(way.clear);
+    std::vector<route::BundleLane> toVias = lanes, there = lanes;
+    for (std::size_t i = 0; i < lanes.size(); ++i) there[i].start = {way.ways[i].back(), 0};
+    const std::vector<route::BundleEnd> vias = route::bundleVias(b, there, {fromMm(55), fromMm(40)}, way.last);
+    for (std::size_t i = 0; i < lanes.size(); ++i) toVias[i].end = vias[i];
+    way = route::bundleWay(b, 0, toVias, {}, on);
+    REQUIRE(way.clear);
+    lay(b, way, toVias, 0);
+    for (std::size_t i = 0; i < lanes.size(); ++i) {
+        const auto [size, drill] = b.viaSizeAt(lanes[i].net, vias[i].at);
+        b.vias.push_back({lanes[i].net, vias[i].at, size, drill});
+        lanes[i].start = vias[i];
+    }
+    rules(b);
+    way = route::bundleWay(b, b.copperLayers - 1, lanes, {fromMm(70), fromMm(20)}, {});
+    REQUIRE(way.clear);
+    lay(b, way, lanes, b.copperLayers - 1);
+    rules(b);
+
+    // Something in the way: around it, all together.
+    Board blocked = board;
+    const int other = blocked.addNet("X");
+    blocked.footprints.push_back(padRow("U1", nets, {fromMm(20), fromMm(10)}, {fromMm(0.65), 0}, fromMm(0.3), fromMm(1.4)));
+    blocked.footprints.push_back(padRow("X1", {other}, {fromMm(22), fromMm(25)}, {0, 0}, fromMm(6), fromMm(6)));
+    lanes.clear();
+    for (std::size_t i = 0; i < nets.size(); ++i) lanes.push_back({nets[i], {padPosition(blocked.footprints[0], blocked.footprints[0].pads[i]), 700'000}, {}});
+    CHECK_FALSE(route::bundleWay(blocked, 0, lanes, {fromMm(22.275), fromMm(45)}, {}).clear);
+    route::BundleOptions walking;
+    walking.walk = true;
+    way = route::bundleWay(blocked, 0, lanes, {fromMm(22.275), fromMm(45)}, walking);
+    REQUIRE(way.clear);
+    lay(blocked, way, lanes, 0);
+    rules(blocked);
+}
+
+TEST_CASE("Tracks drawn at once keep the rules wherever the mouse or the pads are", "[bundle]") {
+    std::uint32_t seed = 7;
+    const auto next = [&](int low, int high) {
+        seed = seed * 1664525u + 1013904223u;
+        return low + static_cast<int>((seed >> 8) % static_cast<std::uint32_t>(high - low + 1));
+    };
+    int clear = 0;
+    for (int round = 0; round < 400; ++round) {
+        Board b;
+        b.setRectangularOutline(fromMm(80), fromMm(80));
+        b.rules.clearance = fromMm(0.05 * next(2, 5));
+        b.rules.trackWidth = fromMm(0.05 * next(2, 6));
+        std::vector<int> nets;
+        for (int i = 0; i < next(2, 9); ++i) nets.push_back(b.addNet("D" + std::to_string(i)));
+        const Coord p0 = fromMm(0.05 * next(12, 40)), p1 = fromMm(0.05 * next(12, 40));
+        const bool upright = next(0, 1), turned = next(0, 1);
+        b.footprints.push_back(padRow("U1", nets, {fromMm(40), fromMm(40)}, upright ? Point{0, p0} : Point{p0, 0}, fromMm(upright ? 1.4 : 0.35), fromMm(upright ? 0.35 : 1.4)));
+        std::vector<route::BundleLane> lanes;
+        for (std::size_t i = 0; i < nets.size(); ++i) lanes.push_back({nets[i], {padPosition(b.footprints[0], b.footprints[0].pads[i]), 700'000}, {}});
+        const Point at{fromMm(next(5, 75)) + next(0, 999'999), fromMm(next(5, 75)) + next(0, 999'999)};
+        if (round % 2) {
+            const bool stands = next(0, 1);
+            b.footprints.push_back(padRow("U2", nets, at, stands ? Point{0, turned ? -p1 : p1} : Point{turned ? -p1 : p1, 0}, fromMm(stands ? 1.4 : 0.35), fromMm(stands ? 0.35 : 1.4)));
+            for (std::size_t i = 0; i < nets.size(); ++i) lanes[i].end = route::BundleEnd{padPosition(b.footprints[1], b.footprints[1].pads[i]), 700'000};
+        }
+        route::BundleOptions options;
+        options.posture = next(0, 1) ? route::Posture::Straight : route::Posture::Diagonal;
+        options.spacing = fromMm(0.05 * next(0, 4));
+        options.walk = next(0, 1);
+        const route::BundleWay way = route::bundleWay(b, 0, lanes, at, options);
+        if (!way.clear) continue;
+        ++clear;
+        for (std::size_t i = 0; i < way.ways.size(); ++i) {
+            for (std::size_t k = 1; k < way.ways[i].size(); ++k) {
+                const Point u = way.ways[i][k - 1], v = way.ways[i][k];
+                const Coord dx = std::abs(u.x - v.x), dy = std::abs(u.y - v.y);
+                CHECK((dx <= 2 || dy <= 2 || std::abs(dx - dy) <= 2));
+                b.tracks.push_back({nets[i], 0, u, v, b.rules.trackWidth});
+            }
+        }
+        for (const drc::Violation& v : drc::check(b).violations) {
+            INFO("round " << round << ": " << v.message);
+            CHECK(v.type != "clearance");
+            CHECK(v.type != "short");
+        }
+    }
+    CHECK(clear > 200);
+}
+
+TEST_CASE("The old way goes when a net is drawn anew", "[loop]") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const int a = board.addNet("A");
+    board.footprints.push_back(padRow("R1", {a}, {fromMm(5), fromMm(10)}, {0, 0}, fromMm(1), fromMm(1)));
+    board.footprints.push_back(padRow("R2", {a}, {fromMm(30), fromMm(10)}, {0, 0}, fromMm(1), fromMm(1)));
+    const auto track = [&](double x0, double y0, double x1, double y1, int layer = 0) { return Track{a, layer, {fromMm(x0), fromMm(y0)}, {fromMm(x1), fromMm(y1)}, fromMm(0.2)}; };
+    // Pad to pad, by the back in the middle.
+    board.tracks = {track(5, 10, 12, 10), track(12, 10, 22, 10, 1), track(22, 10, 30, 10)};
+    board.vias = {{a, {fromMm(12), fromMm(10)}, fromMm(0.6), fromMm(0.3)}, {a, {fromMm(22), fromMm(10)}, fromMm(0.6), fromMm(0.3)}};
+    const Board old = board;
+    std::vector<Track> laid = {track(5, 10, 10, 15), track(10, 15, 25, 15), track(25, 15, 30, 10)};
+    board.tracks.insert(board.tracks.end(), laid.begin(), laid.end());
+    CHECK(route::removeOldWay(board, a, laid, {fromMm(5), fromMm(10)}, 0, {fromMm(30), fromMm(10)}, 0) == 5);
+    CHECK(board.tracks.size() == 3);
+    CHECK(board.vias.empty());
+    CHECK(findAirwires(board).empty());
+    // Only a part drawn anew, from the middle of one track to the middle of another: the rest stays.
+    board = old;
+    laid = {track(8, 10, 8, 15), track(8, 15, 26, 15), track(26, 15, 26, 10)};
+    board.tracks.insert(board.tracks.end(), laid.begin(), laid.end());
+    CHECK(route::removeOldWay(board, a, laid, {fromMm(8), fromMm(10)}, 0, {fromMm(26), fromMm(10)}, 0) > 0);
+    CHECK(board.tracks.size() == 5);
+    CHECK(board.vias.empty());
+    CHECK(findAirwires(board).empty());
+    // A branch hangs on the old way: it stays whole.
+    board = old;
+    board.footprints.push_back(padRow("R3", {a}, {fromMm(9), fromMm(5)}, {0, 0}, fromMm(1), fromMm(1)));
+    board.tracks.push_back(track(9, 5, 9, 10));
+    laid = {track(5, 10, 10, 15), track(10, 15, 25, 15), track(25, 15, 30, 10)};
+    board.tracks.insert(board.tracks.end(), laid.begin(), laid.end());
+    CHECK(route::removeOldWay(board, a, laid, {fromMm(5), fromMm(10)}, 0, {fromMm(30), fromMm(10)}, 0) == 0);
+    CHECK(findAirwires(board).empty());
 }
 
 TEST_CASE("Differential pairs are known by their names and a track is folded to match lengths") {

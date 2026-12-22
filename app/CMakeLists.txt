@@ -7,6 +7,7 @@ add_library(ctrlboard_ui STATIC
   src/MainWindow.cpp
   src/BoardView.h
   src/BoardView.cpp
+  src/BoardRouting.cpp
   src/SchematicView.h
   src/SchematicView.cpp
   src/BoardSetup.h

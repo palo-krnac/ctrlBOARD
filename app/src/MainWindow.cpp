@@ -1068,6 +1068,7 @@ void MainWindow::buildActions() {
     });
     add(edit, nullptr, "flip-vertical", QT_TR_NOOP("Flip / Mirror"), QKeySequence(Qt::Key_B), [this] {
         if (!onLibrary()) {
+            if (!onSchematic() && activeView()->changeBundleSpacing(1)) return;
             onSchematic() ? m_schematic->mirrorSelected() : activeView()->flipSelected();
         }
     });
@@ -1486,6 +1487,8 @@ void MainWindow::buildActions() {
         onSchematic() ? m_schematic->setTool(SchematicView::Tool::Select) : m_view->setTool(BoardView::Tool::Select);
     });
     m_routeTool = add(tools, bar, "brd-track", QT_TR_NOOP("Track / Wire"), {}, [this] {
+        // While a track is drawn the key makes it wider, as in KiCad and Allegro.
+        if (!onSchematic() && !onLibrary() && m_view->nextWidth(1)) return;
         onSchematic() ? m_schematic->setTool(SchematicView::Tool::Wire) : m_view->setTool(BoardView::Tool::Route);
     });
     m_routeTool->setShortcuts({QKeySequence(Qt::Key_X), QKeySequence(Qt::Key_W)});
@@ -1495,9 +1498,10 @@ void MainWindow::buildActions() {
             m_schematic->setTool(SchematicView::Tool::Label);
         }
     });
+    QAction* shove = nullptr;
     {
         // KiCad's router pushes what is in its way aside; here too, before it looks for a way around.
-        QAction* shove = add(tools, nullptr, "", QT_TR_NOOP("Push Other Tracks Aside"), {}, [] {});
+        shove = add(tools, nullptr, "", QT_TR_NOOP("Push Other Tracks Aside"), {}, [] {});
         shove->setCheckable(true);
         shove->setChecked(QSettings().value(QStringLiteral("board/shove"), true).toBool());
         m_view->setShoveTracks(shove->isChecked());
@@ -1531,6 +1535,33 @@ void MainWindow::buildActions() {
         connect(walk, &QAction::toggled, this, [this](bool on) {
             m_view->setWalkAround(on);
             QSettings().setValue(QStringLiteral("board/walkAround"), on);
+        });
+        // As Altium's Shift+R: push, then around, then as drawn whatever the rules say, and from the beginning.
+        add(tools, nullptr, "", QT_TR_NOOP("Next Way of Dealing with Obstacles"), QKeySequence(Qt::SHIFT | Qt::Key_R), [this, shove, walk] {
+            if (onSchematic() || onLibrary()) return;
+            const bool pushing = shove->isChecked(), around = walk->isChecked();
+            shove->setChecked(!pushing && !around);
+            walk->setChecked(pushing || !around);
+            statusBar()->showMessage(shove->isChecked() ? tr("Tracks in the way are pushed aside, else the track goes around.")
+                                     : walk->isChecked() ? tr("The track goes around what is in its way and pushes nothing.")
+                                                         : tr("The track goes as it is drawn, whatever is in its way."), 6000);
+            m_view->routingChanged();
+        });
+        QAction* old = add(tools, nullptr, "", QT_TR_NOOP("Take Off the Old Way When a Net Is Drawn Anew"), {}, [] {});
+        old->setCheckable(true);
+        old->setChecked(QSettings().value(QStringLiteral("board/removeOldWay"), true).toBool());
+        m_view->setRemoveOldWay(old->isChecked());
+        connect(old, &QAction::toggled, this, [this](bool on) {
+            m_view->setRemoveOldWay(on);
+            QSettings().setValue(QStringLiteral("board/removeOldWay"), on);
+        });
+        QAction* facts = add(tools, nullptr, "", QT_TR_NOOP("Show Length and Width at the Mouse"), {}, [] {});
+        facts->setCheckable(true);
+        facts->setChecked(QSettings().value(QStringLiteral("board/routeFacts"), true).toBool());
+        m_view->setRouteFactsShown(facts->isChecked());
+        connect(facts, &QAction::toggled, this, [this](bool on) {
+            m_view->setRouteFactsShown(on);
+            QSettings().setValue(QStringLiteral("board/routeFacts"), on);
         });
     }
     {
@@ -1571,6 +1602,9 @@ void MainWindow::buildActions() {
         inView(add(drawing, nullptr, "", QT_TR_NOOP("Take Back the Last Piece"), QKeySequence(Qt::Key_Backspace), [this] {
             if (onSchematic()) m_schematic->stepBack();
             else if (!onLibrary()) m_view->stepBack();
+        }));
+        inView(add(drawing, nullptr, "", QT_TR_NOOP("Narrower Track"), QKeySequence(Qt::SHIFT | Qt::Key_W), [this] {
+            if (!onSchematic() && !onLibrary()) m_view->nextWidth(-1);
         }));
         inView(add(drawing, nullptr, "", QT_TR_NOOP("Switch the Corner of the Wire"), QKeySequence(Qt::Key_Slash), [this] {
             if (onSchematic()) m_schematic->switchCorner();
@@ -1694,6 +1728,12 @@ void MainWindow::buildActions() {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
         m_view->setTool(BoardView::Tool::Pair);
+        m_view->setFocus();
+    });
+    add(board, nullptr, "brd-bundle", QT_TR_NOOP("Route Several Tracks at Once"), QKeySequence(Qt::SHIFT | Qt::Key_X), [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setTool(BoardView::Tool::Bundle);
         m_view->setFocus();
     });
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
@@ -2324,6 +2364,7 @@ void MainWindow::buildActions() {
         } else if (onSchematic()) {
             m_schematic->fit();
         } else {
+            if (activeView()->completeRoute()) return;   // while drawing: the rest of the track, as in KiCad and Allegro
             activeView()->fit();
         }
     });

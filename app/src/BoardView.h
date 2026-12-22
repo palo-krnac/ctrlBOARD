@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <QColor>
+#include <QStringList>
 #include <QPointF>
 #include <QWidget>
 
@@ -18,6 +19,7 @@
 #include <QTimer>
 
 #include "Settings.h"
+#include "ctrlboard/route/Bundle.h"
 #include "ctrlboard/route/Hand.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Board.h"
@@ -34,7 +36,7 @@ class BoardView : public QWidget {
 
 public:
     double scale() const { return m_scale; }  // pixels per millimetre
-    enum class Tool { Select, Route, Dimension, Keepout, Draw, Pair, Tune };
+    enum class Tool { Select, Route, Dimension, Keepout, Draw, Pair, Tune, Bundle };
     // The Tune tool folds a track into a meander with the mouse: a click on a track starts, the mouse sets
     // where the bumps stand and how high they go (its distance from the track, on its side), a second click
     // keeps them, Esc drops them. The net is made as long as its length group asks, or as the target
@@ -47,6 +49,24 @@ public:
     // line between the tracks, a click on a pad of the pair or Esc ends.
     bool layingPair() const { return m_pairing; }
     bool isRouting() const { return m_routing; }   // a track is being drawn
+    // The Bundle tool draws several tracks at once, as Altium's multi-routing and Allegro's group routing: a frame
+    // around pads (or ends of tracks) takes one of each net, every click is a corner of all, a click on a pad of
+    // the part they lead to ends them there.
+    bool layingBundle() const { return m_bundling; }
+    int bundleSize() const { return static_cast<int>(m_bundleLanes.size()); }
+    bool changeBundleSpacing(int direction);   // B, Shift+B; false when no bundle is being laid
+    // F while drawing: the track (or all of the bundle) finished by the program, on this layer when there is a way,
+    // else by the router. False when nothing is being drawn.
+    bool completeRoute();
+    // The next wider (1) or narrower (-1) width for the track being drawn. False when none is.
+    bool nextWidth(int direction);
+    void routingChanged();   // pushing or walking around was switched: what is shown is worked out again
+    ctrlboard::core::Coord routeWidthNow() const;
+    // When a net is drawn anew the old way goes, as in Altium and KiCad.
+    void setRemoveOldWay(bool on) { m_removeOldWay = on; }
+    // The box beside the mouse while drawing: net, width, length, how far to the pad.
+    void setRouteFactsShown(bool on) { m_routeFactsShown = on; update(); }
+    QStringList routeFacts() const;
     bool isDragging() const { return m_dragging; } // the mouse is moving something
     bool moveSelectedBy(ctrlboard::core::Point step);  // KiCad's Move Exactly and the arrow keys
     void selectAll();  // every footprint on a side that is shown
@@ -442,6 +462,42 @@ private:
     bool m_postureFixed = false;   // switched with /
     bool m_routeMoved = false;     // the mouse moved since the last click: a via goes where it is
     ctrlboard::core::Vec2 m_routeBefore{0, 0};   // the direction of the piece laid last
+    ctrlboard::core::Coord m_routeWidth = 0;     // chosen for this track; 0: the net's own
+    ctrlboard::core::Point m_routeStart;         // where this track began
+    int m_routeStartLayer = 0;
+    bool m_removeOldWay = true;
+    bool m_routeFactsShown = true;
+    // Several tracks at once.
+    struct BundleStep {
+        std::vector<ctrlboard::core::Track> tracks;
+        std::vector<ctrlboard::core::Via> vias;
+        std::vector<ctrlboard::route::BundleLane> lanes;
+        ctrlboard::core::Vec2 leave;
+        int layer = 0;
+    };
+    bool m_bundling = false, m_bundleBand = false, m_bundleChanged = false;
+    mutable bool m_bundleLands = false;                       // bundleTo found the pads they end on
+    std::vector<ctrlboard::route::BundleLane> m_bundleLanes;  // from where each goes on
+    std::vector<BundleStep> m_bundleSteps;
+    ctrlboard::core::Vec2 m_bundleLeave{0, 0};
+    ctrlboard::core::Coord m_bundleSpacing = 0;
+    ctrlboard::route::BundleWay m_bundleWay;                  // what a click would lay
+    void bundlePress(ctrlboard::core::Point at, bool more);
+    void bundleBand();
+    void bundleBegin();
+    void bundleMove();
+    void bundleClick();
+    void bundleVia(int toLayer = -1);
+    void bundleComplete();
+    void bundleBack();
+    void bundleFinish();
+    void bundleRefuse(const ctrlboard::route::BundleWay& way);
+    bool bundleLay(const ctrlboard::route::BundleWay& way);
+    bool bundleEnds(int footprint, ctrlboard::core::Point near, std::vector<ctrlboard::route::BundleLane>& lanes) const;
+    ctrlboard::route::BundleWay bundleTo(ctrlboard::core::Point cursor, const std::vector<ctrlboard::route::BundleLane>* given = nullptr) const;
+    ctrlboard::core::Point bundleMiddle() const;
+    void drawBundle(QPainter& painter) const;
+    void drawRouteFacts(QPainter& painter) const;
     // The pair being laid: its nets, the line between its tracks, the pads it started from
     // (positive, negative) and where in the list of tracks this stroke begins.
     // The meander being folded: the track (its index in m_tuneBase), the tracks as they were and the length aimed at.
