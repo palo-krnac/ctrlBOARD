@@ -14,6 +14,8 @@ add_library(ctrlboard_ui STATIC
   src/LengthBox.cpp
   src/GerberViewer.h
   src/GerberViewer.cpp
+  src/DocumentPage.h
+  src/DocumentPage.cpp
   src/SimulationWindow.h
   src/SimulationWindow.cpp
   src/TransistorLoss.cpp
@@ -67,6 +69,13 @@ target_link_libraries(ctrlboard_ui PUBLIC
   Qt6::OpenGL
   Qt6::OpenGLWidgets
 )
+
+if(Qt6PdfWidgets_FOUND)
+  target_link_libraries(ctrlboard_ui PUBLIC Qt6::Pdf Qt6::PdfWidgets)
+  target_compile_definitions(ctrlboard_ui PUBLIC CTRLBOARD_PDF)
+else()
+  message(STATUS "Qt PDF was not found: PDF files of a project open in their own program")
+endif()
 
 # Fonts dropped into resources/fonts are built into the program.
 file(GLOB CTRLBOARD_FONTS CONFIGURE_DEPENDS resources/fonts/*.ttf resources/fonts/*.otf)

@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Úvodná stránka, projekty a súbory na kartách
+- Úvodná stránka je karta vedľa dosky, schémy a knižnice, nie okno nad programom. Dá sa zavrieť a znova otvoriť cez Súbor → Úvodná stránka.
+- Stiahnutý projekt z KiCadu, EAGLE alebo Altia sa sám skonvertuje: z každej dosky v ňom vznikne súbor `.ctrlboard` vedľa originálu a otvorí sa najnovšia revízia. Nabudúce sa otvorí tá, na ktorej ste robili naposledy.
+- Každý súbor projektu sa dvojklikom otvorí na vlastnej karte: PDF, obrázky, tabuľky (ODS, XLSX, CSV), dokumenty (ODT, DOCX, MD), texty a zdrojové kódy, 3D modely (STEP, STL, WRL) a Gerbery. Súbor iného druhu sa z karty otvorí v jeho vlastnom programe. Karta sa dá pravým tlačidlom presunúť do vlastného okna.
+- Tlačidlo Importovať dosku… na úvodnej stránke.
+- Nedávne dosky ukazujú aj dosky z priečinkov projektov, ktoré ste ešte neotvorili; dve rovnakého mena rozlíši priečinok.
+- Oprava: odstránenie projektu zo zoznamu ho aj zavrie, keď je práve otvorený. Program sa opýta a na želanie presunie do koša aj jeho priečinok.
+
 ### Automatické rozmiestnenie
 - Súčiastky sa po rozložení posúvajú, otáčajú a vymieňajú, kým sa spojenia skracujú a menej krížia. Na ukážke prepínača ubudla tretina krížení a autorouter spojí 93 sietí z 95 namiesto 85.
 - Keď sa všetko nezmestí, súčiastky sa uložia hustejšie. Blokovací kondenzátor ide k napájaciemu vývodu obvodu.
