@@ -3,6 +3,7 @@
 // What a track has to keep away from, for the searches of the router that work by hand (walk around,
 // pairs): shared by Walk.cpp and PairRoute.cpp, not part of the library's interface.
 
+#include <algorithm>
 #include <vector>
 
 #include "ctrlboard/core/Board.h"
@@ -20,6 +21,11 @@ using core::Vec2;
 struct Obstacle {
     Shape shape;
     double reach = 0;
+    Vec2 low, high;   // the box a middle line has to touch to be too near at all
+    Obstacle(const Shape& of, double room) : shape(of), reach(room), low(of.min()), high(of.max()) {
+        low = {low.x - room, low.y - room};
+        high = {high.x + room, high.y + room};
+    }
 };
 
 struct Field {
@@ -72,6 +78,7 @@ inline Field fieldOf(const core::Board& board, int net, int layer, double extra,
 
 inline bool pointFree(const Field& field, Vec2 p) {
     for (const Obstacle& obstacle : field.obstacles) {
+        if (p.x < obstacle.low.x || p.x > obstacle.high.x || p.y < obstacle.low.y || p.y > obstacle.high.y) continue;
         if (core::distance(p, obstacle.shape) < obstacle.reach) return false;
     }
     if (field.outline.size() >= 3) {
@@ -88,7 +95,9 @@ inline bool pointFree(const Field& field, Vec2 p) {
 
 inline bool segmentFree(const Field& field, Vec2 a, Vec2 b) {
     const Shape line = Shape::capsule(a, b, 0);
+    const double left = std::min(a.x, b.x), right = std::max(a.x, b.x), below = std::min(a.y, b.y), above = std::max(a.y, b.y);
     for (const Obstacle& obstacle : field.obstacles) {
+        if (right < obstacle.low.x || left > obstacle.high.x || above < obstacle.low.y || below > obstacle.high.y) continue;
         if (core::distance(line, obstacle.shape) < obstacle.reach) return false;
     }
     if (field.outline.size() >= 3) {

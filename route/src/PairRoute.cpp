@@ -574,7 +574,7 @@ PairRouteResult routeDiffPair(core::Board& board, const core::DiffPair& pair, co
         // The shorter one folded into bumps no higher than the pair is wide, spread
         // over several of its straight pieces when one does not hold it all.
         const Coord amplitude = std::max<Coord>(core::fromMm(0.3), 2 * width + gap);
-        const MatchResult matched = matchLengths(board, {P, N}, options.tolerance, 0, amplitude, Corners::Cut);
+        const MatchResult matched = matchLengths(board, {P, N}, options.tolerance, 0, amplitude, Corners::Round);
         for (const MatchResult::Net& net : matched.nets) result.bumps += net.bumps;
         lengthP = core::netLength(board, P);
         lengthN = core::netLength(board, N);

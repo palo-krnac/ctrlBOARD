@@ -15,6 +15,7 @@
 
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/route/Follow.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/Walk.h"
@@ -27,10 +28,9 @@
 #include <QMouseEvent>
 #include <QMenu>
 #include <QPainter>
+#include <QSettings>
 #include <QPainterPath>
-#include <QPicture>
 #include <QPointer>
-#include <QThreadPool>
 #include <QApplication>
 #include <QWheelEvent>
 
@@ -163,14 +163,16 @@ bool isConvex(const QPolygonF& outline) {
 
 // A number that changes when any copper changes: where it is, how large, its layer and net, and which pad,
 // track, via or piece of pour it is.
-std::size_t copperKey(const std::vector<CopperItem>& copper, int layers) {
+// `copper` is that of the board without its pours: those are gone through as they lie in memory, four numbers at
+// a time, because there can be hundreds of thousands of strokes and this is asked for every picture.
+std::size_t copperKey(const std::vector<CopperItem>& copper, const Board& board) {
     std::size_t key = 1469598103934665603ull;
     const auto mix = [&](double value) {
         std::int64_t bits = 0;
         std::memcpy(&bits, &value, sizeof bits);
         key = (key ^ static_cast<std::size_t>(bits)) * 1099511628211ull;
     };
-    mix(layers);
+    mix(board.copperLayers);
     mix(static_cast<double>(copper.size()));
     for (const CopperItem& item : copper) {
         for (double value : {static_cast<double>(item.kind), static_cast<double>(item.net), static_cast<double>(item.layer),
@@ -183,6 +185,21 @@ std::size_t copperKey(const std::vector<CopperItem>& copper, int layers) {
             mix(p.x);
             mix(p.y);
         }
+    }
+    for (const Zone& zone : board.zones) {
+        mix(zone.net);
+        mix(zone.layer);
+        mix(static_cast<double>(zone.minWidth));
+        mix(static_cast<double>(zone.fill.size()));
+        std::uint64_t lanes[4] = {1, 2, 3, 4};
+        for (const auto& [from, to] : zone.fill) {
+            const std::uint64_t values[4] = {static_cast<std::uint64_t>(from.x), static_cast<std::uint64_t>(from.y), static_cast<std::uint64_t>(to.x), static_cast<std::uint64_t>(to.y)};
+            for (int i = 0; i < 4; ++i) {
+                lanes[i] = (lanes[i] ^ values[i]) * 0x9e3779b97f4a7c15ull;
+                lanes[i] ^= lanes[i] >> 32;
+            }
+        }
+        for (const std::uint64_t lane : lanes) key = (key ^ static_cast<std::size_t>(lane)) * 1099511628211ull;
     }
     return key == 0 ? 1 : key;
 }
@@ -209,6 +226,7 @@ QRectF padBox(const Footprint& footprint) {
 BoardView::BoardView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
     m_zoomTimer.setInterval(15);
     connect(&m_zoomTimer, &QTimer::timeout, this, [this] { zoomStep(); });
+    setAttribute(Qt::WA_OpaquePaintEvent);   // the picture fills it all
     m_sharpen.setSingleShot(true);
     m_sharpen.setInterval(120);
     connect(&m_sharpen, &QTimer::timeout, this, [this] {
@@ -439,7 +457,7 @@ void BoardView::zoomAbout(QPointF anchor, double scale) {
     const Point after = toBoard(anchor);
     m_centreX += toMm(before.x - after.x);
     m_centreY += toMm(before.y - after.y);
-    m_fast = true;  // the kept picture is stretched until the wheel rests
+    m_fast = m_viewMoved = true;  // the kept picture is stretched until the wheel rests
     m_sharpen.start();
     update();
 }
@@ -455,6 +473,7 @@ void BoardView::setTool(Tool tool) {
         set3d(true);  // dimensions live in the 3D view
     }
     if (m_pairing) pairFinish();
+    if (m_bundling || !m_bundleLanes.empty()) bundleFinish();
     if (m_tuning) tuneFinish(false);
     m_tool = tool;
     m_keepoutCorners.clear();
@@ -464,10 +483,12 @@ void BoardView::setTool(Tool tool) {
     emit toolChanged();
     emit hint(tool == Tool::Tune        ? tr("Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), "
                                              "a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.") +
-                                              QStringLiteral(" ") + tr("A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.")
+                                              QStringLiteral(" ") + tr("A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.") +
+                                              QStringLiteral(" ") + tr("/ changes the corners of the bumps: rounded, cut at 45°, right-angled.")
               : tool == Tool::Pair        ? tr("Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. "
                                              "A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. "
                                              "V places a via for each of the two tracks and goes on on the other side.")
+              : tool == Tool::Bundle      ? tr("Several tracks: draw a frame around the pads they start from, or click the pads one by one and then a free place.")
               : tool == Tool::Route     ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Pour ? tr("Copper pour: click each corner of its outline; a double-click or Enter closes it and its window opens. Backspace takes a corner back, Esc ends.")
@@ -1139,72 +1160,261 @@ void BoardView::setGridVisible(bool visible) {
     update();
 }
 
-// Where a track from the last corner ends for this cursor position: on a pad
-// or via of the net when the cursor is over one, else along the nearest of
-// the eight directions.
-Point BoardView::routeEnd(Point cursor) const {
-    const Anchor anchor = anchorAt(cursor);
-    if (anchor.found && anchor.net == m_routeNet) {
-        return anchor.point;
+namespace {
+
+// The long axis of a pad on the board, (0, 0) for a pad about as wide as high.
+Vec2 longAxis(const Footprint& footprint, const Pad& pad, double* half) {
+    const double w = static_cast<double>(pad.width), h = static_cast<double>(pad.height);
+    if (half) *half = std::max(w, h) / 2;
+    if (std::max(w, h) < 1.2 * std::min(w, h)) return {0, 0};
+    // Where a point on that axis of the pad comes to lie on the board: the turns and the side of the part are in it.
+    const double angle = pad.rotation * 3.14159265358979323846 / 180 + (h > w ? 3.14159265358979323846 / 2 : 0);
+    Pad further = pad;
+    further.offset.x += static_cast<Coord>(std::llround(1e6 * std::cos(angle)));
+    further.offset.y += static_cast<Coord>(std::llround(1e6 * std::sin(angle)));
+    const Point a = padPosition(footprint, pad), b = padPosition(footprint, further);
+    const double x = static_cast<double>(b.x - a.x), y = static_cast<double>(b.y - a.y), l = std::hypot(x, y);
+    return l > 0 ? Vec2{x / l, y / l} : Vec2{0, 0};
+}
+
+}  // namespace
+
+BoardView::RouteTarget BoardView::routeTarget(Point cursor) const {
+    const Board& board = m_session.board;
+    const Vec2 p = toVec(cursor);
+    const double reach = pixelsToNm(6);
+    RouteTarget target;
+    // Copper of the net under the cursor, on the layer of the track: the pad whose middle is nearest, a via, the
+    // end of a track, any point along one. Not the corner the track is being drawn from.
+    double nearest = 1e300;
+    const auto land = [&](Point at, double away, int footprint, int pad) {
+        if (away >= nearest || at == m_routeLast) return;
+        nearest = away;
+        target.point = at;
+        target.landing = true;
+        target.footprint = footprint;
+        target.pad = pad;
+    };
+    const auto offBy = [&](Point at) { return std::hypot(p.x - static_cast<double>(at.x), p.y - static_cast<double>(at.y)); };
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        const Footprint& footprint = board.footprints[f];
+        for (std::size_t i = 0; i < footprint.pads.size(); ++i) {
+            const Pad& pad = footprint.pads[i];
+            if (pad.net != m_routeNet || pad.type == PadType::Mechanical) continue;
+            const int layer = padLayer(board, footprint, pad);
+            if (layer >= 0 && layer != m_activeLayer) continue;
+            const Point at = padPosition(footprint, pad);
+            if (distance(p, padShape(footprint, pad)) <= reach) land(at, offBy(at), static_cast<int>(f), static_cast<int>(i));
+        }
     }
-    const double dx = static_cast<double>(cursor.x - m_routeLast.x);
-    const double dy = static_cast<double>(cursor.y - m_routeLast.y);
-    const double angle = std::round(std::atan2(dy, dx) / (3.14159265358979323846 / 4)) * (3.14159265358979323846 / 4);
-    const double length = dx * std::cos(angle) + dy * std::sin(angle);
-    const double step = static_cast<double>(m_grid) * ((std::abs(std::cos(angle)) > 0.01 && std::abs(std::sin(angle)) > 0.01) ? 1.41421356237 : 1.0);
-    const double snappedLength = std::round(length / step) * step;
-    return {m_routeLast.x + static_cast<Coord>(std::llround(std::cos(angle) * snappedLength)),
-            m_routeLast.y + static_cast<Coord>(std::llround(std::sin(angle) * snappedLength))};
+    if (!target.landing) {
+        for (const Via& via : board.vias) {
+            if (via.net == m_routeNet && viaOnLayer(board, via, m_activeLayer) && offBy(via.position) <= static_cast<double>(via.diameter) / 2 + reach) land(via.position, offBy(via.position), -1, -1);
+        }
+    }
+    if (!target.landing) {
+        // What was there before this track was begun: its own pieces are no place to end on.
+        const std::vector<Track>& laid = m_routeSteps.empty() ? board.tracks : m_routeSteps.front().tracks;
+        for (const Track& track : laid) {
+            if (track.net != m_routeNet || track.layer != m_activeLayer) continue;
+            for (Point end : {track.a, track.b}) {
+                if (offBy(end) <= static_cast<double>(track.width) / 2 + reach) land(end, offBy(end), -1, -1);
+            }
+        }
+        if (!target.landing) {
+            for (const Track& track : laid) {
+                if (track.net != m_routeNet || track.layer != m_activeLayer || track.bow != 0 || track.a == m_routeLast || track.b == m_routeLast) continue;
+                const Vec2 a = toVec(track.a), b = toVec(track.b);
+                const double length = std::hypot(b.x - a.x, b.y - a.y);
+                if (length < 1) continue;
+                const double along = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / length;
+                if (along <= 0 || along >= length) continue;
+                const Point on{static_cast<Coord>(std::llround(a.x + (b.x - a.x) * along / length)), static_cast<Coord>(std::llround(a.y + (b.y - a.y) * along / length))};
+                if (offBy(on) <= static_cast<double>(track.width) / 2 + reach / 2) land(on, offBy(on), -1, -1);
+            }
+        }
+    }
+    if (target.landing) return target;
+
+    const bool free = QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier);   // as KiCad: Ctrl leaves the grid
+    target.point = free ? cursor : snapped(cursor);
+    if (free) return target;
+    // In line with the last corner (level, upright or at 45 degrees), so that a straight track needs no aim; and
+    // with the pads of the net near by, so that the next piece runs straight into one.
+    double bestX = reach, bestY = reach;
+    Point alignedX{}, alignedY{};
+    bool hasX = false, hasY = false;
+    const auto line = [&](Point at) {
+        const double x = std::abs(p.x - static_cast<double>(at.x)), y = std::abs(p.y - static_cast<double>(at.y));
+        if (x < bestX) bestX = x, alignedX = at, hasX = true;
+        if (y < bestY) bestY = y, alignedY = at, hasY = true;
+    };
+    line(m_routeLast);
+    const double near = std::min(pixelsToNm(400), 20e6);
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.net != m_routeNet || pad.type == PadType::Mechanical) continue;
+            const Point at = padPosition(footprint, pad);
+            if (offBy(at) <= near) line(at);
+        }
+    }
+    for (const Via& via : board.vias) {
+        if (via.net == m_routeNet && offBy(via.position) <= near) line(via.position);
+    }
+    if (hasX) target.point.x = alignedX.x, target.aligned.push_back(alignedX);
+    if (hasY) target.point.y = alignedY.y, target.aligned.push_back(alignedY);
+    if (!hasX || !hasY) {
+        // On the slanted line through the last corner, with the coordinate that is on the grid (or in line) kept.
+        const double dx = p.x - static_cast<double>(m_routeLast.x), dy = p.y - static_cast<double>(m_routeLast.y);
+        if (std::abs(std::abs(dx) - std::abs(dy)) / 1.41421356237 < reach && std::hypot(dx, dy) > 2 * reach) {
+            if (hasY) {
+                const Coord m = std::abs(target.point.y - m_routeLast.y);
+                target.point.x = m_routeLast.x + (dx < 0 ? -m : m);
+            } else {
+                const Coord m = std::abs(target.point.x - m_routeLast.x);
+                target.point.y = m_routeLast.y + (dy < 0 ? -m : m);
+            }
+            target.aligned.push_back(m_routeLast);
+        }
+    }
+    return target;
+}
+
+Point BoardView::trackDragBy(const Board& start, Point cursor) const {
+    const Track& track = start.tracks[static_cast<std::size_t>(m_dragTrackIndex)];
+    if (track.bow != 0) {
+        // An arc: as far as the mouse went.
+        const Point from = toBoard(m_dragFrom);
+        return snapped({cursor.x - from.x, cursor.y - from.y});
+    }
+    // The line of the track goes through the grid point under the mouse - or, near one, through the middle of a
+    // pad or a via of its net or the line of another of its tracks, so that no small step is left there.
+    const Vec2 a = toVec(track.a), b = toVec(track.b);
+    const double length = std::max(1.0, std::hypot(b.x - a.x, b.y - a.y));
+    const Vec2 n{-(b.y - a.y) / length, (b.x - a.x) / length};
+    const auto across = [&](Point p) { return (static_cast<double>(p.x) - a.x) * n.x + (static_cast<double>(p.y) - a.y) * n.y; };
+    const double wanted = across(cursor);
+    double best = across(snapped(cursor)), nearest = pixelsToNm(6);
+    const auto offer = [&](Point p) {
+        const double at = across(p);
+        if (std::abs(at - wanted) < nearest) nearest = std::abs(at - wanted), best = at;
+    };
+    for (const Footprint& footprint : start.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.net == track.net) offer(padPosition(footprint, pad));
+        }
+    }
+    for (const Via& via : start.vias) {
+        if (via.net == track.net) offer(via.position);
+    }
+    for (std::size_t i = 0; i < start.tracks.size(); ++i) {
+        const Track& other = start.tracks[i];
+        // Parallel ones of the net on the layer: in one line with them.
+        if (static_cast<int>(i) == m_dragTrackIndex || other.net != track.net || other.layer != track.layer) continue;
+        const Vec2 d{static_cast<double>(other.b.x - other.a.x), static_cast<double>(other.b.y - other.a.y)};
+        if (std::abs(d.x * n.x + d.y * n.y) < 1e-3 * std::hypot(d.x, d.y)) offer(other.a);
+    }
+    return {static_cast<Coord>(std::llround(n.x * best)), static_cast<Coord>(std::llround(n.y * best))};
+}
+
+void BoardView::routePosture(Point cursor, Point corner) {
+    // As KiCad: the way the mouse leaves the corner says which piece comes first. Told while it is near the
+    // corner; back there, it can be told anew.
+    if (m_postureFixed) return;
+    const double x = static_cast<double>(cursor.x - corner.x), y = static_cast<double>(cursor.y - corner.y);
+    const double away = std::hypot(x, y) / std::max(1.0, pixelsToNm(1));
+    if (away < 10) {
+        m_posture = ctrlboard::route::Posture::Any;
+    } else if (away < 45 || m_posture == ctrlboard::route::Posture::Any) {
+        const int eighth = static_cast<int>(std::llround(std::atan2(y, x) / (3.14159265358979323846 / 4)));
+        m_posture = eighth % 2 == 0 ? ctrlboard::route::Posture::Straight : ctrlboard::route::Posture::Diagonal;
+    }
+}
+
+bool BoardView::switchPosture() {
+    using ctrlboard::route::Posture;
+    if (m_pairing) {
+        const std::vector<Point> axis = pairAxisTo(m_cursor);
+        const std::size_t at = m_pairAxis.size();
+        const bool straight = axis.size() <= at || at == 0 || axis[at - 1].x == axis[at].x || axis[at - 1].y == axis[at].y;
+        m_posture = straight ? Posture::Diagonal : Posture::Straight;
+        m_postureFixed = true;
+        update();
+        return true;
+    }
+    if (m_bundling) {
+        m_posture = m_posture == Posture::Diagonal ? Posture::Straight : Posture::Diagonal;
+        m_postureFixed = true;
+        m_bundleWay = bundleTo(m_cursor);
+        update();
+        return true;
+    }
+    if (!m_routing) return false;
+    const std::vector<Point> now = routePath(m_cursor);
+    const bool straight = now.size() < 2 || now[0].x == now[1].x || now[0].y == now[1].y;
+    m_posture = straight ? Posture::Diagonal : Posture::Straight;
+    m_postureFixed = true;
+    m_routePreview = routePath(m_cursor, &m_routeBlocked);
+    update();
+    return true;
 }
 
 std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
     const Board& board = m_session.board;
-    if (blocked) *blocked = false;
-    m_neckFound = false;
-    m_shoveValid = false;
-    const Point straight = routeEnd(cursor);
-    if (ctrlboard::route::trackIsClear(board, m_routeNet, m_activeLayer, m_routeLast, straight)) {
-        return {m_routeLast, straight};
+    m_routeBows.clear();
+    m_routeHugged = false;
+    if (m_routeGiven) {
+        m_routeWidths = m_routeGiven->widths;
+        m_shoveValid = false;
+        if (blocked) *blocked = !m_routeGiven->clear;
+        return m_routeGiven->points;
     }
-    if (m_shove && !(straight == m_routeLast)) {
-        // Straight on, the tracks in the way pushed aside.
-        const ctrlboard::route::Shove pushed = ctrlboard::route::shoveTracks(board, m_routeNet, m_activeLayer, m_routeLast, straight);
-        if (pushed.ok) {
-            m_shoveValid = true;
-            m_shoved = pushed.tracks;
-            m_shovedVias = pushed.vias;
-            return {m_routeLast, straight};
+    const RouteTarget target = routeTarget(cursor);
+    if (m_hug && !target.landing) {
+        ctrlboard::route::FollowWay beside = ctrlboard::route::followWay(board, m_routeNet, m_activeLayer, m_routeLast, cursor, m_routeWidth, m_routeBefore, std::max(pixelsToNm(40), 1.5e6));
+        if (beside.found && beside.clear) {
+            m_routeHugged = true;
+            m_routeWidths.assign(beside.bows.size(), 0);
+            m_routeBows = std::move(beside.bows);
+            m_shoveValid = false;
+            if (blocked) *blocked = false;
+            return beside.points;
         }
     }
-    if (m_walk) {
-        // Around what is in the way, to the pad under the cursor or to the cursor itself.
-        const Anchor anchor = anchorAt(cursor);
-        const Point target = anchor.found && anchor.net == m_routeNet ? anchor.point : cursor;
-        const std::vector<Point> path = ctrlboard::route::walkAround(board, m_routeNet, m_activeLayer, m_routeLast, target);
-        if (path.size() >= 2) {
-            return path;
+    ctrlboard::route::HandWay way = ctrlboard::route::handWay(board, m_routeNet, m_activeLayer, m_routeLast, target.point, routeOptions(target));
+    m_routeWidths = way.widths;
+    m_shoveValid = way.pushed;
+    if (way.pushed) {
+        m_shoved = std::move(way.tracks);
+        m_shovedVias = std::move(way.vias);
+    }
+    if (blocked) *blocked = !way.clear;
+    return way.points;
+}
+
+ctrlboard::route::HandOptions BoardView::routeOptions(const RouteTarget& target) const {
+    const Board& board = m_session.board;
+    ctrlboard::route::HandOptions options;
+    options.posture = m_posture;
+    options.fixed = m_postureFixed;
+    options.before = m_routeBefore;
+    options.landing = target.landing;
+    options.shove = m_shove;
+    options.walk = m_walk;
+    options.width = m_routeWidth;
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.net != m_routeNet || !(padPosition(footprint, pad) == m_routeLast)) continue;
+            options.startAxis = longAxis(footprint, pad, &options.startHalf);
+            options.padAtStart = true;
         }
     }
-    {
-        // Out of a pad (or on to one) between neighbours too close for the track: narrowed there, as far as it must be.
-        const auto onPad = [&](Point point) {
-            for (const Footprint& footprint : board.footprints) {
-                for (const Pad& pad : footprint.pads) {
-                    if (pad.net == m_routeNet && padPosition(footprint, pad) == point) return true;
-                }
-            }
-            return false;
-        };
-        const ctrlboard::route::Neck neck = ctrlboard::route::neckDown(board, m_routeNet, m_activeLayer, m_routeLast, straight, onPad(m_routeLast), onPad(straight));
-        if (neck.found) {
-            m_neckFound = true;
-            m_neckAtStart = neck.atStart;
-            m_neckWidth = neck.width;
-            return {m_routeLast, neck.split, straight};
-        }
+    if (target.pad >= 0) {
+        const Footprint& footprint = board.footprints[static_cast<std::size_t>(target.footprint)];
+        options.endAxis = longAxis(footprint, footprint.pads[static_cast<std::size_t>(target.pad)], &options.endHalf);
+        options.padAtEnd = true;
     }
-    if (blocked) *blocked = true;
-    return {m_routeLast, straight};
+    return options;
 }
 
 // ---- mouse and keys -----------------------------------------------------------
@@ -1225,6 +1435,10 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
             routeFinish();
             return;
         }
+        if (event->button() == Qt::RightButton && m_bundling) {
+            bundleFinish();
+            return;
+        }
         m_panning = true;
         m_panFrom = event->pos();
         return;
@@ -1234,11 +1448,21 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
     }
     const Point point = toBoard(event->position());
     if (m_tool == Tool::Route) {
+        m_cursor = point;
         routeClick(point);
+        m_routeMoved = false;
+        // Held and moved on, the way is drawn freely from here.
+        m_scribblePressed = m_routing;
+        m_scribbling = false;
+        m_scribble = {point};
         return;
     }
     if (m_tool == Tool::Pair) {
         pairClick(point);
+        return;
+    }
+    if (m_tool == Tool::Bundle) {
+        bundlePress(point, event->modifiers().testFlag(Qt::ShiftModifier));
         return;
     }
     if (m_tool == Tool::Tune) {
@@ -1454,7 +1678,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         m_autoFit = false;
         m_centreX -= delta.x() / m_scale * side();
         m_centreY += delta.y() / m_scale;
-        m_fast = true;  // the kept picture is moved until the view rests
+        m_fast = m_viewMoved = true;  // the kept picture is moved until the view rests
         m_sharpen.start();
         update();
         return;
@@ -1507,7 +1731,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         // A corner goes where the mouse is, on the grid; a track moves across itself, by a step of the grid.
         const ctrlboard::route::Drag drag =
             m_dragTrackCorner ? ctrlboard::route::dragCorner(start, m_dragTrackIndex, m_dragCornerAtB, snapped(toBoard(event->pos())), m_shove)
-                              : ctrlboard::route::dragTrack(start, m_dragTrackIndex, snapped({fromMm(delta.x() / m_scale * side()), -fromMm(delta.y() / m_scale)}), m_shove);
+                              : ctrlboard::route::dragTrack(start, m_dragTrackIndex, trackDragBy(start, toBoard(event->pos())), m_shove);
         if (!drag.ok) {
             emit hint(tr("The track cannot go there: it would break the rules, or what is in the way cannot be pushed."));
             return;   // it stays where it was last allowed
@@ -1571,12 +1795,33 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     if (m_routing) {
+        m_routeMoved = true;
+        if (m_scribblePressed && (event->buttons() & Qt::LeftButton)) {
+            m_scribble.push_back(m_cursor);
+            const Point first = m_scribble.front();
+            if (!m_scribbling && std::hypot(static_cast<double>(m_cursor.x - first.x), static_cast<double>(m_cursor.y - first.y)) > pixelsToNm(25)) m_scribbling = true;
+            if (m_scribbling) {
+                m_routePreview = {m_routeLast, m_routeLast};
+                m_routeWidths = {0};
+                m_routeBows.clear();
+                m_routeBlocked = false;
+                update();
+                return;
+            }
+        }
+        routePosture(m_cursor, m_routeLast);
         m_routePreview = routePath(m_cursor, &m_routeBlocked);
         update();
     }
     if (m_pairing) {
+        if (!m_pairAxis.empty()) routePosture(m_cursor, m_pairAxis.back());
         update();
     }
+    if (m_bundleBand) {
+        m_bandTo = event->pos();
+        update();
+    }
+    if (m_bundling) bundleMove();
 }
 
 void BoardView::mouseReleaseEvent(QMouseEvent* event) {
@@ -1585,6 +1830,18 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::LeftButton) {
         m_orbiting = false;
+    }
+    if (event->button() == Qt::LeftButton && m_scribblePressed) {
+        m_scribblePressed = false;
+        if (m_scribbling) {
+            scribbleDone();
+            return;
+        }
+    }
+    if (event->button() == Qt::LeftButton && m_bundleBand) {
+        m_bandTo = event->pos();
+        bundleBand();
+        return;
     }
     if (event->button() == Qt::LeftButton && m_dragging) {
         m_dragging = false;
@@ -1852,6 +2109,7 @@ bool BoardView::stepBack() {
         board.tracks = std::move(step.tracks);
         board.vias = std::move(step.vias);
         m_routeLast = step.last;
+        m_routeBefore = step.before;
         setActiveLayer(step.layer);
         m_routePreview.clear();
         m_shoveValid = false;
@@ -1874,6 +2132,10 @@ bool BoardView::stepBack() {
         pairBack();
         return true;
     }
+    if (m_bundling) {
+        bundleBack();
+        return true;
+    }
     return false;
 }
 
@@ -1888,6 +2150,11 @@ bool BoardView::finishDrawing() {
     }
     if (m_pairing) {
         pairFinish();
+        return true;
+    }
+    if (m_tool == Tool::Bundle && !m_bundleLanes.empty()) {
+        if (!m_bundling && m_bundleLanes.size() >= 2) bundleBegin();
+        else bundleFinish();
         return true;
     }
     if (m_routing) {
@@ -1960,6 +2227,21 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         pairVia();
         return;
     }
+    if (m_bundling && event->key() == Qt::Key_V) {
+        bundleVia();
+        return;
+    }
+    if (m_bundling && event->key() == Qt::Key_B) {
+        changeBundleSpacing(event->modifiers().testFlag(Qt::ShiftModifier) ? -1 : 1);
+        return;
+    }
+    if (event->key() == Qt::Key_F && event->modifiers() == Qt::NoModifier && completeRoute()) return;
+    if (event->key() == Qt::Key_H && event->modifiers() == Qt::NoModifier && (m_routing || m_bundling)) {
+        switchHug();
+        return;
+    }
+    if (event->key() == Qt::Key_M && event->modifiers() == Qt::NoModifier && switchBundleMatch()) return;
+    if (event->key() == Qt::Key_W && nextWidth(event->modifiers().testFlag(Qt::ShiftModifier) ? -1 : 1)) return;
     if (event->key() == Qt::Key_Escape && m_floating) {
         endFloating(false);
         return;
@@ -1988,6 +2270,11 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
             tuneFinish(false);
         } else if (m_pairing) {
             pairFinish();
+        } else if (m_tool == Tool::Bundle && !m_bundleLanes.empty()) {
+            bundleFinish();
+        } else if (m_routing && m_scribbling) {
+            m_scribbling = m_scribblePressed = false;   // only the line drawn by hand is given up
+            update();
         } else if (m_routing) {
             routeFinish();
         } else if (m_tool != Tool::Select) {
@@ -1995,6 +2282,14 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         } else {
             select({});
         }
+        return;
+    }
+    // The corners of the bumps: rounded, cut at 45 degrees, right-angled, and round again.
+    if (event->key() == Qt::Key_Slash && m_tuning) {
+        using ctrlboard::route::Corners;
+        m_tuneCorners = m_tuneCorners == Corners::Round ? Corners::Cut : m_tuneCorners == Corners::Cut ? Corners::Square : Corners::Round;
+        setMeanderCorners(m_tuneCorners);
+        tuneMove(m_cursor);
         return;
     }
     // As KiCad: Ctrl+/ switches arc corners on and off while routing (or with the route tool).
@@ -2567,10 +2862,22 @@ void BoardView::routeClick(Point cursor) {
         m_routeSteps.clear();
         m_routeNet = anchor.net;
         m_routeLast = anchor.point;
+        m_routeStart = anchor.point;
+        m_routeBefore = {0, 0};
+        m_routeWidth = 0;
+        m_posture = ctrlboard::route::Posture::Any;
+        m_postureFixed = false;
         if (anchor.layer >= 0) {
             setActiveLayer(anchor.layer);
         }
+        m_routeStartLayer = m_activeLayer;
+        // On from the end of a track it is as wide as that one (as in Altium); a narrowed bit beside a pad is no guide.
+        for (const Track& track : board.tracks) {
+            if (track.net != m_routeNet || track.layer != m_activeLayer || !(track.a == m_routeLast || track.b == m_routeLast)) continue;
+            if (track.width != board.trackWidthOn(m_routeNet, m_activeLayer) && track.width != board.rules.neckWidthUsed()) m_routeWidth = track.width;
+        }
         setHighlightedNet(m_routeNet);
+        emit hint(tr("/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely."));
         return;
     }
     // A click on a pad of no net brings that pad into the net of the track, and the track ends there.
@@ -2582,19 +2889,28 @@ void BoardView::routeClick(Point cursor) {
         giveNetToPadAt(cursor, m_routeNet);
     }
     // Looked up before the new track exists: its own end is not a place to land on.
-    const Anchor target = anchorAt(cursor);
+    const RouteTarget target = routeTarget(cursor);
     bool blocked = false;
     const std::vector<Point> path = routePath(cursor, &blocked);
     const Point end = path.back();
     if (end == m_routeLast) {
         return;
     }
+    if (blocked && m_walk) {
+        // As KiCad: what breaks a rule is shown in red and not laid. With walking around off it is laid as drawn.
+        m_routePreview = path;
+        m_routeBlocked = true;
+        emit hint(tr("There is no way to there within the rules of the board: another layer (V sets a via), or something has to move."));
+        update();
+        return;
+    }
     if (!m_routeChanged) {
         m_session.checkpoint();
         m_routeChanged = true;
     }
-    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
-    const bool necked = m_neckFound && path.size() == 3;   // as routePath has just said
+    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer, m_routeBefore});
+    const std::vector<Coord> widths = m_routeWidths, bows = m_routeBows;   // as routePath has just said
+    const std::vector<Point> drawn = routeLine(path);
     if (m_shoveValid) {
         board.tracks = m_shoved;   // the tracks in the way, pushed aside
         board.vias = m_shovedVias; // and the vias, stepped aside
@@ -2602,11 +2918,15 @@ void BoardView::routeClick(Point cursor) {
     }
     for (std::size_t i = 1; i < path.size(); ++i) {
         if (!(path[i - 1] == path[i])) {
-            const bool narrow = necked && (i == 1) == m_neckAtStart;
-            if (narrow) {
-                board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], m_neckWidth});
+            if (i <= bows.size() && bows[i - 1] != 0) {
+                Track arc{m_routeNet, m_activeLayer, path[i - 1], path[i], routeWidthNow()};
+                arc.bow = bows[i - 1];
+                board.tracks.push_back(arc);
+            } else if (i <= widths.size() && widths[i - 1] > 0) {
+                // Narrowed beside a pad, between neighbours too close for its width.
+                board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], widths[i - 1]});
             } else {
-                layTrack(board, m_routeNet, m_activeLayer, path[i - 1], path[i]);   // parted where an area has a track width of its own
+                layTrack(board, m_routeNet, m_activeLayer, path[i - 1], path[i], m_routeWidth);   // parted where an area has a track width of its own
             }
         }
     }
@@ -2621,16 +2941,35 @@ void BoardView::routeClick(Point cursor) {
             if (track.net != m_routeNet || track.layer != m_activeLayer) continue;
             if (std::any_of(corners.begin(), corners.end(), [&](Point c) { return track.a == c || track.b == c; })) touching.push_back(i);
         }
-        const Coord width = board.trackWidthOn(m_routeNet, m_activeLayer);
+        const Coord width = routeWidthNow();
         ctrlboard::route::roundCorners(board, touching, m_arcRadius > 0 ? m_arcRadius : std::max<Coord>(3 * width, fromMm(0.5)));
     }
+    for (std::size_t i = drawn.size() - 1; i > 0; --i) {
+        if (drawn[i - 1] == drawn[i]) continue;
+        const double x = static_cast<double>(drawn[i].x - drawn[i - 1].x), y = static_cast<double>(drawn[i].y - drawn[i - 1].y), l = std::hypot(x, y);
+        m_routeBefore = {x / l, y / l};
+        break;
+    }
+    m_posture = ctrlboard::route::Posture::Any;
+    m_postureFixed = false;
     m_routeLast = end;
     m_routePreview.clear();
     if (blocked) {
         emit hint(tr("This piece of track breaks a rule of the board: there is no way around here. Ctrl+Z takes it back."));
     }
     // Ending on a pad, via or track end of the net finishes the track.
-    if (target.found && target.net == m_routeNet && target.point == end) {
+    if (target.landing && target.point == end) {
+        if (m_removeOldWay && !m_routeSteps.empty()) {
+            std::vector<Track> mine;
+            for (const Track& track : board.tracks) {
+                const auto& old = m_routeSteps.front().tracks;
+                if (track.net == m_routeNet && std::none_of(old.begin(), old.end(), [&](const Track& was) {
+                        return was.net == track.net && was.layer == track.layer && was.width == track.width && was.a == track.a && was.b == track.b;
+                    })) mine.push_back(track);
+            }
+            const int gone = ctrlboard::route::removeOldWay(board, m_routeNet, mine, m_routeStart, m_routeStartLayer, end, m_activeLayer);
+            if (gone > 0) emit hint(tr("The old way was taken off. Ctrl+Z brings it back."));
+        }
         routeFinish();
     } else {
         update();
@@ -2682,13 +3021,64 @@ bool BoardView::pairPads(const Anchor& anchor, Point pads[2]) const {
     return true;
 }
 
-std::vector<Point> BoardView::pairAxisTo(Point cursor) const {
+std::vector<Point> BoardView::pairAxisTo(Point cursor, const Point* endPads) const {
     std::vector<Point> axis = m_pairAxis;
     if (!axis.empty()) {
-        const Point next = alongEighth(axis.back(), snapped(cursor));
-        if (!(next == axis.back())) axis.push_back(next);
+        // As with one track: a straight and a slanted piece up to the mouse, or up to between the two pads the
+        // pair ends on, which it reaches (and leaves) square to the line between them.
+        const Point from = axis.back();
+        Point to = snapped(cursor);
+        ctrlboard::route::HandOptions options;
+        options.posture = m_posture;
+        options.fixed = m_postureFixed;
+        const auto square = [](const Point pads[2], ctrlboard::core::Vec2& direction, double& half) {
+            const double x = static_cast<double>(pads[1].x - pads[0].x), y = static_cast<double>(pads[1].y - pads[0].y), l = std::hypot(x, y);
+            if (l > 0) direction = {-y / l, x / l};
+            half = l;   // room for the two to come together
+        };
+        if (axis.size() >= 2) {
+            const Point before = axis[axis.size() - 2];
+            const double x = static_cast<double>(from.x - before.x), y = static_cast<double>(from.y - before.y), l = std::hypot(x, y);
+            options.before = {x / l, y / l};
+        } else if (m_pairFromPads) {
+            square(m_pairPads, options.startAxis, options.startHalf);
+        }
+        if (endPads) {
+            to = {(endPads[0].x + endPads[1].x) / 2, (endPads[0].y + endPads[1].y) / 2};
+            square(endPads, options.endAxis, options.endHalf);
+        } else {
+            // Nearly in line with the last corner: exactly.
+            const double reach = pixelsToNm(6);
+            if (std::abs(static_cast<double>(cursor.x - from.x)) < reach) to.x = from.x;
+            if (std::abs(static_cast<double>(cursor.y - from.y)) < reach) to.y = from.y;
+        }
+        if (to == from) return axis;
+        // The first shape whose corners leave room for both tracks.
+        const Board& board = m_session.board;
+        const Coord width = board.trackWidthOn(m_pairNets[0], m_activeLayer);
+        const Coord out = (pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + width) / 2;
+        for (const std::vector<Point>& shape : ctrlboard::route::handShapes(from, to, options)) {
+            std::vector<Point> whole = axis;
+            whole.insert(whole.end(), shape.begin() + 1, shape.end());
+            try {
+                offsetPair(whole, out);
+                return whole;
+            } catch (const std::invalid_argument&) {
+                // too sharp or too short for two
+            }
+        }
+        if (endPads) {
+            axis.push_back(to);
+        } else if (const Point next = alongEighth(from, to); !(next == from)) {
+            axis.push_back(next);
+        }
     }
     return axis;
+}
+
+bool BoardView::pairEnds(Point cursor, Point pads[2]) const {
+    const Anchor anchor = anchorAt(cursor);
+    return anchor.found && (anchor.net == m_pairNets[0] || anchor.net == m_pairNets[1]) && pairPads(anchor, pads) && !(m_pairFromPads && pads[0] == m_pairPads[0]);
 }
 
 bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads, bool* pushedAll) {
@@ -2756,6 +3146,8 @@ void BoardView::pairClick(Point cursor) {
             return;
         }
         m_pairing = true;
+        m_posture = ctrlboard::route::Posture::Any;
+        m_postureFixed = false;
         m_pairChanged = false;
         m_pairNets[0] = pair->positive;
         m_pairNets[1] = pair->negative;
@@ -2769,16 +3161,11 @@ void BoardView::pairClick(Point cursor) {
     }
     // A click on a pad of the pair with the other pad beside it ends the stroke between the two.
     Point endPads[2];
-    const bool ends = anchor.found && (anchor.net == m_pairNets[0] || anchor.net == m_pairNets[1]) && pairPads(anchor, endPads) &&
-                      !(m_pairFromPads && endPads[0] == m_pairPads[0]);
-    std::vector<Point> axis = m_pairAxis;
-    if (ends) {
-        const Point middle{(endPads[0].x + endPads[1].x) / 2, (endPads[0].y + endPads[1].y) / 2};
-        if (!(middle == axis.back())) axis.push_back(middle);
-    } else {
-        axis = pairAxisTo(cursor);
-    }
+    const bool ends = pairEnds(cursor, endPads);
+    std::vector<Point> axis = pairAxisTo(cursor, ends ? endPads : nullptr);
     if (axis.size() == m_pairAxis.size()) return;
+    m_posture = ctrlboard::route::Posture::Any;
+    m_postureFixed = false;
     // A piece that runs into something: as with one track, what is in the way is pushed aside when that
     // is on and goes; else, with walking around on, the piece goes round it, both tracks together.
     if (m_walk) {
@@ -2792,12 +3179,37 @@ void BoardView::pairClick(Point cursor) {
             before.vias = m_pairBaseVias;
         }
         bool pushedAll = false;
-        if (!ctrlboard::route::pairIsClear(before, m_pairNets[0], m_pairNets[1], m_activeLayer, from, to, fat) &&
+        bool clear = true;
+        for (std::size_t i = m_pairAxis.size(); clear && i < axis.size(); ++i) {
+            clear = ctrlboard::route::pairIsClear(before, m_pairNets[0], m_pairNets[1], m_activeLayer, axis[i - 1], axis[i], fat);
+        }
+        if (!clear &&
             !(m_shove && pairLay(axis, ends ? endPads : nullptr, &pushedAll) && pushedAll)) {
-            const std::vector<Point> around = ctrlboard::route::walkAroundPair(before, m_pairNets[0], m_pairNets[1], m_activeLayer, from, to, fat);
-            if (around.size() >= 2) {
+            // Out of the pads and on to them square to the line between the two, so that each track comes to its own
+            // pad without running past the other; the way around lies between.
+            const auto squareTo = [](const Point pads[2], Point middle, Point other) {
+                const double x = static_cast<double>(pads[1].x - pads[0].x), y = static_cast<double>(pads[1].y - pads[0].y), l = std::max(1.0, std::hypot(x, y));
+                const double sign = -y * static_cast<double>(other.x - middle.x) + x * static_cast<double>(other.y - middle.y) < 0 ? -1 : 1;
+                const double out = l + 250'000;
+                return Point{middle.x + static_cast<Coord>(std::llround(-y / l * out * sign)), middle.y + static_cast<Coord>(std::llround(x / l * out * sign))};
+            };
+            const Point leave = m_pairFromPads && m_pairAxis.size() == 1 ? squareTo(m_pairPads, from, to) : from;
+            const Point arrive = ends ? squareTo(endPads, to, from) : to;
+            for (const auto& [first, last] : {std::pair{leave, arrive}, std::pair{from, arrive}, std::pair{leave, to}, std::pair{from, to}}) {
+                const std::vector<Point> around = ctrlboard::route::walkAroundPair(before, m_pairNets[0], m_pairNets[1], m_activeLayer, first, last, fat);
+                if (around.size() < 2) continue;
                 std::vector<Point> walked = m_pairAxis;
-                walked.insert(walked.end(), around.begin() + 1, around.end());
+                walked.insert(walked.end(), around.begin(), around.end());
+                walked.push_back(to);
+                // Corners on a straight run and points twice are no corners.
+                for (std::size_t i = 1; i < walked.size();) {
+                    const Point p = walked[i - 1], q = walked[i];
+                    const bool twice = p == q;
+                    const bool on = !twice && i + 1 < walked.size() && !(q == walked[i + 1]) && (q.x - p.x) * (walked[i + 1].y - q.y) == (q.y - p.y) * (walked[i + 1].x - q.x) &&
+                                    static_cast<double>(q.x - p.x) * static_cast<double>(walked[i + 1].x - q.x) + static_cast<double>(q.y - p.y) * static_cast<double>(walked[i + 1].y - q.y) > 0;
+                    if (twice || on) walked.erase(walked.begin() + static_cast<std::ptrdiff_t>(i));
+                    else ++i;
+                }
                 if (pairLay(walked, ends ? endPads : nullptr)) {
                     m_pairAxis = walked;
                     if (ends) pairFinish();
@@ -2954,11 +3366,19 @@ void BoardView::tuneClick(Point cursor, bool askTarget, bool alone) {
     m_tuneFolded = false;
     m_tuneTrack = index;
     m_tuneLength = target;
+    m_tuneCorners = meanderCorners();
     m_tuneBase = board.tracks;
     m_tuneVias = board.vias;
     setHighlightedNet(track.net);
     tuneMove(cursor);
 }
+
+ctrlboard::route::Corners BoardView::meanderCorners() {
+    using ctrlboard::route::Corners;
+    return static_cast<Corners>(std::clamp(QSettings().value(QStringLiteral("board/meanderCorners"), static_cast<int>(Corners::Round)).toInt(), 0, 2));
+}
+
+void BoardView::setMeanderCorners(ctrlboard::route::Corners corners) { QSettings().setValue(QStringLiteral("board/meanderCorners"), static_cast<int>(corners)); }
 
 void BoardView::tuneMove(Point cursor) {
     Board& board = m_session.board;
@@ -2975,11 +3395,10 @@ void BoardView::tuneMove(Point cursor) {
     const double px = static_cast<double>(cursor.x - track.a.x), py = static_cast<double>(cursor.y - track.a.y);
     const double along = (px * dx + py * dy) / length, across = (-px * dy + py * dx) / length;
     const Coord height = std::max<Coord>(static_cast<Coord>(std::llround(std::abs(across))), 2 * track.width);
-    const auto cutCorners = ctrlboard::route::Corners::Cut;
     const int onSide = across >= 0 ? 1 : -1;
     const ctrlboard::route::TuneResult result =
-        m_tunePair > 0 ? ctrlboard::route::tunePairLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, cutCorners, onSide, std::clamp(along, 0.0, length), m_shove)
-                       : ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, cutCorners, onSide, std::clamp(along, 0.0, length), m_shove);
+        m_tunePair > 0 ? ctrlboard::route::tunePairLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, m_tuneCorners, onSide, std::clamp(along, 0.0, length), m_shove)
+                       : ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, m_tuneCorners, onSide, std::clamp(along, 0.0, length), m_shove);
     if (result.done) {
         m_tuneFolded = true;
         emit hint(tr("%1: %2 mm of %3 mm, %4 bumps up to %5 mm high. Click keeps it, Esc drops it.")
@@ -3017,16 +3436,27 @@ void BoardView::tuneFinish(bool keep) {
     update();
 }
 
+bool BoardView::routeToCursor() {
+    // As KiCad: the via goes where the mouse is, the track up to there is laid with it. Not when the mouse has
+    // not moved since the last corner, or is somewhere else (on the list of layers).
+    if (!m_routing || !m_routeMoved || !m_cursorInside) return m_routing;
+    routeClick(m_cursor);
+    m_routeMoved = false;
+    return m_routing;   // the click may have ended the track on a pad of its net
+}
+
 void BoardView::routeVia(bool toNextLayer) {
     Board& board = m_session.board;
     if (board.copperLayers < 2) {
         return;
     }
+    if (!routeToCursor()) return;
+    m_routeBefore = {0, 0};   // on the new layer it may leave in any direction
     if (!m_routeChanged) {
         m_session.checkpoint();
         m_routeChanged = true;
     }
-    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
+    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer, m_routeBefore});
     const auto [viaDiameter, viaDrill] = board.viaSizeAt(m_routeNet, m_routeLast);
     Via via{m_routeNet, m_routeLast, viaDiameter, viaDrill};
     if (toNextLayer && board.copperLayers > 2) {
@@ -3049,6 +3479,8 @@ void BoardView::viaWhileDrawing(bool toNextLayer) {
         const Board& board = m_session.board;
         if (toNextLayer && board.copperLayers > 2) pairVia(m_activeLayer + 1 < board.copperLayers ? m_activeLayer + 1 : m_activeLayer - 1, true);
         else pairVia();
+    } else if (m_bundling) {
+        bundleVia(toNextLayer && m_session.board.copperLayers > 2 ? (m_activeLayer + 1 < m_session.board.copperLayers ? m_activeLayer + 1 : m_activeLayer - 1) : -1);
     } else if (m_routing) {
         routeVia(toNextLayer);
     }
@@ -3062,10 +3494,19 @@ void BoardView::changeLayer(int layer) {
         pairVia(layer);
         return;
     }
+    if (m_bundling) {
+        bundleVia(layer);
+        return;
+    }
     if (!m_routing) {
         setActiveLayer(layer);
         return;
     }
+    if (!routeToCursor()) {
+        setActiveLayer(layer);
+        return;
+    }
+    m_routeBefore = {0, 0};
     if (!m_routeChanged) {
         m_session.checkpoint();
         m_routeChanged = true;
@@ -3080,7 +3521,7 @@ void BoardView::changeLayer(int layer) {
         sizeIfMicro(board, via);
     }
     const int first = std::min(layer, m_activeLayer), last = std::max(layer, m_activeLayer);
-    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
+    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer, m_routeBefore});
     // A via of the net already standing there that joins both layers is used.
     const bool there = std::any_of(board.vias.begin(), board.vias.end(), [&](const Via& v) {
         return v.net == m_routeNet && v.position == m_routeLast && viaOnLayer(board, v, first) && viaOnLayer(board, v, last);
@@ -3090,11 +3531,59 @@ void BoardView::changeLayer(int layer) {
     update();
 }
 
+void BoardView::drawRouteGuides(QPainter& painter, const std::vector<Point>& path, bool blocked) const {
+    const Board& board = m_session.board;
+    painter.save();
+    painter.setBrush(Qt::NoBrush);
+    const auto thin = [](QColor colour, double pixels, Qt::PenStyle style = Qt::SolidLine) {
+        QPen pen(colour, pixels, style);
+        pen.setCosmetic(true);
+        return pen;
+    };
+    const QColor ink = Appearance::colour(Appearance::style().canvas).lightness() < 128 ? QColor(255, 255, 255) : QColor(0, 0, 0);
+    const auto inked = [&](int alpha) { return QColor(ink.red(), ink.green(), ink.blue(), alpha); };
+    if (path.size() >= 2 && !(path.front() == path.back())) {
+        // The clearance the track asks for, as a frame around it.
+        QPainterPath middle(mm(path.front()));
+        for (std::size_t i = 1; i < path.size(); ++i) middle.lineTo(mm(path[i]));
+        QPainterPathStroker stroker;
+        stroker.setWidth(toMm(routeWidthNow() + 2 * board.clearanceOf(m_routeNet)));
+        stroker.setCapStyle(Qt::RoundCap);
+        stroker.setJoinStyle(Qt::RoundJoin);
+        stroker.setCurveThreshold(0.01);
+        painter.setPen(thin(blocked ? QColor(0xe5, 0x48, 0x4d) : inked(150), 1));
+        painter.drawPath(stroker.createStroke(middle).simplified());
+    }
+    const RouteTarget target = routeTarget(m_cursor);
+    if (target.landing) {
+        // Where a click ends it: the pad in a frame, or a ring around the via or the track.
+        painter.setPen(thin(inked(255), 2));
+        if (target.pad >= 0) {
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(target.footprint)];
+            const Shape shape = padShape(footprint, footprint.pads[static_cast<std::size_t>(target.pad)]);
+            const Vec2 low = shape.min(), high = shape.max();
+            const double room = pixelsToNm(3) / 1e6;
+            painter.drawRect(QRectF(QPointF(low.x / 1e6 - room, low.y / 1e6 - room), QPointF(high.x / 1e6 + room, high.y / 1e6 + room)));
+        } else {
+            const double radius = pixelsToNm(9) / 1e6;
+            painter.drawEllipse(mm(target.point), radius, radius);
+        }
+    } else {
+        // What the end is in line with.
+        painter.setPen(thin(QColor(0x4c, 0xc2, 0xff, 200), 1, Qt::DashLine));
+        for (Point at : target.aligned) {
+            if (!(at == m_routeLast)) painter.drawLine(mm(at), mm(target.point));
+        }
+    }
+    painter.restore();
+}
+
 void BoardView::routeFinish() {
     if (!m_routing) {
         return;
     }
     m_routing = false;
+    m_scribbling = m_scribblePressed = false;
     setHighlightedNet(0);
     if (m_routeChanged) {
         finishEdit();
@@ -3104,13 +3593,67 @@ void BoardView::routeFinish() {
 
 // ---- painting -----------------------------------------------------------------
 
-const BoardView::CopperPicture& BoardView::copperPicture(const std::vector<CopperItem>& copper) const {
-    return copperPicture(m_session.board, copper, m_copperPicture, true);
+const BoardView::CopperPicture& BoardView::copperPicture(std::size_t key) const {
+    return copperPicture(m_session.board, key, m_copperPicture, true);
 }
 
-const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, const std::vector<CopperItem>& copper, CopperPicture& m_copperPicture,
+namespace {
+
+// Tracks that follow each other end to end with an arc among them - a meander, a rounded way - each row as one shape.
+// Drawn piece by piece their copper lies over itself at every joint and all along the arcs, which shows as soon as it
+// is half transparent. `taken`: the tracks that are in a row.
+struct TrackRow {
+    int first = -1;   // one of its tracks: net, layer
+    QPainterPath shape;
+};
+std::vector<TrackRow> rowsWithArcs(const Board& board, std::vector<char>& taken) {
+    std::vector<TrackRow> rows;
+    taken.assign(board.tracks.size(), 0);
+    if (std::none_of(board.tracks.begin(), board.tracks.end(), [](const Track& track) { return track.bow != 0; })) return rows;
+    std::map<std::tuple<int, int, Coord, Coord>, std::vector<int>> ends;
+    for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+        const Track& track = board.tracks[i];
+        for (const Point end : {track.a, track.b}) ends[{track.net, track.layer, end.x, end.y}].push_back(static_cast<int>(i));
+    }
+    for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+        const Track& arc = board.tracks[i];
+        if (arc.bow == 0 || arc.teardrop || taken[i]) continue;
+        taken[i] = 1;
+        std::vector<Point> way = trackPoints(arc);
+        for (int direction = 0; direction < 2; ++direction) {
+            for (;;) {
+                const std::vector<int>& here = ends[{arc.net, arc.layer, way.back().x, way.back().y}];
+                if (here.size() != 2) break;   // an end, or a branch
+                const int next = taken[static_cast<std::size_t>(here[0])] ? here[1] : here[0];
+                const Track& track = board.tracks[static_cast<std::size_t>(next)];
+                if (taken[static_cast<std::size_t>(next)] || track.teardrop || track.width != arc.width) break;
+                taken[static_cast<std::size_t>(next)] = 1;
+                std::vector<Point> more = trackPoints(track);
+                if (!(more.front() == way.back())) std::reverse(more.begin(), more.end());
+                way.insert(way.end(), more.begin() + 1, more.end());
+            }
+            std::reverse(way.begin(), way.end());
+        }
+        QPainterPath line(mm(way.front()));
+        for (std::size_t k = 1; k < way.size(); ++k) line.lineTo(mm(way[k]));
+        QPainterPathStroker stroker;
+        stroker.setWidth(toMm(arc.width));
+        stroker.setCapStyle(Qt::RoundCap);
+        stroker.setJoinStyle(Qt::RoundJoin);
+        stroker.setCurveThreshold(0.001);
+        TrackRow row;
+        row.first = static_cast<int>(i);
+        row.shape = stroker.createStroke(line);
+        row.shape.setFillRule(Qt::WindingFill);
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+}  // namespace
+
+const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, std::size_t key, CopperPicture& m_copperPicture,
                                                          bool withAirwires) const {
-    const std::size_t key = copperKey(copper, board.copperLayers);
     if (key == m_copperPicture.key && m_highlightedNet == m_copperPicture.highlighted) return m_copperPicture;
     if (key != m_copperPicture.key) m_copperPicture.airwires = withAirwires ? findAirwires(board) : std::vector<Airwire>{};
     m_copperPicture.key = key;
@@ -3121,7 +3664,16 @@ const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, con
         return item.kind == CopperItem::Kind::Zone && item.index >= 0 && item.index < static_cast<int>(board.zones.size()) &&
                !board.zones[static_cast<std::size_t>(item.index)].filled.empty();
     };
-    for (const CopperItem& item : copper) {
+    std::vector<char> inRow;
+    for (TrackRow& row : rowsWithArcs(board, inRow)) {
+        const Track& track = board.tracks[static_cast<std::size_t>(row.first)];
+        CopperPicture::Piece piece;
+        piece.path = std::move(row.shape);
+        piece.box = piece.path.boundingRect();
+        m_copperPicture.layers[track.layer][m_highlightedNet > 0 && track.net == m_highlightedNet ? 3 : 2].push_back(std::move(piece));
+    }
+    for (const CopperItem& item : collectCopper(board)) {
+        if (item.kind == CopperItem::Kind::Track && item.index >= 0 && item.index < static_cast<int>(inRow.size()) && inRow[static_cast<std::size_t>(item.index)]) continue;
         if (item.layer < 0 || item.kind == CopperItem::Kind::Via || outlined(item)) continue;   // through-hole copper is drawn by itself
         const int group = (item.kind == CopperItem::Kind::Zone ? 0 : 2) + (m_highlightedNet > 0 && item.net == m_highlightedNet ? 1 : 0);
         CopperPicture::Piece piece;
@@ -3215,7 +3767,8 @@ void BoardView::makeStill() {
     for (std::size_t v = rest.vias.size(); v-- > 0;) {
         if (vias.count(static_cast<int>(v))) rest.vias.erase(rest.vias.begin() + static_cast<std::ptrdiff_t>(v));
     }
-    still.copper = collectCopper(rest);
+    still.copper = collectCopper(rest, false);
+    still.copperKey = copperKey(still.copper, rest);
     m_still = std::move(still);
 }
 
@@ -3288,8 +3841,7 @@ void BoardView::drawMoving(QPainter& painter, const std::vector<CopperItem>& cop
 
 // Everything the picture kept by paintEvent depends on: the copper, the rest of the board that is drawn
 // into it, what is shown and how, and the view. A change of any of it draws the picture again.
-std::size_t BoardView::baseDrawingKey(const Board& board, const std::vector<CopperItem>& copper) const {
-    std::size_t key = copperKey(copper, board.copperLayers);
+std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const {
     const auto mix = [&](double value) {
         std::int64_t bits = 0;
         std::memcpy(&bits, &value, sizeof bits);
@@ -3352,7 +3904,29 @@ std::size_t BoardView::baseDrawingKey(const Board& board, const std::vector<Copp
             for (Point p : graphic.points) point(p);
         }
     }
+    // The texts written into the picture.
+    const auto words = [&](const std::string& text) { mix(static_cast<double>(std::hash<std::string>{}(text) >> 12)); };
+    for (const Footprint& footprint : board.footprints) {
+        words(footprint.reference);
+        for (const Pad& pad : footprint.pads) {
+            words(pad.name);
+            mix(pad.net);
+        }
+        for (const FootprintGraphic& graphic : footprint.graphics) {
+            if (graphic.kind != FootprintGraphic::Kind::Text) continue;
+            words(graphicText(footprint, graphic));
+            mix(static_cast<double>(graphic.size));
+            mix(graphic.rotation);
+        }
+    }
+    for (const Net& net : board.nets) words(net.name);
+    words(Appearance::font(12).family().toStdString());
     for (const FootprintGraphic& graphic : board.drawings) {
+        if (graphic.kind == FootprintGraphic::Kind::Text) {
+            words(graphic.text);
+            mix(static_cast<double>(graphic.size));
+            mix(graphic.rotation);
+        }
         mix(static_cast<double>(graphic.kind));
         mix(static_cast<double>(graphic.layer));
         mix(graphic.back ? 1 : 0);
@@ -3417,7 +3991,7 @@ void BoardView::drawBoardOver(QPainter& over, const Board& kept, const std::vect
                 if (!all && !seen.intersects(piece.box)) continue;   // outside the window
                 if (!piece.path.isEmpty()) {
                     // One surface where strokes lay over each other: a little stronger, to look as before.
-                    over.setBrush(colourOf(group % 2 == 1, layer, 150));
+                    if (group < 2) over.setBrush(colourOf(group % 2 == 1, layer, 150));
                     over.drawPath(piece.path);
                     over.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
                 } else if (piece.convex) {
@@ -3495,16 +4069,25 @@ BoardView::BaseJob BoardView::baseJob() const {
 }
 
 // The picture of the board as `job` sees it: the board, the grid over it, then the copper and the drawings.
-QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter&)>& under, const std::function<void(QPainter&)>& over) {
-    QImage image(QSize(qRound(job.size.width() * job.ratio), qRound(job.size.height() * job.ratio)), QImage::Format_ARGB32_Premultiplied);
+QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter&, const QRectF&)>& under, const std::function<void(QPainter&, const QRectF&)>& over,
+                           const std::vector<Label>& labels, bool bands) {
+    QImage image(QSize(qRound(job.size.width() * job.ratio), qRound(job.size.height() * job.ratio)), QImage::Format_RGB32);
     image.setDevicePixelRatio(job.ratio);
-    QPainter base(&image);
-    base.fillRect(QRectF(QPointF(0, 0), QSizeF(job.size)), job.canvas);
+    const auto place = [&job](QPointF p) {
+        return QPointF((p.x() - job.centreX) * job.scale * job.side + job.size.width() / 2.0, job.size.height() / 2.0 - (p.y() - job.centreY) * job.scale);
+    };
+    const auto draw = [&](QPainter& base, const QRectF& band) {
+    base.fillRect(band, job.canvas);
     base.setRenderHint(QPainter::Antialiasing);
+    base.save();
     base.translate(job.size.width() / 2.0, job.size.height() / 2.0);
     base.scale(job.scale * job.side, -job.scale);
     base.translate(-job.centreX, -job.centreY);
-    under(base);
+    // What the band shows, in millimetres (Y up), with a margin: nothing else is drawn.
+    const double top = job.centreY + (job.size.height() / 2.0 - band.top()) / job.scale, bottom = job.centreY + (job.size.height() / 2.0 - band.bottom()) / job.scale;
+    const double edge = 2 / job.scale;
+    const QRectF seen(QPointF(job.centreX - job.size.width() / 2.0 / job.scale - edge, bottom - edge), QPointF(job.centreX + job.size.width() / 2.0 / job.scale + edge, top + edge));
+    under(base, seen);
     // The grid: dots, thinned out until they stand far enough apart to be of use.
     if (job.grid > 0) {
         double step = job.grid;
@@ -3520,7 +4103,7 @@ QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter
         pen.setCapStyle(Qt::RoundCap);
         base.setPen(pen);
         const double left = job.centreX - job.size.width() / 2.0 / job.scale, right = job.centreX + job.size.width() / 2.0 / job.scale;
-        const double low = job.centreY - job.size.height() / 2.0 / job.scale, high = job.centreY + job.size.height() / 2.0 / job.scale;
+        const double low = bottom, high = top;
         // Through the grid origin of the board.
         const double ox = job.origin.x(), oy = job.origin.y();
         QVector<QPointF> points;
@@ -3542,8 +4125,138 @@ QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter
         base.drawLine(job.origin - QPointF(r * 1.6, 0), job.origin + QPointF(r * 1.6, 0));
         base.drawLine(job.origin - QPointF(0, r * 1.6), job.origin + QPointF(0, r * 1.6));
     }
-    over(base);
+    over(base, seen);
+    base.restore();
+    drawLabels(base, labels, job.scale, place, band);
+    };
+    if (bands) {
+        DrawingList::inBands(image, draw);
+    } else {
+        QPainter base(&image);
+        draw(base, QRectF(QPointF(0, 0), QSizeF(job.size)));
+    }
     return image;
+}
+
+QImage BoardView::drawBase(const BaseJob& job) {
+    const double pixel = 1 / (job.scale * job.ratio);
+    return drawBase(job, [&](QPainter& p, const QRectF& seen) { job.drawing->under.play(p, seen, pixel); },
+                    [&](QPainter& p, const QRectF& seen) { job.drawing->over.play(p, seen, pixel); }, job.drawing->labels, true);
+}
+
+std::vector<BoardView::Label> BoardView::boardLabels(const Board& board, const std::vector<PlacedGraphic>& drawings, const std::vector<char>* only) const {
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const auto wanted = [&](int footprint) {
+        return !only || (footprint >= 0 && footprint < static_cast<int>(only->size()) && (*only)[static_cast<std::size_t>(footprint)]);
+    };
+    std::vector<Label> labels;
+    // The pads say what they are: their number and the net they belong to, once they are large enough to read.
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        if (!wanted(static_cast<int>(f))) continue;
+        const Footprint& footprint = board.footprints[f];
+        for (const Pad& pad : footprint.pads) {
+            if (pad.drill == 0 && !layerVisible(footprint.side == Side::Back ? board.copperLayers - 1 : 0)) continue;
+            const Shape shape = padShape(footprint, pad);
+            const Vec2 low = shape.min(), high = shape.max();
+            Label label;
+            label.kind = Label::Kind::Pad;
+            label.at = QPointF((low.x + high.x) / 2e6, (low.y + high.y) / 2e6);
+            label.width = (high.x - low.x) / 1e6;
+            label.height = (high.y - low.y) / 1e6;
+            label.words = QString::fromStdString(pad.name);
+            if (pad.net > 0 && pad.net < static_cast<int>(board.nets.size())) label.net = QString::fromStdString(board.nets[static_cast<std::size_t>(pad.net)].name);
+            if (label.words.isEmpty() && label.net.isEmpty()) continue;
+            label.colour = pad.drill > 0 ? QColor(255, 255, 255, 235) : QColor(0x10, 0x14, 0x1c, 230);  // over a hole: light
+            labels.push_back(std::move(label));
+        }
+    }
+    // Texts of the footprints: reference, value and notes, at their own size.
+    for (const PlacedGraphic& placed : drawings) {
+        const FootprintGraphic& g = *placed.graphic;
+        if (g.kind != FootprintGraphic::Kind::Text || placed.text.empty() || !graphicVisible(placed) || (only && !wanted(placed.footprint))) continue;
+        Label label;
+        label.at = mm(placed.points[0]);
+        label.words = QString::fromStdString(placed.text);
+        label.height = toMm(g.size);
+        label.angle = placed.rotation;
+        label.colour = Appearance::colour(g.layer == DrawLayer::Silkscreen ? (placed.back ? style.silkBack : style.silk)
+                                          : g.layer == DrawLayer::Fabrication ? style.fab : style.drawing);
+        labels.push_back(std::move(label));
+    }
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        if (!wanted(static_cast<int>(f)) || hasSilkReference(board.footprints[f])) continue;  // the footprint writes its reference itself
+        const QRectF box = padBox(board.footprints[f]);
+        Label label;
+        label.kind = Label::Kind::Reference;
+        label.at = QPointF((box.left() + box.right()) / 2e6, box.bottom() / 1e6);
+        label.words = QString::fromStdString(board.footprints[f].reference);
+        label.colour = Appearance::colour(style.boardText);
+        labels.push_back(std::move(label));
+    }
+    return labels;
+}
+
+void BoardView::drawLabels(QPainter& painter, const std::vector<Label>& labels, double scale, const std::function<QPointF(QPointF)>& place, const QRectF& seen) {
+    painter.setBrush(Qt::NoBrush);
+    for (const Label& label : labels) {
+        const QPointF at = place(label.at);
+        if (label.kind == Label::Kind::Pad) {
+            const double w = label.width * scale, h = label.height * scale;
+            const bool upright = h > w * 1.3;
+            const double along = upright ? h : w, across = upright ? w : h;
+            if (across < 11 || along < 16 || !seen.intersects(QRectF(at.x() - w / 2, at.y() - h / 2, w, h))) continue;
+            painter.save();
+            painter.translate(at);
+            if (upright) painter.rotate(-90);
+            painter.setPen(label.colour);
+            const auto write = [&](const QString& words, const QRectF& room) {
+                if (words.isEmpty()) return;
+                // As large as fits: by the height of the room and by the length of the words.
+                const double size = std::min(room.height() * 0.8, room.width() / (0.62 * static_cast<double>(words.size())));
+                if (size < 5) return;
+                painter.setFont(Appearance::font(static_cast<int>(std::min(size, 28.0))));
+                painter.drawText(room, Qt::AlignCenter, words);
+            };
+            if (label.net.isEmpty()) {
+                write(label.words, QRectF(-along / 2 + 1, -across / 2, along - 2, across));
+            } else {
+                write(label.words, QRectF(-along / 2 + 1, -across / 2, along - 2, across * 0.45));
+                write(label.net, QRectF(-along / 2 + 1, -across * 0.08, along - 2, across * 0.55));
+            }
+            painter.restore();
+        } else if (label.kind == Label::Kind::Text) {
+            const double pixels = label.height * scale;
+            if (pixels < 5) continue;  // too small to read
+            const double reach = pixels * (0.5 * static_cast<double>(label.words.size()) + 1.5);
+            if (!seen.intersects(QRectF(at.x() - reach, at.y() - reach, 2 * reach, 2 * reach))) continue;
+            painter.save();
+            painter.setPen(label.colour);
+            painter.translate(at);
+            painter.rotate(-label.angle);
+            // Large letters are filled outlines: a font of every size the zoom passes through is dear to make.
+            if (pixels > 48) {
+                const QFont font = Appearance::font(48);
+                QPainterPath path;
+                path.addText(QPointF(0, 0), font, label.words);
+                const QFontMetricsF metrics(font);
+                const double k = std::floor(pixels) / 48;
+                painter.scale(k, k);
+                painter.translate(-metrics.horizontalAdvance(label.words) / 2, (metrics.ascent() - metrics.descent()) / 2);
+                painter.fillPath(path, label.colour);
+            } else {
+                painter.setFont(Appearance::font(static_cast<int>(pixels)));
+                painter.drawText(QRectF(-500, -pixels, 1000, 2 * pixels), Qt::AlignCenter, label.words);
+            }
+            painter.restore();
+        } else if (scale > 6) {
+            const QFont font = Appearance::font(static_cast<int>(std::clamp(scale * 0.9, 9.0, 16.0)));
+            const QRectF room(at.x() - 100, at.y() - font.pixelSize() - 6, 200, font.pixelSize() + 4);
+            if (!seen.intersects(room)) continue;
+            painter.setPen(label.colour);
+            painter.setFont(font);
+            painter.drawText(room, Qt::AlignHCenter | Qt::AlignBottom, label.words);
+        }
+    }
 }
 
 // Draws the kept picture of the view as it is now by another thread; it takes the place of the stretched one
@@ -3556,8 +4269,8 @@ void BoardView::drawBaseLater() {
     const std::size_t key = m_baseKey;
     const bool flipped = m_flipped;
     QPointer<BoardView> self(this);
-    QThreadPool::globalInstance()->start([job, key, flipped, self] {
-        QImage image = drawBase(job, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->under); }, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->over); });
+    DrawingList::inBackground([job, key, flipped, self] {
+        QImage image = drawBase(job);
         QMetaObject::invokeMethod(qApp, [image = std::move(image), job, key, flipped, self]() mutable {
             if (!self) return;
             self->m_baseBusy = false;
@@ -3568,7 +4281,11 @@ void BoardView::drawBaseLater() {
                 self->m_baseCentreY = job.centreY;
                 self->m_baseFlipped = flipped;
             }
-            self->update();   // when the view has moved on, the next picture is begun from paintEvent
+            // When the view has moved on, the next picture is begun from paintEvent. The board is not looked at for it;
+            // the picture after the rest does that, so that a change made meanwhile is never missed.
+            self->m_viewMoved = true;
+            self->m_sharpen.start();
+            self->update();
         }, Qt::QueuedConnection);
     });
 }
@@ -3577,8 +4294,7 @@ void BoardView::drawBaseLater() {
 // out or panned, it fills what the kept picture of the window does not reach.
 void BoardView::drawOverviewLater() {
     if (m_overviewBusy || !m_boardDrawing) return;
-    QRectF box = m_boardDrawing->under.boundingRect().isEmpty() ? QRectF(m_boardDrawing->over.boundingRect())
-                                                                : QRectF(m_boardDrawing->under.boundingRect()).united(m_boardDrawing->over.boundingRect());
+    QRectF box = m_boardDrawing->under.isEmpty() ? m_boardDrawing->over.bounds() : m_boardDrawing->under.bounds().united(m_boardDrawing->over.bounds());
     if (box.isEmpty()) return;
     box.adjust(-box.width() * 0.5, -box.height() * 0.5, box.width() * 0.5, box.height() * 0.5);   // the empty room around it too
     BaseJob job = baseJob();
@@ -3591,8 +4307,8 @@ void BoardView::drawOverviewLater() {
     const std::size_t key = m_boardDrawingKey;
     const bool flipped = m_flipped;
     QPointer<BoardView> self(this);
-    QThreadPool::globalInstance()->start([job, key, flipped, self] {
-        QImage image = drawBase(job, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->under); }, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->over); });
+    DrawingList::inBackground([job, key, flipped, self] {
+        QImage image = drawBase(job);
         QMetaObject::invokeMethod(qApp, [image = std::move(image), job, key, flipped, self]() mutable {
             if (!self) return;
             self->m_overviewBusy = false;
@@ -3651,9 +4367,14 @@ void BoardView::paintEvent(QPaintEvent*) {
     // What changes seldom - the board, the grid, the copper and the drawings of the footprints - is drawn
     // into a picture kept while none of it changes; moving the mouse, picking and drawing a track then only
     // draw what lies on top of it.
-    const std::vector<CopperItem> copper = collectCopper(board);
     // While parts are dragged, the picture is of the board without them, and they are drawn over it.
     const bool dragging = m_dragging && m_dragMoved && m_selection.kind == Selection::Kind::Footprint && !m_group.empty();
+    // The view glides or is pushed along: the board is as it was in the picture before, so nothing of it is gone
+    // through again. The picture that follows when the view rests looks at everything.
+    const bool moving = m_viewMoved && !dragging && !m_base.isNull() && m_baseKey != 0 && m_copperPicture.key != 0 && m_highlightedNet == m_copperPicture.highlighted && smoothZoom() &&
+                        m_boardDrawing && m_boardDrawingKey == m_baseKey && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
+    m_viewMoved = false;
+    const std::vector<CopperItem> copper = moving ? std::vector<CopperItem>{} : collectCopper(board, false);
     if (!dragging) {
         m_still = DragStill{};
     } else if (!m_still.valid) {
@@ -3663,7 +4384,8 @@ void BoardView::paintEvent(QPaintEvent*) {
     const std::vector<CopperItem>& keptCopper = dragging ? m_still.copper : copper;
     const qreal ratio = devicePixelRatioF();
     const QSize pixels(qRound(width() * ratio), qRound(height() * ratio));
-    const std::size_t baseKey = baseDrawingKey(kept, keptCopper) ^ (dragging ? 0x9e3779b97f4a7c15ull : 0);
+    const std::size_t copperNow = dragging ? m_still.copperKey : moving ? 0 : copperKey(copper, board);
+    const std::size_t baseKey = moving ? m_baseKey : baseDrawingKey(kept, copperNow) ^ (dragging ? 0x9e3779b97f4a7c15ull : 0);
     const bool sameView = m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY && m_baseFlipped == m_flipped;
     const bool sameContent = baseKey == m_baseKey && m_base.size() == pixels && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
     // While the view is panned or zoomed, the kept picture is moved and stretched with it; it is drawn anew
@@ -3673,7 +4395,7 @@ void BoardView::paintEvent(QPaintEvent*) {
     const bool stretched = sameContent && !sameView && (m_fast || later);
     const bool rebuild = !sameContent || (!sameView && !stretched);
 
-    const CopperPicture& picture = dragging ? copperPicture(kept, keptCopper, m_still.picture, false) : copperPicture(keptCopper);
+    const CopperPicture& picture = dragging ? copperPicture(kept, copperNow, m_still.picture, false) : moving ? m_copperPicture : copperPicture(copperNow);
     // Back to front, the active layer last so it lies on top.
     std::vector<int> order;
     for (int layer = kept.copperLayers - 1; layer >= 0; --layer) {
@@ -3685,14 +4407,13 @@ void BoardView::paintEvent(QPaintEvent*) {
         order.push_back(m_activeLayer);
     }
     // Silkscreen, fabrication outlines and courtyards of the footprints.
-    const std::vector<PlacedGraphic> drawings = placedGraphics(board);
+    const bool record = smoothZoom() && !dragging && stretched && (!m_boardDrawing || m_boardDrawingKey != baseKey);
+    const std::vector<PlacedGraphic> drawings = rebuild || record || dragging ? placedGraphics(board) : std::vector<PlacedGraphic>{};
     const std::vector<PlacedGraphic> keptDrawings = dragging ? placedGraphics(kept) : std::vector<PlacedGraphic>{};
     if (rebuild) {
-        // What the window shows, in millimetres (Y up), with a margin: nothing else is drawn.
-        const QRectF seen(QPointF(m_centreX - width() / 2.0 / m_scale - 1, m_centreY - height() / 2.0 / m_scale - 1),
-                          QPointF(m_centreX + width() / 2.0 / m_scale + 1, m_centreY + height() / 2.0 / m_scale + 1));
-        m_base = drawBase(baseJob(), [&](QPainter& p) { drawBoardUnder(p, kept); },
-                          [&](QPainter& p) { drawBoardOver(p, kept, keptCopper, picture, order, dragging ? keptDrawings : drawings, seen); });
+        m_base = drawBase(baseJob(), [&](QPainter& p, const QRectF&) { drawBoardUnder(p, kept); },
+                          [&](QPainter& p, const QRectF& seen) { drawBoardOver(p, kept, keptCopper, picture, order, dragging ? keptDrawings : drawings, seen); },
+                          boardLabels(kept, dragging ? keptDrawings : drawings), false);
         m_baseKey = baseKey;
         m_baseScale = m_scale;
         m_baseCentreX = m_centreX;
@@ -3702,19 +4423,15 @@ void BoardView::paintEvent(QPaintEvent*) {
     // For the pictures drawn by another thread: what lies on the board, written down once while it stays the same.
     // Made when the view begins to move, not on every change of the board.
     const bool wanted = smoothZoom() && !dragging && stretched;
-    if (wanted && (!m_boardDrawing || m_boardDrawingKey != baseKey)) {
+    if (record) {
         auto drawing = std::make_shared<BoardDrawing>();
-        {
-            QPainter under(&drawing->under), over(&drawing->over);
-            under.setRenderHint(QPainter::Antialiasing);
-            over.setRenderHint(QPainter::Antialiasing);
-            drawBoardUnder(under, kept);
-            drawBoardOver(over, kept, keptCopper, picture, order, drawings, QRectF());
-        }
+        drawing->under = DrawingList::record([&](QPainter& p) { drawBoardUnder(p, kept); });
+        drawing->over = DrawingList::record([&](QPainter& p) { drawBoardOver(p, kept, keptCopper, picture, order, drawings, QRectF()); });
+        drawing->labels = boardLabels(kept, drawings);
         m_boardDrawing = std::move(drawing);
         m_boardDrawingKey = baseKey;
     }
-    if (wanted && stretched && !m_fast) drawBaseLater();
+    if (wanted) drawBaseLater();   // while the view still glides too: one picture after another
     if (wanted && m_overviewKey != baseKey) drawOverviewLater();
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
@@ -3730,8 +4447,12 @@ void BoardView::paintEvent(QPaintEvent*) {
     if (stretched) {
         // Where the board was in the kept picture, to where it is now; around it, what the picture of the whole
         // board shows, so that zooming out does not show empty edges.
-        painter.fillRect(rect(), canvas);
-        if (!m_overview.isNull() && m_overviewKey == m_baseKey && m_overviewFlipped == m_flipped) {
+        const double k = m_scale / m_baseScale;
+        const QPointF middle(width() / 2.0 + (m_baseCentreX - m_centreX) * m_scale * side(), height() / 2.0 - (m_baseCentreY - m_centreY) * m_scale);
+        const bool covers = QRectF(middle.x() - width() / 2.0 * k, middle.y() - height() / 2.0 * k, width() * k, height() * k).contains(QRectF(rect()));
+        if (!covers) painter.fillRect(rect(), canvas);
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        if (!covers && !m_overview.isNull() && m_overviewKey == m_baseKey && m_overviewFlipped == m_flipped) {
             painter.save();
             const double o = m_scale / m_overviewScale;
             painter.translate(width() / 2.0 + (m_overviewCentreX - m_centreX) * m_scale * side(), height() / 2.0 - (m_overviewCentreY - m_centreY) * m_scale);
@@ -3740,12 +4461,12 @@ void BoardView::paintEvent(QPaintEvent*) {
             painter.drawImage(QPointF(0, 0), m_overview);
             painter.restore();
         }
-        const double k = m_scale / m_baseScale;
-        painter.translate(width() / 2.0 + (m_baseCentreX - m_centreX) * m_scale * side(), height() / 2.0 - (m_baseCentreY - m_centreY) * m_scale);
+        painter.translate(middle);
         painter.scale(k, k);
         painter.translate(-width() / 2.0, -height() / 2.0);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
     }
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.drawImage(QPointF(0, 0), m_base);
     painter.restore();
     if (dragging) {
@@ -3858,22 +4579,43 @@ void BoardView::paintEvent(QPaintEvent*) {
                 painter.drawLine(mm(was.a), mm(was.b));
             }
         }
-        QPen pen(colour, toMm(board.trackWidthOn(m_routeNet, m_activeLayer)), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-        painter.setPen(pen);
-        QPolygonF line;
-        for (Point p : path) line << mm(p);
-        painter.drawPolyline(line);
+        const double width = toMm(routeWidthNow());
+        const bool even = std::all_of(m_routeWidths.begin(), m_routeWidths.end(), [](Coord w) { return w == 0; });
+        if (even || m_routeWidths.size() + 1 != path.size()) {
+            painter.setPen(QPen(colour, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            QPolygonF line;
+            for (Point p : routeLine(path)) line << mm(p);
+            painter.drawPolyline(line);
+        } else {
+            for (std::size_t i = 1; i < path.size(); ++i) {
+                painter.setPen(QPen(colour, m_routeWidths[i - 1] > 0 ? toMm(m_routeWidths[i - 1]) : width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter.drawLine(mm(path[i - 1]), mm(path[i]));
+            }
+        }
+        if (m_scribbling) {
+            // The line as the hand draws it.
+            QPen pen(QColor(255, 255, 255, 210), 2, Qt::DotLine);
+            pen.setCosmetic(true);
+            painter.setPen(pen);
+            QPolygonF line;
+            for (Point p : m_scribble) line << mm(p);
+            painter.drawPolyline(line);
+        } else {
+            drawRouteGuides(painter, routeLine(path), blocked);
+        }
     }
 
     // The pair being laid: what the next click would add, both tracks.
     if (m_pairing) {
-        const std::vector<Point> axis = pairAxisTo(m_cursor);
+        Point endPads[2];
+        const bool ends = pairEnds(m_cursor, endPads);
+        const std::vector<Point> axis = pairAxisTo(m_cursor, ends ? endPads : nullptr);
         if (axis.size() > m_pairAxis.size()) {
             QColor colour = layerColour(m_activeLayer, board.copperLayers);
             colour.setAlpha(170);
             const Coord width = board.trackWidthOn(m_pairNets[0], m_activeLayer);
             try {
-                const PairPaths paths = offsetPair({axis[axis.size() - 2], axis.back()}, (pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + width) / 2);
+                const PairPaths paths = offsetPair(std::vector<Point>(axis.begin() + static_cast<std::ptrdiff_t>(m_pairAxis.size()) - 1, axis.end()), (pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + width) / 2);
                 painter.setPen(QPen(colour, toMm(width), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
                 for (const std::vector<Point>* path : {&paths.left, &paths.right}) {
                     QPolygonF line;
@@ -3885,6 +4627,8 @@ void BoardView::paintEvent(QPaintEvent*) {
             }
         }
     }
+
+    drawBundle(painter);
 
     // Copper pours with an outline of their own: a thin dashed frame in the colour of their layer, where
     // their edge is taken to select them.
@@ -4128,74 +4872,15 @@ void BoardView::paintEvent(QPaintEvent*) {
     }
     painter.restore();
 
-    // The pads say what they are: their number and the net they belong to, once they are large enough to read.
-    for (const Footprint& footprint : board.footprints) {
-        for (const Pad& pad : footprint.pads) {
-            const Shape shape = padShape(footprint, pad);
-            const double w = (shape.max().x - shape.min().x) / 1e6 * m_scale, h = (shape.max().y - shape.min().y) / 1e6 * m_scale;
-            const bool upright = h > w * 1.3;
-            const double along = upright ? h : w, across = upright ? w : h;
-            if (across < 11 || along < 16) continue;
-            if (pad.drill == 0 && !layerVisible(footprint.side == Side::Back ? board.copperLayers - 1 : 0)) continue;
-            const QString number = QString::fromStdString(pad.name);
-            const QString net = pad.net > 0 && pad.net < static_cast<int>(board.nets.size()) ? QString::fromStdString(board.nets[pad.net].name) : QString();
-            const QPointF centre = toScreen({static_cast<Coord>((shape.min().x + shape.max().x) / 2), static_cast<Coord>((shape.min().y + shape.max().y) / 2)});
-            painter.save();
-            painter.translate(centre);
-            if (upright) painter.rotate(-90);
-            const auto write = [&](const QString& words, QRectF room, QColor colour) {
-                if (words.isEmpty()) return;
-                // As large as fits: by the height of the room and by the length of the words.
-                const double size = std::min(room.height() * 0.8, room.width() / (0.62 * words.size()));
-                if (size < 5) return;
-                QFont font = Appearance::font(10);
-                font.setPixelSize(static_cast<int>(std::min(size, 28.0)));
-                painter.setFont(font);
-                painter.setPen(colour);
-                painter.drawText(room, Qt::AlignCenter, words);
-            };
-            const QColor ink = pad.drill > 0 ? QColor(255, 255, 255, 235) : QColor(0x10, 0x14, 0x1c, 230);  // over a hole: light
-            if (net.isEmpty()) {
-                write(number, QRectF(-along / 2 + 1, -across / 2, along - 2, across), ink);
-            } else {
-                write(number, QRectF(-along / 2 + 1, -across / 2, along - 2, across * 0.45), ink);
-                write(net, QRectF(-along / 2 + 1, -across * 0.08, along - 2, across * 0.55), ink);
-            }
-            painter.restore();
+    // The texts of the parts being dragged: those of the rest are in the kept picture. And of the parts picked: the
+    // light laid over them would dim the ones in the picture.
+    if (m_selection.kind == Selection::Kind::Footprint && !m_group.empty()) {
+        std::vector<char> picked(board.footprints.size(), 0);
+        for (int f : m_group) {
+            if (f >= 0 && f < static_cast<int>(picked.size())) picked[static_cast<std::size_t>(f)] = 1;
         }
-    }
-
-    // Texts and marks are drawn in pixels, so they keep their size.
-    painter.setPen(Appearance::colour(style.boardText));
-    const QFont font = Appearance::font(static_cast<int>(std::clamp(m_scale * 0.9, 9.0, 16.0)));
-    painter.setFont(font);
-    // Texts of the footprints: reference, value and notes, at their own size.
-    for (const PlacedGraphic& placed : drawings) {
-        const FootprintGraphic& g = *placed.graphic;
-        if (g.kind != FootprintGraphic::Kind::Text || placed.text.empty() || !graphicVisible(placed)) continue;
-        const double pixels = toMm(g.size) * m_scale;
-        if (pixels < 5) continue;  // too small to read
-        QColor colour = Appearance::colour(g.layer == DrawLayer::Silkscreen ? (placed.back ? style.silkBack : style.silk)
-                                           : g.layer == DrawLayer::Fabrication ? style.fab : style.drawing);
-        QFont textFont = Appearance::font(static_cast<int>(pixels));
-        painter.save();
-        painter.setPen(colour);
-        painter.setFont(textFont);
-        painter.translate(toScreen(placed.points[0]));
-        painter.rotate(-placed.rotation);
-        painter.drawText(QRectF(-500, -pixels, 1000, 2 * pixels), Qt::AlignCenter, QString::fromStdString(placed.text));
-        painter.restore();
-    }
-    painter.setPen(Appearance::colour(style.boardText));
-    painter.setFont(font);
-    if (m_scale > 6) {
-        for (const Footprint& footprint : board.footprints) {
-            if (hasSilkReference(footprint)) continue;  // the footprint writes its reference itself
-            const QRectF box = padBox(footprint);
-            const QPointF top = toScreen({static_cast<Coord>((box.left() + box.right()) / 2), static_cast<Coord>(box.bottom())});
-            painter.drawText(QRectF(top.x() - 100, top.y() - font.pixelSize() - 6, 200, font.pixelSize() + 4),
-                             Qt::AlignHCenter | Qt::AlignBottom, QString::fromStdString(footprint.reference));
-        }
+        drawLabels(painter, boardLabels(board, dragging ? drawings : placedGraphics(board), &picked), m_scale,
+                   [this](QPointF p) { return QPointF((p.x() - m_centreX) * m_scale * side() + width() / 2.0, height() / 2.0 - (p.y() - m_centreY) * m_scale); }, QRectF(rect()));
     }
     QPen ring(QColor(0xff, 0x45, 0x45), 2);
     painter.setPen(ring);
@@ -4213,6 +4898,12 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
     }
     // The cross of the cursor, where the next click lands on the grid.
+    if (m_bundleBand) {
+        painter.setPen(QPen(QColor(0x4c, 0xc2, 0xff), 1, Qt::DashLine));
+        painter.setBrush(QColor(0x4c, 0xc2, 0xff, 30));
+        painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
+    }
+    drawRouteFacts(painter);
     if (m_cursorInside) {
         Appearance::paintCursor(painter, toScreen(snapped(m_cursor)), rect(), canvas);
     }

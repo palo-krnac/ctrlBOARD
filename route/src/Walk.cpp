@@ -1,4 +1,5 @@
 #include "ctrlboard/route/Walk.h"
+#include "ctrlboard/route/Hand.h"
 
 #include <algorithm>
 #include <cmath>
@@ -134,17 +135,43 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
             }
         }
     }
-    if (field.outline.size() >= 3 || !field.keepouts.empty()) {
-        Field rest;
-        rest.outline = field.outline;
-        rest.edge = field.edge + step;
-        rest.keepouts = field.keepouts;
+    // Outside the board and inside areas kept free: row by row, between the crossings of their outlines; near the
+    // edge of the board as near any other obstacle.
+    const auto fill = [&](const std::vector<Point>& outline, bool inside) {
+        std::vector<double> crossings;
         for (int y = 0; y < height; ++y) {
+            const double level = at(0, y).y;
+            crossings.clear();
+            for (std::size_t i = 0; i < outline.size(); ++i) {
+                const Vec2 a = core::toVec(outline[i]), b = core::toVec(outline[(i + 1) % outline.size()]);
+                if ((a.y > level) != (b.y > level)) crossings.push_back(a.x + (level - a.y) / (b.y - a.y) * (b.x - a.x));
+            }
+            std::sort(crossings.begin(), crossings.end());
+            std::size_t passed = 0;
             for (int x = 0; x < width; ++x) {
-                if (!cell(x, y) && !pointFree(rest, at(x, y))) cell(x, y) = 1;
+                const double here = at(x, y).x;
+                while (passed < crossings.size() && crossings[passed] <= here) ++passed;
+                if ((passed % 2 == 1) == inside) cell(x, y) = 1;
+            }
+        }
+    };
+    if (field.outline.size() >= 3) {
+        fill(field.outline, false);
+        const double reach = field.edge + step;
+        for (std::size_t i = 0; i < field.outline.size(); ++i) {
+            const Vec2 a = core::toVec(field.outline[i]), b = core::toVec(field.outline[(i + 1) % field.outline.size()]);
+            const int x0 = std::max(0, static_cast<int>(std::floor((std::min(a.x, b.x) - reach - at(0, 0).x) / step)));
+            const int x1 = std::min(width - 1, static_cast<int>(std::ceil((std::max(a.x, b.x) + reach - at(0, 0).x) / step)));
+            const int y0 = std::max(0, static_cast<int>(std::floor((std::min(a.y, b.y) - reach - at(0, 0).y) / step)));
+            const int y1 = std::min(height - 1, static_cast<int>(std::ceil((std::max(a.y, b.y) + reach - at(0, 0).y) / step)));
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    if (!cell(x, y) && core::pointSegmentDistance(at(x, y), a, b) < reach) cell(x, y) = 1;
+                }
             }
         }
     }
+    for (const std::vector<Point>& keepout : field.keepouts) fill(keepout, true);
     // The end: the grid point nearest to `to`.
     const int goalX = std::clamp(offsetX + static_cast<int>(std::llround(static_cast<double>(to.x - from.x) / step)), 0, width - 1);
     const int goalY = std::clamp(offsetY + static_cast<int>(std::llround(static_cast<double>(to.y - from.y) / step)), 0, height - 1);
@@ -231,7 +258,9 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
             return {};
         }
     }
-    return path;
+    // The shortest way over the grid is full of small bends; as few pieces as will do, and on to an end beside
+    // the grid along the eight directions too.
+    return tidyWay(board, net, layer, path, trackWidth);
 }
 
 }  // namespace ctrlboard::route

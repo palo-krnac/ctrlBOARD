@@ -75,7 +75,7 @@ Shape padShape(const Footprint& footprint, const Pad& pad) {
     return Shape::polygon(outline);
 }
 
-std::vector<CopperItem> collectCopper(const Board& board) {
+std::vector<CopperItem> collectCopper(const Board& board, bool pours) {
     std::vector<CopperItem> items;
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
         const Footprint& footprint = board.footprints[f];
@@ -127,7 +127,7 @@ std::vector<CopperItem> collectCopper(const Board& board) {
         item.index = static_cast<int>(v);
         items.push_back(item);
     }
-    for (std::size_t z = 0; z < board.zones.size(); ++z) {
+    for (std::size_t z = 0; pours && z < board.zones.size(); ++z) {
         const Zone& zone = board.zones[z];
         for (std::size_t f = 0; f < zone.fill.size(); ++f) {
             CopperItem item;

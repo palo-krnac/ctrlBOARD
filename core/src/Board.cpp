@@ -1262,14 +1262,13 @@ Point padPosition(const Footprint& footprint, const Pad& pad) {
             footprint.position.y + static_cast<Coord>(std::llround(x * s + y * c))};
 }
 
-PadFit padFit(const Footprint& from, const Footprint& to) {
+PadFit padFit(const Footprint& from, const Footprint& to, double tolerance) {
     // A pad or two more on one side (an exposed pad drawn as one pad or as none, a mounting pad left out)
     // still fits: the pads of the side with fewer must each find their place on the other.
     const std::size_t fewer = std::min(from.pads.size(), to.pads.size()), more = std::max(from.pads.size(), to.pads.size());
     if (fewer < 2 || more - fewer > 2) {
         return {};
     }
-    constexpr double kTolerance = 50000;  // 0.05 mm
     // Pads whose name is on one pad of each side are matched by name, the others to the nearest pad.
     std::map<std::string, int> fromNames, toNames;
     for (const Pad& pad : from.pads) ++fromNames[pad.name];
@@ -1301,7 +1300,7 @@ PadFit padFit(const Footprint& from, const Footprint& to) {
                     x = mirrored ? -bx : bx, y = by;
                 }
                 int best = -1;
-                double bestDistance = kTolerance;
+                double bestDistance = tolerance;
                 const bool byName = named(pad.name);
                 for (std::size_t i = 0; i < other.size(); ++i) {
                     if (used[i] || (byName ? other[i].name != pad.name : named(other[i].name))) continue;

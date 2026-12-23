@@ -631,7 +631,8 @@ struct PadFit {
     bool mirrored = false;
     bool identity() const { return turn == 0 && !mirrored; }
 };
-PadFit padFit(const Footprint& from, const Footprint& to);
+// `tolerance` (nm) is how far from each other two pads may lie.
+PadFit padFit(const Footprint& from, const Footprint& to, double tolerance = 50000);
 // A point of the footprint's own coordinates on the board.
 Point footprintPoint(const Footprint& footprint, Point local);
 // "F.SilkS", "B.Fab": the name of a drawing layer on one side, and back from the name.

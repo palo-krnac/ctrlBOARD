@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 
 #include "BomCost.h"
+#include <QScrollBar>
 #include <QLocale>
 #include <mutex>
 #include <chrono>
@@ -303,9 +304,9 @@ MainWindow::MainWindow() {
         }
     });
     connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshProperties);
-    connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshSheets);  // what is open is shown in bold
+    connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::showInTree);  // what is open is shown in bold
     connect(m_view, &BoardView::view3dChanged, this, [this] {
-        refreshSheets();
+        showInTree();
         m_view3d->setChecked(m_view->is3d());
         m_routeTool->setEnabled(onSchematic() || !m_view->is3d());
     });
@@ -1067,6 +1068,7 @@ void MainWindow::buildActions() {
     });
     add(edit, nullptr, "flip-vertical", QT_TR_NOOP("Flip / Mirror"), QKeySequence(Qt::Key_B), [this] {
         if (!onLibrary()) {
+            if (!onSchematic() && activeView()->changeBundleSpacing(1)) return;
             onSchematic() ? m_schematic->mirrorSelected() : activeView()->flipSelected();
         }
     });
@@ -1485,6 +1487,8 @@ void MainWindow::buildActions() {
         onSchematic() ? m_schematic->setTool(SchematicView::Tool::Select) : m_view->setTool(BoardView::Tool::Select);
     });
     m_routeTool = add(tools, bar, "brd-track", QT_TR_NOOP("Track / Wire"), {}, [this] {
+        // While a track is drawn the key makes it wider, as in KiCad and Allegro.
+        if (!onSchematic() && !onLibrary() && m_view->nextWidth(1)) return;
         onSchematic() ? m_schematic->setTool(SchematicView::Tool::Wire) : m_view->setTool(BoardView::Tool::Route);
     });
     m_routeTool->setShortcuts({QKeySequence(Qt::Key_X), QKeySequence(Qt::Key_W)});
@@ -1494,9 +1498,10 @@ void MainWindow::buildActions() {
             m_schematic->setTool(SchematicView::Tool::Label);
         }
     });
+    QAction* shove = nullptr;
     {
         // KiCad's router pushes what is in its way aside; here too, before it looks for a way around.
-        QAction* shove = add(tools, nullptr, "", QT_TR_NOOP("Push Other Tracks Aside"), {}, [] {});
+        shove = add(tools, nullptr, "", QT_TR_NOOP("Push Other Tracks Aside"), {}, [] {});
         shove->setCheckable(true);
         shove->setChecked(QSettings().value(QStringLiteral("board/shove"), true).toBool());
         m_view->setShoveTracks(shove->isChecked());
@@ -1530,6 +1535,33 @@ void MainWindow::buildActions() {
         connect(walk, &QAction::toggled, this, [this](bool on) {
             m_view->setWalkAround(on);
             QSettings().setValue(QStringLiteral("board/walkAround"), on);
+        });
+        // As Altium's Shift+R: push, then around, then as drawn whatever the rules say, and from the beginning.
+        add(tools, nullptr, "", QT_TR_NOOP("Next Way of Dealing with Obstacles"), QKeySequence(Qt::SHIFT | Qt::Key_R), [this, shove, walk] {
+            if (onSchematic() || onLibrary()) return;
+            const bool pushing = shove->isChecked(), around = walk->isChecked();
+            shove->setChecked(!pushing && !around);
+            walk->setChecked(pushing || !around);
+            statusBar()->showMessage(shove->isChecked() ? tr("Tracks in the way are pushed aside, else the track goes around.")
+                                     : walk->isChecked() ? tr("The track goes around what is in its way and pushes nothing.")
+                                                         : tr("The track goes as it is drawn, whatever is in its way."), 6000);
+            m_view->routingChanged();
+        });
+        QAction* old = add(tools, nullptr, "", QT_TR_NOOP("Take Off the Old Way When a Net Is Drawn Anew"), {}, [] {});
+        old->setCheckable(true);
+        old->setChecked(QSettings().value(QStringLiteral("board/removeOldWay"), true).toBool());
+        m_view->setRemoveOldWay(old->isChecked());
+        connect(old, &QAction::toggled, this, [this](bool on) {
+            m_view->setRemoveOldWay(on);
+            QSettings().setValue(QStringLiteral("board/removeOldWay"), on);
+        });
+        QAction* facts = add(tools, nullptr, "", QT_TR_NOOP("Show Length and Width at the Mouse"), {}, [] {});
+        facts->setCheckable(true);
+        facts->setChecked(QSettings().value(QStringLiteral("board/routeFacts"), true).toBool());
+        m_view->setRouteFactsShown(facts->isChecked());
+        connect(facts, &QAction::toggled, this, [this](bool on) {
+            m_view->setRouteFactsShown(on);
+            QSettings().setValue(QStringLiteral("board/routeFacts"), on);
         });
     }
     {
@@ -1571,8 +1603,12 @@ void MainWindow::buildActions() {
             if (onSchematic()) m_schematic->stepBack();
             else if (!onLibrary()) m_view->stepBack();
         }));
+        inView(add(drawing, nullptr, "", QT_TR_NOOP("Narrower Track"), QKeySequence(Qt::SHIFT | Qt::Key_W), [this] {
+            if (!onSchematic() && !onLibrary()) m_view->nextWidth(-1);
+        }));
         inView(add(drawing, nullptr, "", QT_TR_NOOP("Switch the Corner of the Wire"), QKeySequence(Qt::Key_Slash), [this] {
             if (onSchematic()) m_schematic->switchCorner();
+            else if (!onLibrary()) m_view->switchPosture();
         }));
     }
     for (QAction* action : {m_selectTool, m_routeTool, m_labelTool}) {
@@ -1692,6 +1728,12 @@ void MainWindow::buildActions() {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
         m_view->setTool(BoardView::Tool::Pair);
+        m_view->setFocus();
+    });
+    add(board, nullptr, "brd-bundle", QT_TR_NOOP("Route Several Tracks at Once"), QKeySequence(Qt::SHIFT | Qt::Key_X), [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setTool(BoardView::Tool::Bundle);
         m_view->setFocus();
     });
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
@@ -1844,7 +1886,7 @@ void MainWindow::buildActions() {
         auto* cut = new QComboBox(&dialog);
         cut->setObjectName(QStringLiteral("corners"));
         cut->addItems({tr("Right-angled"), tr("Cut at 45°"), tr("Rounded")});
-        cut->setCurrentIndex(1);
+        cut->setCurrentIndex(static_cast<int>(BoardView::meanderCorners()));
         // The length all are brought to; nothing: that of the longest of them.
         auto* target = lengthBox(0, 0, 5000);
         target->setObjectName(QStringLiteral("target"));
@@ -1931,6 +1973,7 @@ void MainWindow::buildActions() {
                 changed.lengthGroups.push_back(group);
             }
         }
+        BoardView::setMeanderCorners(static_cast<route::Corners>(cut->currentIndex()));
         const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), wanted, fromMm(amplitude->value()), static_cast<route::Corners>(cut->currentIndex()));
         if (matched.tuned > 0 || !keptAs.empty()) {
             m_session.checkpoint();
@@ -2322,6 +2365,7 @@ void MainWindow::buildActions() {
         } else if (onSchematic()) {
             m_schematic->fit();
         } else {
+            if (activeView()->completeRoute()) return;   // while drawing: the rest of the track, as in KiCad and Allegro
             activeView()->fit();
         }
     });
@@ -2712,10 +2756,18 @@ void MainWindow::buildPanels() {
             case ProjectItem::Output:
                 if (QAction* command = findChild<QAction*>(item->data(0, Qt::UserRole).toString())) command->trigger();
                 break;
-            default:
+            case ProjectItem::File: {
+                // A file is shown by one click, as the board and the sheets are; one that would take the place of
+                // the open board waits for the double click.
+                const QString path = item->data(0, Qt::UserRole).toString();
+                if (QFileInfo(path).suffix().compare(QStringLiteral("ctrlboard"), Qt::CaseInsensitive) == 0 || !foreignProject(path).isEmpty()) return;
+                openDocument(path);
                 break;
+            }
+            default:
+                return;   // a folder, a repository: only chosen
         }
-        refreshSheets();
+        showInTree();
     });
     // As Altium's right click on a document: it can go into a window of its own (another monitor) and back.
     m_sheets->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -3125,8 +3177,7 @@ void MainWindow::refreshSheets() {
         return;
     }
     // The whole tree anew: it is short. What is open is in bold and selected.
-    const std::vector<int> shown = m_schematic->sheetPath();
-    const bool onSheets = onSchematic(), onLib = onLibrary(), in3d = !onSheets && !onLib && m_view->is3d();
+    const int scrolled = m_sheets->verticalScrollBar()->value();
     QSet<QString> closed;  // groups the user folded stay folded
     QSet<QString> opened;  // folders beside the project start folded; those the user opened stay open
     for (QTreeWidgetItemIterator it(m_sheets); *it; ++it) {
@@ -3135,7 +3186,6 @@ void MainWindow::refreshSheets() {
     }
     const QSignalBlocker quiet(m_sheets);
     m_sheets->clear();
-    QTreeWidgetItem* current = nullptr;
     const auto item = [&](QTreeWidgetItem* parent, const QString& text, const QString& icon, ProjectItem kind, const QString& key) {
         auto* made = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(m_sheets);
         made->setText(0, text);
@@ -3143,12 +3193,6 @@ void MainWindow::refreshSheets() {
         made->setData(0, Qt::UserRole + 1, static_cast<int>(kind));
         made->setData(0, Qt::UserRole + 2, key);
         return made;
-    };
-    const auto bold = [&](QTreeWidgetItem* it) {
-        QFont font = it->font(0);
-        font.setBold(true);
-        it->setFont(0, font);
-        current = it;
     };
     const QString name = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
     QTreeWidgetItem* project = item(nullptr, m_path.isEmpty() ? name : QFileInfo(m_path).fileName(), QStringLiteral("stack-2"), ProjectItem::Group, QStringLiteral("project"));
@@ -3161,7 +3205,6 @@ void MainWindow::refreshSheets() {
             QVariantList steps;
             for (int step : path) steps << step;
             it->setData(0, Qt::UserRole, steps);
-            if (onSheets && path == shown) bold(it);
             for (std::size_t i = 0; i < sheet.boxes.size() && i < sheet.children.size(); ++i) {
                 // A sheet that repeats another one says so: what is drawn on one is drawn on the other.
                 const std::string& original = sheet.boxes[i].copyOf;
@@ -3183,15 +3226,11 @@ void MainWindow::refreshSheets() {
     // The board, as 2D and as 3D.
     QTreeWidgetItem* pcb = item(project, tr("Board"), QStringLiteral("brd-track"), ProjectItem::Board, QStringLiteral("board"));
     pcb->setToolTip(0, tr("%1 parts, %2 tracks, %3 copper layers").arg(m_session.board.footprints.size()).arg(m_session.board.tracks.size()).arg(m_session.board.copperLayers));
-    const bool onDocument = pageOfPanels() == OnDocument;
-    if (!onSheets && !onLib && !in3d && !onDocument) bold(pcb);
-    QTreeWidgetItem* solid = item(project, tr("3D"), QStringLiteral("cube"), ProjectItem::View3d, QStringLiteral("3d"));
-    if (in3d && !onDocument) bold(solid);
+    item(project, tr("3D"), QStringLiteral("cube"), ProjectItem::View3d, QStringLiteral("3d"));
 
     // The library the parts come from, and the variants of the board.
     QTreeWidgetItem* library = item(project, tr("Library"), QStringLiteral("books"), ProjectItem::Library, QStringLiteral("library"));
     library->setToolTip(0, QDir::toNativeSeparators(LibraryEditor::ownLibraryPath()));
-    if (onLib) bold(library);
     if (!m_session.board.variants.empty()) {
         QTreeWidgetItem* variants = item(project, tr("Variants"), QStringLiteral("versions"), ProjectItem::Group, QStringLiteral("variants"));
         for (const core::Board::Variant& variant : m_session.board.variants) item(variants, QString::fromStdString(variant.name), QString(), ProjectItem::Group, QString());
@@ -3244,10 +3283,10 @@ void MainWindow::refreshSheets() {
             QTreeWidgetItem* entry = item(folderOf(cut < 0 ? QString() : relative.left(cut)), relative.mid(cut + 1), QString(), ProjectItem::File, QString());
             entry->setIcon(0, m_fileIcons.icon(QFileInfo(path)));
             entry->setData(0, Qt::UserRole, path);
-            QString note = foreignProject(path).isEmpty() ? tr("Double click opens it") : tr("Double click opens it as a board of ctrlBOARD, kept beside it");
+            QString note = path.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive) ? tr("Double click opens it") : foreignProject(path).isEmpty() ? tr("A click shows it on a tab of its own") : tr("Double click opens it as a board of ctrlBOARD, kept beside it");
             if (GerberViewer::isManufacturingFile(path)) {
                 entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
-                note = tr("Double click shows it with the other manufacturing files of its folder in the Gerber viewer");
+                note = tr("A click shows it with the other manufacturing files of its folder in the Gerber viewer");
             }
             if (kind == QStringLiteral("M")) { entry->setForeground(0, changedColour); note = tr("Changed since the last commit"); }
             else if (kind == QStringLiteral("A") || kind == QStringLiteral("?")) { entry->setForeground(0, newColour); note = tr("New: not in git yet"); }
@@ -3255,11 +3294,6 @@ void MainWindow::refreshSheets() {
             else if (kind == QStringLiteral("U")) { entry->setForeground(0, goneColour); note = tr("In conflict: changed here and in git"); }
             if (!kind.isEmpty()) entry->setText(0, entry->text(0) + QStringLiteral("  ") + (kind == QStringLiteral("?") ? QStringLiteral("A") : kind));
             entry->setToolTip(0, note);
-            if (QFileInfo(path) == QFileInfo(m_path)) {
-                QFont font = entry->font(0);
-                font.setBold(true);
-                entry->setFont(0, font);
-            }
         }
     }
     // The repositories used, to open again with a double click.
@@ -3271,11 +3305,6 @@ void MainWindow::refreshSheets() {
             QTreeWidgetItem* entry = item(list, QFileInfo(repository.folder).fileName(), QString(), ProjectItem::Repository, QString());
             entry->setData(0, Qt::UserRole, repository.folder);
             entry->setToolTip(0, QStringLiteral("%1\n%2").arg(repository.url, QDir::toNativeSeparators(repository.folder)));
-            if (QDir::cleanPath(repository.folder) == m_gitRoot) {
-                QFont font = entry->font(0);
-                font.setBold(true);
-                entry->setFont(0, font);
-            }
         }
     }
     // The files beside the project in its folder, as Altium lists the files of a project.
@@ -3302,15 +3331,10 @@ void MainWindow::refreshSheets() {
                 QTreeWidgetItem* entry = item(parent, file.fileName(), QString(), ProjectItem::File, QString());
                 entry->setIcon(0, m_fileIcons.icon(file));
                 entry->setData(0, Qt::UserRole, file.absoluteFilePath());
-                entry->setToolTip(0, tr("Double click opens it"));
+                entry->setToolTip(0, file.suffix().compare(QStringLiteral("ctrlboard"), Qt::CaseInsensitive) == 0 ? tr("Double click opens it") : tr("A click shows it on a tab of its own"));
                 if (GerberViewer::isManufacturingFile(file.fileName())) {
                     entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
-                    entry->setToolTip(0, tr("Double click shows it with the other manufacturing files of its folder in the Gerber viewer"));
-                }
-                if (file == QFileInfo(m_path)) {
-                    QFont font = entry->font(0);
-                    font.setBold(true);
-                    entry->setFont(0, font);
+                    entry->setToolTip(0, tr("A click shows it with the other manufacturing files of its folder in the Gerber viewer"));
                 }
                 ++listed;
             }
@@ -3321,9 +3345,63 @@ void MainWindow::refreshSheets() {
     for (QTreeWidgetItemIterator it(m_sheets); *it; ++it) {
         const QString key = (*it)->data(0, Qt::UserRole + 2).toString();
         if (closed.contains(key) && !key.isEmpty()) (*it)->setExpanded(false);
-        if (key.startsWith(QStringLiteral("dir:")) && !opened.contains(key)) (*it)->setExpanded(false);
+        // The folders of files start folded; those of a small repository unfolded.
+        const bool folder = key.startsWith(QStringLiteral("dir:")) || (key.startsWith(QStringLiteral("git:")) && m_gitFiles.size() > 60);
+        if (folder && !opened.contains(key)) (*it)->setExpanded(false);
     }
-    if (current) m_sheets->setCurrentItem(current);
+    m_sheets->verticalScrollBar()->setValue(scrolled);
+    showInTree();
+}
+
+void MainWindow::showInTree() {
+    if (!m_sheets || m_sheets->topLevelItemCount() == 0) return;
+    const DocumentPage* document = qobject_cast<DocumentPage*>(m_tabs->currentWidget());
+    const int page = pageOfPanels();
+    const bool in3d = page == OnBoard && m_view->is3d();
+    QVariantList sheet;
+    for (const int step : m_schematic->sheetPath()) sheet << step;
+    const QString board = m_path.isEmpty() ? QString() : QDir::cleanPath(QFileInfo(m_path).absoluteFilePath());
+    const QString shownFile = document ? (document->property("shownFile").isValid() ? document->property("shownFile").toString() : document->path()) : QString();
+    QTreeWidgetItem* shown = nullptr;     // what is on the page in front
+    QTreeWidgetItem* boardFile = nullptr;
+    const QSignalBlocker quiet(m_sheets);
+    for (QTreeWidgetItemIterator it(m_sheets); *it; ++it) {
+        QTreeWidgetItem* entry = *it;
+        const auto kind = static_cast<ProjectItem>(entry->data(0, Qt::UserRole + 1).toInt());
+        bool open = false, bold = false;
+        switch (kind) {
+            case ProjectItem::Sheet: open = page == OnSchematic && entry->data(0, Qt::UserRole).toList() == sheet; break;
+            case ProjectItem::Board: open = page == OnBoard && !in3d; break;
+            case ProjectItem::View3d: open = in3d; break;
+            case ProjectItem::Library: open = page == OnLibrary; break;
+            case ProjectItem::File: {
+                const QString path = entry->data(0, Qt::UserRole).toString();
+                open = document && path.compare(shownFile, Qt::CaseInsensitive) == 0;
+                if (!board.isEmpty() && path.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive) && QFileInfo(path) == QFileInfo(board)) {
+                    boardFile = entry;
+                    bold = true;   // the board that is open, whichever page of it is in front
+                }
+                break;
+            }
+            case ProjectItem::Repository: bold = !m_gitRoot.isEmpty() && entry->parent() && QDir::cleanPath(entry->data(0, Qt::UserRole).toString()) == m_gitRoot; break;
+            default: break;
+        }
+        if (open && !shown) shown = entry;
+        QFont font = entry->font(0);
+        if (font.bold() != (open || bold)) {
+            font.setBold(open || bold);
+            entry->setFont(0, font);
+        }
+    }
+    if (!shown) {
+        if (page == OnDocument) m_sheets->setCurrentItem(nullptr);   // the start page: nothing of the tree
+        return;
+    }
+    // The file of the board, when it is the one chosen, stays chosen: it is open too.
+    if (boardFile && m_sheets->currentItem() == boardFile && page == OnBoard && !in3d) return;
+    for (QTreeWidgetItem* parent = shown->parent(); parent; parent = parent->parent()) parent->setExpanded(true);
+    m_sheets->setCurrentItem(shown);
+    m_sheets->scrollToItem(shown);   // moves only when it is out of sight
 }
 
 void MainWindow::refreshLayers(bool rebuild) {
@@ -4225,11 +4303,23 @@ bool MainWindow::openForeign(const QString& path) {
 void MainWindow::modelsOfConverted() {
     core::Board& board = m_session.board;
     if (m_path.isEmpty() || board.footprints.empty() || !QFileInfo::exists(QFileInfo(m_path).absolutePath() + QLatin1Char('/') + QFileInfo(m_path).completeBaseName() + QStringLiteral(".kicad_pcb"))) return;
-    if (std::any_of(board.footprints.begin(), board.footprints.end(), [](const core::Footprint& footprint) { return footprint.model != nullptr; })) return;
+    // Nothing to look for when every part has its model, or those left (logos, marks) name none; a board
+    // converted by an older version, which looked in fewer places, is looked through again.
+    int parts = 0, bare = 0;
+    bool named = false;
+    for (const core::Footprint& footprint : board.footprints) {
+        if (footprint.pads.size() < 2) continue;
+        ++parts;
+        if (footprint.model) continue;
+        ++bare;
+        named = named || ctrlboard::step::namesKicadModel(footprint.modelName);
+    }
+    if (bare == 0 || (!named && bare * 2 < parts)) return;
+    const auto had = std::count_if(board.footprints.begin(), board.footprints.end(), [](const core::Footprint& footprint) { return footprint.model != nullptr; });
     statusBar()->showMessage(tr("Reading the 3D models of the project..."));
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const int found = m_session.modelsForKicadBoard(QFileInfo(m_path).absolutePath().toStdString());
-    if (found > 0) {
+    if (found > had) {
         // Kept, so that the next time they are there at once.
         try {
             io::saveBoard(board, m_path.toStdString());
@@ -4290,7 +4380,9 @@ DocumentPage* MainWindow::openDocument(const QString& path) {
     const QString key = DocumentPage::keyOf(path);
     for (DocumentPage* page : findChildren<DocumentPage*>(QStringLiteral("documentPage"))) {
         if (page->key() != key || page->property("closing").toBool()) continue;
+        page->setProperty("shownFile", QDir::cleanPath(QFileInfo(path).absoluteFilePath()));   // Gerbers share one tab
         showPage(page);
+        showInTree();
         return page;
     }
     QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -5659,7 +5751,7 @@ void MainWindow::tuneSelectedTrack() {
     auto* cutCorners = new QComboBox(&dialog);
     cutCorners->setObjectName(QStringLiteral("corners"));
     cutCorners->addItems({tr("Right-angled"), tr("Cut at 45°"), tr("Rounded")});
-    cutCorners->setCurrentIndex(1);
+    cutCorners->setCurrentIndex(static_cast<int>(BoardView::meanderCorners()));
     form->addRow(tr("Corners of the meander"), cutCorners);
     // A pair as a whole: both tracks folded together, the length that of the pair.
     auto* together = new QCheckBox(tr("Both tracks of the pair together, side by side (length of the pair)"), &dialog);
@@ -5676,6 +5768,7 @@ void MainWindow::tuneSelectedTrack() {
     }
     core::Board changed = board;
     const route::Corners corners = static_cast<route::Corners>(cutCorners->currentIndex());
+    BoardView::setMeanderCorners(corners);
     const route::TuneResult result = together->isChecked() ? route::tunePairLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners)
                                                            : route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners);
     if (!result.done) {

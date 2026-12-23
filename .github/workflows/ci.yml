@@ -245,8 +245,9 @@ jobs:
           retention-days: 30
 
       # macOS: a disk image with the bundle; Qt and Open CASCADE inside.
+      # Made on every pull request too, so that a release does not find out first that it cannot be packed.
       - name: Disk image (macOS)
-        if: runner.os == 'macOS' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
+        if: runner.os == 'macOS' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v'))
         run: |
           packaging/macos/dmg.sh
           # The bundle out of the disk image starts and draws its window.

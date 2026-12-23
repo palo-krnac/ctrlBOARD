@@ -14,6 +14,8 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
 
 #ifdef CTRLBOARD_HAVE_OCCT
@@ -554,10 +556,18 @@ ModelFinder::ModelFinder(const std::string& folder) { addFolder(folder); }
 void ModelFinder::addFolder(const std::string& folder) {
     namespace fs = std::filesystem;
     std::error_code error;
-    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
+    fs::recursive_directory_iterator at(folder, fs::directory_options::skip_permission_denied, error);
+    for (; !error && at != fs::recursive_directory_iterator(); at.increment(error)) {
+        const fs::directory_entry& entry = *at;
+        if (entry.path().filename() == ".git") {   // thousands of files of its own, no models
+            at.disable_recursion_pending();
+            continue;
+        }
         const std::string ending = lower(entry.path().extension().string());
         if (entry.is_regular_file(error) && (ending == ".step" || ending == ".stp")) {
             m_files.emplace(lower(entry.path().stem().string()), entry.path().string());
+        } else if (ending == ".wrl" && entry.is_regular_file(error)) {
+            m_vrml.emplace(lower(entry.path().stem().string()), entry.path().string());
         }
     }
 }
@@ -582,12 +592,12 @@ std::shared_ptr<const core::Mesh3> ModelFinder::find(const std::string& named, c
             break;
         }
     }
-    const auto file = m_files.find(name);
-    if (file == m_files.end()) {
+    const auto solid = m_files.find(name), drawn = m_vrml.find(name);
+    if (solid == m_files.end() && drawn == m_vrml.end()) {
         ++m_missing;
         return nullptr;
     }
-    std::string key = file->second;
+    std::string key = solid != m_files.end() ? solid->second : drawn->second;
     for (const double* values : {placement.offset, placement.rotate, placement.scale}) {
         for (int i = 0; i < 3; ++i) {
             key += '|' + std::to_string(values[i]);
@@ -598,11 +608,30 @@ std::shared_ptr<const core::Mesh3> ModelFinder::find(const std::string& named, c
         return known->second;
     }
     std::shared_ptr<const core::Mesh3> model;
-    try {
-        model = readStep(file->second, placement);
-    } catch (const std::exception&) {
-        ++m_unreadable;
+    if (solid != m_files.end()) {
+        try {
+            model = readStep(solid->second, placement);
+        } catch (const std::exception&) {
+        }
     }
+    if (!model && drawn != m_vrml.end()) {
+        try {
+            std::ifstream file(drawn->second, std::ios::binary);
+            const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+            core::ModelPlacement placed;
+            std::copy(placement.offset, placement.offset + 3, placed.offset);
+            std::copy(placement.rotate, placement.rotate + 3, placed.rotate);
+            std::copy(placement.scale, placement.scale + 3, placed.scale);
+            const auto read = readVrml(text);
+            if (read->triangles() > 0) {
+                auto named = std::make_shared<core::Mesh3>(*core::placedMesh(*read, placed));
+                named->source = drawn->second.substr(drawn->second.find_last_of("/\\") + 1);
+                model = named;
+            }
+        } catch (const std::exception&) {
+        }
+    }
+    if (!model) ++m_unreadable;
     m_read[key] = model;
     return model;
 }
@@ -649,6 +678,10 @@ int kicadModels(core::Board& board, const std::vector<std::string>& folders) {
     if (!wanted || folders.empty()) return 0;
     ModelFinder finder(folders.front());
     for (std::size_t i = 1; i < folders.size(); ++i) finder.addFolder(folders[i]);
+    return kicadModels(board, finder);
+}
+
+int kicadModels(core::Board& board, ModelFinder& finder) {
     if (finder.filesFound() == 0) return 0;
     int given = 0;
     std::map<const core::Mesh3*, std::shared_ptr<const core::Mesh3>> turned;   // one turned copy for all the parts on the back alike

@@ -6,7 +6,7 @@
 #include <QPoint>
 #include <QSvgRenderer>
 #include <QImage>
-#include <QPicture>
+#include "DrawingList.h"
 #include <QTimer>
 #include <memory>
 #include <QWidget>
@@ -23,6 +23,8 @@ class SchematicView : public QWidget {
     Q_OBJECT
 
 public:
+    // The picture on the screen is drawn for the view as it is, not stretched from one before.
+    bool isSharp() const { return m_sheetScale == m_scale && m_sheetCentreX == m_centreX && m_sheetCentreY == m_centreY; }
     enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect, Circle, Arc, BusEntry, Polygon, GlobalLabel, HierLabel, Image, Table };
     static bool isLabelTool(Tool tool) { return tool == Tool::Label || tool == Tool::GlobalLabel || tool == Tool::HierLabel; }
 
@@ -230,15 +232,20 @@ private:
     QSvgRenderer m_renderer;
     // The sheet as drawn for the view: painted again only when the sheet or the view changes, so moving the
     // mouse costs nothing. While the view is zoomed or panned the picture is stretched with it, and drawn
-    // anew by another thread once it rests, from a recording of the sheet (m_sheetPicture).
+    // anew by other threads beside it, from a recording of the sheet (m_sheetPicture).
     void drawSheet(QPainter& painter);
     void sharpenSheet();
     QImage m_sheetImage;
+    QColor m_sheetPaper;   // the colour of the paper in it
     int m_svgSerial = 0, m_sheetSerial = -1;
     double m_sheetScale = 0, m_sheetCentreX = 0, m_sheetCentreY = 0;
-    std::shared_ptr<QPicture> m_sheetPicture;
+    std::shared_ptr<const DrawingList> m_sheetPicture;
     bool m_sheetBusy = false;
-    QTimer m_sheetRest;
+    void zoomStep();
+    void zoomAbout(QPointF anchor, double scale);
+    QTimer m_zoomTimer;        // the glide of a notch of the wheel
+    double m_zoomTarget = 0;   // the scale the glide goes to; 0 = none
+    QPointF m_zoomAnchor;
     ctrlboard::io::SchematicFrame m_frame;
     double m_scale = 6;                   // pixels per millimetre
     double m_centreX = 0, m_centreY = 0;  // schematic point at the middle of the widget, in mm

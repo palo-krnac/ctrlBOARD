@@ -20,7 +20,6 @@
 #include <QWheelEvent>
 #include <QApplication>
 #include <QPointer>
-#include <QThreadPool>
 
 #include "Appearance.h"
 
@@ -82,9 +81,9 @@ SchematicView::SchematicView(ctrlboard::mcp::Session& session, QWidget* parent) 
     setMinimumSize(320, 240);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
-    m_sheetRest.setSingleShot(true);
-    m_sheetRest.setInterval(120);
-    connect(&m_sheetRest, &QTimer::timeout, this, &SchematicView::sharpenSheet);
+    m_zoomTimer.setInterval(15);
+    connect(&m_zoomTimer, &QTimer::timeout, this, &SchematicView::zoomStep);
+    setAttribute(Qt::WA_OpaquePaintEvent);   // the paper fills it all
     refresh();
 }
 
@@ -1515,15 +1514,59 @@ void SchematicView::wireFinish() {
     update();
 }
 
+namespace {
+// As the board: the picture follows the wheel at once and is drawn sharp beside it, by other threads; where there is no
+// screen to show it on (the tests), it is drawn straight away.
+bool sheetSmooth() {
+    if (qEnvironmentVariableIsSet("CTRLBOARD_NO_SMOOTH_ZOOM")) return false;
+    if (qEnvironmentVariableIsSet("CTRLBOARD_SMOOTH_ZOOM")) return true;
+    return QGuiApplication::platformName() != QLatin1String("offscreen") && QGuiApplication::platformName() != QLatin1String("minimal");
+}
+}  // namespace
+
 // ---- mouse and keys -----------------------------------------------------------
 
 void SchematicView::wheelEvent(QWheelEvent* event) {
     // The point under the cursor stays where it is.
     m_autoFit = false;
     const QPointF anchor = m_wheelToCursor ? event->position() : QPointF(width() / 2.0, height() / 2.0);
-    const Point before = toSchematic(anchor);
     const double notches = event->angleDelta().y() / 120.0 * (m_wheelInvert ? -1 : 1);
-    m_scale = std::clamp(m_scale * std::pow(1.0 + std::clamp(m_wheelStep, 1, 100) / 100.0, notches), 0.5, 200.0);
+    const double from = m_zoomTarget > 0 && m_zoomTimer.isActive() ? m_zoomTarget : m_scale;
+    const double target = std::clamp(from * std::pow(1.0 + std::clamp(m_wheelStep, 1, 100) / 100.0, notches), 0.5, 200.0);
+    if (!sheetSmooth()) {
+        zoomAbout(anchor, target);
+        return;
+    }
+    // As on the board: a notch of the wheel is spread over a few pictures.
+    m_zoomTarget = target;
+    m_zoomAnchor = anchor;
+    if (!m_zoomTimer.isActive()) {
+        m_zoomTimer.start();
+        zoomStep();
+    }
+}
+
+// One picture of the glide: a good part of the way that is left, the last bit at once.
+void SchematicView::zoomStep() {
+    if (m_zoomTarget <= 0) {
+        m_zoomTimer.stop();
+        return;
+    }
+    const double left = std::log(m_zoomTarget / m_scale);
+    if (std::abs(left) < 0.01) {
+        const double target = m_zoomTarget;
+        m_zoomTarget = 0;
+        m_zoomTimer.stop();
+        zoomAbout(m_zoomAnchor, target);
+        return;
+    }
+    zoomAbout(m_zoomAnchor, m_scale * std::exp(left * 0.45));
+}
+
+// Zooms to `scale` with the point under `anchor` staying where it is.
+void SchematicView::zoomAbout(QPointF anchor, double scale) {
+    const Point before = toSchematic(anchor);
+    m_scale = scale;
     const Point after = toSchematic(anchor);
     m_centreX += toMm(before.x - after.x);
     m_centreY += toMm(before.y - after.y);
@@ -2362,14 +2405,6 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
 // ---- painting -----------------------------------------------------------------
 
 namespace {
-// As the board: the picture follows the wheel at once and is sharpened when it rests; where there is no
-// screen to show it on (the tests), it is drawn straight away.
-bool sheetSmooth() {
-    if (qEnvironmentVariableIsSet("CTRLBOARD_NO_SMOOTH_ZOOM")) return false;
-    if (qEnvironmentVariableIsSet("CTRLBOARD_SMOOTH_ZOOM")) return true;
-    return QGuiApplication::platformName() != QLatin1String("offscreen") && QGuiApplication::platformName() != QLatin1String("minimal");
-}
-
 // The sheet is recorded at this many pixels per millimetre and scaled from there.
 constexpr double kRecordScale = 10;
 }  // namespace
@@ -2377,7 +2412,9 @@ constexpr double kRecordScale = 10;
 void SchematicView::drawSheet(QPainter& painter) {
     const qreal ratio = devicePixelRatioF();
     const QSize pixels(qRound(width() * ratio), qRound(height() * ratio));
-    const bool sameSheet = !m_sheetImage.isNull() && m_sheetSerial == m_svgSerial && m_sheetImage.size() == pixels &&
+    // The picture has the paper in it, so that it needs no blending: it is laid down as it is.
+    const QColor paper = Appearance::colour(Appearance::style().paper);
+    const bool sameSheet = !m_sheetImage.isNull() && m_sheetSerial == m_svgSerial && m_sheetPaper == paper && m_sheetImage.size() == pixels &&
                            !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
     const bool sameView = sameSheet && m_sheetScale == m_scale && m_sheetCentreX == m_centreX && m_sheetCentreY == m_centreY;
     const QPointF corner = toScreen({static_cast<Coord>(m_frame.minX), static_cast<Coord>(m_frame.maxY)});
@@ -2387,19 +2424,21 @@ void SchematicView::drawSheet(QPainter& painter) {
         const double grow = m_scale / m_sheetScale;
         const QPointF was(width() / 2.0 + (0 - width() / 2.0) * grow + (m_sheetCentreX - m_centreX) * m_scale,
                           height() / 2.0 + (0 - height() / 2.0) * grow - (m_sheetCentreY - m_centreY) * m_scale);
+        if (!QRectF(was, QSizeF(width() * grow, height() * grow)).contains(QRectF(rect()))) painter.fillRect(rect(), paper);
         painter.save();
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
         painter.translate(was);
         painter.scale(grow, grow);
         painter.drawImage(QPointF(0, 0), m_sheetImage);
         painter.restore();
-        m_sheetRest.start();
+        sharpenSheet();   // while the view still glides too: one picture after another
         return;
     }
     if (!sameView) {
-        m_sheetImage = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
+        m_sheetImage = QImage(pixels, QImage::Format_RGB32);
         m_sheetImage.setDevicePixelRatio(ratio);
-        m_sheetImage.fill(Qt::transparent);
+        m_sheetImage.fill(paper);
+        m_sheetPaper = paper;
         QPainter sheetPainter(&m_sheetImage);
         sheetPainter.setRenderHint(QPainter::Antialiasing);
         m_renderer.render(&sheetPainter, QRectF(corner, size));
@@ -2412,17 +2451,15 @@ void SchematicView::drawSheet(QPainter& painter) {
     painter.drawImage(QPointF(0, 0), m_sheetImage);
 }
 
-// The view rests: the sheet is drawn for it by another thread, from a recording made once for each state of
+// The sheet is drawn for the view as it is now by other threads, from a recording made once for each state of
 // the sheet; the stretched picture stays until it is there.
 void SchematicView::sharpenSheet() {
     if (m_sheetBusy || m_sheetImage.isNull() || !m_renderer.isValid()) return;
     if (m_sheetScale == m_scale && m_sheetCentreX == m_centreX && m_sheetCentreY == m_centreY) return;
     const double frameWidth = (m_frame.maxX - m_frame.minX) / 1e6, frameHeight = (m_frame.maxY - m_frame.minY) / 1e6;
     if (!m_sheetPicture) {
-        m_sheetPicture = std::make_shared<QPicture>();
-        QPainter record(m_sheetPicture.get());
-        record.setRenderHint(QPainter::Antialiasing);
-        m_renderer.render(&record, QRectF(0, 0, frameWidth * kRecordScale, frameHeight * kRecordScale));
+        m_sheetPicture = std::make_shared<const DrawingList>(DrawingList::record(
+            [&](QPainter& record) { m_renderer.render(&record, QRectF(0, 0, frameWidth * kRecordScale, frameHeight * kRecordScale)); }));
     }
     m_sheetBusy = true;
     const qreal ratio = devicePixelRatioF();
@@ -2430,23 +2467,26 @@ void SchematicView::sharpenSheet() {
     const QPointF corner = toScreen({static_cast<Coord>(m_frame.minX), static_cast<Coord>(m_frame.maxY)});
     const double scale = m_scale, centreX = m_centreX, centreY = m_centreY;
     const int serial = m_svgSerial;
-    std::shared_ptr<const QPicture> picture = m_sheetPicture;
+    const QColor paper = m_sheetPaper;
+    std::shared_ptr<const DrawingList> picture = m_sheetPicture;
     QPointer<SchematicView> self(this);
-    QThreadPool::globalInstance()->start([=] {
-        QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
+    DrawingList::inBackground([=] {
+        QImage image(pixels, QImage::Format_RGB32);
         image.setDevicePixelRatio(ratio);
-        image.fill(Qt::transparent);
-        QPainter painter(&image);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.translate(corner);
-        painter.scale(scale / kRecordScale, scale / kRecordScale);
-        painter.drawPicture(0, 0, *picture);
-        painter.end();
-        QMetaObject::invokeMethod(qApp, [image, self, scale, centreX, centreY, serial, pixels]() mutable {
+        const double k = scale / kRecordScale;   // pixels of the widget to one of the recording
+        DrawingList::inBands(image, [&](QPainter& painter, const QRectF& band) {
+            painter.fillRect(band, paper);
+            painter.translate(corner);
+            painter.scale(k, k);
+            const double edge = 2 / k;
+            const QRectF seen = QRectF((band.left() - corner.x()) / k, (band.top() - corner.y()) / k, band.width() / k, band.height() / k).adjusted(-edge, -edge, edge, edge);
+            picture->play(painter, seen, 1 / (k * ratio));
+        });
+        QMetaObject::invokeMethod(qApp, [image = std::move(image), self, scale, centreX, centreY, serial, pixels, paper]() mutable {
             if (!self) return;
             self->m_sheetBusy = false;
             const QSize now(qRound(self->width() * self->devicePixelRatioF()), qRound(self->height() * self->devicePixelRatioF()));
-            if (serial == self->m_svgSerial && pixels == now) {
+            if (serial == self->m_svgSerial && pixels == now && paper == self->m_sheetPaper) {
                 self->m_sheetImage = std::move(image);
                 self->m_sheetScale = scale;
                 self->m_sheetCentreX = centreX;
@@ -2460,12 +2500,15 @@ void SchematicView::sharpenSheet() {
 void SchematicView::paintEvent(QPaintEvent*) {
     const Schematic& schematic = sheet();
     QPainter painter(this);
-    painter.fillRect(rect(), Appearance::colour(Appearance::style().paper));
     painter.setRenderHint(QPainter::Antialiasing);
 
     // An empty sheet is drawn too: its paper, frame and title block are there from the start.
     const bool framed = !schematic.sheet.paper.empty();
-    if (m_renderer.isValid() && (framed || !schematic.empty())) drawSheet(painter);
+    if (m_renderer.isValid() && (framed || !schematic.empty())) {
+        drawSheet(painter);
+    } else {
+        painter.fillRect(rect(), Appearance::colour(Appearance::style().paper));
+    }
     if (schematic.empty() && m_tool == Tool::Select) {
         painter.setPen(QColor(0x88, 0x88, 0x88));
         painter.drawText(rect(), Qt::AlignCenter, tr("The schematic is empty. A places a part, W draws a wire, L names a net."));
@@ -2477,11 +2520,13 @@ void SchematicView::paintEvent(QPaintEvent*) {
         dots.setAlpha(90);
         painter.setPen(QPen(dots, 1.5));
         const Point low = toSchematic(QPointF(0, height())), high = toSchematic(QPointF(width(), 0));
+        QVector<QPointF> points;
         for (Coord x = low.x / kSchematicGrid * kSchematicGrid - kSchematicGrid; x <= high.x; x += kSchematicGrid) {
             for (Coord y = low.y / kSchematicGrid * kSchematicGrid - kSchematicGrid; y <= high.y; y += kSchematicGrid) {
-                painter.drawPoint(toScreen({x, y}));
+                points << toScreen({x, y});
             }
         }
+        painter.drawPoints(points.constData(), static_cast<int>(points.size()));
     }
 
     // The net that is shown: its wires and its pins on this sheet, and the one pin marked.

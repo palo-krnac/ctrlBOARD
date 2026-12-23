@@ -4,6 +4,51 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Oblé vlnky na dorovnanie dĺžky
+- Vlnky sú z oblúkov: na vrchu sa otočia polkruhom, a keď treba pridať len málo, je z nich mierna vlna. Predtým mali zrezané rohy a zaoblenie bolo z krátkych rovných úsekov.
+- Platí to pre jeden spoj, diferenciálny pár (oba spoje idú okolo spoločných stredov), zväzok (M), zrovnanie skupiny sietí aj MCP, kde bolo predtým predvolené 45° alebo pravý uhol.
+- Pri ladení myšou mení / rohy: zaoblené, 45°, pravé. Voľba sa pamätá aj pre okná.
+- Kontrola páru meria súbeh aj na oblúkoch. Spoje s oblúkmi sa kreslia ako jeden tvar, bez svetlejších miest v ohyboch.
+
+### Rýchle približovanie a posúvanie dosky aj schémy
+- Doska aj schéma sa pri otáčaní kolieskom a posúvaní dokresľujú priebežne, nie až po zastavení. Kreslí sa len to, čo je v okne, na všetkých jadrách procesora naraz.
+- Okno už nečaká na kreslenie na pozadí a počas pohybu neprechádza celú dosku pri každej snímke. Na veľkej doske s množstvom rozliatej medi trvá snímka 30 ms namiesto 240 ms.
+- Schéma sa pri otočení kolieskom približuje plynulo ako doska.
+
+### Ručné ťahanie spojov ako v KiCade
+- Spoj ide vždy vodorovne, zvislo alebo pod 45°, dvoma úsekmi až po kurzor. K plôške sa už nepripojí šikmo pod ľubovoľným uhlom; na podlhovastú plôšku prichádza pozdĺž nej.
+- Ktorý úsek ide prvý, určí pohyb myši; klávesa / ho prepne.
+- Koniec spoja sa zarovnáva na posledný roh a na osi plôšok tej istej siete, s vodiacou čiarou. Ctrl vypne mriežku aj zarovnanie.
+- Okolo ťahaného spoja je rám s izolačným odstupom, cieľová plôška je v rámčeku.
+- Obchádzanie prekážok robí menej zalomení a na hustej doske je asi trikrát rýchlejšie. Nad prekážkou sa spoj zastaví čo najbližšie k nej.
+- Spoj, ktorý by porušil pravidlá, je červený a nepoloží sa. Kto chce ťahať bez pravidiel, vypne v Nástrojoch „Obchádzať prekážky pri kreslení spoja“.
+- Diferenciálny pár ide tiež dvoma úsekmi po kurzor a k plôškam prichádza kolmo na ich spojnicu.
+- V položí prekov pod kurzor spolu so spojom k nemu.
+- Spoj sa dá ukončiť aj na inom spoji tej istej siete. Plôšky na druhej strane dosky ho už nepriťahujú.
+- Posúvaný hotový spoj sadá na mriežku a do osi plôšok a spojov svojej siete.
+
+### Ťahanie viacerých spojov a pomôcky z Altia a Allegra
+- **Viac spojov naraz** (Doska → Ťahať viac spojov naraz, Shift+X): rámikom sa vyberú plôšky, spoje sa zídu na rozstup podľa pravidiel, idú vedľa seba a pri cieľovej súčiastke sa rozídu na jej plôšky. V presunie celý zväzok s prekovmi na druhú stranu, B a Shift+B menia rozstup, / poradie úsekov. Keď sú plôšky v opačnom poradí a spoje by sa krížili, program to povie.
+- Zväzok ide aj z viacerých radov plôšok za sebou (BGA): zadné spoje prejdú medzi prednými.
+- **M** pri zväzku vyrovná na konci dĺžky všetkých sietí: rozostúpia sa len toľko, aby sa meandre zmestili.
+- **H** vedie spoj alebo zväzok popri inom spoji či okraji dosky na odstup podľa pravidiel, okolo rohov aj oblúkov.
+- **Kreslenie voľnou rukou:** podržte tlačidlo a nakreslite cestu; po pustení z nej vznikne spoj z rovných a 45° úsekov, ktorý obíde prekážky.
+- **F** pri ťahaní dokončí spoj alebo celý zväzok sám; jeden spoj aj s prekovmi, ak na vrstve cesta nie je.
+- **Stará cesta** sa odstráni, keď sieť nakreslíte nanovo (dá sa vypnúť v Nástrojoch). Cesta, na ktorej visí odbočka alebo plôška, ostane.
+- **Shift+R** prepína odtláčanie, obchádzanie a ťahanie bez ohľadu na prekážky.
+- **W** a **Shift+W** pri ťahaní menia šírku spoja; spoj začatý na konci iného preberie jeho šírku.
+- Pri myši je okienko so sieťou, šírkou, dĺžkou a vzdialenosťou k plôške; pri skupine dĺžok aj dĺžka celej siete oproti cieľu.
+
+### Projekty a 3D
+- Oprava: súbory v strome projektu (obrázky, PDF, Gerbery a ďalšie) sa myšou nedali otvoriť, strom po kliknutí skočil na začiatok. Teraz sa súbor otvorí jedným kliknutím a strom ostane na mieste. Dosky sa otvárajú dvojklikom.
+- V strome je zvýraznené to, čo je práve otvorené (doska, list schémy, 3D, knižnica alebo súbor), aj po prepnutí karty.
+- Priečinky veľkého projektu sú na začiatku zbalené.
+- 3D modely dosky z KiCadu sa hľadajú v celom stiahnutom projekte, aj pri iných revíziách, a berú sa aj súbory WRL. Súčiastka bez vlastného modelu dostane model rovnakého puzdra z knižnice. OLIMEX ESP32-POE Rev M2: model majú všetky skutočné súčiastky (126), bez modelu sú len logá a značky.
+- Projekty skonvertované verziou 0.6.0 si modely doplnia pri najbližšom otvorení.
+- Oprava balenia pre macOS: obraz disku pri 0.6.0 nevznikol, chýbala v ňom jedna knižnica.
+
+## 0.6.0 – 2026-12-22
+
 ### Úvodná stránka, projekty a súbory na kartách
 - Úvodná stránka je karta vedľa dosky, schémy a knižnice, nie okno nad programom. Dá sa zavrieť a znova otvoriť cez Súbor → Úvodná stránka.
 - Stiahnutý projekt z KiCadu, EAGLE alebo Altia sa sám skonvertuje: z každej dosky v ňom vznikne súbor `.ctrlboard` vedľa originálu a otvorí sa najnovšia revízia. Nabudúce sa otvorí tá, na ktorej ste robili naposledy.
