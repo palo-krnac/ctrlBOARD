@@ -22,6 +22,7 @@
 #include "PinDialog.h"
 #include "TransistorLoss.h"
 #include "ctrlboard/io/EagleImport.h"
+#include "ctrlboard/io/EasyEdaImport.h"
 #include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/route/PairRoute.h"
 #include "ctrlboard/route/Fanout.h"
@@ -809,6 +810,16 @@ void MainWindow::buildActions() {
         const QString path = QFileDialog::getOpenFileName(this, tr("Import EAGLE Project"), startFolder(), tr("EAGLE schematics and boards (*.sch *.brd)"));
         if (!path.isEmpty()) {
             importKicadProject(path);   // the file's ending says whose project it is
+        }
+    });
+    QMenu* fromEasyEda = import->addMenu(QStringLiteral("EasyEDA"));
+    add(fromEasyEda, nullptr, "import", QT_TR_NOOP("Import EasyEDA Project..."), {}, [this] {
+        if (!confirmDiscard()) {
+            return;
+        }
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import EasyEDA Project"), startFolder(), tr("EasyEDA projects, schematics and boards (*.epro *.epro2 *.json *.zip)"));
+        if (!path.isEmpty()) {
+            importKicadProject(path);
         }
     });
     QMenu* fromAltium = import->addMenu(QStringLiteral("Altium Designer"));
@@ -3089,7 +3100,7 @@ void MainWindow::buildPanels() {
             }
             if (confirmDiscard()) openFile(path);
         } else if (!foreignProject(path).isEmpty()) {
-            openForeign(path);     // KiCad, EAGLE, Altium: as a board of ctrlBOARD
+            openForeign(path);     // KiCad, EAGLE, Altium, EasyEDA: as a board of ctrlBOARD
         } else {
             openDocument(path);    // everything else on a tab of its own
         }
@@ -4475,18 +4486,46 @@ QString MainWindow::foreignProject(const QString& path) {
         const QString project = ofFolder(QStringLiteral("*.PrjPcb"));
         return project.isEmpty() ? path : project;
     }
+    if (ending == QStringLiteral("epro") || ending == QStringLiteral("epro2") || ending == QStringLiteral("json") || ending == QStringLiteral("zip")) {
+        return QString::fromStdString(io::easyEdaProject(path.toStdString()));
+    }
     return {};
 }
 
-QString MainWindow::convertedPath(const QString& project) {
+QString MainWindow::convertedPath(const QString& project, const QString& which) {
     const QFileInfo file(project);
-    return file.absolutePath() + QLatin1Char('/') + file.completeBaseName() + QStringLiteral(".ctrlboard");
+    QString name = file.completeBaseName();
+    if (!which.isEmpty()) name += QStringLiteral(" - ") + QString(which).replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
+    return file.absolutePath() + QLatin1Char('/') + name + QStringLiteral(".ctrlboard");
+}
+
+QStringList MainWindow::boardsOf(const QString& project) {
+    const QString ending = QFileInfo(project).suffix().toLower();
+    if (ending != QStringLiteral("epro") && ending != QStringLiteral("epro2") && ending != QStringLiteral("zip") && ending != QStringLiteral("json")) return {};
+    QStringList names;
+    try {
+        for (const std::string& name : io::easyEdaBoards(project.toStdString())) names << QString::fromStdString(name);
+    } catch (const std::exception&) {
+        return {};   // what is wrong is said when it is read
+    }
+    return names.size() > 1 ? names : QStringList();
+}
+
+bool MainWindow::chooseBoard(const QString& project, QString& which) {
+    const QStringList boards = boardsOf(project);
+    if (boards.isEmpty()) return true;
+    bool ok = false;
+    which = QInputDialog::getItem(this, tr("Import EasyEDA Project"), tr("The project holds several boards. Which one?"), boards, 0, false, &ok);
+    return ok;
 }
 
 // Whose project a file is, and the board read from it. Throws std::runtime_error.
-static core::Board readForeign(const QString& path, io::KicadProjectReport* report, bool* fromKicad = nullptr) {
+static core::Board readForeign(const QString& path, io::KicadProjectReport* report, bool* fromKicad = nullptr, const QString& which = {}) {
     const QString ending = QFileInfo(path).suffix().toLower();
     if (fromKicad) *fromKicad = false;
+    if (ending == QStringLiteral("epro") || ending == QStringLiteral("epro2") || ending == QStringLiteral("json") || ending == QStringLiteral("zip")) {
+        return io::importEasyEdaProject(path.toStdString(), report, which.toStdString());
+    }
     if (ending == QStringLiteral("prjpcb") || ending == QStringLiteral("schdoc") || ending == QStringLiteral("pcbdoc")) return io::importAltiumProject(path.toStdString(), report);
     if (ending == QStringLiteral("sch") || ending == QStringLiteral("brd")) {
         // KiCad 5 and EAGLE both call a schematic .sch.
@@ -4498,11 +4537,11 @@ static core::Board readForeign(const QString& path, io::KicadProjectReport* repo
     return io::importKicadProject(path.toStdString(), report);
 }
 
-QString MainWindow::convertProject(const QString& project, QString* problem) {
-    const QString target = convertedPath(project);
+QString MainWindow::convertProject(const QString& project, QString* problem, const QString& which) {
+    const QString target = convertedPath(project, which);
     if (QFileInfo::exists(target)) return target;   // made before: what was changed in it stays
     try {
-        io::saveBoard(readForeign(project, nullptr), target.toStdString());
+        io::saveBoard(readForeign(project, nullptr, nullptr, which), target.toStdString());
         return target;
     } catch (const std::exception& error) {
         if (problem) *problem = QString::fromUtf8(error.what());
@@ -4513,7 +4552,9 @@ QString MainWindow::convertProject(const QString& project, QString* problem) {
 bool MainWindow::openForeign(const QString& path) {
     const QString project = foreignProject(path);
     if (project.isEmpty()) return false;
-    const QString board = convertedPath(project);
+    QString which;
+    if (!chooseBoard(project, which)) return false;
+    const QString board = convertedPath(project, which);
     if (!m_path.isEmpty() && QFileInfo(board) == QFileInfo(m_path)) {
         showWork();
         return true;
@@ -4522,7 +4563,7 @@ bool MainWindow::openForeign(const QString& path) {
     const bool before = QFileInfo::exists(board);
     QString problem;
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const QString made = convertProject(project, &problem);
+    const QString made = convertProject(project, &problem, which);
     QApplication::restoreOverrideCursor();
     if (made.isEmpty()) {
         // Nothing can be written there (or it cannot be read, which the import says): as an unsaved board.
@@ -4822,10 +4863,15 @@ bool MainWindow::openRepository(const QString& folder) {
         // The newest first, so that it is there even when the rest is stopped.
         for (qsizetype i = projects.size(); i-- > 0 && !progress.wasCanceled();) {
             progress.setLabelText(tr("Converting %1").arg(QFileInfo(projects[i]).completeBaseName()));
-            QString problem;
-            const QString board = convertProject(projects[i], &problem);
-            if (board.isEmpty()) failed << QFileInfo(projects[i]).fileName() + QStringLiteral(": ") + problem;
-            else if (++made == 1) wanted = board;
+            // A project of EasyEDA Pro may hold several boards: each becomes a file of its own.
+            QStringList names = boardsOf(projects[i]);
+            if (names.isEmpty()) names << QString();
+            for (const QString& which : names) {
+                QString problem;
+                const QString board = convertProject(projects[i], &problem, which);
+                if (board.isEmpty()) failed << QFileInfo(projects[i]).fileName() + QStringLiteral(": ") + problem;
+                else if (++made == 1) wanted = board;
+            }
             progress.setValue(static_cast<int>(projects.size() - i));
         }
         progress.reset();
@@ -5326,7 +5372,7 @@ void MainWindow::showWelcome() {
     QPushButton* fresh = button(QStringLiteral("file-plus"), tr("New Board"), QStringLiteral("welcomeNew"));
     QPushButton* openOne = button(QStringLiteral("folder-open"), tr("Open a Board..."), QStringLiteral("welcomeOpen"));
     QPushButton* importOne = button(QStringLiteral("import"), tr("Import a Board..."), QStringLiteral("welcomeImport"));
-    importOne->setToolTip(tr("A project of KiCad, EAGLE or Altium: it becomes a board of ctrlBOARD, kept beside it"));
+    importOne->setToolTip(tr("A project of KiCad, EAGLE, Altium or EasyEDA: it becomes a board of ctrlBOARD, kept beside it"));
     // The boards last worked on from the disk.
     start->addSpacing(14);
     start->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Recent Boards")), page));
@@ -5477,7 +5523,7 @@ void MainWindow::showWelcome() {
 
 void MainWindow::importBoard() {
     const QString path = QFileDialog::getOpenFileName(this, tr("Import a Board"), startFolder(),
-                                                      tr("Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)"));
+                                                      tr("Projects of KiCad, EAGLE, Altium and EasyEDA (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc *.epro *.epro2 *.json *.zip)"));
     if (path.isEmpty()) return;
     keepFolder(path);
     if (foreignProject(path).isEmpty()) {
@@ -5521,8 +5567,11 @@ static QString droppedFile(const QMimeData* data) {
     const QString ending = QFileInfo(path).suffix().toLower();
     static const QStringList known = {QStringLiteral("ctrlboard"), QStringLiteral("kicad_pro"), QStringLiteral("kicad_sch"), QStringLiteral("kicad_pcb"),
                                       QStringLiteral("pro"),       QStringLiteral("sch"),       QStringLiteral("brd"),       QStringLiteral("prjpcb"),
-                                      QStringLiteral("schdoc"),    QStringLiteral("pcbdoc")};
-    return known.contains(ending) ? path : QString();
+                                      QStringLiteral("schdoc"),    QStringLiteral("pcbdoc"),    QStringLiteral("epro"),      QStringLiteral("epro2")};
+    if (known.contains(ending)) return path;
+    // JSON and ZIP are of anything: only those of EasyEDA are boards.
+    const bool maybe = ending == QStringLiteral("json") || ending == QStringLiteral("zip");
+    return maybe && !io::easyEdaProject(path.toStdString()).empty() ? path : QString();
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
@@ -6023,15 +6072,18 @@ void MainWindow::tuneSelectedTrack() {
 bool MainWindow::importKicadProject(const QString& path) {
     io::KicadProjectReport report;
     core::Board board;
-    // An EAGLE schematic or board (.sch, .brd), an Altium one, or a KiCad project.
+    // An EAGLE schematic or board (.sch, .brd), an Altium or EasyEDA one, or a KiCad project.
     const QString ending = QFileInfo(path).suffix().toLower();
     const bool altium = ending == QStringLiteral("prjpcb") || ending == QStringLiteral("schdoc") || ending == QStringLiteral("pcbdoc");
+    const bool easyEda = ending == QStringLiteral("epro") || ending == QStringLiteral("epro2") || ending == QStringLiteral("json") || ending == QStringLiteral("zip");
     bool kicad = false;
-    QString title = altium ? tr("Import Altium Project") : tr("Import KiCad Project");
+    QString title = altium ? tr("Import Altium Project") : easyEda ? tr("Import EasyEDA Project") : tr("Import KiCad Project");
+    QString which;
+    if (easyEda && !chooseBoard(path, which)) return false;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     try {
-        board = readForeign(path, &report, &kicad);
-        if (!kicad && !altium) title = tr("Import EAGLE Project");
+        board = readForeign(path, &report, &kicad, which);
+        if (!kicad && !altium && !easyEda) title = tr("Import EAGLE Project");
     } catch (const std::exception& error) {
         QApplication::restoreOverrideCursor();
         QMessageBox::warning(this, title, QString::fromUtf8(error.what()));
