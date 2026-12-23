@@ -83,6 +83,9 @@ public:
     void setRouteFactsShown(bool on) { m_routeFactsShown = on; update(); }
     QStringList routeFacts() const;
     bool isDragging() const { return m_dragging; } // the mouse is moving something
+    // In the middle of something that counts tracks and parts by their numbers, or whose Esc takes the last edit
+    // back: nobody else may change the board now.
+    bool busy() const { return m_dragging || m_floating || m_routing || m_tuneFolded || m_pairing || m_bundling || m_dimensionStarted; }
     bool moveSelectedBy(ctrlboard::core::Point step);  // KiCad's Move Exactly and the arrow keys
     void selectAll();  // every footprint on a side that is shown
     // Several tracks and vias selected at once (Shift+click, or KiCad's Select Connection, U): they are

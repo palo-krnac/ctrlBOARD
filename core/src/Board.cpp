@@ -5,6 +5,7 @@
 #include "ctrlboard/core/OutlineFont.h"
 #include "ctrlboard/core/StrokeFont.h"
 
+#include <type_traits>
 #include <cctype>
 
 #include <algorithm>
@@ -2099,6 +2100,63 @@ int padLayer(const Board& board, const Footprint& footprint, const Pad& pad) {
         return -1;
     }
     return (footprint.side == Side::Front) != pad.opposite ? 0 : board.copperLayers - 1;
+}
+
+void renameParts(Board& board, const std::map<std::string, std::string>& changed) {
+    const auto after = [&](const std::string& reference) {
+        const auto found = changed.find(reference);
+        return found == changed.end() ? reference : found->second;
+    };
+    std::set<std::string> given, used;
+    for (const Footprint& footprint : board.footprints) {
+        used.insert(after(footprint.reference));
+        used.insert(footprint.reference);
+        if (changed.count(footprint.reference)) given.insert(after(footprint.reference));
+    }
+    for (const auto& [from, to] : changed) used.insert(to);
+    const Schematic all = flattenSchematic(board.schematic);
+    for (const SchSymbol& symbol : all.symbols) used.insert(symbol.reference);
+    std::map<std::string, std::string> names = changed;
+    for (const Footprint& footprint : board.footprints) {
+        const std::string& reference = footprint.reference;
+        if (changed.count(reference) || !given.count(reference)) continue;
+        std::string letters = reference;
+        while (!letters.empty() && letters.back() >= '0' && letters.back() <= '9') letters.pop_back();
+        int number = 1;
+        while (used.count(letters + std::to_string(number))) ++number;
+        names[reference] = letters + std::to_string(number);
+        used.insert(names[reference]);
+    }
+    const auto rename = [&](std::string& reference) {
+        if (const auto found = names.find(reference); found != names.end()) reference = found->second;
+    };
+    for (Footprint& footprint : board.footprints) rename(footprint.reference);
+    for (LayerDimension& dimension : board.layerDimensions) rename(dimension.a.footprint), rename(dimension.b.footprint);
+    const auto rekeyed = [&](const auto& map) {
+        std::decay_t<decltype(map)> made;
+        for (const auto& [reference, value] : map) {
+            std::string name = reference;
+            rename(name);
+            made[name] = value;
+        }
+        return made;
+    };
+    for (Board::Variant& variant : board.variants) {
+        std::set<std::string> left;
+        for (std::string reference : variant.notPlaced) {
+            rename(reference);
+            left.insert(reference);
+        }
+        variant.notPlaced = left;
+        variant.values = rekeyed(variant.values);
+        variant.fields = rekeyed(variant.fields);
+    }
+}
+
+void followReference(Board& board, const std::string& from, const std::string& to) {
+    if (from.empty() || to.empty() || from == to) return;
+    if (flattenSchematic(board.schematic).findSymbol(from) >= 0) return;
+    renameParts(board, {{from, to}});
 }
 
 }  // namespace ctrlboard::core

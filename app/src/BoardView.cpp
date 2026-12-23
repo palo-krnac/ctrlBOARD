@@ -2199,7 +2199,7 @@ bool BoardView::moveSelectedBy(Point step) {
         drawing.b = by(drawing.b);
         for (Point& corner : drawing.points) corner = by(corner);
     } else {
-        m_session.undoStack.pop_back();  // nothing that moves
+        m_session.forgetCheckpoint();  // nothing that moves
         return false;
     }
     emit selectionChanged();
@@ -2259,7 +2259,7 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         m_dragVias.clear();
         if (m_dragMoved) {
             m_dragMoved = false;
-            if (m_session.undo()) m_session.redoStack.pop_back();  // given up, not a step to redo
+            m_session.takeBack();  // given up, not a step to redo
             m_session.notify();
         }
         update();
@@ -2416,7 +2416,7 @@ void BoardView::paste() {
     m_session.checkpoint();
     if (!m_pasteOwn) takeSystemClipboard();  // may add nets: after the checkpoint, so undo takes them back too
     if (m_clipboard.empty()) {
-        m_session.undoStack.pop_back();
+        m_session.forgetCheckpoint();
         return;
     }
     const Point at = snapped(rect().contains(m_mouseAt) ? toBoard(QPointF(m_mouseAt)) : m_cursor);
@@ -2509,10 +2509,10 @@ void BoardView::endFloating(bool keep) {
         finishEdit();
     } else if (m_floatingMove) {
         // A move given up: everything back where it was, still selected, nothing to redo.
-        if (m_session.undo()) m_session.redoStack.pop_back();
+        m_session.takeBack();
         m_session.notify();
     } else {
-        m_session.undo();
+        m_session.takeBack();
         m_group.clear();
         m_selection = {};
         emit selectionChanged();
@@ -2707,7 +2707,7 @@ void BoardView::flipSelected() {
         for (int v : m_viaSet) low = std::min(low, copper.vias[v].position.x), high = std::max(high, copper.vias[v].position.x);
         if (low > high) return;
         m_session.checkpoint();
-        if (copper.flipBlock({}, m_trackSet, m_viaSet, snapped({(low + high) / 2, 0})) == 0) m_session.undoStack.pop_back();
+        if (copper.flipBlock({}, m_trackSet, m_viaSet, snapped({(low + high) / 2, 0})) == 0) m_session.forgetCheckpoint();
         emit selectionChanged();
         finishEdit();
         return;
@@ -5269,7 +5269,7 @@ bool BoardView::setDimensionValue(int index, double mm, QString* error) {
     try {
         setDimension(board, board.dimensions[index], mm);
     } catch (const std::exception& problem) {
-        m_session.undoStack.pop_back();
+        m_session.forgetCheckpoint();
         if (error) {
             *error = QString::fromUtf8(problem.what());
         }

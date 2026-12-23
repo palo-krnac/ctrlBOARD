@@ -729,7 +729,21 @@ void Session::checkpoint() {
     if (undoStack.size() > kUndoLevels) {
         undoStack.erase(undoStack.begin());
     }
+    m_redoBefore = std::move(redoStack);
     redoStack.clear();
+}
+
+void Session::takeBack() {
+    if (undoStack.empty()) return;
+    board = std::move(undoStack.back());
+    forgetCheckpoint();
+}
+
+void Session::forgetCheckpoint() {
+    if (undoStack.empty()) return;
+    undoStack.pop_back();
+    redoStack = std::move(m_redoBefore);
+    m_redoBefore.clear();
 }
 
 bool Session::undo() {
@@ -4232,7 +4246,7 @@ struct Server::Impl {
             {{"reference", str("Reference of the part")}, {"x", num("New X in mm")}, {"y", num("New Y in mm")},
              {"rotation", num("0, 90, 180 or 270")}, {"mirror", boolean("Mirror left to right")},
              {"value", str("New value")}, {"footprint", str("New footprint")},
-             {"new_reference", str("New reference")},
+             {"new_reference", str("New reference. The part on the board follows.")},
              {"fields", {{"type", "object"}, {"description", "Fields to set; an empty text removes a field"}}},
              {"do_not_place", boolean("The part is not assembled")}},
             {"reference"}, true, [this](const json& args) {
@@ -4244,7 +4258,9 @@ struct Server::Impl {
                     if (name.empty() || (name != symbol.reference && flattenSchematic(board.schematic).findSymbol(name) >= 0)) {
                         throw ToolError("The reference '" + name + "' is empty or already used");
                     }
+                    const std::string old = symbol.reference;
                     symbol.reference = name;
+                    followReference(board, old, name);
                 }
                 applySymbolFields(symbol, args);
                 return symbolJson(symbol);
@@ -4895,7 +4911,9 @@ struct Server::Impl {
                 }
                 json result = {{"found", found}};
                 if (args.contains("replace")) {
-                    result["replaced"] = replaceInSchematic(board.schematic, what, text(args, "replace"), options);
+                    std::map<std::string, std::string> renamed;
+                    result["replaced"] = replaceInSchematic(board.schematic, what, text(args, "replace"), options, &renamed);
+                    renameParts(board, renamed);
                 }
                 return result;
             }});
@@ -4905,15 +4923,7 @@ struct Server::Impl {
                              "on the board follow their parts.",
             {{"all", boolean("Number every part anew, not only the unnumbered ones. Default false.")}}, {}, true, [this](const json& args) {
                 const std::map<std::string, std::string> changed = annotateSchematic(board.schematic, args.value("all", false));
-                // The footprints take the new references in one go, so that R1 -> R2 and R2 -> R1 do not collide.
-                std::vector<std::string> next;
-                for (const Footprint& footprint : board.footprints) {
-                    const auto found = changed.find(footprint.reference);
-                    next.push_back(found == changed.end() ? footprint.reference : found->second);
-                }
-                for (std::size_t i = 0; i < next.size(); ++i) {
-                    board.footprints[i].reference = next[i];
-                }
+                renameParts(board, changed);
                 json list = json::object();
                 for (const auto& [from, to] : changed) {
                     list[from] = to;
@@ -5377,7 +5387,8 @@ struct Server::Impl {
         add("sch_to_board", {"Bring the board in line with the schematic. New parts get their footprint from the "
                              "session library and are parked in a row below the board: move them with "
                              "footprint_update. Parts already on the board keep their place; value, fields and "
-                             "nets are updated. Nothing is removed from the board.",
+                             "nets are updated; one with another footprint in the schematic gets it in the same place. "
+                             "Tracks, vias and pours follow when a net is called otherwise. Nothing is removed from the board.",
             json::object(), {}, true, [this](const json&) {
                 const io::NetlistReport report = io::applyNetlist(board, io::schematicNetlist(board.schematic), library);
                 json problems = json::array();
@@ -5385,6 +5396,7 @@ struct Server::Impl {
                     problems.push_back({{"type", problem.type}, {"message", problem.message}});
                 }
                 return json{{"added", report.added}, {"updated", report.updated}, {"nets", report.nets},
+                            {"replaced_footprints", report.replaced}, {"copper_moved_to_new_nets", report.copper},
                             {"missing_footprints", report.missing}, {"unknown_pins", report.unknownPins},
                             {"not_in_schematic", report.notInNetlist}, {"schematic_problems", problems}};
             }});
@@ -5393,7 +5405,7 @@ struct Server::Impl {
                              "and a reference changed on the board when the part can be told for sure. Nothing is added "
                              "to the schematic or removed from it.",
             json::object(), {}, true, [this](const json&) {
-                const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
+                const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board, library);
                 return json{{"values", report.values}, {"footprints", report.footprints}, {"references", report.references},
                             {"fields", report.fields}, {"not_in_schematic", report.unknown}};
             }});
@@ -5875,6 +5887,12 @@ struct Server::Impl {
         }
         // An edit that fails leaves the board exactly as it was.
         const Board before = it->second.edits ? board : Board();
+        bool counted = false;   // it is a step to undo already
+        const auto restore = [&] {
+            if (!it->second.edits) return;
+            if (counted) session.forgetCheckpoint();
+            board = before;
+        };
         try {
             json result = it->second.call(args);
             // A picture goes back as a picture, not as text.
@@ -5890,11 +5908,11 @@ struct Server::Impl {
                 if (!board.zones.empty() && it->first != "autoroute" && it->first != "board_open") {
                     fillZones(board);
                 }
-                session.undoStack.push_back(before);
-                if (session.undoStack.size() > kUndoLevels) {
-                    session.undoStack.erase(session.undoStack.begin());
-                }
-                session.redoStack.clear();
+                Board now = std::move(board);
+                board = before;
+                session.checkpoint();
+                counted = true;
+                board = std::move(now);
             }
             {
                 const std::vector<int> shown = session.editedSheet;  // of the window, when the program is open
@@ -5908,25 +5926,21 @@ struct Server::Impl {
             }
             return {{"content", content}, {"structuredContent", result}, {"isError", false}};
         } catch (const ToolError& error) {
-            if (it->second.edits) {
-                board = before;
-            }
+            restore();
             return {{"content", {{{"type", "text"}, {"text", error.what()}}}}, {"isError", true}};
         } catch (const ParamError&) {
-            if (it->second.edits) board = before;
+            restore();
             throw;
         } catch (const json::exception&) {
-            if (it->second.edits) board = before;
+            restore();
             throw;
         } catch (const std::exception& error) {
             // A file that cannot be written, a damaged one, no memory left: the call fails, the server and the program
             // it may run in go on.
-            if (it->second.edits) board = before;
+            restore();
             return {{"content", {{{"type", "text"}, {"text", error.what()}}}}, {"isError", true}};
         } catch (...) {
-            if (it->second.edits) {
-                board = before;
-            }
+            restore();
             throw;
         }
     }
