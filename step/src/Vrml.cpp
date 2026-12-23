@@ -60,7 +60,15 @@ std::shared_ptr<const core::Mesh3> readVrml(const std::string& text) {
         std::uint32_t colour = 0x9aa0a6;
     };
     // Reads up to the brace that closes what is open now; nodes inside are read in their turn.
+    int depth = 0;
     const std::function<void(const Frame&, Shape*)> read = [&](const Frame& frame, Shape* shape) {
+        struct Deeper {
+            int& depth;
+            explicit Deeper(int& d) : depth(d) {
+                if (++depth > 200) throw std::runtime_error("The VRML file is damaged: its nodes are nested too deep");
+            }
+            ~Deeper() { --depth; }
+        } const deeper(depth);
         Frame here = frame;
         std::string named;   // the name DEF gave the next node
         while (at < words.size()) {

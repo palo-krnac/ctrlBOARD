@@ -1,3 +1,4 @@
+#include <clocale>
 // Tests of the window. They move the mouse and press keys the way a person
 // does and then look at the board.
 
@@ -68,6 +69,7 @@
 #include <QProgressDialog>
 
 #include "Appearance.h"
+#include "Application.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/core/Length.h"
 #include "BoardSetup.h"
@@ -167,10 +169,22 @@ QPoint at(const BoardView& view, double xMm, double yMm) { return view.toScreen(
 
 }  // namespace
 
+// The application as it runs, its errors written down in place of a window that would wait for a click.
+class TestApplication : public Application {
+public:
+    using Application::Application;
+    static inline QStringList errors;
+
+protected:
+    void report(const QString& what) override { errors << what; }
+};
+
 class UiTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void cleanup() { QCOMPARE(TestApplication::errors, QStringList()); }
+
     void aPartIsSelectedMovedTurnedAndFlipped() {
         ctrlboard::mcp::Session session;
         session.board = sample();
@@ -5292,6 +5306,26 @@ private slots:
         QVERIFY2(differ < later.width() * later.height() / 200, qPrintable(QString::number(differ)));
     }
 
+    void numbersInFilesHaveAPointInEveryCountry() {
+        // Qt takes the language of the system over on Linux and macOS; under a Slovak one the C library would read 0.25 as 0.
+        QCOMPARE(QByteArray(std::setlocale(LC_NUMERIC, nullptr)), QByteArray("C"));
+        QCOMPARE(std::strtod("0.25", nullptr), 0.25);
+    }
+
+    void anErrorNobodyCaughtIsShownAndTheProgramGoesOn() {
+        class Throws : public QObject {
+            bool event(QEvent* event) override {
+                if (event->type() == QEvent::User) throw std::runtime_error("no room on the disk");
+                return QObject::event(event);
+            }
+        } object;
+        QVERIFY(TestApplication::errors.isEmpty());
+        for (int i = 0; i < 3; ++i) QCoreApplication::postEvent(&object, new QEvent(QEvent::User));
+        QTest::qWait(50);
+        QCOMPARE(TestApplication::errors, QStringList{QStringLiteral("no room on the disk")});   // once, not three times
+        TestApplication::errors.clear();
+    }
+
     void whatIsWrittenDownIsDrawnTheSame() {
         // A drawing written into a list and played in bands by several threads is the drawing itself: every kind of
         // shape a board or a sheet is made of.
@@ -10313,6 +10347,16 @@ private slots:
         QVERIFY(post(R"({"jsonrpc":"2.0","method":"notifications/initialized"})").startsWith("HTTP/1.1 202"));
         QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Origin: https://example.com\r\n").startsWith("HTTP/1.1 403"));
 
+        // A name that only begins like this computer is somebody else's; this computer itself may ask.
+        QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Origin: http://localhost.example.com\r\n").startsWith("HTTP/1.1 403"));
+        QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Origin: http://127.0.0.1.example.com:80\r\n").startsWith("HTTP/1.1 403"));
+        QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Origin: http://localhost:5173\r\n").startsWith("HTTP/1.1 200"));
+        QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Content-Length: -5\r\n").startsWith("HTTP/1.1 400"));
+        QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Content-Length: 9223372036854775807\r\n").startsWith("HTTP/1.1 413"));
+        // An export that cannot be written is an answer, not the end of the program.
+        answer = post(R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"export_odb","arguments":{"path":""}}})");
+        QVERIFY(answer.contains("\"isError\":true"));
+
         // The agent routes the board that is open in the session.
         answer = post(R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"autoroute","arguments":{}}})");
         QVERIFY(answer.contains("\"isError\":false"));
@@ -10601,7 +10645,7 @@ private slots:
 };
 
 int main(int argc, char* argv[]) {
-    QApplication app(argc, argv);
+    TestApplication app(argc, argv);
     QApplication::setOrganizationName("ctrl32-tests");
     QApplication::setApplicationName("ctrlBOARD-tests");
     // Copies for recovery of the windows the tests open: in a folder of their own, not among the user's.

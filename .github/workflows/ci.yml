@@ -13,9 +13,9 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Publishing a release needs to write to the repository.
+# The jobs only read the repository; the one that publishes a release says so itself.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Fast job: core, router, MCP server and their tests. No Qt is needed.
@@ -47,6 +47,8 @@ jobs:
 
   # The desktop application with Qt 6, its tests, and the Windows package.
   app:
+    permissions:
+      contents: write   # its last steps publish the files of a version tag
     strategy:
       fail-fast: false
       matrix:
@@ -154,6 +156,11 @@ jobs:
           Copy-Item libraries dist -Recurse
           # The example projects, to open from the program folder.
           Copy-Item examples dist -Recurse
+          # The licences of the program and of everything packed with it.
+          New-Item -ItemType Directory dist/licenses | Out-Null
+          Copy-Item LICENSE, packaging/licenses/*, core/fonts/LICENSE-DejaVu.txt dist/licenses
+          Copy-Item core/src/third_party/clipper2/LICENSE dist/licenses/Clipper2-BSL.txt
+          if (-not (Test-Path dist/licenses/LGPL-3.0.txt)) { throw "The licences were not bundled" }
           # ngspice for the simulation, beside the program (spice\bin\ngspice_con.exe; BSD licence). Without it
           # the program still works and asks for an installed ngspice, so a failed download is only a warning.
           try {

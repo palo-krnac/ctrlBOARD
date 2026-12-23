@@ -4,6 +4,16 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Audit celého programu (docs/AUDIT-2026-12-23.md)
+- **Čísla v súboroch na Linuxe a macOS:** pod slovenským, českým či nemeckým systémom program čítal „0.25“ ako 0. Windows sa to netýkalo.
+- **Neočakávaná chyba neukončí program:** ukáže sa okno a pracuje sa ďalej. Predtým napríklad export cez MCP do priečinka, kam sa nedá písať, zavrel celý program aj s neuloženou doskou.
+- **Poškodené súbory** KiCadu, Altia, EAGLE, STEP, VRML, Gerber, Specctra aj vlastné sa odmietnu s vysvetlením, program pri nich nespadne ani nezamrzne.
+- **MCP:** správy čítačky STEP už nekazia odpovede servera; stránka z internetu sa nevydá za tento počítač; ceny s vlastným kurzom meny sa počítajú správne; nezmyselné čísla sa odmietnu.
+- **Simulácia:** príkazy ukryté v cudzom projekte sa do ngspice nedostanú.
+- **Import KiCadu:** chýbajúci list ostane prázdny a zvyšok projektu sa načíta.
+- **Príkazový riadok:** `import-project` berie aj projekty Altia a EAGLE.
+- **Licencie** programu a všetkého, čo je v ňom, sú v každom balíku (priečinok `licenses`).
+
 ### Oblé vlnky na dorovnanie dĺžky
 - Vlnky sú z oblúkov: na vrchu sa otočia polkruhom, a keď treba pridať len málo, je z nich mierna vlna. Predtým mali zrezané rohy a zaoblenie bolo z krátkych rovných úsekov.
 - Platí to pre jeden spoj, diferenciálny pár (oba spoje idú okolo spoločných stredov), zväzok (M), zrovnanie skupiny sietí aj MCP, kde bolo predtým predvolené 45° alebo pravý uhol.

@@ -1877,5 +1877,7 @@
  "Beside what is near the mouse": "Neben dem, was nahe der Maus ist",
  "Made equally long where they end": "Am Ende gleich lang gemacht",
  "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ wechselt, welches Stück zuerst kommt, V setzt ein Via unter der Maus, F stellt die Leiterbahn fertig, W macht sie breiter, H führt sie neben einer anderen, Strg löst vom Raster. Mit gehaltener Taste wird der Weg frei gezeichnet.",
- "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ ändert die Ecken der Wellen: abgerundet, unter 45° geschnitten, rechtwinklig."
+ "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ ändert die Ecken der Wellen: abgerundet, unter 45° geschnitten, rechtwinklig.",
+ "Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program.": "Erstellt mit Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json und stb_truetype. Ihre Lizenzen liegen im Ordner „licenses“ des Programms.",
+ "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "Das hat nicht geklappt: %1\n\nDas Programm läuft weiter. Speichern Sie die Platine sicherheitshalber unter einem anderen Namen."
 }

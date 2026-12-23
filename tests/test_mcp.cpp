@@ -634,6 +634,24 @@ TEST_CASE("A micro via through the MCP tools") {
     (void)rules;
 }
 
+TEST_CASE("A call that goes wrong is answered and the server goes on") {
+    Server server;
+    call(server, "board_new", {{"name", "a"}, {"width", 50}, {"height", 40}});
+    // Places that cannot be written to.
+    for (const char* name : {"export_odb", "export_ipc2581", "export_dxf", "export_step", "export_bom", "board_save"}) {
+        INFO(name);
+        CHECK_FALSE(callExpectingToolError(server, name, {{"path", "/no such folder/\u017elt\u00fd/x"}}).empty());
+    }
+    // Numbers far out of any board.
+    for (const double far : {1e300, -1e300, 1e18}) {
+        rpc(server, "tools/call", {{"name", "sch_text"}, {"arguments", {{"text", "x"}, {"x", far}, {"y", 0}}}});
+        rpc(server, "tools/call", {{"name", "board_panel"}, {"arguments", {{"path", "x"}, {"columns", far}, {"rows", 5}}}});
+        rpc(server, "tools/call", {{"name", "autoroute"}, {"arguments", {{"grid", far}}}});
+    }
+    CHECK(rpc(server, "tools/call", {{"name", "autoroute"}, {"arguments", {{"grid", 1e-9}}}})["error"]["code"] == -32602);
+    CHECK(rpc(server, "ping", json::object()).contains("result"));
+}
+
 TEST_CASE("A meander with round corners through the MCP tools") {
     ctrlboard::mcp::Session session;
     Server server(session);

@@ -104,8 +104,8 @@ Coord length(const std::string& text) {
     char* end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
     const std::string unit = end;
-    if (unit.rfind("mm", 0) == 0) return static_cast<Coord>(std::llround(value * 1e6));
-    return static_cast<Coord>(std::llround(value * 25'400));
+    if (unit.rfind("mm", 0) == 0) return core::toCoord(value * 1e6);
+    return core::toCoord(value * 25'400);
 }
 
 // The text records of a stream: [length][|KEY=VALUE...] one after the other.
@@ -124,7 +124,7 @@ std::vector<std::map<std::string, std::string>> textRecords(const std::string& d
 }
 
 // Altium's own unit: a ten thousandth of a mil, 2.54 nm.
-Coord unit(std::int32_t value) { return static_cast<Coord>(std::llround(value * 2.54)); }
+Coord unit(std::int32_t value) { return toCoord(value * 2.54); }
 
 }  // namespace
 
@@ -133,6 +133,8 @@ Coord unit(std::int32_t value) { return static_cast<Coord>(std::llround(value * 
 std::map<std::string, std::string> readCompoundFile(const std::string& d) {
     std::map<std::string, std::string> streams;
     if (d.size() < 512 || d.compare(0, 8, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1") != 0) return streams;
+    // Sectors of 512 or 4096 bytes and small ones of 64 are all there are; anything else is no such file.
+    if (u16(d, 0x1E) < 7 || u16(d, 0x1E) > 16 || u16(d, 0x20) < 2 || u16(d, 0x20) > u16(d, 0x1E)) return streams;
     const std::size_t sector = std::size_t{1} << u16(d, 0x1E), mini = std::size_t{1} << u16(d, 0x20);
     const std::uint32_t fatSectors = u32(d, 0x2C), firstDir = u32(d, 0x30), cutoff = u32(d, 0x38), firstMiniFat = u32(d, 0x3C);
     std::uint32_t difatNext = u32(d, 0x44), difatCount = u32(d, 0x48);
@@ -284,7 +286,7 @@ std::vector<Point> arcRun(Point centre, Coord radius, double from, double to) {
     std::vector<Point> points;
     for (int i = 0; i <= steps; ++i) {
         const double a = (from + sweep * i / steps) * kPi / 180;
-        points.push_back({centre.x + static_cast<Coord>(std::llround(radius * std::cos(a))), centre.y + static_cast<Coord>(std::llround(radius * std::sin(a)))});
+        points.push_back({centre.x + toCoord(radius * std::cos(a)), centre.y + toCoord(radius * std::sin(a))});
     }
     return points;
 }
@@ -438,7 +440,7 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         double x = dx * std::cos(angle) - dy * std::sin(angle);
         const double y = dx * std::sin(angle) + dy * std::cos(angle);
         if (part.side == Side::Back) x = -x;
-        return Point{static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
+        return Point{toCoord(x), toCoord(y)};
     };
     const auto componentOf = [&](std::uint16_t index) -> Footprint* {
         return index < footprintOf.size() ? &board.footprints[static_cast<std::size_t>(footprintOf[index])] : nullptr;
@@ -476,7 +478,7 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             const double cut = std::min(width, height) * 0.25;
             const double w = width / 2.0, h = height / 2.0;
             for (const auto& [x, y] : std::vector<std::pair<double, double>>{{w - cut, h}, {-w + cut, h}, {-w, h - cut}, {-w, -h + cut}, {-w + cut, -h}, {w - cut, -h}, {w, -h + cut}, {w, h - cut}}) {
-                pad.outline.push_back({static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))});
+                pad.outline.push_back({toCoord(x), toCoord(y)});
             }
         } else {
             pad.shape = PadShape::Rect;
@@ -714,8 +716,8 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         std::vector<Point> corners;
         for (const Point& corner : {a, Point{b.x, a.y}, b, Point{a.x, b.y}}) {
             const double x = static_cast<double>(corner.x) - cx, y = static_cast<double>(corner.y) - cy;
-            corners.push_back({static_cast<Coord>(std::llround(cx + x * std::cos(turn) - y * std::sin(turn))),
-                               static_cast<Coord>(std::llround(cy + x * std::sin(turn) + y * std::cos(turn)))});
+            corners.push_back({toCoord(cx + x * std::cos(turn) - y * std::sin(turn)),
+                               toCoord(cy + x * std::sin(turn) + y * std::cos(turn))});
         }
         if (layer >= kTop && layer <= kBottom) {
             Zone zone;
@@ -788,7 +790,7 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
                 at += 37;
             } else {
                 if (at + 16 > d.size()) break;
-                outline.push_back({static_cast<Coord>(std::llround(f64(d, at) * 2.54)), static_cast<Coord>(std::llround(f64(d, at + 8) * 2.54))});
+                outline.push_back({toCoord(f64(d, at) * 2.54), toCoord(f64(d, at + 8) * 2.54)});
                 at += 16;
             }
         }
@@ -798,7 +800,7 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             at += 4;
             std::vector<Point> hole;
             for (std::uint32_t i = 0; i < n && at + 16 <= d.size(); ++i, at += 16) {
-                hole.push_back({static_cast<Coord>(std::llround(f64(d, at) * 2.54)), static_cast<Coord>(std::llround(f64(d, at + 8) * 2.54))});
+                hole.push_back({toCoord(f64(d, at) * 2.54), toCoord(f64(d, at + 8) * 2.54)});
             }
             holes.push_back(hole);
         }
@@ -994,11 +996,11 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             if (std::abs(along) < 1000) continue;
             Measure m;
             m.a = first;
-            m.b = {first.x + static_cast<Coord>(std::llround(along * dx)), first.y + static_cast<Coord>(std::llround(along * dy))};
+            m.b = {first.x + toCoord(along * dx), first.y + toCoord(along * dy)};
             // The dimension line goes through X1, Y1: how far that is to the left of the way from a to b.
             const double sign = along > 0 ? 1 : -1;
             const Point line{length(get(p, "X1")), length(get(p, "Y1"))};
-            m.offset = static_cast<Coord>(std::llround((static_cast<double>(line.x - first.x) * -dy + static_cast<double>(line.y - first.y) * dx) * sign));
+            m.offset = toCoord((static_cast<double>(line.x - first.x) * -dy + static_cast<double>(line.y - first.y) * dx) * sign);
             const std::string layer = get(p, "LAYER");
             if (layer == "TOPOVERLAY" || layer == "BOTTOMOVERLAY") {
                 m.layer = DrawLayer::Silkscreen;
@@ -1082,7 +1084,7 @@ namespace {
 // A place on the sheet: in tens of mils, with a fraction in hundred thousandths of that.
 Point sheetPoint(const std::map<std::string, std::string>& p, const std::string& x = "LOCATION.X", const std::string& y = "LOCATION.Y") {
     const double fx = number(p, x) + number(p, x + "_FRAC") / 100000, fy = number(p, y) + number(p, y + "_FRAC") / 100000;
-    return {static_cast<Coord>(std::llround(fx * 254'000)), static_cast<Coord>(std::llround(fy * 254'000))};
+    return {toCoord(fx * 254'000), toCoord(fy * 254'000)};
 }
 // The grid of the schematic is 1.27 mm; Altium draws on 100 mil (2.54 mm): its places fall on it.
 Point onGrid(Point p) { return {(p.x + (p.x >= 0 ? kSchematicGrid / 2 : -kSchematicGrid / 2)) / kSchematicGrid * kSchematicGrid, (p.y + (p.y >= 0 ? kSchematicGrid / 2 : -kSchematicGrid / 2)) / kSchematicGrid * kSchematicGrid}; }
@@ -1148,7 +1150,7 @@ Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* re
             // The pin runs from its place by its length: the far end is where wires join.
             const int bits = static_cast<int>(number(r, "PINCONGLOMERATE"));
             const int way = bits & 3;
-            const Coord pinLength = static_cast<Coord>(std::llround((number(r, "PINLENGTH") + number(r, "PINLENGTH_FRAC") / 100000) * 254'000));
+            const Coord pinLength = toCoord((number(r, "PINLENGTH") + number(r, "PINLENGTH_FRAC") / 100000) * 254'000);
             const Point root = sheetPoint(r);
             const Point end{root.x + (way == 0 ? pinLength : way == 2 ? -pinLength : 0), root.y + (way == 1 ? pinLength : way == 3 ? -pinLength : 0)};
             SymbolPin pin;
@@ -1191,12 +1193,12 @@ Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* re
             } else if (kind == "8") {
                 g.kind = SymbolGraphic::Kind::Circle;
                 g.a = rel(sheetPoint(r));
-                g.radius = static_cast<Coord>(std::llround(number(r, "RADIUS") * 254'000));
+                g.radius = toCoord(number(r, "RADIUS") * 254'000);
                 g.filled = yes(r, "ISSOLID");
             } else {
                 // An arc around its middle from the start angle to the end angle, counter-clockwise.
                 const Point c = rel(sheetPoint(r));
-                const Coord radius = static_cast<Coord>(std::llround((number(r, "RADIUS") + number(r, "RADIUS_FRAC") / 100000) * 254'000));
+                const Coord radius = toCoord((number(r, "RADIUS") + number(r, "RADIUS_FRAC") / 100000) * 254'000);
                 const double from = number(r, "STARTANGLE"), to = number(r, "ENDANGLE", 360);
                 if (std::abs(to - from) >= 359.9 || std::abs(to - from) < 0.01) {
                     g.kind = SymbolGraphic::Kind::Circle;
@@ -1245,7 +1247,7 @@ Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* re
             SchLabel port{get(r, "NAME"), onGrid(sheetPoint(r)), true};
             const int io = static_cast<int>(number(r, "IOTYPE"));
             port.shape = io == 1 ? LabelShape::Output : io == 2 ? LabelShape::Input : io == 3 ? LabelShape::Bidirectional : LabelShape::Passive;
-            const Coord width = static_cast<Coord>(std::llround(number(r, "WIDTH") * 254'000));
+            const Coord width = toCoord(number(r, "WIDTH") * 254'000);
             const int style = static_cast<int>(number(r, "STYLE"));
             const bool upright = style >= 4;   // top, bottom, top-bottom
             // The end that a wire touches.
@@ -1556,7 +1558,7 @@ Footprint libraryFootprint(const std::string& name, const std::string& data, con
                 const double cut = std::min(pad.width, pad.height) * 0.25;
                 const double w = pad.width / 2.0, h = pad.height / 2.0;
                 for (const auto& [x, y] : std::vector<std::pair<double, double>>{{w - cut, h}, {-w + cut, h}, {-w, h - cut}, {-w, -h + cut}, {-w + cut, -h}, {w - cut, -h}, {w, -h + cut}, {w, h - cut}}) {
-                    pad.outline.push_back({static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))});
+                    pad.outline.push_back({toCoord(x), toCoord(y)});
                 }
             }
             if (pad.type == PadType::Mechanical) pad.shape = PadShape::Circle, pad.width = pad.height = pad.drill;
@@ -1596,7 +1598,7 @@ Footprint libraryFootprint(const std::string& name, const std::string& data, con
             at += 4;
             Opening o;
             for (std::uint32_t k = 0; k < count && at + 16 <= d.size(); ++k, at += 16) {
-                o.outline.push_back({static_cast<Coord>(std::llround(f64(d, at) * 2.54)), static_cast<Coord>(std::llround(f64(d, at + 8) * 2.54))});
+                o.outline.push_back({toCoord(f64(d, at) * 2.54), toCoord(f64(d, at + 8) * 2.54)});
             }
             if (o.outline.size() < 3) continue;
             o.mask = layer == kTopSolder || layer == kBottomSolder;
@@ -1638,7 +1640,7 @@ Footprint libraryFootprint(const std::string& name, const std::string& data, con
                     local = {{w, h}, {-w, h}, {-w, -h}, {w, -h}};
                 }
                 for (const auto& [x, y] : local) {
-                    g.points.push_back({o->at.x + static_cast<Coord>(std::llround(x * ca - y * sa)), o->at.y + static_cast<Coord>(std::llround(x * sa + y * ca))});
+                    g.points.push_back({o->at.x + toCoord(x * ca - y * sa), o->at.y + toCoord(x * sa + y * ca)});
                 }
             }
             part.graphics.push_back(g);
@@ -1702,7 +1704,7 @@ SymbolDef librarySymbol(const std::string& data, const std::function<void(const 
         if (kind == "2") {
             const int bits = static_cast<int>(number(r, "PINCONGLOMERATE"));
             const int way = bits & 3;
-            const Coord pinLength = static_cast<Coord>(std::llround((number(r, "PINLENGTH") + number(r, "PINLENGTH_FRAC") / 100000) * 254'000));
+            const Coord pinLength = toCoord((number(r, "PINLENGTH") + number(r, "PINLENGTH_FRAC") / 100000) * 254'000);
             const Point root = at(r);
             const Point end{root.x + (way == 0 ? pinLength : way == 2 ? -pinLength : 0), root.y + (way == 1 ? pinLength : way == 3 ? -pinLength : 0)};
             SymbolPin pin;
@@ -1741,7 +1743,7 @@ SymbolDef librarySymbol(const std::string& data, const std::function<void(const 
             }
         } else if (kind == "8" || kind == "12") {
             const Point c = at(r);
-            const Coord radius = static_cast<Coord>(std::llround((number(r, "RADIUS") + number(r, "RADIUS_FRAC") / 100000) * 254'000));
+            const Coord radius = toCoord((number(r, "RADIUS") + number(r, "RADIUS_FRAC") / 100000) * 254'000);
             const double from = number(r, "STARTANGLE"), to = number(r, "ENDANGLE", 360);
             if (kind == "8" || std::abs(to - from) >= 359.9 || std::abs(to - from) < 0.01) {
                 SymbolGraphic g;

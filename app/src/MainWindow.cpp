@@ -31,6 +31,7 @@
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
+#include <clocale>
 #include <thread>
 #include <chrono>
 #include <atomic>
@@ -142,6 +143,12 @@
 using namespace ctrlboard;
 using core::fromMm;
 using core::toMm;
+
+// Qt takes over the language of the system on Linux and macOS, and with it how the C library writes numbers: under a
+// Slovak or German system "0.25" in a file would be read as 0. Files always have a point; what the user sees is
+// written by QLocale, which this does not touch.
+static void numbersWithAPoint() { std::setlocale(LC_NUMERIC, "C"); }
+Q_COREAPP_STARTUP_FUNCTION(numbersWithAPoint)
 
 namespace {
 
@@ -4631,7 +4638,7 @@ bool MainWindow::cloneRepository(const QString& url, const QString& folder) {
         return gitProblem(tr("Clone from Git"), tr("The folder %1 is not empty.").arg(QDir::toNativeSeparators(folder)));
     }
     QDir().mkpath(QFileInfo(folder).absolutePath());
-    const git::Result result = git::run({QStringLiteral("clone"), url.trimmed(), folder}, QFileInfo(folder).absolutePath(), this, tr("Cloning %1...").arg(url.trimmed()));
+    const git::Result result = git::run({QStringLiteral("clone"), QStringLiteral("--"), url.trimmed(), folder}, QFileInfo(folder).absolutePath(), this, tr("Cloning %1...").arg(url.trimmed()));
     if (!result.ok()) return gitProblem(tr("Clone from Git"), result.problem());
     rememberRepository(url.trimmed(), folder);
     return openRepository(folder);
@@ -8498,5 +8505,6 @@ void MainWindow::editThickness() {
 void MainWindow::about() {
     QMessageBox::about(this, tr("About ctrlBOARD"),
                        tr("ctrlBOARD %1\n\nFree, open-source printed circuit board design with an autorouter and an MCP "
-                          "server for AI agents.\n\nLicence: GPL-3.0").arg(QStringLiteral(CTRLBOARD_VERSION)));
+                          "server for AI agents.\n\nLicence: GPL-3.0").arg(QStringLiteral(CTRLBOARD_VERSION)) + QStringLiteral("\n\n") +
+                           tr("Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program."));
 }

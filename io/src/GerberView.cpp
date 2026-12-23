@@ -41,6 +41,7 @@ private:
     const std::map<int, double>& m_variables;
     std::size_t m_at = 0;
     bool m_fine = true;
+    int m_depth = 0;
     char peek() {
         while (m_at < m_text.size() && std::isspace(static_cast<unsigned char>(m_text[m_at]))) ++m_at;
         return m_at < m_text.size() ? m_text[m_at] : '\0';
@@ -64,7 +65,17 @@ private:
         return left;
     }
     double factor() {
-        const char c = peek();
+        struct Deeper {
+            int& depth;
+            explicit Deeper(int& d) : depth(++d) {}
+            ~Deeper() { --depth; }
+        } const deeper(m_depth);
+        const char c = m_depth > 200 ? '\0' : peek();
+        if (c == '\0') {   // nothing left, or brackets without an end
+            m_fine = false;
+            m_at = m_text.size();
+            return 0;
+        }
         if (c == '-') {
             ++m_at;
             return -factor();
@@ -235,8 +246,8 @@ struct Placing {
 
 // A flash of the three plain shapes put down so. One that is turned askew becomes an outline.
 void putFlash(GerberImage& image, GerberImage::Flash flash, const Placing& placing) {
-    flash.width = static_cast<Coord>(std::llround(static_cast<double>(flash.width) * placing.scale));
-    flash.height = static_cast<Coord>(std::llround(static_cast<double>(flash.height) * placing.scale));
+    flash.width = toCoord(static_cast<double>(flash.width) * placing.scale);
+    flash.height = toCoord(static_cast<double>(flash.height) * placing.scale);
     const double quarter = std::remainder(placing.degrees, 180);
     if (flash.kind == GerberImage::Flash::Kind::Circle || std::abs(quarter) < 1e-9) {
         image.flashes.push_back(flash);
@@ -262,7 +273,7 @@ void putFlash(GerberImage& image, GerberImage::Flash flash, const Placing& placi
     GerberImage::Region region;
     for (const Vec2& corner : corners) {
         const Vec2 p = turn.of(corner);
-        region.corners.push_back({flash.at.x + static_cast<Coord>(std::llround(p.x)), flash.at.y + static_cast<Coord>(std::llround(p.y))});
+        region.corners.push_back({flash.at.x + toCoord(p.x), flash.at.y + toCoord(p.y)});
     }
     region.clear = flash.clear;
     image.regions.push_back(region);
@@ -285,12 +296,12 @@ GerberImage since(const GerberImage& image, const Mark& mark) {
 void putPart(GerberImage& image, const GerberImage& part, Vec2 at, const Placing& placing, bool swap) {
     const auto moved = [&](Point p) {
         const Vec2 q = placing.of(core::toVec(p));
-        return Point{static_cast<Coord>(std::llround(q.x + at.x)), static_cast<Coord>(std::llround(q.y + at.y))};
+        return Point{toCoord(q.x + at.x), toCoord(q.y + at.y)};
     };
     for (GerberImage::Stroke stroke : part.strokes) {
         stroke.a = moved(stroke.a);
         stroke.b = moved(stroke.b);
-        stroke.width = static_cast<Coord>(std::llround(static_cast<double>(stroke.width) * placing.scale));
+        stroke.width = toCoord(static_cast<double>(stroke.width) * placing.scale);
         stroke.clear = stroke.clear != swap;
         image.strokes.push_back(stroke);
     }
@@ -368,7 +379,7 @@ GerberImage readGerber(const std::string& text) {
     int interpolation = 1;                   // 1 line, 2 clockwise arc, 3 counter-clockwise arc
     double x = 0, y = 0;                     // where the pen is, in nanometres
     std::vector<Point> contour;
-    const auto point = [](double px, double py) { return Point{static_cast<Coord>(std::llround(px)), static_cast<Coord>(std::llround(py))}; };
+    const auto point = [](double px, double py) { return Point{toCoord(px), toCoord(py)}; };
     const auto closeContour = [&] {
         if (contour.size() >= 3) image.regions.push_back({contour, clear});
         contour.clear();
@@ -549,8 +560,8 @@ GerberImage readGerber(const std::string& text) {
             if (d < 0 && !moved) continue;
             if (d < 0) d = 1;  // a coordinate alone repeats the last operation; drawing is the usual one
             const Aperture aperture = apertures.count(current) ? apertures[current] : Aperture{};
-            const Coord plainWidth = static_cast<Coord>(std::llround(aperture.width * unit));
-            const Coord width = static_cast<Coord>(std::llround(aperture.width * unit * placing.scale));   // of a line: apertures grow with LS
+            const Coord plainWidth = toCoord(aperture.width * unit);
+            const Coord width = toCoord(aperture.width * unit * placing.scale);   // of a line: apertures grow with LS
             if (d == 2) {
                 if (region) closeContour();
                 if (region) contour.push_back(point(nx, ny));
@@ -605,7 +616,7 @@ GerberImage readGerber(const std::string& text) {
                 flash.kind = aperture.kind;
                 flash.at = point(nx, ny);
                 flash.width = plainWidth;
-                flash.height = static_cast<Coord>(std::llround(aperture.height * unit));
+                flash.height = toCoord(aperture.height * unit);
                 flash.clear = clear;
                 putFlash(image, flash, placing);
             }
@@ -716,9 +727,9 @@ GerberImage readDrill(const std::string& text) {
             const double x0 = x, y0 = y;
             read(line.substr(g + 3), x, y);
             GerberImage::Stroke slot;
-            slot.a = {static_cast<Coord>(std::llround(x0)), static_cast<Coord>(std::llround(y0))};
-            slot.b = {static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
-            slot.width = static_cast<Coord>(std::llround((tools.count(current) ? tools[current] : 0.3) * unit));
+            slot.a = {toCoord(x0), toCoord(y0)};
+            slot.b = {toCoord(x), toCoord(y)};
+            slot.width = toCoord((tools.count(current) ? tools[current] : 0.3) * unit);
             image.strokes.push_back(slot);
         } else if ((line.rfind("G00", 0) == 0 || line.rfind("G01", 0) == 0) && line.size() > 3) {
             // A routed slot: G00 to its start, M15 down, G01 along it, M16 up.
@@ -728,9 +739,9 @@ GerberImage readDrill(const std::string& text) {
             if (ay != std::string::npos) y = number(line, ay + 1);
             if (line[2] == '1' && routing) {
                 GerberImage::Stroke slot;
-                slot.a = {static_cast<Coord>(std::llround(x0)), static_cast<Coord>(std::llround(y0))};
-                slot.b = {static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
-                slot.width = static_cast<Coord>(std::llround((tools.count(current) ? tools[current] : 0.3) * unit));
+                slot.a = {toCoord(x0), toCoord(y0)};
+                slot.b = {toCoord(x), toCoord(y)};
+                slot.width = toCoord((tools.count(current) ? tools[current] : 0.3) * unit);
                 image.strokes.push_back(slot);
             }
         } else if (line == "M15" || line == "M16" || line == "M17") {
@@ -740,8 +751,8 @@ GerberImage readDrill(const std::string& text) {
             if (line[0] == 'X') x = number(line, 1);
             if (py != std::string::npos) y = number(line, py + 1);
             GerberImage::Flash hole;
-            hole.at = {static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
-            hole.width = hole.height = static_cast<Coord>(std::llround((tools.count(current) ? tools[current] : 0.3) * unit));
+            hole.at = {toCoord(x), toCoord(y)};
+            hole.width = hole.height = toCoord((tools.count(current) ? tools[current] : 0.3) * unit);
             image.flashes.push_back(hole);
         } else if (line == "M48" || line == "M30" || line == "M00" || line.rfind("FMAT", 0) == 0 || line.rfind("G90", 0) == 0 ||
                    line.rfind("G05", 0) == 0 || line.rfind("ICI", 0) == 0 || line.rfind("VER", 0) == 0 || line == "G00") {

@@ -2,7 +2,7 @@
 
 Bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Dve veci má od prvého dňa v jadre: **autorouter** a **server MCP**, cez ktorý dosku kompletne ovláda AI agent (rozmiestnenie, siete, routing, kontrola pravidiel, výstupy).
 
-Stav: **prvé okno aplikácie nad hotovým jadrom**. Funguje schéma (súčiastky, vodiče, návestia, výpočet sietí, kontrola) a jej prenos na dosku, model dosky, vlastný formát súborov a knižníc, jednorazový import puzdier a netlistu z KiCadu, autorouter na ľubovoľný počet vrstiev s prekovmi, rozliata meď, kontrola návrhových pravidiel (DRC) a výstupy pre výrobu: Gerber, Excellon, kusovník (BOM) a osadzovací súbor (CSV aj formát pre OpenPnP). Všetko je dostupné cez MCP. V okne sa dá doska prezerať, presúvať a otáčať súčiastky, kresliť cesty a spúšťať autorouter, kontrolu a export; AI agent pritom pracuje na tej istej otvorenej doske.
+Stav: **použiteľný program pred verziou 1.0**. Schéma aj s hierarchickými listami a simuláciou, doska s ručným ťahaním spojov, zväzkami, diferenciálnymi pármi a dorovnaním dĺžok, autorouter, rozliata meď, kontrola pravidiel, 3D pohľad, knižnice, import z KiCadu, Altia a EAGLE, výstupy pre výrobu a server MCP. Formát súborov sa môže medzi verziami 0.x ešte zmeniť; staršie súbory program otvorí.
 
 Špecifikácia a plán: [docs/SPECIFIKACIA.md](docs/SPECIFIKACIA.md)
 
@@ -16,7 +16,8 @@ Príklady skutočných projektov: [examples/](examples/README.md) – sú aj v p
 | --- | --- | --- |
 | `libraries/` | Knižnice pribalené k programu: základná s 3D modelmi, ctrlLIBRARY a Espressif. Würth Elektronik je samostatný balík knižníc. | – |
 | `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť; telesá, mechanické diely, kóty a kolízie; model schémy a výpočet jej sietí. Čisté C++20. | nič |
-| `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import puzdier a netlistu z KiCadu, obrázok SVG, 3D obraz a PNG, čítanie STL, Gerber, Excellon, BOM, osadzovacie súbory. | `core` |
+| `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import projektov z KiCadu, Altia a EAGLE, DXF, SVG, 3D obraz a PNG, STL, Gerber a Excellon (zápis aj čítanie), ODB++, IPC-2581, Specctra, BOM, osadzovacie súbory, simulácia cez ngspice. | `core` |
+| `step/` | Čítanie a zápis STEP (Open CASCADE), čítanie VRML, hľadanie 3D modelov. | `core`, Open CASCADE |
 | `drc/` | Kontrola návrhových pravidiel. | `core` |
 | `route/` | Autorouter. | `core` |
 | `mcp/` | Server Model Context Protocol nad doskou. | všetko vyššie |
@@ -160,6 +161,8 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `export_bom`, `export_placement` | Kusovník (CSV) a osadzovací súbor (CSV alebo formát `.pos` pre OpenPnP) jednotlivo. |
 | `undo`, `redo` | Krok späť a dopredu. |
 
+Tabuľka je výber; úplný zoznam (vyše 140 nástrojov) s popisom vstupov dáva server sám cez `tools/list`.
+
 Obvyklý postup agenta: `board_new` → `library_import_kicad` → schéma (`sch_place`, `sch_connect`, `sch_info`, `sch_to_board`) alebo `netlist_import_kicad` (alebo `footprint_place` a `net_connect`) → `footprint_update` → `zone_add` pre GND a napájanie → `autoroute` → `drc_check` → `render_svg` → `export_fabrication`.
 
 ## Knižnice
@@ -181,12 +184,12 @@ Výkresy majú vlastné farby (medeno-oranžová a tyrkysová meď na bridlicove
 
 `export_fabrication` zapíše do priečinka:
 
-- Gerber (RS-274X s atribútmi X2) pre každú medenú vrstvu, nespájkovaciu masku, pastu a obrys dosky
+- Gerber (RS-274X s atribútmi X2) pre každú medenú vrstvu, nespájkovaciu masku, pastu, potlač a obrys dosky
 - vŕtanie Excellon, pokovené a nepokovené otvory zvlášť
 - kusovník `-bom.csv`
 - osadzovacie súbory: `-placement.csv` a `-top.pos`, `-bottom.pos` pre OpenPnP (File → Import Board → KiCAD .pos)
 
-Potlač sa zatiaľ nevytvára.
+Ďalšie výstupy: ODB++ (`export_odb`), IPC-2581 (`export_ipc2581`), STEP (`export_step`), DXF (`export_dxf`), Specctra DSN pre cudzí autorouter (`export_dsn`), netlist SPICE (`export_spice`) a PDF z okna.
 
 ## Autorouter
 
@@ -202,4 +205,4 @@ Potlač sa zatiaľ nevytvára.
 
 ## Licencia
 
-GPL-3.0, pozri [LICENSE](LICENSE).
+GPL-3.0, pozri [LICENSE](LICENSE). Čo je v programe od iných a pod akou licenciou: [packaging/licenses/THIRD-PARTY.md](packaging/licenses/THIRD-PARTY.md); balíky to majú v priečinku `licenses`.

@@ -11,6 +11,8 @@
 
 #include "ctrlboard/core/StrokeFont.h"
 #include "ctrlboard/core/BasicLibrary.h"
+#include "ctrlboard/io/Simulation.h"
+#include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/io/Outputs.h"
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -27,6 +29,41 @@
 
 using namespace ctrlboard::core;
 using namespace ctrlboard;
+
+namespace {
+std::string many(const std::string& what, int times) {
+    std::string text;
+    for (int i = 0; i < times; ++i) text += what;
+    return text;
+}
+}  // namespace
+
+TEST_CASE("Damaged files are refused, whatever is in them") {
+    const int deep = 200'000;
+    Board board;
+    CHECK_THROWS(io::importKicadBoard("(kicad_pcb " + many("(a ", deep), board));
+    CHECK_THROWS(io::importKicadSymbols("(kicad_symbol_lib " + many("(a ", deep) + many(")", deep) + ")"));
+    CHECK_THROWS(io::readKicadNetlist("(export " + many("(a ", deep)));
+    CHECK_THROWS(io::importEagleBoard("<?xml version=\"1.0\"?><eagle>" + many("<a>", deep), board));
+    CHECK_THROWS(io::applySpecctraSession(board, "(session " + many("(a ", deep)));
+    CHECK_THROWS(io::readBoard("{\"format\":\"ctrlBOARD\",\"x\":" + many("[", deep) + many("]", deep) + "}"));
+    (void)io::readGerber("%AMX*1,1," + many("(", deep) + "1" + many(")", deep) + ",0,0*%\n%FSLAX24Y24*%%MOMM*%%ADD10X*%D10*X0Y0D03*M02*");
+    // A number no board has: kept at the furthest place there is, so that nothing counted from it goes over.
+    Board far;
+    far.setRectangularOutline(fromMm(10), fromMm(10));
+    far.addNet("A");
+    far.tracks.push_back({1, 0, {9'000'000'000'000'000'000, 0}, {-9'000'000'000'000'000'000, 5}, fromMm(0.2)});
+    const Board read = io::readBoard(io::writeBoard(far));
+    CHECK(read.tracks[0].a.x == kFurthest);
+    CHECK(read.tracks[0].b.x == -kFurthest);
+    CHECK(fromMm(1e300) == kFurthest);
+    CHECK(fromMm(std::nan("")) == 0);
+    // An Altium file whose header is not one.
+    std::string altium = "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" + std::string(4000, '\xff');
+    CHECK(io::readCompoundFile(altium).empty());
+    // The simulator's answer that promises more than it holds.
+    CHECK_NOTHROW(io::parseSpiceRaw("Plotname:\nNo. Variables: 99999999999\nNo. Points: 1\nVariables:\n\t0\ttime\ttime\nValues:\n 0\t1.0\n"));
+}
 
 TEST_CASE("Pads that are no box come from KiCad with their outline") {
     const Footprint footprint = io::importKicadFootprint(R"((footprint "Shapes" (layer "F.Cu")
@@ -614,6 +651,26 @@ TEST_CASE("A board outline drawn in a footprint, with curves, or with arcs of Ki
     io::importKicadBoard(rounded, second, &second_report);
     CHECK(second.outline.size() > 5);
     CHECK(std::none_of(second_report.notes.begin(), second_report.notes.end(), [](const std::string& n) { return n.find("outline") != std::string::npos; }));
+}
+
+TEST_CASE("A missing sheet of a KiCad project stays empty, one that lies in itself is refused") {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ctrlboard-missing-sheet";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    const auto sheet = [](const std::string& file) {
+        return "(kicad_sch (version 20231120) (generator \"x\") (paper \"A4\") (sheet (at 50 50) (size 20 20) (uuid \"1\") (property \"Sheetname\" \"below\") (property \"Sheetfile\" \"" +
+               file + "\")))";
+    };
+    std::ofstream(folder / "a.kicad_sch") << sheet("gone.kicad_sch");
+    io::KicadProjectReport report;
+    const Schematic schematic = io::importKicadSchematic((folder / "a.kicad_sch").string(), &report);
+    CHECK(schematic.boxes.size() == 1);
+    CHECK(schematic.children.size() == 1);
+    CHECK(std::any_of(report.notes.begin(), report.notes.end(), [](const std::string& note) { return note.find("gone.kicad_sch") != std::string::npos; }));
+    std::ofstream(folder / "b.kicad_sch") << sheet("c.kicad_sch");
+    std::ofstream(folder / "c.kicad_sch") << sheet("b.kicad_sch");
+    CHECK_THROWS(io::importKicadSchematic((folder / "b.kicad_sch").string()));
+    std::filesystem::remove_all(folder);
 }
 
 TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and the board") {

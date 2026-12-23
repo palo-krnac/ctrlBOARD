@@ -169,7 +169,7 @@ int padSymbol(Features& layer, const Footprint& footprint, const Pad& pad, Coord
     }
     if (pad.shape == PadShape::Oval) return layer.symbol("oval" + um(static_cast<double>(w)) + "x" + um(static_cast<double>(h)));
     if (pad.shape == PadShape::RoundRect) {
-        const Coord radius = static_cast<Coord>(std::llround(std::clamp(pad.cornerRatio, 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height)))) + grow;
+        const Coord radius = toCoord(std::clamp(pad.cornerRatio, 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height))) + grow;
         if (radius > 0) {
             return layer.symbol("rect" + um(static_cast<double>(w)) + "x" + um(static_cast<double>(h)) + "xr" + um(static_cast<double>(std::min(radius, std::min(w, h) / 2))));
         }
@@ -267,7 +267,7 @@ std::map<std::string, std::string> odbFiles(const Board& board, const std::strin
                 maxX = std::max(maxX, pad.offset.x + half), maxY = std::max(maxY, pad.offset.y + half);
                 for (std::size_t j = i + 1; j < footprint.pads.size(); ++j) {
                     const double d = std::hypot(static_cast<double>(pad.offset.x - footprint.pads[j].offset.x), static_cast<double>(pad.offset.y - footprint.pads[j].offset.y));
-                    if (d > 0 && (pitch == 0 || d < static_cast<double>(pitch))) pitch = static_cast<Coord>(std::llround(d));
+                    if (d > 0 && (pitch == 0 || d < static_cast<double>(pitch))) pitch = toCoord(d);
                 }
             }
             std::ostringstream pkg;
@@ -397,7 +397,7 @@ std::map<std::string, std::string> odbFiles(const Board& board, const std::strin
         TrackArc arc;
         if (trackArc(track, arc)) {
             // An arc as one arc feature around its centre.
-            const Point centre{static_cast<Coord>(std::llround(arc.centreX)), static_cast<Coord>(std::llround(arc.centreY))};
+            const Point centre{toCoord(arc.centreX), toCoord(arc.centreY)};
             trace.copper.push_back({layerName, layers[layerName].arc(track.a, track.b, centre, arc.sweep < 0, track.width)});
         } else {
             trace.copper.push_back({layerName, layers[layerName].line(track.a, track.b, track.width)});
@@ -434,7 +434,7 @@ std::map<std::string, std::string> odbFiles(const Board& board, const std::strin
                 Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
                 for (int i = 1; i <= 36; ++i) {
                     const double a = 2 * kPi * i / 36;
-                    const Point next = {placed.points[0].x + static_cast<Coord>(std::llround(g.radius * std::cos(a))), placed.points[0].y + static_cast<Coord>(std::llround(g.radius * std::sin(a)))};
+                    const Point next = {placed.points[0].x + toCoord(g.radius * std::cos(a)), placed.points[0].y + toCoord(g.radius * std::sin(a))};
                     out.line(previous, next, width);
                     previous = next;
                 }

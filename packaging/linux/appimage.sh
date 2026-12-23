@@ -12,6 +12,7 @@ rm -rf AppDir appimage-out && mkdir -p AppDir/usr/bin appimage-out
 cp build/qt/app/ctrlBOARD build/qt/cli/ctrlboard-cli AppDir/usr/bin/
 # The program looks for these beside itself.
 cp -r libraries examples AppDir/usr/bin/
+packaging/licenses.sh AppDir/usr/bin/licenses
 mkdir -p AppDir/usr/bin/fonts
 
 # ngspice for the simulation, beside the program in spice/bin (the program looks there first), with the
