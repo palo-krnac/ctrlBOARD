@@ -2,7 +2,7 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## Nevydané
+## 0.7.0 – 2026-12-23
 
 ### Schéma a doska (docs/AUDIT-2026-12-23-C.md)
 - **Aktualizovať zo schémy (F8)** vymení puzdro súčiastky, ktorej sa v schéme zmenilo; miesto, otočenie a strana ostanú.
