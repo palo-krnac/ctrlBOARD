@@ -1,5 +1,7 @@
 #include "ctrlboard/io/Stl.h"
 
+#include "ctrlboard/core/Checked.h"
+
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -44,6 +46,7 @@ std::vector<float> readStl(const std::string& bytes, double scale) {
             if (mesh.empty()) {
                 throw std::runtime_error("The STL file has no triangles");
             }
+            core::checkCorners(mesh);
             return mesh;
         }
     }
@@ -56,13 +59,14 @@ std::vector<float> readStl(const std::string& bytes, double scale) {
                 if (!(in >> number)) {
                     throw std::runtime_error("The STL file ends in the middle of a triangle");
                 }
-                mesh.push_back(static_cast<float>(std::strtod(number.c_str(), nullptr) * scale));
+                mesh.push_back(static_cast<float>(core::checkedWholeNumber(number) * scale));
             }
         }
     }
     if (mesh.empty() || mesh.size() % 9 != 0) {
         throw std::runtime_error("This is not an STL file");
     }
+    core::checkCorners(mesh);
     return mesh;
 }
 

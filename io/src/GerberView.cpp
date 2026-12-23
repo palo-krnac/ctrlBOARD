@@ -1,5 +1,7 @@
 #include "ctrlboard/io/GerberView.h"
 
+#include "ctrlboard/core/Checked.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -410,9 +412,9 @@ GerberImage readGerber(const std::string& text) {
             const std::size_t comma = shape.find(',');
             const std::string name = shape.substr(0, comma);
             const std::string numbers = comma == std::string::npos ? "" : shape.substr(comma + 1);
-            aperture.width = std::strtod(numbers.c_str(), nullptr);
+            aperture.width = core::checkedNumber(numbers);
             const std::size_t by = numbers.find('X');
-            aperture.height = by == std::string::npos ? aperture.width : std::strtod(numbers.c_str() + by + 1, nullptr);
+            aperture.height = by == std::string::npos ? aperture.width : core::checkedNumber(numbers.c_str() + by + 1);
             if (name == "C") {
                 aperture.kind = GerberImage::Flash::Kind::Circle;
                 aperture.height = aperture.width;
@@ -424,7 +426,7 @@ GerberImage readGerber(const std::string& text) {
                 // A regular polygon: diameter of the circle around it, number of corners, turn in degrees.
                 std::vector<double> n;
                 for (std::size_t from = 0; from <= numbers.size();) {
-                    n.push_back(std::strtod(numbers.c_str() + from, nullptr));
+                    n.push_back(core::checkedNumber(numbers.c_str() + from));
                     const std::size_t next = numbers.find('X', from);
                     if (next == std::string::npos) break;
                     from = next + 1;
@@ -441,7 +443,7 @@ GerberImage readGerber(const std::string& text) {
             } else if (macros.count(name)) {
                 std::vector<double> given;
                 for (std::size_t from = 0; !numbers.empty() && from <= numbers.size();) {
-                    given.push_back(std::strtod(numbers.c_str() + from, nullptr));
+                    given.push_back(core::checkedNumber(numbers.c_str() + from));
                     const std::size_t next = numbers.find('X', from);
                     if (next == std::string::npos) break;
                     from = next + 1;
@@ -483,9 +485,9 @@ GerberImage readGerber(const std::string& text) {
             placing.mirrorX = command.find('X', 2) != std::string::npos;
             placing.mirrorY = command.find('Y', 2) != std::string::npos;
         } else if (command.rfind("LR", 0) == 0) {
-            placing.degrees = std::strtod(command.c_str() + 2, nullptr);
+            placing.degrees = core::checkedNumber(command.c_str() + 2);
         } else if (command.rfind("LS", 0) == 0) {
-            const double scale = std::strtod(command.c_str() + 2, nullptr);
+            const double scale = core::checkedNumber(command.c_str() + 2);
             if (scale > 0) placing.scale = scale;
             else ++image.notUnderstood;
         } else if (command.rfind("ABD", 0) == 0) {
@@ -508,7 +510,7 @@ GerberImage readGerber(const std::string& text) {
             closeRepeat();   // a new one, or SR alone, ends the one before
             const auto number = [&](char letter, double fallback) {
                 const std::size_t place = command.find(letter, 2);
-                return place == std::string::npos ? fallback : std::strtod(command.c_str() + place + 1, nullptr);
+                return place == std::string::npos ? fallback : core::checkedNumber(command.c_str() + place + 1);
             };
             repeat.across = static_cast<int>(std::clamp(number('X', 1), 1.0, 1e6));
             repeat.up = static_cast<int>(std::clamp(number('Y', 1), 1.0, 1e6));
@@ -654,7 +656,7 @@ GerberImage readDrill(const std::string& text) {
         if (endAt < line.size() && (line[endAt] == '-' || line[endAt] == '+')) ++endAt;
         while (endAt < line.size() && (std::isdigit(static_cast<unsigned char>(line[endAt])) || line[endAt] == '.')) ++endAt;
         const std::string part = line.substr(at, endAt - at);
-        if (part.find('.') != std::string::npos) return std::strtod(part.c_str(), nullptr) * unit;
+        if (part.find('.') != std::string::npos) return core::checkedNumber(part) * unit;
         std::string digits = part;
         double sign = 1;
         if (!digits.empty() && (digits[0] == '-' || digits[0] == '+')) {
@@ -665,7 +667,7 @@ GerberImage readDrill(const std::string& text) {
         if (leadingKept) {
             while (static_cast<int>(digits.size()) < whole + fraction) digits.push_back('0');
         }
-        return sign * std::strtod(digits.c_str(), nullptr) / std::pow(10.0, fraction) * unit;
+        return sign * core::checkedNumber(digits) / std::pow(10.0, fraction) * unit;
     };
     std::size_t i = 0;
     while (i < text.size()) {
@@ -712,7 +714,7 @@ GerberImage readDrill(const std::string& text) {
             char* rest = nullptr;
             const int tool = static_cast<int>(std::strtol(line.c_str() + 1, &rest, 10));
             const std::size_t c = line.find('C');
-            if (c != std::string::npos) tools[tool] = std::strtod(line.c_str() + c + 1, nullptr);
+            if (c != std::string::npos) tools[tool] = core::checkedNumber(line.c_str() + c + 1);
             else current = tool;
             if (c != std::string::npos && !header) current = tool;
         } else if ((line[0] == 'X' || line[0] == 'Y') && line.find("G85") != std::string::npos) {

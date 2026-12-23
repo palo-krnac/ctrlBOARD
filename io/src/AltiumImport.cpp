@@ -13,8 +13,11 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/SchEdit.h"
 #include "ctrlboard/core/Zones.h"
+#include "ctrlboard/io/BoardFile.h"
+#include "IntoBoard.h"
 
 namespace ctrlboard::io {
 
@@ -87,11 +90,7 @@ std::string get(const std::map<std::string, std::string>& p, const std::string& 
     return found == p.end() ? otherwise : found->second;
 }
 double number(const std::map<std::string, std::string>& p, const std::string& key, double otherwise = 0) {
-    const std::string text = get(p, key);
-    if (text.empty()) return otherwise;
-    char* end = nullptr;
-    const double value = std::strtod(text.c_str(), &end);
-    return end == text.c_str() ? otherwise : value;
+    return checkedWholeNumber(get(p, key), otherwise);
 }
 bool yes(const std::map<std::string, std::string>& p, const std::string& key) {
     const std::string text = get(p, key);
@@ -103,9 +102,11 @@ Coord length(const std::string& text) {
     if (text.empty()) return 0;
     char* end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
-    const std::string unit = end;
-    if (unit.rfind("mm", 0) == 0) return core::toCoord(value * 1e6);
-    return core::toCoord(value * 25'400);
+    const std::string unit = end == text.c_str() ? "?" : end;
+    const double nm = unit == "mm" ? 1e6 : unit.empty() || unit == "mil" ? 25'400 : unit == "in" ? 25.4e6 : 0;
+    // Taken for mils, a length in another unit would be a wrong one that nobody is told of.
+    if (nm == 0) throw std::runtime_error("The Altium file is damaged: \"" + text.substr(0, 40) + "\" is no length");
+    return checkedCoord(value * nm);
 }
 
 // The text records of a stream: [length][|KEY=VALUE...] one after the other.
@@ -139,7 +140,8 @@ std::map<std::string, std::string> readCompoundFile(const std::string& d) {
     const std::uint32_t fatSectors = u32(d, 0x2C), firstDir = u32(d, 0x30), cutoff = u32(d, 0x38), firstMiniFat = u32(d, 0x3C);
     std::uint32_t difatNext = u32(d, 0x44), difatCount = u32(d, 0x48);
     constexpr std::uint32_t kEnd = 0xFFFFFFFA;
-    const auto sectorAt = [&](std::uint32_t n) { return (static_cast<std::size_t>(n) + 1) * sector; };
+    // Counted in 64 bits, for a program of 32 bits too; a sector past the end of the file is past it, not round again.
+    const auto sectorAt = [&](std::uint32_t n) { return static_cast<std::size_t>(std::min<std::uint64_t>((std::uint64_t{n} + 1) * sector, d.size())); };
     std::vector<std::uint32_t> difat;
     for (int i = 0; i < 109; ++i) difat.push_back(u32(d, 0x4C + 4 * i));
     for (int guard = 0; difatNext < kEnd && difatCount > 0 && guard < 10000; ++guard, --difatCount) {
@@ -352,7 +354,7 @@ std::vector<Point> withHoles(std::vector<Point> outline, const std::vector<std::
     return outline;
 }
 
-void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectReport* report, const std::map<std::string, std::string>& parameters) {
+static void readAltiumBoard(const std::string& bytes, Board& board, KicadProjectReport* report, const std::map<std::string, std::string>& parameters) {
     const std::map<std::string, std::string> streams = readCompoundFile(bytes);
     if (!streams.count("Board6/Data")) throw std::runtime_error("This is no Altium board (.PcbDoc)");
     std::set<std::string> said;
@@ -1091,7 +1093,7 @@ Point onGrid(Point p) { return {(p.x + (p.x >= 0 ? kSchematicGrid / 2 : -kSchema
 
 }  // namespace
 
-Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* report) {
+static Schematic readAltiumSchematic(const std::string& bytes, KicadProjectReport* report) {
     const std::map<std::string, std::string> streams = readCompoundFile(bytes);
     const auto header = streams.find("FileHeader");
     if (header == streams.end()) throw std::runtime_error("This is no Altium schematic (.SchDoc)");
@@ -1332,12 +1334,20 @@ Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* re
 namespace {
 
 std::string readFile(const std::filesystem::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) throw std::runtime_error("The file " + path.string() + " cannot be read");
-    return {std::istreambuf_iterator<char>(file), {}};
+    return readTextFile(path.string());
 }
 
 }  // namespace
+
+void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectReport* report, const std::map<std::string, std::string>& parameters) {
+    intoBoard(board, report, [&](Board& made, KicadProjectReport* told) { readAltiumBoard(bytes, made, told, parameters); });
+}
+
+Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* report) {
+    Schematic made = readAltiumSchematic(bytes, report);
+    checkSchematic(made);
+    return made;
+}
 
 Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
     namespace fs = std::filesystem;

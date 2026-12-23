@@ -115,9 +115,10 @@ bool insideCorners(Vec2 point, const std::vector<Vec2>& corners) {
     return in;
 }
 
-// Gap between a polygon and a segment thickened by nothing; 0 when they touch or one holds the other.
+// Gap between a polygon and a segment thickened by nothing; 0 when they touch or one holds the other. A polygon of
+// one or two corners is a point or a line: it has no area, but it is there. Only one without corners is nowhere.
 double polygonSegment(const std::vector<Vec2>& corners, Vec2 a, Vec2 b) {
-    if (corners.size() < 3) return 1e300;
+    if (corners.empty()) return 1e300;
     if (insideCorners(a, corners)) return 0;
     double best = 1e300;
     for (std::size_t i = 0; i < corners.size(); ++i) {
@@ -127,7 +128,7 @@ double polygonSegment(const std::vector<Vec2>& corners, Vec2 a, Vec2 b) {
 }
 
 double polygonPolygon(const std::vector<Vec2>& one, const std::vector<Vec2>& two) {
-    if (one.size() < 3 || two.size() < 3) return 1e300;
+    if (one.empty() || two.empty()) return 1e300;
     if (insideCorners(one.front(), two) || insideCorners(two.front(), one)) return 0;
     double best = 1e300;
     for (std::size_t i = 0; i < one.size(); ++i) {

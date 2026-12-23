@@ -1,7 +1,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <chrono>
+#include <cmath>
 
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/BoardFile.h"
@@ -34,7 +36,7 @@ json rpc(Server& server, const std::string& method, json params = json::object()
 // Calls a tool and returns its structured result; fails the test on any error.
 json call(Server& server, const std::string& tool, json args = json::object()) {
     const json response = rpc(server, "tools/call", {{"name", tool}, {"arguments", args}});
-    REQUIRE(response.contains("result"));
+    INFO(response.dump()); REQUIRE(response.contains("result"));
     INFO(response["result"]["content"][0]["text"].get<std::string>());
     REQUIRE_FALSE(response["result"]["isError"].get<bool>());
     return response["result"]["structuredContent"];
@@ -42,9 +44,18 @@ json call(Server& server, const std::string& tool, json args = json::object()) {
 
 std::string callExpectingToolError(Server& server, const std::string& tool, json args = json::object()) {
     const json response = rpc(server, "tools/call", {{"name", tool}, {"arguments", args}});
-    REQUIRE(response.contains("result"));
+    INFO(response.dump()); REQUIRE(response.contains("result"));
     REQUIRE(response["result"]["isError"].get<bool>());
     return response["result"]["content"][0]["text"].get<std::string>();
+}
+
+// Arguments that are not what tools/list says: refused before the tool runs.
+std::string callExpectingParamError(Server& server, const std::string& tool, json args = json::object()) {
+    const json response = rpc(server, "tools/call", {{"name", tool}, {"arguments", args}});
+    INFO(response.dump());
+    REQUIRE(response.contains("error"));
+    REQUIRE(response["error"]["code"] == -32602);
+    return response["error"]["message"].get<std::string>();
 }
 
 // A folder for the files of one test, removed afterwards.
@@ -513,7 +524,7 @@ TEST_CASE("A differential pair is laid in one stroke through the MCP tools") {
     REQUIRE(turned["positive_length"].get<double>() > turned["negative_length"].get<double>());
     callExpectingToolError(server, "diff_pair_route", {{"pair", "NOPE"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {15, 5}}}});
     callExpectingToolError(server, "diff_pair_route", {{"pair", "USB"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {15, 5}, {10, 5}}}});
-    callExpectingToolError(server, "diff_pair_route", {{"pair", "USB"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {15, 5}}}, {"positive", "up"}});
+    callExpectingParamError(server, "diff_pair_route", {{"pair", "USB"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {15, 5}}}, {"positive", "up"}});
     REQUIRE(session.board.tracks.size() == 10);
     call(server, "undo");
     REQUIRE(session.board.tracks.size() == 6);
@@ -662,7 +673,7 @@ TEST_CASE("A meander with round corners through the MCP tools") {
     REQUIRE(tuned["bumps"].get<int>() >= 1);
     REQUIRE(tuned["length"].get<double>() == Catch::Approx(50).margin(0.001));
     REQUIRE(session.board.tracks.size() > 20);
-    callExpectingToolError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"corners", "wavy"}});
+    callExpectingParamError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"corners", "wavy"}});
     // Both tracks of a pair together.
     using ctrlboard::core::fromMm;
     const int p = session.board.addNet("USB_P"), n = session.board.addNet("USB_N");
@@ -920,7 +931,7 @@ TEST_CASE("A text is found and replaced on all sheets through the server") {
     REQUIRE(call(server, "sch_find", {{"text", "sense"}, {"match_case", true}})["found"].size() == 1);
     REQUIRE(call(server, "sch_find", {{"text", "10k"}, {"in", {"values"}}})["found"].size() == 2);
     REQUIRE(call(server, "sch_find", {{"text", "R"}, {"in", {"references"}}, {"whole", true}})["found"].empty());
-    callExpectingToolError(server, "sch_find", {{"text", "x"}, {"in", {"everything"}}});
+    callExpectingParamError(server, "sch_find", {{"text", "x"}, {"in", {"everything"}}});
 
     // Net names are replaced in the pin of the box too, so the sheet stays joined.
     REQUIRE(call(server, "sch_find", {{"text", "SENSE_A"}, {"replace", "SENSE_B"}, {"in", {"net_names"}}})["replaced"] == 3);
@@ -1615,7 +1626,7 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
         REQUIRE(told["align"] == "left");
         REQUIRE(told["valign"] == "bottom");
         REQUIRE(told["mirrored"] == true);
-        callExpectingToolError(server, "drawing_add", {{"kind", "text"}, {"text", "J2"}, {"x1", 5}, {"y1", 5}, {"valign", "upwards"}});
+        callExpectingParamError(server, "drawing_add", {{"kind", "text"}, {"text", "J2"}, {"x1", 5}, {"y1", 5}, {"valign", "upwards"}});
         call(server, "drawing_remove", {{"index", placed["index"]}});
         REQUIRE(call(server, "render_svg")["svg"].get<std::string>().find("<g id=\"drawings\"") != std::string::npos);
         REQUIRE(call(server, "drawing_remove", {{"index", 0}})["drawings"] == 1);
@@ -1970,4 +1981,112 @@ TEST_CASE("A pour is named, given its own clearance, priority and hatching, and 
     CHECK(zones[0]["layer"] == "F.Cu");
     CHECK(callExpectingToolError(server, "zone_set", {{"index", 3}}).find("no zone") != std::string::npos);
     CHECK(rpc(server, "tools/call", {{"name", "zone_set"}, {"arguments", {{"index", 0}, {"priority", 1.5}}}})["error"]["code"] == -32602);
+}
+
+TEST_CASE("Arguments are checked against the declared schema before a tool runs", "[mcp]") {
+    Server server;
+    call(server, "board_new", {{"name", "a"}, {"width", 50}, {"height", 40}});
+    const std::string before = call(server, "board_info").dump();
+    using Catch::Matchers::ContainsSubstring;
+    // The kind, at the top and inside.
+    CHECK_THAT(callExpectingParamError(server, "board_new", {{"name", 5}, {"width", 50}, {"height", 40}}), ContainsSubstring("'name' must be a string, not a whole number"));
+    CHECK_THAT(callExpectingParamError(server, "board_new", {{"name", "b"}, {"width", "50"}, {"height", 40}}), ContainsSubstring("'width' must be a number"));
+    CHECK_THAT(callExpectingParamError(server, "sch_find", {{"text", "x"}, {"in", {"values", 3}}}), ContainsSubstring("'in[1]'"));
+    CHECK_THAT(callExpectingParamError(server, "sch_find", {{"text", "x"}, {"whole", "yes"}}), ContainsSubstring("true or false"));
+    CHECK_THAT(callExpectingParamError(server, "footprint_define", {{"name", "X"}, {"pads", {{{"name", "1"}, {"x", 0}, {"y", 0}, {"width", 1}}}}}), ContainsSubstring("'pads[0]' needs 'height'"));
+    // One that is needed.
+    CHECK_THAT(callExpectingParamError(server, "board_new", {{"name", "b"}}), ContainsSubstring("is required"));
+    // null stands for not given; for one that is needed that is not enough.
+    CHECK_THAT(callExpectingParamError(server, "board_new", {{"name", "b"}, {"width", nullptr}, {"height", 40}}), ContainsSubstring("is required"));
+    call(server, "sch_find", {{"text", "x"}, {"whole", nullptr}});
+    // Nothing of all this touched the board.
+    CHECK(call(server, "board_info").dump() == before);
+}
+
+TEST_CASE("A length that cannot be is refused, not held to the largest there may be", "[mcp]") {
+    Server server;
+    call(server, "board_new", {{"name", "a"}, {"width", 50}, {"height", 40}});
+    using Catch::Matchers::ContainsSubstring;
+    for (const double wrong : {1e6, -1e6, 1e18, 1e300, 1.7976931348623157e308}) {
+        CAPTURE(wrong);
+        CHECK_THAT(callExpectingParamError(server, "board_new", {{"name", "b"}, {"width", std::abs(wrong)}, {"height", 40}}), ContainsSubstring("too far"));
+        CHECK_THAT(callExpectingParamError(server, "drawing_add", {{"kind", "line"}, {"x1", wrong}, {"y1", 0}, {"x2", 1}, {"y2", 1}}), ContainsSubstring("too far"));
+        CHECK_THAT(callExpectingParamError(server, "cutout_add", {{"outline", {{0, 0}, {wrong, 0}, {1, 1}}}}), ContainsSubstring("too far"));
+    }
+    // JSON knows no such numbers; the text that would be one is no JSON.
+    for (const std::string wrong : {"NaN", "Infinity", "-Infinity", "1e999"}) {
+        CAPTURE(wrong);
+        const json response = json::parse(server.handleMessage(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"board_new","arguments":{"name":"b","width":)" + wrong + R"(,"height":4}}})"));
+        CHECK(response["error"]["code"] == -32700);
+    }
+    const json kept = call(server, "board_info");
+    CHECK(kept["name"] == "a");
+    CHECK(kept["cutouts"].empty());
+}
+
+TEST_CASE("Whatever the message, the server answers and goes on", "[mcp]") {
+    Server server;
+    const auto code = [&](const std::string& message) { return json::parse(server.handleMessage(message))["error"]["code"].get<int>(); };
+    bool unreadable = false;
+    server.handleMessage("{\"jsonrpc\":", &unreadable);
+    CHECK(unreadable);
+    server.handleMessage(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", &unreadable);
+    CHECK_FALSE(unreadable);
+    CHECK(code("") == -32700);
+    CHECK(code("{") == -32700);
+    CHECK(code("\xff\xfe") == -32700);
+    for (const char* wrong : {"5", "\"x\"", "null", "[]", "{}", R"({"jsonrpc":2.0,"id":1,"method":"ping"})", R"({"jsonrpc":{},"id":1,"method":"ping"})", R"({"jsonrpc":"2.0","id":1})",
+                              R"({"jsonrpc":"2.0","id":1,"method":5})", R"({"jsonrpc":"2.0","id":{"a":1},"method":"ping"})", R"({"jsonrpc":"2.0","id":[1],"method":"ping"})"}) {
+        CAPTURE(wrong);
+        CHECK(code(wrong) == -32600);
+    }
+    CHECK(code(R"({"jsonrpc":"2.0","id":1,"method":"nothing"})") == -32601);
+    CHECK(code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":[]})") == -32602);
+    CHECK(code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"board_info","arguments":[1]}})") == -32602);
+    // Deeper than any call: copying or writing it would use up the stack.
+    const std::string deep = std::string(3'000'000, '[') + std::string(3'000'000, ']');
+    CHECK(code(deep) == -32600);
+    CHECK(code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"board_info","arguments":{"a":)" + deep + "}}}") == -32600);
+    // Brackets within a text are no depth.
+    CHECK(json::parse(server.handleMessage(R"({"jsonrpc":"2.0","id":"a","method":"ping","params":{"x":")" + std::string(500, '[') + "\"}}"))["id"] == "a");
+    // Several at once: each has its answer, a notification none, what is no message is said to be none.
+    const json batch = json::parse(server.handleMessage(R"([{"jsonrpc":"2.0","id":1,"method":"ping"},7,{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"nothing"}])"));
+    REQUIRE(batch.size() == 3);
+    CHECK(batch[0]["result"] == json::object());
+    CHECK(batch[1]["error"]["code"] == -32600);
+    CHECK(batch[2]["error"]["code"] == -32601);
+    CHECK(server.handleMessage(R"([{"jsonrpc":"2.0","method":"notifications/initialized"}])").empty());
+    std::string many = "[1";
+    for (int i = 0; i < 1000; ++i) many += ",1";
+    CHECK(code(many + "]") == -32600);
+    call(server, "board_new", {{"name", "a"}, {"width", 50}, {"height", 40}});
+}
+
+// Every tool with arguments of every wrong kind and of extreme size: refused or done, never a crash, and never
+// an error of the server itself.
+TEST_CASE("Every tool answers to extreme arguments", "[mcp]") {
+    Server server;
+    const json tools = rpc(server, "tools/list")["result"]["tools"];
+    const std::vector<json> values = {json::array(), json::object(), "", "x", true, -1, 0, 2147483648LL, -9223372036854775807LL - 1, 1e300, -1e300, json::array({json::array({1e300, 0})}), std::string(5000, 'x')};
+    TempFolder folder;
+    int answered = 0;
+    for (const json& tool : tools) {
+        const std::string name = tool["name"].get<std::string>();
+        if (name == "simulate_monte_carlo") continue;   // thousands of runs are what it is for
+        INFO(name);
+        for (const json& value : values) {
+            if (answered % 40 == 0) call(server, "board_new", {{"name", "a"}, {"width", 50}, {"height", 40}});
+            json args = json::object();
+            for (const auto& [key, schema] : tool["inputSchema"]["properties"].items()) {
+                // Nothing is written to where a tool would by chance be let.
+                const bool file = key.find("path") != std::string::npos || key.find("folder") != std::string::npos || key.find("file") != std::string::npos || key == "output";
+                args[key] = file && value.is_string() ? json((folder.path / "none" / "x").string()) : value;
+            }
+            const json response = rpc(server, "tools/call", {{"name", name}, {"arguments", args}});
+            CAPTURE(value.dump().substr(0, 80));
+            REQUIRE((response.contains("result") || response["error"]["code"] == -32602));
+            ++answered;
+        }
+    }
+    CHECK(answered > 1500);
 }

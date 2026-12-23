@@ -1879,5 +1879,16 @@
  "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ zmienia, który odcinek jest pierwszy, V stawia przelotkę pod myszą, F kończy ścieżkę, W ją poszerza, H prowadzi ją wzdłuż innej, Ctrl zwalnia siatkę. Z wciśniętym przyciskiem drogę rysuje się odręcznie.",
  "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ zmienia narożniki fal: zaokrąglone, ścięte pod 45°, proste.",
  "Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program.": "Wykonano z użyciem Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json i stb_truetype. Ich licencje są w folderze „licenses” programu.",
- "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "To się nie udało: %1\n\nProgram działa dalej. Na wszelki wypadek zapisz płytkę pod inną nazwą."
+ "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "To się nie udało: %1\n\nProgram działa dalej. Na wszelki wypadek zapisz płytkę pod inną nazwą.",
+ "AI Agent (MCP)": "Agent AI (MCP)",
+ "AI Agent (MCP)...": "Agent AI (MCP)...",
+ "Let AI agents in": "Wpuszczaj agentów AI",
+ "An AI agent connected here works on the board that is open. Only an agent with the key is let in; give the key to no one you would not let draw on your board.": "Podłączony tu agent AI pracuje na otwartej płytce. Wpuszczany jest tylko agent z kluczem; nie dawaj klucza nikomu, komu nie pozwoliłbyś rysować na swojej płytce.",
+ "New Key": "Nowy klucz",
+ "Agents that have the old key are let in no more": "Agenci ze starym kluczem nie są już wpuszczani",
+ "Key": "Klucz",
+ "For Claude Code, once in a terminal:": "Dla Claude Code, raz w terminalu:",
+ "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Inne programy wysyłają go z każdym żądaniem w nagłówku Authorization: Bearer i klucz.",
+ "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Adres dla agentów AI. Pracują na płytce otwartej tutaj. Kliknięcie pokaże klucz, którego potrzebują.",
+ "MCP: off": "MCP: wyłączone"
 }

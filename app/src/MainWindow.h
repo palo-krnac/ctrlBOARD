@@ -301,6 +301,7 @@ private:
     LibraryEditor* m_library = nullptr;
     QTabWidget* m_tabs = nullptr;
     McpHttpServer* m_mcp = nullptr;
+    McpHttpServer* serveAgents(bool on);   // starts the server for AI agents, or stops it
     QString m_path;
     std::string m_saved;   // the board as it was last saved, to tell whether it changed
     std::unique_ptr<Recovery> m_recovery;   // the copy of unsaved work of this window

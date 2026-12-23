@@ -9,9 +9,11 @@
 #include <set>
 #include <stdexcept>
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/SchEdit.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "IntoBoard.h"
 
 namespace ctrlboard::io {
 
@@ -34,11 +36,7 @@ struct Element {
         return found == attributes.end() ? empty : found->second;
     }
     double number(const std::string& key, double otherwise = 0) const {
-        const std::string& value = attr(key);
-        if (value.empty()) return otherwise;
-        char* end = nullptr;
-        const double read = std::strtod(value.c_str(), &end);
-        return end == value.c_str() ? otherwise : read;
+        return checkedWholeNumber(attr(key), otherwise);
     }
     const Element* child(const std::string& childName) const {
         for (const Element& element : children) {
@@ -63,6 +61,8 @@ public:
     explicit XmlReader(const std::string& text) : m_text(text) {}
 
     Element read() {
+        checkFileSize(m_text.size(), ImportLimits::xmlBytes, "The EAGLE file");
+        std::size_t elements = 0, attributes = 0;
         Element root;
         root.name = "#document";
         std::vector<Element*> open{&root};
@@ -91,8 +91,14 @@ public:
                 }
                 ++m_at;
             } else if (m_text.compare(m_at, 2, "</") == 0) {
+                m_at += 2;
+                const std::string closing = name();
                 skipPast(">");
-                if (open.size() > 1) open.pop_back();
+                // Closed in another order than opened, the elements would lie in each other otherwise than they were written.
+                if (open.size() < 2 || open.back()->name != closing) {
+                    damaged(open.size() < 2 ? "</" + closing + "> closes nothing" : "<" + open.back()->name + "> is closed by </" + closing + ">");
+                }
+                open.pop_back();
             } else {
                 ++m_at;
                 Element element;
@@ -130,16 +136,21 @@ public:
                         continue;
                     }
                     element.attributes[key] = value;
+                    if (++attributes > ImportLimits::xmlAttributes) damaged("it has too many attributes");
                 }
+                if (element.name.empty()) damaged("an element has no name");
+                if (++elements > ImportLimits::xmlElements) damaged("it has too many elements");
                 open.back()->children.push_back(std::move(element));
-                if (open.size() > 1000) throw std::runtime_error("The EAGLE file is damaged: its elements are nested too deep");
+                if (open.size() > ImportLimits::xmlDepth) damaged("its elements are nested too deep");
                 if (!closed) open.push_back(&open.back()->children.back());
             }
         }
+        if (open.size() > 1) damaged("it ends within <" + open.back()->name + ">");
         return root;
     }
 
 private:
+    [[noreturn]] static void damaged(const std::string& why) { throw std::runtime_error("The EAGLE file is damaged: " + why.substr(0, 200)); }
     void skipSpace() {
         while (m_at < m_text.size() && std::isspace(static_cast<unsigned char>(m_text[m_at]))) ++m_at;
     }
@@ -211,7 +222,7 @@ Element parse(const std::string& text) {
 
 // ---- small helpers ------------------------------------------------------------------------------------
 
-Coord mm(double value) { return toCoord(value * 1e6); }
+Coord mm(double value) { return checkedCoord(value * 1e6); }
 Point at(const Element& e, const char* x = "x", const char* y = "y") { return {mm(e.number(x)), mm(e.number(y))}; }
 
 // "R90", "MR180", "SR45", "SMR270": the angle, and whether it is mirrored.
@@ -226,7 +237,7 @@ Turn turnOf(const std::string& rot) {
         if (rot[i] == 'M') turn.mirror = true;
         ++i;
     }
-    if (i < rot.size() && rot[i] == 'R') turn.angle = std::strtod(rot.c_str() + i + 1, nullptr);
+    if (i < rot.size() && rot[i] == 'R') turn.angle = checkedWholeNumber(rot.substr(i + 1));
     return turn;
 }
 
@@ -284,7 +295,7 @@ double ruleValue(const Element* rules, const std::string& name, double otherwise
         const std::string value = param.attr("value");
         char* end = nullptr;
         const double read = std::strtod(value.c_str(), &end);
-        if (end == value.c_str()) return otherwise;
+        if (end == value.c_str() || !std::isfinite(read)) return otherwise;
         const std::string unit = end;
         if (unit.rfind("mil", 0) == 0) return read * 0.0254;
         if (unit.rfind("mm", 0) == 0) return read;
@@ -299,7 +310,7 @@ double ruleValue(const Element* rules, const std::string& name, double otherwise
 
 // ---- the board ----------------------------------------------------------------------------------------
 
-void importEagleBoard(const std::string& text, Board& board, KicadProjectReport* report) {
+static void readEagleBoard(const std::string& text, Board& board, KicadProjectReport* report) {
     const Element eagle = parse(text);
     const Element* drawing = eagle.child("drawing");
     const Element* brd = drawing ? drawing->child("board") : nullptr;
@@ -858,7 +869,7 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
 
 // ---- the schematic ------------------------------------------------------------------------------------
 
-Schematic importEagleSchematic(const std::string& text, KicadProjectReport* report) {
+static Schematic readEagleSchematic(const std::string& text, KicadProjectReport* report) {
     const Element eagle = parse(text);
     const Element* sch = eagle.at("drawing/schematic");
     if (!sch) throw std::runtime_error("This EAGLE file holds no schematic");
@@ -1164,6 +1175,16 @@ Schematic importEagleSchematic(const std::string& text, KicadProjectReport* repo
         report->labels += static_cast<int>(labelsCount);
     }
     return top;
+}
+
+void importEagleBoard(const std::string& text, Board& board, KicadProjectReport* report) {
+    intoBoard(board, report, [&](Board& made, KicadProjectReport* told) { readEagleBoard(text, made, told); });
+}
+
+Schematic importEagleSchematic(const std::string& text, KicadProjectReport* report) {
+    Schematic made = readEagleSchematic(text, report);
+    checkSchematic(made);
+    return made;
 }
 
 Board importEagleProject(const std::string& path, KicadProjectReport* report) {

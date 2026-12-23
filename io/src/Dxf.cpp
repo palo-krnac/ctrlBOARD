@@ -1,5 +1,7 @@
 #include "ctrlboard/io/Dxf.h"
 
+#include "ctrlboard/core/Checked.h"
+
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -44,13 +46,7 @@ std::vector<Pair> pairs(const std::string& text) {
     return out;
 }
 
-double number(const std::string& s) {
-    try {
-        return std::stod(s);
-    } catch (const std::exception&) {
-        return 0;
-    }
-}
+double number(const std::string& s) { return core::checkedNumber(s); }
 
 // An arc as short straight pieces; the chord strays from the arc by the given length at most
 // (0.01 mm, in the units of the drawing).

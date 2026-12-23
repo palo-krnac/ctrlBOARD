@@ -10,8 +10,10 @@
 #include <sstream>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
+#include <iostream>
 #include <istream>
 #include <map>
 #include <ostream>
@@ -71,6 +73,10 @@ constexpr int kParseError = -32700;
 constexpr int kInvalidRequest = -32600;
 constexpr int kMethodNotFound = -32601;
 constexpr int kInvalidParams = -32602;
+constexpr int kInternalError = -32603;
+
+constexpr int kDeepestMessage = 200;          // arrays and objects within each other; a tool needs less than ten
+constexpr std::size_t kLargestBatch = 1000;   // messages in one array
 
 constexpr std::size_t kUndoLevels = 50;
 
@@ -95,6 +101,8 @@ struct Tool {
 
 json num(const std::string& description) { return {{"type", "number"}, {"description", description}}; }
 json str(const std::string& description) { return {{"type", "string"}, {"description", description}}; }
+// A text that is often a number - the name of a pin, a value such as 1m: written as either.
+json either(const std::string& description) { return {{"type", {"string", "number"}}, {"description", description}}; }
 json integer(const std::string& description) { return {{"type", "integer"}, {"description", description}}; }
 json boolean(const std::string& description) { return {{"type", "boolean"}, {"description", description}}; }
 json strings(const std::string& description) {
@@ -105,8 +113,127 @@ double number(const json& args, const char* key) {
     if (!args.contains(key) || !args[key].is_number()) {
         throw ParamError(std::string("'") + key + "' must be a number");
     }
-    return args[key].get<double>();
+    const double value = args[key].get<double>();
+    if (!std::isfinite(value)) throw ParamError(std::string("'") + key + "' is not a finite number");
+    return value;
 }
+
+// Millimetres as the board keeps them. core::fromMm() holds a length too large to the largest there may be, which is
+// right for files; an agent is told instead, or it would go on with a board that is not the one it asked for.
+Coord fromMm(double mm) {
+    constexpr double most = static_cast<double>(kFurthest) / 1e6;
+    if (!std::isfinite(mm)) throw ParamError("A length is not a finite number");
+    if (std::abs(mm) > most) {
+        char text[96];
+        std::snprintf(text, sizeof text, "%.6g mm is too far: lengths go up to %.0f mm", mm, most);
+        throw ParamError(text);
+    }
+    return core::fromMm(mm);
+}
+
+const char* kindOf(const json& value) {
+    if (value.is_number_integer()) return "a whole number";
+    if (value.is_number()) return "a number";
+    if (value.is_string()) return "a text";
+    if (value.is_boolean()) return "true or false";
+    if (value.is_array()) return "a list";
+    if (value.is_object()) return "an object";
+    return "null";
+}
+
+// Checks a value against the schema tools/list declares for it: the kind, the values allowed, and the same of what
+// is inside. Keys the schema does not know are let through, as JSON Schema does.
+void validate(const json& schema, const json& value, const std::string& where) {
+    if (const auto type = schema.find("type"); type != schema.end() && type->is_array()) {
+        // One of several kinds.
+        const bool fits = std::any_of(type->begin(), type->end(), [&](const json& kind) {
+            try {
+                validate({{"type", kind}}, value, where);
+                return true;
+            } catch (const ParamError&) {
+                return false;
+            }
+        });
+        if (!fits) throw ParamError("'" + where + "' must not be " + kindOf(value));
+    } else if (type != schema.end()) {
+        const std::string& kind = type->get_ref<const std::string&>();
+        // 3.0 is a whole number too: some clients have no other way to write one.
+        const auto isWhole = [&] {
+            if (value.is_number_integer()) return true;
+            if (!value.is_number()) return false;
+            const double number = value.get<double>();
+            return std::isfinite(number) && number == std::floor(number);
+        };
+        const bool right = kind == "number"    ? value.is_number()
+                           : kind == "integer" ? isWhole()
+                           : kind == "string"  ? value.is_string()
+                           : kind == "boolean" ? value.is_boolean()
+                           : kind == "array"   ? value.is_array()
+                           : kind == "object"  ? value.is_object()
+                                               : true;
+        if (!right) {
+            const char* wanted = kind == "number"    ? "a number"
+                                 : kind == "integer" ? "a whole number"
+                                 : kind == "string"  ? "a string"
+                                 : kind == "boolean" ? "true or false"
+                                 : kind == "array"   ? "a list"
+                                                     : "an object";
+            throw ParamError("'" + where + "' must be " + wanted + ", not " + kindOf(value));
+        }
+        if (value.is_number() && !std::isfinite(value.get<double>())) throw ParamError("'" + where + "' is not a finite number");
+    }
+    if (const auto allowed = schema.find("enum"); allowed != schema.end() && std::find(allowed->begin(), allowed->end(), value) == allowed->end()) {
+        std::string list;
+        for (const json& one : *allowed) list += (list.empty() ? "" : ", ") + (one.is_string() ? one.get<std::string>() : one.dump());
+        throw ParamError("'" + where + "' must be one of " + list);
+    }
+    if (const auto least = schema.find("minimum"); least != schema.end() && value.is_number() && value.get<double>() < least->get<double>()) {
+        throw ParamError("'" + where + "' must be at least " + least->dump());
+    }
+    if (const auto most = schema.find("maximum"); most != schema.end() && value.is_number() && value.get<double>() > most->get<double>()) {
+        throw ParamError("'" + where + "' must be at most " + most->dump());
+    }
+    if (const auto items = schema.find("items"); items != schema.end() && value.is_array()) {
+        for (std::size_t i = 0; i < value.size(); ++i) validate(*items, value[i], where + "[" + std::to_string(i) + "]");
+    }
+    if (value.is_object()) {
+        if (const auto required = schema.find("required"); required != schema.end()) {
+            for (const json& key : *required) {
+                if (!value.contains(key.get<std::string>())) throw ParamError("'" + where + "' needs '" + key.get<std::string>() + "'");
+            }
+        }
+        if (const auto properties = schema.find("properties"); properties != schema.end()) {
+            for (const auto& [key, inner] : properties->items()) {
+                if (value.contains(key)) validate(inner, value[key], where + "." + key);
+            }
+        }
+    }
+}
+
+// How deep arrays and objects lie within each other. The JSON reader copes with any depth, copying and writing what
+// it read does not: each level takes a piece of the stack.
+bool tooDeep(const std::string& text) {
+    int depth = 0;
+    bool quoted = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (quoted) {
+            if (c == '\\') ++i;
+            else if (c == '"') quoted = false;
+        } else if (c == '"') {
+            quoted = true;
+        } else if (c == '[' || c == '{') {
+            if (++depth > kDeepestMessage) return true;
+        } else if (c == ']' || c == '}') {
+            --depth;
+        }
+    }
+    return false;
+}
+
+// As one line. A text from a file that is not UTF-8 gets a mark in place of the wrong letters.
+std::string written(const json& value) { return value.dump(-1, ' ', false, json::error_handler_t::replace); }
+
 double number(const json& args, const char* key, double fallback) {
     return args.contains(key) ? number(args, key) : fallback;
 }
@@ -1771,7 +1898,7 @@ struct Server::Impl {
             {{"name", str("Name of the footprint, for example SOT-23-5")},
              {"pads", {{"type", "array"},
                        {"items", {{"type", "object"},
-                                  {"properties", {{"name", str("Pad name: the pin number, for example 1")},
+                                  {"properties", {{"name", either("Pad name: the pin number, for example 1")},
                                                   {"type", {{"type", "string"}, {"enum", {"smd", "through_hole", "mechanical"}}}},
                                                   {"shape", {{"type", "string"}, {"enum", {"rect", "circle", "oval", "roundrect", "polygon"}}}},
                                                   {"outline", {{"type", "array"}, {"description", "polygon: its corners [[x, y], ...] in mm around the middle of the pad, before it is turned; width and height become the box around them"}}},
@@ -3921,7 +4048,7 @@ struct Server::Impl {
              {"fields", {{"type", "object"}, {"description", "What is known about the part: category, manufacturer, mpn, datasheet..."}}},
              {"pins", {{"type", "array"}, {"description", "The pins, in the order they appear on their side from the top or from the left"},
                        {"items", {{"type", "object"},
-                                  {"properties", {{"number", str("Pin number: the pad name of the footprint")},
+                                  {"properties", {{"number", either("Pin number: the pad name of the footprint")},
                                                   {"name", str("Pin name, for example VCC")},
                                                   {"side", {{"type", "string"}, {"enum", {"left", "right", "top", "bottom"}}}},
                                                   {"type", {{"type", "string"}, {"description", "What the pin is, for the check of the schematic: input, output, bidirectional, "
@@ -4327,9 +4454,9 @@ struct Server::Impl {
                              "Returns the values of the probes; long results are thinned to about 'max_points'.",
             {{"analysis", {{"type", "string"}, {"enum", {"op", "dc", "ac", "tran"}}}},
              {"source", str("dc: the source swept, for example V1")},
-             {"start", str("dc: from (V); ac: from (Hz). SPICE numbers: 10, 1k, 2.2meg")},
-             {"stop", str("dc: to; ac: to (Hz); tran: up to (s), for example 1m")},
-             {"step", str("dc: the step; tran: the step in time, for example 1u")},
+             {"start", either("dc: from (V); ac: from (Hz). SPICE numbers: 10, 1k, 2.2meg")},
+             {"stop", either("dc: to; ac: to (Hz); tran: up to (s), for example 1m")},
+             {"step", either("dc: the step; tran: the step in time, for example 1u")},
              {"points", integer("ac: points per decade. Default 20.")},
              {"probes", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Nets (OUT) or what ngspice writes (i(V1)). Default: all."}}},
              {"max_points", integer("At most this many points come back. Default 200.")},
@@ -5728,13 +5855,22 @@ struct Server::Impl {
         if (it == tools.end()) {
             throw ParamError("Unknown tool: " + params["name"].get<std::string>());
         }
-        const json args = params.contains("arguments") ? params["arguments"] : json::object();
+        json args = params.contains("arguments") ? params["arguments"] : json::object();
         if (!args.is_object()) {
             throw ParamError("'arguments' must be an object");
+        }
+        // Some clients write out every argument they know and put null where nothing was given.
+        for (auto argument = args.begin(); argument != args.end();) {
+            argument = argument->is_null() ? args.erase(argument) : std::next(argument);
         }
         for (const std::string& key : it->second.required) {
             if (!args.contains(key)) {
                 throw ParamError("'" + key + "' is required");
+            }
+        }
+        if (it->second.properties.is_object()) {
+            for (const auto& [key, schema] : it->second.properties.items()) {
+                if (args.contains(key)) validate(schema, args[key], key);
             }
         }
         // An edit that fails leaves the board exactly as it was.
@@ -5766,7 +5902,7 @@ struct Server::Impl {
                 session.notify();
                 session.editedSheet = shown;
             }
-            json content = {{{"type", "text"}, {"text", result.dump()}}};
+            json content = {{{"type", "text"}, {"text", written(result)}}};
             if (!picture.is_null()) {
                 content.push_back(picture);
             }
@@ -5832,44 +5968,71 @@ Server::Server() : m_impl(std::make_unique<Impl>()) {}
 Server::Server(Session& session) : m_impl(std::make_unique<Impl>(session)) {}
 Server::~Server() = default;
 
-std::string Server::handleMessage(const std::string& message) {
-    const json request = json::parse(message, nullptr, false);
-    if (request.is_discarded()) {
-        return errorResponse(nullptr, kParseError, "Parse error").dump();
-    }
-    if (!request.is_object() || request.value("jsonrpc", "") != "2.0" ||
-        !request.contains("method") || !request["method"].is_string()) {
-        const json id = request.is_object() && request.contains("id") ? request["id"] : json();
-        return errorResponse(id, kInvalidRequest, "Invalid request").dump();
-    }
-
-    const std::string method = request["method"].get<std::string>();
-    const bool isNotification = !request.contains("id");
-    const json id = isNotification ? json() : request["id"];
-    const json params = request.contains("params") ? request["params"] : json::object();
-
-    if (isNotification) {
-        return {};  // notifications/initialized, notifications/cancelled, ...
-    }
-
-    try {
-        json result;
-        if (method == "initialize") {
-            result = m_impl->initialize(params);
-        } else if (method == "ping") {
-            result = json::object();
-        } else if (method == "tools/list") {
-            result = m_impl->toolsList();
-        } else if (method == "tools/call") {
-            result = m_impl->callTool(params);
-        } else {
-            return errorResponse(id, kMethodNotFound, "Method not found: " + method).dump();
+std::string Server::handleMessage(const std::string& message, bool* unreadable) {
+    if (unreadable) *unreadable = false;
+    // The answer to one message; null for a notification.
+    const auto answer = [this](const json& request) -> json {
+        // The id goes back with the answer: only what JSON-RPC allows for one.
+        json id;
+        if (request.is_object() && request.contains("id") && (request["id"].is_string() || request["id"].is_number())) id = request["id"];
+        const auto isText = [&](const char* key) { return request.contains(key) && request[key].is_string(); };
+        if (!request.is_object() || !isText("jsonrpc") || request["jsonrpc"] != "2.0" || !isText("method") ||
+            (request.contains("id") && id.is_null() && !request["id"].is_null())) {
+            return errorResponse(id, kInvalidRequest, "Invalid request");
         }
-        return json{{"jsonrpc", "2.0"}, {"id", id}, {"result", std::move(result)}}.dump();
-    } catch (const ParamError& error) {
-        return errorResponse(id, kInvalidParams, error.what()).dump();
-    } catch (const json::exception& error) {
-        return errorResponse(id, kInvalidParams, error.what()).dump();
+        if (!request.contains("id")) return {};  // notifications/initialized, notifications/cancelled, ...
+        const std::string method = request["method"].get<std::string>();
+        const json params = request.contains("params") ? request["params"] : json::object();
+        try {
+            json result;
+            if (method == "initialize") {
+                result = m_impl->initialize(params);
+            } else if (method == "ping") {
+                result = json::object();
+            } else if (method == "tools/list") {
+                result = m_impl->toolsList();
+            } else if (method == "tools/call") {
+                result = m_impl->callTool(params);
+            } else {
+                return errorResponse(id, kMethodNotFound, "Method not found: " + method);
+            }
+            return {{"jsonrpc", "2.0"}, {"id", id}, {"result", std::move(result)}};
+        } catch (const ParamError& error) {
+            return errorResponse(id, kInvalidParams, error.what());
+        } catch (const json::exception& error) {
+            return errorResponse(id, kInvalidParams, error.what());
+        } catch (const std::exception& error) {
+            // What went wrong inside is written here, for the one who runs the program; the client is told only that it did.
+            std::cerr << "ctrlboard mcp: " << method << ": " << error.what() << std::endl;
+            return errorResponse(id, kInternalError, "Internal error");
+        } catch (...) {
+            std::cerr << "ctrlboard mcp: " << method << ": unknown error" << std::endl;
+            return errorResponse(id, kInternalError, "Internal error");
+        }
+    };
+    try {
+        if (tooDeep(message)) return written(errorResponse(nullptr, kInvalidRequest, "Arrays and objects within each other too deep"));
+        const json request = json::parse(message, nullptr, false);
+        if (request.is_discarded()) {
+            if (unreadable) *unreadable = true;
+            return written(errorResponse(nullptr, kParseError, "Parse error"));
+        }
+        if (!request.is_array()) {
+            const json one = answer(request);
+            return one.is_null() ? std::string() : written(one);
+        }
+        if (request.empty() || request.size() > kLargestBatch) {
+            return written(errorResponse(nullptr, kInvalidRequest, request.empty() ? "An empty batch" : "Too many messages in one batch"));
+        }
+        json answers = json::array();
+        for (const json& each : request) {
+            json one = answer(each);
+            if (!one.is_null()) answers.push_back(std::move(one));
+        }
+        return answers.empty() ? std::string() : written(answers);
+    } catch (const std::exception& error) {
+        std::cerr << "ctrlboard mcp: " << error.what() << std::endl;
+        return R"({"error":{"code":-32603,"message":"Internal error"},"id":null,"jsonrpc":"2.0"})";
     }
 }
 

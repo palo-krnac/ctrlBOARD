@@ -8,8 +8,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstdint>
 #include <cstring>
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/Stl.h"
 
@@ -1566,6 +1568,7 @@ Board readBoard(const std::string& text) {
             dimension.to = anchorFrom(d.at("to"));
             board.dimensions.push_back(dimension);
         }
+        checkBoard(board);
         fillZones(board);
         return board;
     } catch (const json::exception& error) {
@@ -1656,6 +1659,9 @@ std::string readTextFile(const std::string& path) {
     if (!file) {
         throw std::runtime_error("Cannot open " + path);
     }
+    std::error_code unknown;
+    const std::uintmax_t size = std::filesystem::file_size(std::filesystem::path(path), unknown);
+    if (!unknown) checkFileSize(static_cast<std::size_t>(std::min<std::uintmax_t>(size, SIZE_MAX)), ImportLimits::fileBytes, path);
     std::ostringstream text;
     text << file.rdbuf();
     return text.str();
