@@ -5320,10 +5320,17 @@ private slots:
             }
         } object;
         QVERIFY(TestApplication::errors.isEmpty());
+        // Three commands that end with an error: it is shown once, not three times.
+        for (int i = 0; i < 3; ++i) Application::guarded([] { throw std::runtime_error("the folder is gone"); });
+        QTest::qWait(50);
+        QCOMPARE(TestApplication::errors, QStringList{QStringLiteral("the folder is gone")});
+        TestApplication::errors.clear();
+#ifndef Q_OS_MACOS   // there an error cannot pass through Qt (see Application)
         for (int i = 0; i < 3; ++i) QCoreApplication::postEvent(&object, new QEvent(QEvent::User));
         QTest::qWait(50);
-        QCOMPARE(TestApplication::errors, QStringList{QStringLiteral("no room on the disk")});   // once, not three times
+        QCOMPARE(TestApplication::errors, QStringList{QStringLiteral("no room on the disk")});
         TestApplication::errors.clear();
+#endif
     }
 
     void whatIsWrittenDownIsDrawnTheSame() {

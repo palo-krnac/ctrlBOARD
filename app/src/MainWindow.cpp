@@ -109,6 +109,7 @@
 #include <QTreeWidget>
 
 #include "Appearance.h"
+#include "Application.h"
 #include "BoardView.h"
 #include "SchematicView.h"
 #include "BoardSetup.h"
@@ -659,7 +660,13 @@ void MainWindow::buildActions() {
         action->setObjectName(QStringLiteral("cmd:") + QString::fromUtf8(name));
         action->setProperty("defaultShortcuts", QVariant::fromValue(QList<QKeySequence>{shortcut}));
         action->setShortcut(shortcut);
-        connect(action, &QAction::triggered, this, slot);
+        // What goes wrong in a command is said, and the program goes on.
+        connect(action, &QAction::triggered, this, [slot](bool on) mutable {
+            Application::guarded([&] {
+                if constexpr (std::is_invocable_v<decltype(slot)&, bool>) slot(on);
+                else slot();
+            });
+        });
         menu->addAction(action);
         if (bar && !icon.isEmpty()) {
             bar->addAction(action);
