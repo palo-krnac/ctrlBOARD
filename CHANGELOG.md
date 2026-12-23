@@ -20,6 +20,26 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Presunúť k okraju dosky** otočí konektor von a prisadí ho k najbližšiemu okraju.
 - Hranové konektory a diery na skrutky nie sú v kusovníku ani v súboroch na osadenie.
 
+### Prúdy v medi a teplota
+- **Prúdy a teplo** (Doska → Prúdy a teplo): zadáte napájania a odber súčiastok a program vypočíta, koľko napätia sa stratí v spojoch, prekovoch a rozliatej medi, kade tečie najväčší prúd a ako sa doska zohreje.
+- Úbytok napätia, prúdová hustota alebo teplota sa zobrazí ako farebná mapa priamo na doske. Pri myši je hodnota v tom mieste.
+- **Nálezy** hovoria, čo je tenké a aká šírka alebo koľko prekovov by stačilo; kliknutie ukáže miesto na doske.
+- Napájania sa dajú nájsť podľa názvov sietí. Teplo súčiastok vychádza z ich odberu a dá sa prepísať. Počíta sa s teplotou okolia aj s prúdiacim vzduchom.
+- Výsledok sa uloží ako obrázok alebo tabuľka. MCP: `power_rail_set`, `power_rail_list`, `part_heat_set`, `power_analyse`.
+
+### Logo z obrázka
+- **Logo z obrázka** (Doska) položí PNG, JPEG, BMP, GIF alebo SVG na potlač, do nespájkovacej masky alebo na inú vrstvu; na zadnej strane zrkadlene.
+- Upozorní na čiary tenšie, než výrobca vytlačí. MCP: `logo_add`.
+
+### Piny pre firmvér
+- **Piny pre firmvér (board.h)** (Súbor → Export) zapíše zo schémy, ktorý signál je na ktorom pine mikrokontroléra: pre Arduino, ESP-IDF, STM32 HAL, Pico SDK, AVR alebo ako JSON. MCP: `export_pins`.
+
+### Import z EasyEDA
+- **EasyEDA Standard**: schéma a doska z JSON súborov (`SCH_x.json` a `PCB_x.json` vedľa seba patria k sebe) alebo zo zálohy v ZIP.
+- **EasyEDA Pro**: projekty `.epro`, `.zip` aj novšie `.epro2`. Pri viacerých doskách v projekte sa program spýta, ktorú chcete.
+- Prídu všetky listy schémy, súčiastky s jednotkami, puzdrami a číslami LCSC, siete, obrys s výrezmi, vrstvy a ich skladba, spoje s oblúkmi, prekovy, rozliata meď, pravidlá aj pre jednotlivé siete a oblasti, skupiny rovnakej dĺžky, texty a obrázky na potlači.
+- Súbor sa dá aj pretiahnuť do okna alebo otvoriť zo stromu projektu. MCP: `easyeda_project_import`, príkaz `ctrlboard-cli import-project`.
+
 ## 0.7.0 – 2026-12-23
 
 ### Schéma a doska (docs/AUDIT-2026-12-23-C.md)

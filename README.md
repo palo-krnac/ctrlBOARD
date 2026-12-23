@@ -2,7 +2,7 @@
 
 Bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Dve veci má od prvého dňa v jadre: **autorouter** a **server MCP**, cez ktorý dosku kompletne ovláda AI agent (rozmiestnenie, siete, routing, kontrola pravidiel, výstupy).
 
-Stav: **použiteľný program pred verziou 1.0**. Schéma aj s hierarchickými listami a simuláciou, doska s ručným ťahaním spojov, zväzkami, diferenciálnymi pármi a dorovnaním dĺžok, autorouter, rozliata meď, kontrola pravidiel, 3D pohľad, knižnice, import z KiCadu, Altia a EAGLE, výstupy pre výrobu a server MCP. Formát súborov sa môže medzi verziami 0.x ešte zmeniť; staršie súbory program otvorí.
+Stav: **použiteľný program pred verziou 1.0**. Schéma aj s hierarchickými listami a simuláciou, doska s ručným ťahaním spojov, zväzkami, diferenciálnymi pármi a dorovnaním dĺžok, autorouter, rozliata meď, kontrola pravidiel, 3D pohľad, knižnice, výpočet prúdov a teploty dosky, import z KiCadu, Altia, EAGLE a EasyEDA, výstupy pre výrobu a server MCP. Formát súborov sa môže medzi verziami 0.x ešte zmeniť; staršie súbory program otvorí.
 
 Špecifikácia a plán: [docs/SPECIFIKACIA.md](docs/SPECIFIKACIA.md)
 
@@ -16,7 +16,7 @@ Príklady skutočných projektov: [examples/](examples/README.md) – sú aj v p
 | --- | --- | --- |
 | `libraries/` | Knižnice pribalené k programu: základná s 3D modelmi, ctrlLIBRARY a Espressif. Würth Elektronik je samostatný balík knižníc. | – |
 | `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť; telesá, mechanické diely, kóty a kolízie; model schémy a výpočet jej sietí. Čisté C++20. | nič |
-| `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import projektov z KiCadu, Altia a EAGLE, DXF, SVG, 3D obraz a PNG, STL, Gerber a Excellon (zápis aj čítanie), ODB++, IPC-2581, Specctra, BOM, osadzovacie súbory, simulácia cez ngspice. | `core` |
+| `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import projektov z KiCadu, Altia, EAGLE a EasyEDA, DXF, SVG, 3D obraz a PNG, STL, Gerber a Excellon (zápis aj čítanie), ODB++, IPC-2581, Specctra, BOM, osadzovacie súbory, simulácia cez ngspice. | `core` |
 | `step/` | Čítanie a zápis STEP (Open CASCADE), čítanie VRML, hľadanie 3D modelov. | `core`, Open CASCADE |
 | `drc/` | Kontrola návrhových pravidiel. | `core` |
 | `route/` | Autorouter. | `core` |
@@ -130,6 +130,10 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | --- | --- |
 | `board_new`, `board_open`, `board_save`, `board_info` | Nová doska, otvorenie, uloženie, prehľad dosky a sietí. |
 | `board_outline_set`, `screw_holes_add`, `edge_connector_add`, `footprint_to_edge` | Obrys dosky alebo výrez (obdĺžnik, kruh, mnohouholník, polomer rohov), diery na skrutky, hranový konektor (PCI Express x1 až x16 alebo vlastný) s jazýčkom v obryse, súčiastka k okraju dosky. |
+| `kicad_project_import`, `altium_project_import`, `eagle_project_import`, `easyeda_project_import` | Celý projekt z iného programu, schéma aj doska; z EasyEDA Standard (.json, .zip) aj Pro (.epro, .epro2). |
+| `power_rail_set`, `power_rail_list`, `part_heat_set`, `power_analyse` | Napájania a odber súčiastok; úbytok napätia, prúdová hustota a teplota dosky ako čísla, nálezy a obrázok. |
+| `logo_add` | Logo z obrázka (PNG, JPEG, BMP, GIF, SVG) na potlač, masku alebo inú vrstvu. |
+| `export_pins` | Piny mikrokontroléra zo schémy ako hlavičkový súbor `board.h` (Arduino, ESP-IDF, STM32 HAL, Pico SDK, AVR) alebo JSON. |
 | `rules_set` | Pravidlá dosky: izolačné vzdialenosti, šírky, prekovy, limity výrobcu a váhy nálezov kontroly. |
 | `net_class_set`, `net_class_remove` | Triedy sietí s vlastnou izolačnou vzdialenosťou, šírkou cesty a prekovom. |
 | `library_import_kicad`, `library_open`, `library_save`, `library_list` | Knižnica puzdier: import z KiCadu, vlastný formát `.ctrllib`. |
