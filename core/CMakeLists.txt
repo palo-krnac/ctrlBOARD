@@ -1,6 +1,7 @@
 add_library(ctrlboard_core STATIC
   src/Geometry.cpp
   src/Checked.cpp
+  src/BoardShape.cpp
   src/Board.cpp
   src/Copper.cpp
   src/Zones.cpp

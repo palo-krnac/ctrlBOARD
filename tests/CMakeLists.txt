@@ -12,6 +12,7 @@ endif()
 add_executable(ctrlboard_tests
   test_geometry.cpp
   test_board.cpp
+  test_shape.cpp
   test_io.cpp
   test_drc.cpp
   test_fabrication.cpp

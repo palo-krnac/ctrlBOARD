@@ -129,6 +129,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | Nástroj | Čo robí |
 | --- | --- |
 | `board_new`, `board_open`, `board_save`, `board_info` | Nová doska, otvorenie, uloženie, prehľad dosky a sietí. |
+| `board_outline_set`, `screw_holes_add`, `edge_connector_add`, `footprint_to_edge` | Obrys dosky alebo výrez (obdĺžnik, kruh, mnohouholník, polomer rohov), diery na skrutky, hranový konektor (PCI Express x1 až x16 alebo vlastný) s jazýčkom v obryse, súčiastka k okraju dosky. |
 | `rules_set` | Pravidlá dosky: izolačné vzdialenosti, šírky, prekovy, limity výrobcu a váhy nálezov kontroly. |
 | `net_class_set`, `net_class_remove` | Triedy sietí s vlastnou izolačnou vzdialenosťou, šírkou cesty a prekovom. |
 | `library_import_kicad`, `library_open`, `library_save`, `library_list` | Knižnica puzdier: import z KiCadu, vlastný formát `.ctrllib`. |

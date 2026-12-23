@@ -1,0 +1,441 @@
+// The shape of the board, connectors on its edge and screw holes.
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "ctrlboard/core/BasicLibrary.h"
+#include "ctrlboard/core/BoardShape.h"
+#include "ctrlboard/core/Geometry.h"
+#include "ctrlboard/core/Zones.h"
+#include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/mcp/Server.h"
+
+using namespace ctrlboard;
+using namespace ctrlboard::core;
+using nlohmann::json;
+
+namespace {
+
+double areaOf(const std::vector<Point>& ring) {
+    double twice = 0;
+    for (std::size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++) twice += toMm(ring[j].x) * toMm(ring[i].y) - toMm(ring[i].x) * toMm(ring[j].y);
+    return twice / 2;
+}
+
+bool crossesItself(const std::vector<Point>& ring) {
+    const auto side = [](Point a, Point b, Point c) {
+        const double value = toMm(b.x - a.x) * toMm(c.y - a.y) - toMm(b.y - a.y) * toMm(c.x - a.x);
+        return value > 1e-9 ? 1 : value < -1e-9 ? -1 : 0;
+    };
+    const std::size_t n = ring.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = i + 2; j < n; ++j) {
+            if (i == 0 && j == n - 1) continue;
+            const Point a = ring[i], b = ring[(i + 1) % n], c = ring[j], d = ring[(j + 1) % n];
+            if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+        }
+    }
+    return false;
+}
+
+json call(mcp::Server& server, const std::string& tool, const json& args, bool error = false) {
+    const json request = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", tool}, {"arguments", args}}}};
+    const json answer = json::parse(server.handleMessage(request.dump()));
+    INFO(answer.dump());
+    REQUIRE(answer.contains("result"));
+    REQUIRE(answer["result"]["isError"].get<bool>() == error);
+    return error ? answer["result"]["content"][0]["text"] : answer["result"]["structuredContent"];
+}
+
+}  // namespace
+
+TEST_CASE("Outlines: rectangle, circle and rounded corners") {
+    const std::vector<Point> plain = rectangleOutline({fromMm(50), fromMm(30)}, {0, 0});
+    REQUIRE(plain.size() == 4);
+    REQUIRE(areaOf(plain) == 1500);
+    REQUIRE(outlineSize(plain).rectangle);
+    REQUIRE(rectangleOutline({0, 0}, {0, fromMm(5)}).empty());
+
+    const std::vector<Point> soft = rectangleOutline({0, 0}, {fromMm(50), fromMm(30)}, fromMm(3));
+    REQUIRE(std::abs(areaOf(soft) - (1500 - (4 - 3.14159265) * 9)) < 0.1);
+    REQUIRE(outlineSize(soft).width() == fromMm(50));
+    REQUIRE(outlineSize(soft).height() == fromMm(30));
+    REQUIRE_FALSE(outlineSize(soft).rectangle);
+    // More than fits: the short sides become half circles.
+    const std::vector<Point> slot = rectangleOutline({0, 0}, {fromMm(50), fromMm(30)}, fromMm(100));
+    REQUIRE(std::abs(areaOf(slot) - (20 * 30 + 3.14159265 * 225)) < 0.5);
+    REQUIRE_FALSE(crossesItself(slot));
+
+    for (double mm : {0.5, 5.0, 40.0, 300.0}) {
+        const std::vector<Point> ring = circleOutline({fromMm(7), fromMm(-3)}, fromMm(mm));
+        REQUIRE(ring.size() % 4 == 0);
+        REQUIRE(outlineSize(ring).width() == fromMm(2 * mm));
+        REQUIRE(outlineSize(ring).height() == fromMm(2 * mm));
+        REQUIRE(outlineSize(ring).circle);
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const Point a = ring[i], b = ring[(i + 1) % ring.size()];
+            const double middle = std::hypot(toMm(a.x + b.x) / 2 - 7, toMm(a.y + b.y) / 2 + 3);
+            REQUIRE(mm - middle < 0.006);
+        }
+    }
+    // An L: the corner that goes inwards is rounded the other way, and nothing is lost from its size.
+    const std::vector<Point> corner = {{0, 0}, {fromMm(40), 0}, {fromMm(40), fromMm(20)}, {fromMm(20), fromMm(20)}, {fromMm(20), fromMm(40)}, {0, fromMm(40)}};
+    const std::vector<Point> round = roundedOutline(corner, fromMm(2));
+    REQUIRE(std::abs(areaOf(round) - (1200 - 4 * (4 - 3.14159265))) < 0.1);
+    REQUIRE_FALSE(crossesItself(round));
+}
+
+TEST_CASE("Lines drawn on Edge.Cuts that close become the outline and its cutouts") {
+    Board board;
+    const auto line = [](double x0, double y0, double x1, double y1) {
+        FootprintGraphic drawing;
+        drawing.layer = DrawLayer::Edge;
+        drawing.a = {fromMm(x0), fromMm(y0)}, drawing.b = {fromMm(x1), fromMm(y1)};
+        return drawing;
+    };
+    board.drawings = {line(0, 0, 60, 0), line(60, 40, 60, 0), line(60, 40, 0, 40)};
+    REQUIRE_FALSE(outlineFromEdgeDrawings(board));
+    REQUIRE(board.drawings.size() == 3);
+    REQUIRE(board.outline.empty());
+    FootprintGraphic hole;
+    hole.kind = FootprintGraphic::Kind::Circle;
+    hole.layer = DrawLayer::Edge;
+    hole.a = {fromMm(30), fromMm(20)};
+    hole.radius = fromMm(5);
+    FootprintGraphic silk = line(1, 1, 5, 5);
+    silk.layer = DrawLayer::Silkscreen;
+    board.drawings.push_back(line(0, 40, 0, 0));
+    board.drawings.push_back(hole);
+    board.drawings.push_back(silk);
+    REQUIRE(outlineFromEdgeDrawings(board));
+    REQUIRE(outlineSize(board.outline).rectangle);
+    REQUIRE(outlineSize(board.outline).width() == fromMm(60));
+    REQUIRE(board.cutouts.size() == 1);
+    REQUIRE(board.drawings.size() == 1);
+    // One more inside the board is an opening too; one around it is the new outline.
+    hole.a = {fromMm(10), fromMm(10)};
+    hole.radius = fromMm(2);
+    board.drawings.push_back(hole);
+    REQUIRE(outlineFromEdgeDrawings(board));
+    REQUIRE(board.cutouts.size() == 2);
+    REQUIRE(outlineSize(board.outline).rectangle);
+    hole.a = {fromMm(30), fromMm(20)};
+    hole.radius = fromMm(50);
+    board.drawings.push_back(hole);
+    REQUIRE(outlineFromEdgeDrawings(board));
+    REQUIRE(outlineSize(board.outline).circle);
+}
+
+TEST_CASE("PCI Express edge connectors by the specification") {
+    const std::map<int, int> positions = {{1, 18}, {4, 32}, {8, 49}, {16, 82}};
+    const std::map<int, double> widths = {{1, 20.3}, {4, 34.3}, {8, 51.3}, {16, 84.3}};
+    for (const auto& [lanes, count] : positions) {
+        const EdgeConnector connector = pciExpress(lanes);
+        REQUIRE(connector.positions == count);
+        const Footprint footprint = edgeFootprint(connector);
+        REQUIRE(footprint.pads.size() == static_cast<std::size_t>(2 * count));
+        const SymbolDef symbol = edgeSymbol(connector);
+        std::map<std::string, std::string> names;
+        for (const SymbolPin& pin : symbol.pins) names[pin.number] = pin.name;
+        REQUIRE(names.size() == footprint.pads.size());
+        for (const Pad& pad : footprint.pads) {
+            REQUIRE(names.count(pad.name));
+            REQUIRE(pad.opposite == (pad.name[0] == 'A'));
+            // Two millimetres and one of pitch between 11 and 12: there is the key.
+            const int number = std::stoi(pad.name.substr(1));
+            REQUIRE(pad.offset.x == fromMm(number - 1 + (number > 11 ? 2 : 0)));
+        }
+        // Each lane once, plus and minus beside each other, the presence contacts where the slot looks for them.
+        std::set<std::string> signals;
+        for (const auto& [number, name] : names) if (name.rfind("PE", 0) == 0 && name != "~{PERST}") REQUIRE(signals.insert(name).second);
+        REQUIRE(signals.size() == static_cast<std::size_t>(4 * lanes));
+        for (int lane = 0; lane < lanes; ++lane) {
+            for (const std::string side : {"A", "B"}) {
+                const std::string start = (side == "A" ? "PER" : "PET") + std::to_string(lane);
+                int plus = 0, minus = 0;
+                for (const auto& [number, name] : names) {
+                    if (name == start + "+") {
+                        plus = std::stoi(number.substr(1));
+                        REQUIRE(number.substr(0, 1) == side);
+                    }
+                    if (name == start + "-") minus = std::stoi(number.substr(1));
+                }
+                REQUIRE(minus == plus + 1);
+                // A ground on both sides of the pair.
+                const auto grounded = [&](int number) { return names[side + std::to_string(number)] == "GND"; };
+                REQUIRE(grounded(plus - 1));
+                REQUIRE(grounded(minus + 1));
+            }
+        }
+        REQUIRE(names["A1"] == "~{PRSNT1}");
+        REQUIRE(names["B17"] == "~{PRSNT2}");
+        REQUIRE(names["A11"] == "~{PERST}");
+        REQUIRE(names["A13"] == "REFCLK+");
+        if (lanes >= 4) REQUIRE(names["B31"] == "~{PRSNT2}");
+        if (lanes >= 8) REQUIRE(names["B48"] == "~{PRSNT2}");
+        if (lanes >= 16) REQUIRE(names["B81"] == "~{PRSNT2}");
+        const std::vector<Point> tab = edgeTab(connector);
+        REQUIRE(std::abs(toMm(tab.back().x - tab.front().x) - widths.at(lanes)) < 1e-9);
+        EdgeConnector again;
+        REQUIRE(edgeConnectorOf(footprint, again));
+        REQUIRE(again.positions == count);
+        REQUIRE(edgeTab(again) == tab);
+        REQUIRE(edgeConnectorTrouble(connector).empty());
+    }
+    EdgeConnector none;
+    REQUIRE_FALSE(edgeConnectorOf(basicFootprints().at("TestPoint_Pad_D1.0mm"), none));
+}
+
+namespace {
+// One of the user's own: one side, a key after the third contact.
+EdgeConnector ownConnector() {
+    EdgeConnector own = edgeFingers(8, fromMm(3.96));
+    own.name = "MyBus";
+    own.bothSides = false;
+    own.fingerWidth = fromMm(2);
+    own.fingerLength = fromMm(6);
+    own.depth = fromMm(11);
+    own.keyAfter = 3;
+    own.keyExtra = fromMm(1);
+    own.keyWidth = fromMm(1.5);
+    own.names = {"VCC", "GND", "SCL", "SDA", "", "", "IRQ", "RST"};
+    own.shortFingers = {"8"};
+    return own;
+}
+}  // namespace
+
+TEST_CASE("An edge connector of one's own") {
+    const EdgeConnector own = ownConnector();
+    REQUIRE(edgeConnectorTrouble(own).empty());
+    const Footprint footprint = edgeFootprint(own);
+    REQUIRE(footprint.pads.size() == 8);
+    REQUIRE(footprint.pads[0].name == "1");
+    REQUIRE(footprint.pads[7].height < footprint.pads[6].height);
+    const SymbolDef symbol = edgeSymbol(own);
+    REQUIRE(symbol.pins.size() == 8);
+    REQUIRE(symbol.pins[3].name == "SDA");
+    EdgeConnector again;
+    REQUIRE(edgeConnectorOf(footprint, again));
+    REQUIRE(edgeTab(again) == edgeTab(own));
+    REQUIRE_FALSE(again.bothSides);
+
+    const auto broken = [&](auto change) {
+        EdgeConnector bad = own;
+        change(bad);
+        return !edgeConnectorTrouble(bad).empty();
+    };
+    REQUIRE(broken([](EdgeConnector& c) { c.fingerWidth = c.pitch; }));
+    REQUIRE(broken([](EdgeConnector& c) { c.depth = fromMm(5); }));
+    REQUIRE(broken([](EdgeConnector& c) { c.keyWidth = fromMm(4); }));
+    REQUIRE(broken([](EdgeConnector& c) { c.keyAfter = 8; }));
+    REQUIRE(broken([](EdgeConnector& c) { c.sideMargin = 0; }));
+    REQUIRE(broken([](EdgeConnector& c) { c.chamfer = fromMm(9); }));
+    REQUIRE(broken([](EdgeConnector& c) { c.positions = 0; }));
+}
+
+TEST_CASE("An edge connector on every side: tab in the outline, clean check, in the files but not in the lists") {
+    for (const EdgeConnector& connector : {pciExpress(1), pciExpress(16), edgeFingers(10, fromMm(2.54)), edgeFingers(25, fromMm(1.27)), ownConnector()}) {
+        for (const BoardSide side : {BoardSide::Bottom, BoardSide::Top, BoardSide::Left, BoardSide::Right}) {
+            for (const bool clockwise : {false, true}) {
+                Board board;
+                board.outline = rectangleOutline({0, 0}, {fromMm(110), fromMm(100)}, clockwise ? fromMm(3) : 0);
+                if (clockwise) std::reverse(board.outline.begin(), board.outline.end());
+                const double before = std::abs(areaOf(board.outline));
+                INFO(connector.name << " side " << static_cast<int>(side) << (clockwise ? " clockwise" : ""));
+                REQUIRE(addEdgeConnector(board, connector, side, fromMm(4), "J1").empty());
+                REQUIRE_FALSE(crossesItself(board.outline));
+                // The board grew by the tab without its key.
+                Board alone;
+                alone.outline = edgeTab(connector);
+                REQUIRE(std::abs(std::abs(areaOf(board.outline)) - before - std::abs(areaOf(alone.outline))) < 0.01);
+                const Footprint& made = board.footprints.at(0);
+                REQUIRE(made.locked);
+                for (const Pad& pad : made.pads) REQUIRE(insidePolygon(toVec(padPosition(made, pad)), board.outline));
+                Zone ground;
+                ground.net = board.addNet("GND");
+                ground.layer = 0;
+                ground.outline = board.outline;
+                board.zones.push_back(ground);
+                fillZones(board);
+                const drc::Report report = drc::check(board);
+                for (const drc::Violation& violation : report.violations) {
+                    INFO(violation.type << " " << violation.message);
+                    REQUIRE(violation.type != "outside_board");
+                    REQUIRE(violation.type != "edge_clearance");
+                    REQUIRE(violation.type != "clearance");
+                    REQUIRE(violation.type != "short");
+                }
+                // No solder mask is left between the fingers.
+                const auto openings = std::count_if(made.graphics.begin(), made.graphics.end(), [](const FootprintGraphic& g) { return g.layer == DrawLayer::Mask && g.kind == FootprintGraphic::Kind::Polygon; });
+                REQUIRE(openings == (connector.bothSides ? 2 : 1));
+                REQUIRE(io::bomCsv(board).find("J1") == std::string::npos);
+                REQUIRE(io::placementCsv(board).find("J1") == std::string::npos);
+                // Twice it cannot go there.
+                REQUIRE_FALSE(addEdgeConnector(board, connector, side, 0, "J1").empty());
+                Board again = io::readBoard(io::writeBoard(board));
+                REQUIRE(isEdgeConnector(again.footprints.at(0)));
+                REQUIRE(again.outline == board.outline);
+                // Another outline: the connector goes along to the same side. Taken off, nothing of it is left.
+                REQUIRE(outlineSize(outlineWithoutTabs(board)).width() == fromMm(110));
+                REQUIRE(std::abs(std::abs(areaOf(outlineWithoutTabs(board))) - before) < 0.001);
+                REQUIRE(replaceOutline(board, rectangleOutline({0, 0}, {fromMm(130), fromMm(120)})).empty());
+                REQUIRE(board.footprints.size() == 1);
+                REQUIRE(board.keepouts.size() == 1);
+                REQUIRE(board.footprints[0].rotation == again.footprints[0].rotation);
+                REQUIRE(std::abs(std::abs(areaOf(board.outline)) - 15600 - std::abs(areaOf(alone.outline))) < 0.01);
+                for (const Pad& pad : board.footprints[0].pads) REQUIRE(insidePolygon(toVec(padPosition(board.footprints[0], pad)), board.outline));
+                REQUIRE_FALSE(replaceOutline(board, circleOutline({0, 0}, fromMm(40))).empty());
+                REQUIRE_FALSE(board.footprints[0].locked);
+                REQUIRE(board.keepouts.empty());
+                removeEdgeConnector(again, 0);
+                REQUIRE(again.footprints.empty());
+                REQUIRE(again.keepouts.empty());
+                REQUIRE(std::abs(std::abs(areaOf(again.outline)) - before) < 0.001);
+            }
+        }
+    }
+    // Two beside each other, and both go along with the outline.
+    Board two;
+    two.setRectangularOutline(fromMm(120), fromMm(60));
+    REQUIRE(addEdgeConnector(two, pciExpress(1), BoardSide::Bottom, fromMm(-40), "J1").empty());
+    REQUIRE(addEdgeConnector(two, pciExpress(4), BoardSide::Bottom, 0, "J2").empty());
+    REQUIRE(outlineWithoutTabs(two).size() == 4);
+    REQUIRE(replaceOutline(two, rectangleOutline({0, 0}, {fromMm(140), fromMm(60)}, fromMm(2))).empty());
+    REQUIRE_FALSE(crossesItself(two.outline));
+    REQUIRE(outlineSize(two.outline).height() > fromMm(60));
+    REQUIRE(two.keepouts.size() == 2);
+    // A tab as wide as the board takes no corner of the board away with it.
+    Board narrow;
+    narrow.setRectangularOutline(fromMm(20.3), fromMm(60));
+    REQUIRE(addEdgeConnector(narrow, pciExpress(1), BoardSide::Bottom, 0, "J1").empty());
+    REQUIRE(outlineSize(outlineWithoutTabs(narrow)).rectangle);
+
+    Board small;
+    small.setRectangularOutline(fromMm(50), fromMm(50));
+    const std::string trouble = addEdgeConnector(small, pciExpress(16), BoardSide::Bottom, 0, "J1");
+    REQUIRE(trouble.find("84.3") != std::string::npos);
+    REQUIRE(small.outline.size() == 4);
+    REQUIRE(small.footprints.empty());
+    // One that came from the schematic keeps its nets.
+    Footprint loose = edgeFootprint(pciExpress(1));
+    loose.reference = "J5";
+    loose.position = {fromMm(200), 0};
+    const int net = small.addNet("+12V");
+    for (Pad& pad : loose.pads) if (pad.name == "B1") pad.net = net;
+    small.footprints.push_back(loose);
+    REQUIRE(addEdgeConnector(small, pciExpress(1), BoardSide::Bottom, 0, "J5").empty());
+    REQUIRE(small.footprints.size() == 1);
+    REQUIRE(std::any_of(small.footprints[0].pads.begin(), small.footprints[0].pads.end(), [&](const Pad& pad) { return pad.name == "B1" && pad.net == net; }));
+}
+
+TEST_CASE("Screw holes in the corners and in the lists") {
+    Board board;
+    board.outline = rectangleOutline({0, 0}, {fromMm(80), fromMm(50)}, fromMm(3));
+    const std::vector<Point> places = cornerPlaces(board, fromMm(4));
+    REQUIRE(places.size() == 4);
+    REQUIRE(cornerPlaces(board, fromMm(30)).empty());
+    const int ground = board.addNet("GND");
+    for (std::size_t i = 0; i < 4; ++i) {
+        Footprint hole = screwHole("M3", 3.2, 6.4, i == 0 ? ScrewHole::Bare : i == 1 ? ScrewHole::Ring : ScrewHole::RingWithVias);
+        hole.reference = freeReference(board, "H");
+        hole.position = places[i];
+        for (Pad& pad : hole.pads) if (pad.type != PadType::Mechanical) pad.net = ground;
+        board.footprints.push_back(hole);
+    }
+    REQUIRE(board.footprints[3].reference == "H4");
+    REQUIRE(board.footprints[0].name == "MountingHole_3.2mm_M3");
+    REQUIRE(board.footprints[2].name == "MountingHole_3.2mm_M3_Pad_Via");
+    REQUIRE(board.footprints[2].pads.size() == 9);
+    for (const drc::Violation& violation : drc::check(board).violations) {
+        INFO(violation.type << " " << violation.message);
+        REQUIRE(violation.type == "unconnected");
+    }
+    REQUIRE(io::bomCsv(board).find("H1") == std::string::npos);
+    REQUIRE(io::bomCsv(board).find("H3") == std::string::npos);
+    REQUIRE(io::placementCsv(board).find("H2") == std::string::npos);
+    // A circle has no corners a hole could go to.
+    board.outline = circleOutline({0, 0}, fromMm(20));
+    REQUIRE(cornerPlaces(board, fromMm(3)).empty());
+}
+
+TEST_CASE("A connector goes to the edge with its opening outwards") {
+    // Pads at the top of the body, the opening at its bottom.
+    Footprint plug;
+    plug.reference = "J1";
+    for (int i = 0; i < 4; ++i) {
+        Pad pad;
+        pad.name = std::to_string(i + 1);
+        pad.width = fromMm(0.5), pad.height = fromMm(1);
+        pad.offset = {fromMm(i - 1.5), fromMm(3)};
+        plug.pads.push_back(pad);
+    }
+    FootprintGraphic body;
+    body.kind = FootprintGraphic::Kind::Polygon;
+    body.layer = DrawLayer::Fabrication;
+    body.points = {{fromMm(-4), fromMm(-4)}, {fromMm(4), fromMm(-4)}, {fromMm(4), fromMm(3)}, {fromMm(-4), fromMm(3)}};
+    plug.graphics.push_back(body);
+    const auto reach = [&](const Footprint& part) {
+        Board only;
+        only.footprints.push_back(part);
+        OutlineSize box;
+        std::vector<Point> all;
+        for (const PlacedGraphic& graphic : placedGraphics(only)) all.insert(all.end(), graphic.points.begin(), graphic.points.end());
+        return outlineSize(all);
+    };
+    for (const bool back : {false, true}) {
+        for (const bool clockwise : {false, true}) {
+            Board board;
+            board.outline = rectangleOutline({0, 0}, {fromMm(60), fromMm(40)}, fromMm(2));
+            if (clockwise) std::reverse(board.outline.begin(), board.outline.end());
+            plug.side = back ? Side::Back : Side::Front;
+            plug.rotation = 45;
+            for (const Point at : {Point{fromMm(30), fromMm(6)}, Point{fromMm(52), fromMm(20)}, Point{fromMm(30), fromMm(33)}, Point{fromMm(7), fromMm(20)}}) {
+                board.footprints = {plug};
+                board.footprints[0].position = at;
+                REQUIRE(putAtEdge(board, 0, fromMm(0.5)));
+                const Footprint& part = board.footprints[0];
+                const OutlineSize box = reach(part);
+                const Point pads{(padPosition(part, part.pads[0]).x + padPosition(part, part.pads[3]).x) / 2, (padPosition(part, part.pads[0]).y + padPosition(part, part.pads[3]).y) / 2};
+                INFO("at " << toMm(at.x) << " " << toMm(at.y) << " back " << back << " rotation " << part.rotation << " box " << toMm(box.low.x) << " " << toMm(box.low.y) << " " << toMm(box.high.x) << " " << toMm(box.high.y));
+                if (at.y == fromMm(6)) REQUIRE((box.low.y == -fromMm(0.5) && pads.y > fromMm(6)));
+                else if (at.y == fromMm(33)) REQUIRE((box.high.y == fromMm(40.5) && pads.y < fromMm(34)));
+                else if (at.x == fromMm(52)) REQUIRE((box.high.x == fromMm(60.5) && pads.x < fromMm(54)));
+                else REQUIRE((box.low.x == -fromMm(0.5) && pads.x > fromMm(6)));
+            }
+            board.footprints[0].locked = true;
+            REQUIRE_FALSE(putAtEdge(board, 0, 0));
+        }
+    }
+}
+
+TEST_CASE("The outline, screw holes and edge connectors over MCP", "[mcp]") {
+    mcp::Server server;
+    call(server, "board_new", {{"name", "card"}, {"width", 10}, {"height", 10}});
+    call(server, "board_outline_set", {{"shape", "rectangle"}, {"width", 100}, {"height", 60}, {"corner_radius", 2}});
+    json info = call(server, "board_info", json::object());
+    REQUIRE(info.dump().find("100") != std::string::npos);
+    json holes = call(server, "screw_holes_add", {{"screw", "M3"}, {"kind", "ring_with_vias"}, {"net", "GND"}});
+    REQUIRE(holes["added"].size() == 4);
+    json edge = call(server, "edge_connector_add", {{"type", "pcie_x4"}});
+    REQUIRE(edge["reference"] == "J1");
+    REQUIRE(edge["footprint"] == "PCIe_x4_CardEdge");
+    call(server, "edge_connector_add", {{"type", "pcie_x16"}, {"side", "right"}}, true);
+    json own = call(server, "edge_connector_add", {{"type", "fingers"}, {"positions", 6}, {"pitch", 3}, {"finger_width", 1.5}, {"both_sides", false}, {"key_after", 2},
+                                                   {"key_width", 1}, {"side", "top"}, {"name", "MyBus"}, {"signals", json::array({"A", "B"})}});
+    REQUIRE(own["footprint"] == "MyBus");
+    REQUIRE(call(server, "symbol_list", {{"filter", "MyBus"}})["total"] == 1);
+    call(server, "edge_connector_add", {{"type", "fingers"}, {"positions", 6}, {"pitch", 1}, {"finger_width", 2}, {"side", "left"}}, true);
+    call(server, "board_outline_set", {{"shape", "circle"}, {"x", 50}, {"y", 30}, {"diameter", 6}, {"cutout", true}});
+    call(server, "board_outline_set", {{"shape", "polygon"}, {"points", json::array({json::array({0, 0}), json::array({5, 5})})}}, true);
+    call(server, "undo", json::object());
+}

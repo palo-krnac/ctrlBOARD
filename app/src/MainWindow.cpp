@@ -13,6 +13,7 @@
 #include <QProgressBar>
 #include <QStandardItemModel>
 #include <QToolButton>
+#include <QFrame>
 #include <QGridLayout>
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
@@ -116,6 +117,7 @@
 #include "FrameEditor.h"
 #include "PartPreview.h"
 #include "Properties.h"
+#include "Shapes.h"
 #include "SettingsDialog.h"
 #include "LibraryEditor.h"
 #include "Icons.h"
@@ -218,6 +220,13 @@ MainWindow::MainWindow() {
     m_boardBar->setObjectName(QStringLiteral("boardTools"));
     boardRow->addWidget(m_boardBar);
     boardRow->addWidget(m_view, 1);
+    // Down its right side what is drawn and cut: the outline, cutouts, lines and shapes, holes, the edge.
+    m_drawBar = new QToolBar(m_boardPage);
+    m_drawBar->setOrientation(Qt::Vertical);
+    m_drawBar->setIconSize(QSize(22, 22));
+    m_drawBar->setMovable(false);
+    m_drawBar->setObjectName(QStringLiteral("drawTools"));
+    boardRow->addWidget(m_drawBar);
     m_tabs->addTab(m_boardPage, tr("Board"));
     // The schematic has its tools down its left side, as schematic editors do.
     m_schematicPage = new QWidget(this);
@@ -324,6 +333,11 @@ MainWindow::MainWindow() {
     });
     connect(m_view, &BoardView::dimensionActivated, this, &MainWindow::editDimension);
     connect(m_view, &BoardView::itemActivated, this, &MainWindow::editProperties);
+    connect(m_view, &BoardView::exactSizeWanted, this, [this](const QString& typed) {
+        shapes::askSize(this, *m_view, typed);
+        m_view->setFocus();
+    });
+    connect(m_view, &BoardView::toolChanged, this, [this] { showDrawStrip(); });
     connect(m_view, &BoardView::pourDrawn, this, [this](int index) { properties::editZone(this, m_session, index, true); });
     const auto showTool = [this] {
         if (onSchematic()) {
@@ -474,6 +488,7 @@ void MainWindow::setUnits(const QString& units) {
     m_units = units == QLatin1String("mil") || units == QLatin1String("in") ? units : QStringLiteral("mm");
     QSettings().setValue(QStringLiteral("units"), m_units);
     LengthBox::setUnits(m_units);
+    m_view->update();   // the size of the board is written on it
     if (m_library) m_library->unitsChanged();  // its tables show lengths in the chosen units
     if (auto* menu = findChild<QMenu*>(QStringLiteral("unitsMenu"))) {
         for (QAction* action : menu->actions()) action->setChecked(action->data().toString() == m_units);
@@ -1181,7 +1196,7 @@ void MainWindow::buildActions() {
              {QT_TR_NOOP("Footprints"), BoardView::Selection::Kind::Footprint}, {QT_TR_NOOP("Tracks"), BoardView::Selection::Kind::Track},
              {QT_TR_NOOP("Vias"), BoardView::Selection::Kind::Via}, {QT_TR_NOOP("Drawings and Texts"), BoardView::Selection::Kind::Drawing},
              {QT_TR_NOOP("Keepout Areas"), BoardView::Selection::Kind::Keepout}, {QT_TR_NOOP("Rule Areas"), BoardView::Selection::Kind::RuleArea},
-             {QT_TR_NOOP("Cutouts"), BoardView::Selection::Kind::Cutout}, {QT_TR_NOOP("Copper Pours"), BoardView::Selection::Kind::Zone}}) {
+             {QT_TR_NOOP("Cutouts"), BoardView::Selection::Kind::Cutout}, {QT_TR_NOOP("Outline of the Board"), BoardView::Selection::Kind::Outline}, {QT_TR_NOOP("Copper Pours"), BoardView::Selection::Kind::Zone}}) {
         QAction* toggle = filter->addAction(tr(name));
         toggle->setObjectName(QStringLiteral("filter:") + QLatin1String(name));
         toggle->setCheckable(true);
@@ -1794,12 +1809,54 @@ void MainWindow::buildActions() {
         m_view->setTool(BoardView::Tool::Keepout);
         m_view->setFocus();
     });
-    add(board, nullptr, "brd-cutout", QT_TR_NOOP("Draw a Cutout in the Board"), {}, [this] {
+    // Drawing with the mouse: the outline of the board, openings in it, lines and shapes on a layer.
+    using Kind = BoardView::DrawKind;
+    using Target = BoardView::DrawTarget;
+    {
+        QMenu* shape = board->addMenu(Icons::get(QStringLiteral("brd-outline")), tr("Board Outline"));
+        shape->setObjectName(QStringLiteral("outlineMenu"));
+        add(shape, nullptr, "sch-rect", QT_TR_NOOP("Rectangular Outline"), {}, [this] { startDrawing(Kind::Rect, Target::Outline); });
+        add(shape, nullptr, "sch-circle", QT_TR_NOOP("Round Outline"), {}, [this] { startDrawing(Kind::Circle, Target::Outline); });
+        add(shape, nullptr, "sch-polygon", QT_TR_NOOP("Outline of an Own Shape"), {}, [this] { startDrawing(Kind::Polygon, Target::Outline); });
+        shape->addSeparator();
+        add(shape, nullptr, "brd-outline", QT_TR_NOOP("Size and Shape of the Board..."), {}, [this] { editOutline(-1); });
+        QMenu* cut = board->addMenu(Icons::get(QStringLiteral("brd-cutout")), tr("Cutout in the Board"));
+        cut->setObjectName(QStringLiteral("cutoutMenu"));
+        add(cut, nullptr, "sch-rect", QT_TR_NOOP("Rectangular Cutout"), {}, [this] { startDrawing(Kind::Rect, Target::Cutout); });
+        add(cut, nullptr, "sch-circle", QT_TR_NOOP("Round Cutout"), {}, [this] { startDrawing(Kind::Circle, Target::Cutout); });
+        add(cut, nullptr, "sch-polygon", QT_TR_NOOP("Cutout of an Own Shape"), {}, [this] { startDrawing(Kind::Polygon, Target::Cutout); });
+        QMenu* draw = board->addMenu(Icons::get(QStringLiteral("sch-line")), tr("Draw"));
+        draw->setObjectName(QStringLiteral("drawMenu"));
+        add(draw, nullptr, "sch-line", QT_TR_NOOP("Draw a Line"), {}, [this] { startDrawing(Kind::Line, Target::Layer); });
+        add(draw, nullptr, "sch-rect", QT_TR_NOOP("Draw a Rectangle"), {}, [this] { startDrawing(Kind::Rect, Target::Layer); });
+        add(draw, nullptr, "sch-circle", QT_TR_NOOP("Draw a Circle"), {}, [this] { startDrawing(Kind::Circle, Target::Layer); });
+        add(draw, nullptr, "sch-arc", QT_TR_NOOP("Draw an Arc"), {}, [this] { startDrawing(Kind::Arc, Target::Layer); });
+        add(draw, nullptr, "sch-polygon", QT_TR_NOOP("Draw a Polygon"), {}, [this] { startDrawing(Kind::Polygon, Target::Layer); });
+        add(draw, nullptr, "ruler-measure", QT_TR_NOOP("Draw a Dimension"), {}, [this] { startDrawing(Kind::Dimension, Target::Layer); });
+    }
+    add(board, nullptr, "brd-hole", QT_TR_NOOP("Screw Holes..."), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
-        m_view->setAreaKind(BoardView::AreaKind::Cutout);
-        m_view->setTool(BoardView::Tool::Keepout);
+        std::vector<int> atMouse;
+        if (shapes::addScrewHoles(this, m_session, atMouse) && !atMouse.empty()) m_view->pickUpAtCursor(atMouse);
         m_view->setFocus();
+    });
+    add(board, nullptr, "brd-edge", QT_TR_NOOP("Edge Connector (PCI Express)..."), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        const QString reference = shapes::addEdgeConnector(this, m_session);
+        if (reference.isEmpty()) return;
+        m_view->select({BoardView::Selection::Kind::Footprint, m_session.board.findFootprint(reference.toStdString())});
+        m_view->fit();
+        statusBar()->showMessage(tr("%1 is on the edge of the board, its tab is part of the outline.").arg(reference), 10000);
+    });
+    add(board, nullptr, "brd-to-edge", QT_TR_NOOP("Move to the Board Edge..."), {}, [this] {
+        const std::vector<int> parts = m_view->selection().kind == BoardView::Selection::Kind::Footprint ? m_view->selectedFootprints() : std::vector<int>{};
+        if (parts.empty()) {
+            statusBar()->showMessage(tr("Select a connector first, then move it to the edge."), 8000);
+            return;
+        }
+        if (shapes::moveToEdge(this, m_session, parts) == 0) statusBar()->showMessage(tr("Nothing moved: the part is locked or the board has no outline."), 8000);
     });
     add(board, nullptr, "brd-pour", QT_TR_NOOP("Draw a Copper Pour"), {}, [this] {
         showPage(m_boardPage);
@@ -2427,6 +2484,15 @@ void MainWindow::buildActions() {
         showPage(m_boardPage);
         m_view->set3d(false);
     });
+    {
+        QAction* sizes = add(view, nullptr, "ruler-measure", QT_TR_NOOP("Size of the Board at Its Edges"), {}, [this](bool on) {
+            QSettings().setValue(QStringLiteral("board/showSize"), on);
+            m_view->setShowBoardSize(on);
+        });
+        sizes->setCheckable(true);
+        sizes->setChecked(QSettings().value(QStringLiteral("board/showSize"), true).toBool());
+        m_view->setShowBoardSize(sizes->isChecked());
+    }
     // The unit of the lengths shown at the cursor.
     {
         m_units = QSettings().value(QStringLiteral("units"), QStringLiteral("mm")).toString();
@@ -2729,7 +2795,7 @@ void MainWindow::buildActions() {
     only(command("Route Around Obstacles"), B);
     only(command("Push Other Tracks Aside"), B);
     // View: the 3D picture is of the board.
-    for (const char* name : {"3D", "2D", "3D in Its Own Window", "Flip Board View"}) only(command(name), B);
+    for (const char* name : {"3D", "2D", "3D in Its Own Window", "Flip Board View", "Size of the Board at Its Edges"}) only(command(name), B);
     for (const char* name : {"Cut", "Copy", "Paste", "Duplicate"}) only(command(name), both);
 
     applySettings();
@@ -2749,6 +2815,109 @@ void MainWindow::buildActions() {
     put({tr("Select"), tr("Track / Wire"), tr("Tune Length with the Mouse"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Draw Keepout Area"), tr("Add Teardrops"), tr("Dimension")});
     put({tr("Properties..."), tr("Rotate"), tr("Flip / Mirror"), tr("Lock / Unlock"), tr("Create Array..."), tr("Delete")});
     put({tr("Update from Schematic"), tr("Autoroute"), tr("Check Rules"), tr("Board Setup..."), tr("3D")});
+
+    // Down the right side: drawing. A button with several shapes opens its menu.
+    const auto choices = [this](const char* menu, const char* icon, const QString& name) {
+        auto* button = new QToolButton(m_drawBar);
+        button->setObjectName(QString::fromLatin1(menu) + QStringLiteral("Button"));
+        button->setIcon(Icons::get(QString::fromLatin1(icon)));
+        button->setToolTip(name);
+        button->setMenu(findChild<QMenu*>(QString::fromLatin1(menu)));
+        button->setPopupMode(QToolButton::InstantPopup);
+        m_drawBar->addWidget(button);
+    };
+    choices("outlineMenu", "brd-outline", tr("Board Outline"));
+    choices("cutoutMenu", "brd-cutout", tr("Cutout in the Board"));
+    m_drawBar->addSeparator();
+    for (const char* name : {"Draw a Line", "Draw a Rectangle", "Draw a Circle", "Draw an Arc", "Draw a Polygon", "Add Text or Drawing...", "Draw a Dimension"}) m_drawBar->addAction(command(name));
+    m_drawBar->addSeparator();
+    for (const char* name : {"Screw Holes...", "Edge Connector (PCI Express)...", "Move to the Board Edge..."}) m_drawBar->addAction(command(name));
+}
+
+// What is drawn next with the mouse: a line, a frame, a circle... on a layer, as the outline of the board or as an
+// opening in it.
+void MainWindow::startDrawing(BoardView::DrawKind kind, BoardView::DrawTarget target) {
+    showPage(m_boardPage);
+    if (m_view->is3d()) m_view->set3d(false);
+    m_view->setTool(BoardView::Tool::Select);
+    core::DrawLayer layer = core::DrawLayer::Silkscreen;
+    bool back = false;
+    const QSettings settings;
+    core::parseDrawLayer(settings.value(QStringLiteral("board/drawLayer"), QStringLiteral("F.SilkS")).toString().toStdString(), layer, back);
+    m_view->setDrawing(kind, layer, back, fromMm(settings.value(QStringLiteral("board/drawWidth"), 0.15).toDouble()));
+    m_view->setDrawTarget(target);
+    m_view->setTool(BoardView::Tool::Draw);
+    m_view->setFocus();
+}
+
+// While something is drawn on a layer: which layer and how wide a line, in a strip at the top of the board.
+void MainWindow::showDrawStrip() {
+    const bool on = m_view->tool() == BoardView::Tool::Draw && m_view->drawTarget() == BoardView::DrawTarget::Layer;
+    if (!on) {
+        if (m_drawStrip) m_drawStrip->hide();
+        return;
+    }
+    if (!m_drawStrip) {
+        m_drawStrip = new QFrame(m_view);
+        m_drawStrip->setObjectName(QStringLiteral("drawStrip"));
+        m_drawStrip->setFrameShape(QFrame::StyledPanel);
+        m_drawStrip->setAutoFillBackground(true);
+        m_drawStrip->setCursor(Qt::ArrowCursor);
+        auto* row = new QHBoxLayout(m_drawStrip);
+        row->setContentsMargins(8, 4, 8, 4);
+        auto* layer = new QComboBox(m_drawStrip);
+        layer->setObjectName(QStringLiteral("drawLayer"));
+        layer->setFocusPolicy(Qt::ClickFocus);
+        for (const BoardView::DrawRow& one : BoardView::drawRows()) {
+            QPixmap patch(12, 12);
+            patch.fill(BoardView::drawRowColour(one));
+            layer->addItem(QIcon(patch), BoardView::drawRowName(one));
+        }
+        auto* wide = lengthBox(0.15, 0.01, 20);
+        wide->setParent(m_drawStrip);
+        wide->setObjectName(QStringLiteral("drawWidth"));
+        wide->setFocusPolicy(Qt::ClickFocus);
+        row->addWidget(new QLabel(tr("Layer"), m_drawStrip));
+        row->addWidget(layer);
+        row->addWidget(new QLabel(tr("Line width"), m_drawStrip));
+        row->addWidget(wide);
+        connect(layer, &QComboBox::activated, this, [this](int index) {
+            const BoardView::DrawRow& one = BoardView::drawRows()[static_cast<std::size_t>(index)];
+            m_view->setDrawingLayer(one.layer, one.back);
+            m_view->setDrawRowVisible(index, true);   // what is drawn is to be seen
+            QSettings().setValue(QStringLiteral("board/drawLayer"), BoardView::drawRowName(one));
+            m_view->setFocus();
+        });
+        connect(wide, &QDoubleSpinBox::valueChanged, this, [this](double value) {
+            m_view->setDrawingWidth(fromMm(value));
+            QSettings().setValue(QStringLiteral("board/drawWidth"), value);
+        });
+        connect(wide, &QDoubleSpinBox::editingFinished, m_view, [this] { m_view->setFocus(); });
+        m_drawStrip->move(8, 8);
+    }
+    auto* layer = m_drawStrip->findChild<QComboBox*>(QStringLiteral("drawLayer"));
+    for (std::size_t i = 0; i < BoardView::drawRows().size(); ++i) {
+        const BoardView::DrawRow& one = BoardView::drawRows()[i];
+        if (one.layer == m_view->drawingLayer() && one.back == m_view->drawingBack()) {
+            layer->setCurrentIndex(static_cast<int>(i));
+            m_view->setDrawRowVisible(static_cast<int>(i), true);
+        }
+    }
+    auto* wide = m_drawStrip->findChild<QDoubleSpinBox*>(QStringLiteral("drawWidth"));
+    const QSignalBlocker quiet(wide);
+    wide->setValue(toMm(m_view->drawingWidth()));
+    m_drawStrip->adjustSize();
+    m_drawStrip->show();
+    m_drawStrip->raise();
+}
+
+void MainWindow::editOutline(int cutout) {
+    showPage(m_boardPage);
+    if (m_view->is3d()) m_view->set3d(false);
+    QString note;
+    if (!shapes::editShape(this, m_session, cutout, &note)) return;
+    if (cutout < 0) m_view->fit();
+    if (!note.isEmpty()) QMessageBox::information(this, tr("Size and Shape of the Board"), note + QLatin1Char('\n') + tr("The connector is no longer on the edge. Put it there again with Edge Connector."));
 }
 
 void MainWindow::buildPanels() {
@@ -8205,6 +8374,8 @@ void MainWindow::editProperties() {
         case BoardView::Selection::Kind::RuleArea: properties::editRuleArea(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Zone: properties::editZone(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Drawing: editBoardDrawing(picked.index); break;
+        case BoardView::Selection::Kind::Outline: editOutline(-1); break;
+        case BoardView::Selection::Kind::Cutout: editOutline(picked.index); break;
         default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
     }
 }

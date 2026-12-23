@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include "ctrlboard/io/Simulation.h"
 
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/SchEdit.h"
 
@@ -1125,8 +1126,10 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
 }
 
 namespace {
-// A footprint that is nothing but holes without copper and has no value: a mounting or tooling hole.
+// Nothing to buy and to place: the fingers of an edge connector, a screw hole, and any footprint that is nothing but
+// holes without copper and has no value.
 bool isBareHole(const Footprint& footprint) {
+    if (isEdgeConnector(footprint) || (footprint.value.empty() && footprint.name.rfind("MountingHole", 0) == 0)) return true;
     return !footprint.pads.empty() && footprint.value.empty() &&
            std::all_of(footprint.pads.begin(), footprint.pads.end(), [](const Pad& pad) { return pad.type == PadType::Mechanical; });
 }
@@ -1655,7 +1658,7 @@ std::vector<const Footprint*> placedParts(const Board& board) {
     for (const Footprint& footprint : board.footprints) {
         const bool surfaceMount = std::any_of(footprint.pads.begin(), footprint.pads.end(),
                                               [](const Pad& pad) { return pad.type == PadType::Smd; });
-        if (surfaceMount && !footprint.doNotPlace && !isFiducial(footprint)) {
+        if (surfaceMount && !footprint.doNotPlace && !isFiducial(footprint) && !isBareHole(footprint)) {
             parts.push_back(&footprint);
         }
     }

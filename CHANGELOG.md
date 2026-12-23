@@ -2,6 +2,24 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Kreslenie na doske
+- **Lišta kreslenia** vpravo od dosky: obrys, výrez, čiara, obdĺžnik, kruh, oblúk, mnohouholník, text, kóta, diery na skrutky a hranový konektor. Pri kreslení na vrstvu sa hore vyberá vrstva a hrúbka čiary.
+- **Obrys dosky** sa kreslí myšou ako obdĺžnik, kruh alebo vlastný tvar. Rohy sa dajú ťahať a obdĺžnik pritom ostáva obdĺžnikom (s Shift ide roh sám).
+- **Rozmer** je pri kreslení napísaný pri myši. Číslo z klávesnice otvorí presné zadanie.
+- **Šírka a výška dosky** sú napísané pri jej okrajoch (Zobrazenie → Rozmer dosky pri jej okrajoch).
+- **Rozmer a tvar dosky** (Doska → Obrys dosky, dvojklik na obrys alebo E): šírka, výška, priemer, polomer rohov alebo tabuľka rohov. Rovnako sa upravuje výrez.
+- **Čiary na vrstve Edge.Cuts**, ktoré sa uzavrú, sa stanú obrysom dosky alebo výrezom.
+- **Výrezy** môžu byť obdĺžnikové a kruhové a dajú sa myšou posúvať.
+
+### Diery a konektory na hrane
+- **Diery na skrutky** M1,6 až M10 aj s vlastným priemerom: holé, s medeným krúžkom alebo s prekovmi v ňom, pripojené na sieť. Do rohov dosky naraz alebo jedna myšou.
+- **Hranový konektor PCI Express** x1, x4, x8 a x16: kontakty s názvami signálov, jazýček s kľúčom vložený do obrysu, odkrytá maska a bez rozliatej medi okolo kontaktov. Značka pre schému je v knižnici.
+- **Vlastný hranový konektor**: počet kontaktov, jedna alebo obe strany, rozteč, rozmery kontaktov a jazýčka, kľúč, názvy signálov. Uloží sa medzi vaše súčiastky.
+- **Presunúť k okraju dosky** otočí konektor von a prisadí ho k najbližšiemu okraju.
+- Hranové konektory a diery na skrutky nie sú v kusovníku ani v súboroch na osadenie.
+
 ## 0.7.0 – 2026-12-23
 
 ### Schéma a doska (docs/AUDIT-2026-12-23-C.md)

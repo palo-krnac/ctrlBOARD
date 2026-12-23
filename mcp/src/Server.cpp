@@ -24,6 +24,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/SchEdit.h"
 #include "ctrlboard/core/StrokeFont.h"
@@ -100,6 +101,9 @@ struct Tool {
 };
 
 json num(const std::string& description) { return {{"type", "number"}, {"description", description}}; }
+json choice(const std::string& description, const std::vector<std::string>& values) {
+    return {{"type", "string"}, {"description", description}, {"enum", values}};
+}
 json str(const std::string& description) { return {{"type", "string"}, {"description", description}}; }
 // A text that is often a number - the name of a pin, a value such as 1m: written as either.
 json either(const std::string& description) { return {{"type", {"string", "number"}}, {"description", description}}; }
@@ -252,6 +256,8 @@ std::string text(const json& args, const char* key) {
 std::string text(const json& args, const char* key, const std::string& fallback) {
     return args.contains(key) ? text(args, key) : fallback;
 }
+// A place or a distance that may be negative.
+Coord position(const json& args, const char* key) { return fromMm(number(args, key)); }
 Coord length(const json& args, const char* key) {
     const double mm = number(args, key);
     if (!(mm > 0)) {
@@ -1179,6 +1185,134 @@ struct Server::Impl {
                 board = fresh;
                 sheetPath.clear();
                 return summary();
+            }});
+
+        add("board_outline_set", {"Give the board another outline: a rectangle (corners rounded if asked), a circle, or any polygon. Parts and "
+                                  "tracks stay where they are. With cutout=true the shape is an opening cut out of the board instead.",
+            {{"shape", choice("What it is", {"rectangle", "circle", "polygon"})},
+             {"x", num("Rectangle: its left edge, mm. Circle: its centre. Default 0, for a circle its radius.")},
+             {"y", num("Rectangle: its lower edge, mm. Circle: its centre. Default 0, for a circle its radius.")},
+             {"width", num("Rectangle: width in mm")}, {"height", num("Rectangle: height in mm")},
+             {"diameter", num("Circle: diameter in mm")}, {"corner_radius", num("Rectangle and polygon: radius of the corners in mm. Default 0.")},
+             {"points", {{"type", "array"}, {"description", "Polygon: its corners [x, y] in mm"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+             {"cutout", boolean("An opening in the board instead of its outline. Default false.")}},
+            {"shape"}, true, [this](const json& args) {
+                const std::string shape = text(args, "shape");
+                std::vector<Point> ring;
+                if (shape == "circle") {
+                    const Coord radius = length(args, "diameter") / 2;
+                    ring = circleOutline({args.contains("x") ? position(args, "x") : radius, args.contains("y") ? position(args, "y") : radius}, radius);
+                } else if (shape == "rectangle") {
+                    const Point low{args.contains("x") ? position(args, "x") : 0, args.contains("y") ? position(args, "y") : 0};
+                    ring = rectangleOutline(low, {low.x + length(args, "width"), low.y + length(args, "height")}, args.contains("corner_radius") ? fromMm(number(args, "corner_radius")) : 0);
+                } else {
+                    if (!args.contains("points")) throw ParamError("'points' is required for a polygon");
+                    for (const json& point : args["points"]) {
+                        if (point.size() != 2) throw ParamError("Each of 'points' must be [x, y]");
+                        ring.push_back({fromMm(point[0].get<double>()), fromMm(point[1].get<double>())});
+                    }
+                    ring = roundedOutline(ring, args.contains("corner_radius") ? fromMm(number(args, "corner_radius")) : 0);
+                }
+                if (ring.size() < 3) throw ToolError("The shape has no area");
+                if (args.value("cutout", false)) board.cutouts.push_back(ring);
+                const std::string trouble = args.value("cutout", false) ? std::string() : replaceOutline(board, ring);
+                if (!board.zones.empty()) fillZones(board);
+                json result = summary();
+                if (!trouble.empty()) result["note"] = trouble;
+                return result;
+            }});
+
+        add("screw_holes_add", {"Add holes for screws: at the places given, or in the corners of the board. Bare, with a copper ring on both sides, "
+                                "or with a ring and eight small vias in it.",
+            {{"screw", choice("Size of the screw; its hole has room to spare", {"M1.6", "M2", "M2.5", "M3", "M3.5", "M4", "M5", "M6", "M8", "M10"})},
+             {"diameter", num("Another hole than for a screw size: its diameter in mm")},
+             {"kind", choice("Default bare", {"bare", "ring", "ring_with_vias"})}, {"net", str("Net of the ring, for example GND")},
+             {"points", {{"type", "array"}, {"description", "Places [x, y] in mm. Left out: the corners of the board."}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+             {"from_edge", num("In the corners: distance of the middle of the hole from the edges in mm. Default 4.")}},
+            {}, true, [this](const json& args) {
+                double hole = 3.2, head = 6.4;
+                std::string screw = args.contains("diameter") ? "" : text(args, "screw", "M3");
+                for (const ScrewSize& size : screwSizes()) if (size.name == screw) hole = size.hole, head = size.head;
+                if (args.contains("diameter")) hole = toMm(length(args, "diameter")), head = 2 * hole;
+                const std::string kind = text(args, "kind", "bare");
+                std::vector<Point> places;
+                if (args.contains("points")) {
+                    for (const json& point : args["points"]) {
+                        if (point.size() != 2) throw ParamError("Each of 'points' must be [x, y]");
+                        places.push_back({fromMm(point[0].get<double>()), fromMm(point[1].get<double>())});
+                    }
+                } else {
+                    places = cornerPlaces(board, args.contains("from_edge") ? length(args, "from_edge") : fromMm(4));
+                }
+                if (places.empty()) throw ToolError("No corner of the board has room for a hole that far from its edges");
+                json references = json::array();
+                for (Point at : places) {
+                    Footprint made = screwHole(screw, hole, head, kind == "ring" ? ScrewHole::Ring : kind == "ring_with_vias" ? ScrewHole::RingWithVias : ScrewHole::Bare);
+                    made.reference = freeReference(board, "H");
+                    made.position = at;
+                    if (args.contains("net")) {
+                        const int net = board.addNet(text(args, "net"));
+                        for (Pad& pad : made.pads) if (pad.type != PadType::Mechanical) pad.net = net;
+                    }
+                    references.push_back(made.reference);
+                    board.footprints.push_back(made);
+                }
+                if (!board.zones.empty()) fillZones(board);
+                return json{{"added", references}};
+            }});
+
+        add("edge_connector_add", {"Make a card-edge connector on the board: gold fingers on both sides and their tab in the outline, for PCI Express with "
+                                   "its key. Side B is on the front. The connector is locked to the edge. For PCI Express the board should be 1.57 mm thick.",
+            {{"type", choice("What it plugs into", {"pcie_x1", "pcie_x4", "pcie_x8", "pcie_x16", "fingers"})},
+             {"positions", num("fingers: contacts on each side")}, {"pitch", num("fingers: distance of the contacts in mm. Default 2.54.")},
+             {"finger_width", num("fingers: in mm. Default 0.6 of the pitch.")}, {"finger_length", num("fingers: in mm")},
+             {"depth", num("fingers: how far the tab stands out of the board, mm")},
+             {"to_tip", num("fingers: from their end to the end of the board, mm. Default 1.")}, {"both_sides", boolean("fingers: on both sides of the board. Default true; else on the front only, named 1, 2, 3...")},
+             {"key_after", num("fingers: a slot cut into the tab after this contact")}, {"key_width", num("fingers: width of that slot in mm")},
+             {"key_extra", num("fingers: how much further apart than the pitch the contacts beside the slot stand, mm. Default 0.")},
+             {"name", str("fingers: name of the footprint and the symbol of an own connector")},
+             {"signals", {{"type", "array"}, {"description", "fingers: names of the signals for the symbol, in the order A1, B1, A2, B2... or 1, 2, 3..."}, {"items", {{"type", "string"}}}}},
+             {"side", choice("Side of the board. Default bottom", {"bottom", "top", "left", "right"})},
+             {"shift", num("Along the side from its middle, mm. Default 0.")},
+             {"reference", str("Its reference; a part of this footprint already on the board goes to the edge with its nets. Default the next free J.")}},
+            {"type"}, true, [this](const json& args) {
+                const std::string type = text(args, "type"), side = text(args, "side", "bottom");
+                EdgeConnector connector = type == "fingers" ? edgeFingers(whole(args, "positions", 10), args.contains("pitch") ? length(args, "pitch") : fromMm(2.54))
+                                                            : pciExpress(std::atoi(type.c_str() + 6));
+                if (type == "fingers") {
+                    const std::string plain = edgeFootprint(connector).fields.at("edge_connector");
+                    if (args.contains("finger_width")) connector.fingerWidth = length(args, "finger_width"), connector.sideMargin = std::max(connector.sideMargin, connector.fingerWidth / 2 + fromMm(0.5));
+                    if (args.contains("finger_length")) connector.fingerLength = length(args, "finger_length");
+                    if (args.contains("to_tip")) connector.toTip = position(args, "to_tip");
+                    connector.depth = args.contains("depth") ? length(args, "depth") : connector.fingerLength + connector.toTip + fromMm(1);
+                    connector.bothSides = args.value("both_sides", true);
+                    connector.keyAfter = whole(args, "key_after", 0);
+                    if (args.contains("key_width")) connector.keyWidth = length(args, "key_width");
+                    if (args.contains("key_extra")) connector.keyExtra = position(args, "key_extra");
+                    if (args.contains("signals")) for (const json& signal : args["signals"]) connector.names.push_back(signal.get<std::string>());
+                    if (args.contains("name")) connector.name = text(args, "name");
+                    else if (edgeFootprint(connector).fields.at("edge_connector") != plain) connector.name += "_Own";
+                    if (const std::string wrong = edgeConnectorTrouble(connector); !wrong.empty()) throw ToolError(wrong);
+                    session.library[connector.name] = edgeFootprint(connector);
+                    session.symbols[connector.name] = edgeSymbol(connector);
+                }
+                const std::string reference = args.contains("reference") ? text(args, "reference") : freeReference(board, "J");
+                const std::string trouble = addEdgeConnector(board, connector, side == "top" ? BoardSide::Top : side == "left" ? BoardSide::Left : side == "right" ? BoardSide::Right : BoardSide::Bottom,
+                                                             args.contains("shift") ? position(args, "shift") : 0, reference);
+                if (!trouble.empty()) throw ToolError(trouble);
+                if (!board.zones.empty()) fillZones(board);
+                return json{{"reference", reference}, {"footprint", connector.name}, {"board", summary()}};
+            }});
+
+        add("footprint_to_edge", {"Put a part against the nearest edge of the board, the side a plug goes into looking out: USB, terminals, jacks.",
+            {{"reference", str("Reference of the part")}, {"over", num("How far its body stands over the edge in mm; negative stays inside. Default 0.")}},
+            {"reference"}, true, [this](const json& args) {
+                const int index = board.findFootprint(text(args, "reference"));
+                if (index < 0) throw ToolError("No such part: " + text(args, "reference"));
+                if (!putAtEdge(board, index, args.contains("over") ? position(args, "over") : 0)) throw ToolError("The part is locked or the board has no outline");
+                if (!board.zones.empty()) fillZones(board);
+                const Footprint& part = board.footprints[static_cast<std::size_t>(index)];
+                return json{{"reference", part.reference}, {"at", mmPoint(part.position)}, {"rotation", part.rotation}};
             }});
 
         add("board_open", {"Open a .ctrlboard file. Replaces the current board.",
@@ -4017,13 +4151,13 @@ struct Server::Impl {
                             "(a power symbol whose value names its net) are built in. Libraries can hold "
                             "thousands: give a filter; it is looked for in the name and in the fields, so a "
                             "series, a value or a manufacturer finds parts too. At most `limit` are returned; "
-                            "`total` says how many match.",
+                            "`total` says how many match. Without a filter a symbol of more than 40 pins has only its `pin_count`.",
             {{"filter", str("Only symbols whose name or fields contain this text, upper and lower case alike")},
              {"category", str("Only symbols of this category, for example Integrated circuits; library_categories lists them")},
-             {"limit", num("Most symbols to return. Default 50.")}},
+             {"limit", num("Most symbols to return. Default 100.")}},
             {}, false, [this](const json& args) {
                 const std::string filter = lowerCase(text(args, "filter", ""));
-                const std::size_t limit = static_cast<std::size_t>(std::max(1.0, number(args, "limit", 50)));
+                const std::size_t limit = static_cast<std::size_t>(std::max(1.0, number(args, "limit", 100)));
                 json result = json::array();
                 std::size_t total = 0;
                 for (const auto& [name, symbol] : symbols) {
@@ -4045,7 +4179,9 @@ struct Server::Impl {
                     }
                     json entry = {{"name", name}, {"prefix", symbol.prefix}, {"footprint", symbol.footprint},
                                   {"category", symbolCategory(symbol)}, {"library", session.libraryOfSymbol(name)},
-                                  {"power", symbol.power}, {"pins", pins}};
+                                  {"power", symbol.power}};
+                    if (filter.empty() && symbol.pins.size() > 40) entry["pin_count"] = symbol.pins.size();
+                    else entry["pins"] = pins;
                     if (!symbol.fields.empty()) {
                         entry["fields"] = symbol.fields;
                     }
