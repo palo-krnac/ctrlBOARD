@@ -18,6 +18,10 @@
     <file alias="brd-bundle.svg">icons/brd-bundle.svg</file>
     <file alias="brd-pair.svg">icons/brd-pair.svg</file>
     <file alias="brd-cutout.svg">icons/brd-cutout.svg</file>
+    <file alias="brd-edge.svg">icons/brd-edge.svg</file>
+    <file alias="brd-hole.svg">icons/brd-hole.svg</file>
+    <file alias="brd-outline.svg">icons/brd-outline.svg</file>
+    <file alias="brd-to-edge.svg">icons/brd-to-edge.svg</file>
     <file alias="brd-rule-area.svg">icons/brd-rule-area.svg</file>
     <file alias="brd-meander.svg">icons/brd-meander.svg</file>
     <file alias="calculator.svg">icons/calculator.svg</file>

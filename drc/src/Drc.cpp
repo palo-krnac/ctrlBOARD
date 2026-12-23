@@ -1,5 +1,6 @@
 #include "ctrlboard/drc/Drc.h"
 
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Length.h"
 
 #include <algorithm>
@@ -506,7 +507,9 @@ Report check(const core::Board& board) {
                 add("outside_board", core::describe(board, item) + " is where the board is cut out", centre, item.layer, 0, 0);
                 continue;
             }
-            if (gap + kTolerance < edge) {
+            // The fingers of an edge connector stand at the edge by design; only over it they must not be.
+            const bool finger = item.kind == CopperItem::Kind::Pad && core::isEdgeConnector(board.footprints[static_cast<std::size_t>(item.index)]);
+            if (gap + kTolerance < (finger ? 50'000 : edge)) {
                 add("edge_clearance",
                     core::describe(board, item) + " is " + mm(gap) + " from the board edge, rule is " + mm(edge),
                     centre, item.layer, gap / 1e6, edge / 1e6);

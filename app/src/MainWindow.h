@@ -20,8 +20,9 @@
 #include "Recovery.h"
 
 class QPrinter;
+class QFrame;
 class QToolBar;
-class BoardView;
+#include "BoardView.h"
 class SchematicView;
 class LibraryEditor;
 class QTabWidget;
@@ -277,6 +278,11 @@ private:
     bool m_3dHasKeys = false;  // the 3D window is the active one
     QWidget* m_boardPage = nullptr;
     QToolBar* m_boardBar = nullptr;
+    QToolBar* m_drawBar = nullptr;    // down the right side of the board: outline, cutouts, drawing, holes, edge
+    QFrame* m_drawStrip = nullptr;    // the layer and the line width while something is drawn on a layer
+    void startDrawing(BoardView::DrawKind kind, BoardView::DrawTarget target);
+    void showDrawStrip();
+    void editOutline(int cutout);     // the window for the exact shape; -1: the board itself
     QStringList netNamesOffered() const;
     std::string m_lastLabel;  // the name given last; the next one offered is the one after it (D0, D1, ...)
     void checkSchematic();

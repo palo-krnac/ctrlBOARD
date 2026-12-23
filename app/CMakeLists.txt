@@ -38,6 +38,8 @@ add_library(ctrlboard_ui STATIC
   src/SettingsDialog.h
   src/SettingsDialog.cpp
   src/Properties.cpp
+  src/Shapes.h
+  src/Shapes.cpp
   src/AgentDialog.h
   src/AgentDialog.cpp
   src/McpHttpServer.h

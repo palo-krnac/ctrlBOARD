@@ -26,6 +26,7 @@
 
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QLocale>
 #include <QMenu>
 #include <QPainter>
 #include <QSettings>
@@ -35,6 +36,8 @@
 #include <QWheelEvent>
 
 #include "Appearance.h"
+#include "LengthBox.h"
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/route/Tune.h"
@@ -495,6 +498,9 @@ void BoardView::setTool(Tool tool) {
               : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance, track width and vias.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
                                              "It keeps copper out on every layer.")
+              : tool == Tool::Draw && m_drawTarget != DrawTarget::Layer && m_drawKind == DrawKind::Rect ? tr("Rectangle: click one corner, then the opposite one. Its size is written beside the mouse; type a number to set it exactly. Esc ends.")
+              : tool == Tool::Draw && m_drawTarget != DrawTarget::Layer && m_drawKind == DrawKind::Circle ? tr("Circle: click its middle, then its edge. Its diameter is written beside the mouse; type a number to set it exactly. Esc ends.")
+              : tool == Tool::Draw && m_drawTarget != DrawTarget::Layer ? tr("Own shape: click each corner; a click on the first one, Enter or a double-click closes it. Type a number for the exact length of a side. Backspace takes a corner back, Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Dimension ? tr("Dimension on a layer: click the two points to measure between, then where the dimension line goes. An end put on a pad or on a corner of the board follows it. Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Arc ? tr("Arc on a layer: click its start, its end, then a point it passes. Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Polygon ? tr("Polygon on a layer: click each corner; a click on the first one, Enter or a double-click closes it, Backspace takes a corner back, Esc ends.")
@@ -797,6 +803,7 @@ void BoardView::boardChanged() {
                       : m_selection.kind == Selection::Kind::Cutout  ? static_cast<int>(board.cutouts.size())
                       : m_selection.kind == Selection::Kind::RuleArea ? static_cast<int>(board.ruleAreas.size())
                       : m_selection.kind == Selection::Kind::Zone    ? static_cast<int>(board.zones.size())
+                      : m_selection.kind == Selection::Kind::Outline ? (board.outline.size() >= 3 ? 1 : 0)
                                                                      : 0;
     m_sceneStale = m_frameStale = true;
     const std::size_t before = m_group.size();
@@ -947,6 +954,12 @@ std::vector<BoardView::Selection> BoardView::hitsAt(Point point) const {
             }
         }
     }
+    for (std::size_t i = 0; i < board.outline.size(); ++i) {
+        if (pointSegmentDistance(p, toVec(board.outline[i]), toVec(board.outline[(i + 1) % board.outline.size()])) <= reach) {
+            take(Selection::Kind::Outline, 0);
+            break;
+        }
+    }
     return hits;
 }
 
@@ -970,6 +983,7 @@ QString BoardView::describe(Selection item) const {
         case Selection::Kind::Zone: return board.zones[i].name.empty() ? tr("Copper pour %1 on %2").arg(net(board.zones[i].net), QString::fromStdString(board.layerName(board.zones[i].layer)))
                                                                        : tr("Copper pour %1").arg(QString::fromStdString(board.zones[i].name));
         case Selection::Kind::Cutout: return tr("Cutout");
+        case Selection::Kind::Outline: return tr("Outline of the board");
         default: return QString();
     }
 }
@@ -1479,6 +1493,7 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
     }
     if (m_tool == Tool::Draw) {
         // The two ends of a dimension catch on what is measured; its third point and other drawings keep to the grid.
+        m_cursor = point;   // also when the mouse has not moved since: the size beside it is measured from here
         drawClick(drawPoint(point, event->modifiers() & Qt::ControlModifier));
         return;
     }
@@ -1574,6 +1589,19 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
             if (ctrlboard::core::distance(ctrlboard::core::toVec(point), padShape(footprint, footprint.pads[p])) <= 0) on = static_cast<int>(p);
         }
         emit padPicked(under.index, on);
+    }
+    if (m_selection.kind == Selection::Kind::Cutout) {
+        m_dragging = true;
+        m_dragMoved = false;
+        m_dragFrom = event->pos();
+        m_dragRing = m_session.board.cutouts[static_cast<std::size_t>(m_selection.index)];
+    }
+    if (m_selection.kind == Selection::Kind::Outline) {
+        // The board stays where it is; a frame may start at its edge.
+        m_banding = true;
+        m_bandAdds = false;
+        m_bandFrom = m_bandTo = event->pos();
+        m_lasso.clear();
     }
     if (m_selection.kind == Selection::Kind::Drawing) {
         m_dragging = true;
@@ -1692,7 +1720,22 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
             m_dragMoved = true;
             corners = selectedCorners();
         }
-        (*corners)[static_cast<std::size_t>(m_dragCorner)] = snapped(toBoard(event->pos()));
+        dragCornerTo(snapped(toBoard(event->pos())), event->modifiers().testFlag(Qt::ShiftModifier));
+        update();
+        return;
+    }
+    if (m_dragging && m_selection.kind == Selection::Kind::Cutout && m_selection.index < static_cast<int>(m_session.board.cutouts.size()) && !m_dragRing.empty()) {
+        const QPoint delta = event->pos() - m_dragFrom;
+        if (!m_dragMoved && delta.manhattanLength() < 4) return;
+        if (!m_dragMoved) {
+            m_session.checkpoint();
+            m_dragMoved = true;
+        }
+        const Point first = m_dragRing.front();
+        const Point to = snapped({first.x + fromMm(delta.x() / m_scale * side()), first.y - fromMm(delta.y() / m_scale)});
+        std::vector<Point>& ring = m_session.board.cutouts[static_cast<std::size_t>(m_selection.index)];
+        ring = m_dragRing;
+        for (Point& corner : ring) corner = {corner.x + to.x - first.x, corner.y + to.y - first.y};
         update();
         return;
     }
@@ -2011,7 +2054,30 @@ void BoardView::drawClick(Point point) {
             finishEdit();
         }
     }
-    if (!made.empty()) {
+    if (m_drawTarget != DrawTarget::Layer && (m_drawKind == DrawKind::Rect || m_drawKind == DrawKind::Circle)) {
+        m_drawPoints.clear();
+        shapeDrawn(m_drawKind == DrawKind::Rect ? ctrlboard::core::rectangleOutline(a, b) : ctrlboard::core::circleOutline(a, drawing.radius));
+        return;
+    }
+    if (!made.empty() && m_drawLayer == DrawLayer::Edge) {
+        // On the layer of the board's edge: as soon as the lines close, they are the outline or an opening.
+        m_session.checkpoint();
+        board.addGroupedDrawings(made);
+        if (ctrlboard::core::outlineFromEdgeDrawings(board)) {
+            m_drawPoints.clear();
+            m_selection = {Selection::Kind::Outline, 0};
+            m_group.clear();
+            emit selectionChanged();
+            finishEdit();
+            emit hint(tr("The lines are closed: they are the outline of the board now."));
+            update();
+            return;
+        }
+        m_selection = {Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1};
+        m_group.clear();
+        emit selectionChanged();
+        finishEdit();
+    } else if (!made.empty()) {
         m_session.checkpoint();
         board.addGroupedDrawings(made);
         m_selection = {Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1};
@@ -2027,6 +2093,12 @@ void BoardView::drawClick(Point point) {
 
 void BoardView::drawFinish() {
     if (m_drawKind != DrawKind::Polygon) return;
+    if (m_drawPoints.size() >= 3 && (m_drawTarget != DrawTarget::Layer || m_drawLayer == DrawLayer::Edge)) {
+        const std::vector<Point> ring = std::move(m_drawPoints);
+        m_drawPoints.clear();
+        shapeDrawn(ring);
+        return;
+    }
     if (m_drawPoints.size() >= 3) {
         FootprintGraphic drawing;
         drawing.kind = FootprintGraphic::Kind::Polygon;
@@ -2043,6 +2115,121 @@ void BoardView::drawFinish() {
     }
     m_drawPoints.clear();
     update();
+}
+
+// The outline of the board, or an opening in it. An outline is drawn once: the mouse selects again afterwards.
+void BoardView::shapeDrawn(const std::vector<Point>& ring) {
+    if (ring.size() < 3) {
+        update();
+        return;
+    }
+    Board& board = m_session.board;
+    m_session.checkpoint();
+    std::string trouble;
+    if (m_drawTarget == DrawTarget::Cutout) {
+        board.cutouts.push_back(ring);
+        m_selection = {Selection::Kind::Cutout, static_cast<int>(board.cutouts.size()) - 1};
+    } else {
+        trouble = ctrlboard::core::replaceOutline(board, ring);
+        m_selection = {Selection::Kind::Outline, 0};
+    }
+    m_group.clear();
+    emit selectionChanged();
+    finishEdit();
+    if (m_drawTarget != DrawTarget::Cutout) setTool(Tool::Select);
+    if (!trouble.empty()) emit hint(tr("The new outline has no room for an edge connector: %1").arg(QString::fromStdString(trouble)));
+    else if (m_drawTarget == DrawTarget::Outline) emit hint(tr("The outline of the board: drag a corner, or press E for its exact size."));
+    update();
+}
+
+// A corner of a rectangle takes its neighbours along, so that it stays a rectangle; with Shift it goes alone.
+void BoardView::dragCornerTo(Point point, bool alone) {
+    std::vector<Point>* corners = selectedCorners();
+    if (!corners || m_dragCorner < 0 || m_dragCorner >= static_cast<int>(corners->size())) return;
+    const std::size_t at = static_cast<std::size_t>(m_dragCorner);
+    const bool shape = m_selection.kind == Selection::Kind::Outline || m_selection.kind == Selection::Kind::Cutout;
+    if (shape && !alone && ctrlboard::core::outlineSize(*corners).rectangle) {
+        const Point was = (*corners)[at], opposite = (*corners)[(at + 2) % 4];
+        if (point.x == opposite.x || point.y == opposite.y) return;   // nothing would be left of it
+        for (std::size_t k : {(at + 1) % 4, (at + 3) % 4}) {
+            Point& other = (*corners)[k];
+            if (other.x == was.x) other.x = point.x;
+            else other.y = point.y;
+        }
+    }
+    (*corners)[at] = point;
+}
+
+QString BoardView::drawMeasure() const {
+    if (m_tool != Tool::Draw || m_drawPoints.empty()) return QString();
+    const Point a = m_drawPoints.back(), b = drawPoint(m_cursor, QGuiApplication::keyboardModifiers() & Qt::ControlModifier);
+    const auto shown = [](double millimetres) { return LengthBox::tableText(std::round(millimetres * 1000) / 1000); };
+    const double dx = toMm(b.x - a.x), dy = toMm(b.y - a.y), length = std::hypot(dx, dy);
+    if (m_drawKind == DrawKind::Rect) return QStringLiteral("%1 \u00d7 %2 %3").arg(shown(std::abs(dx)), shown(std::abs(dy)), LengthBox::units());
+    if (m_drawKind == DrawKind::Circle) return QStringLiteral("\u2300 %1 %2").arg(shown(2 * length), LengthBox::units());
+    double angle = std::atan2(dy, dx) * 180 / 3.14159265358979323846;
+    if (angle < 0) angle += 360;
+    return QStringLiteral("%1 %2   %3\u00b0").arg(shown(length), LengthBox::units(), QLocale().toString(std::round(angle * 10) / 10));
+}
+
+// The width over the board and the height on its left, as dimensions; always readable, whatever the zoom.
+void BoardView::paintBoardSize(QPainter& painter) {
+    if (m_session.board.outline.size() < 3) return;
+    const ctrlboard::core::OutlineSize size = ctrlboard::core::outlineSize(m_session.board.outline);
+    const QPointF one = toScreen(size.low), two = toScreen(size.high);
+    const QRectF box = QRectF(one, two).normalized();
+    const QFont font = Appearance::font(12);
+    const QFontMetricsF metrics(font);
+    const auto shown = [](Coord length) { return LengthBox::tableText(std::round(toMm(length) * 1000) / 1000) + QLatin1Char(' ') + LengthBox::units(); };
+    const QString wide = shown(size.width()), high = shown(size.height());
+    if (box.width() < metrics.horizontalAdvance(wide) || box.height() < metrics.horizontalAdvance(high)) return;   // too small to write beside
+    painter.save();
+    painter.setFont(font);
+    QColor colour = Appearance::colour(Appearance::style().drawing);
+    const QPen line(colour, 1);
+    const double away = 16;
+    const auto written = [&](QPointF middle, const QString& text) {
+        QRectF plate(0, 0, metrics.horizontalAdvance(text) + 10, metrics.height());
+        plate.moveCenter(middle);
+        painter.fillRect(plate, Appearance::colour(Appearance::style().canvas));
+        painter.setPen(colour);
+        painter.drawText(plate, Qt::AlignCenter, text);
+    };
+    const auto arrow = [&](QPointF tip, QPointF inwards) {
+        const QPointF across(-inwards.y(), inwards.x());
+        painter.drawLine(tip, tip + inwards * 7 + across * 3);
+        painter.drawLine(tip, tip + inwards * 7 - across * 3);
+    };
+    painter.setPen(line);
+    const double y = box.top() - away, x = box.left() - away;
+    painter.drawLine(QPointF(box.left(), box.top() - 4), QPointF(box.left(), y - 4));
+    painter.drawLine(QPointF(box.right(), box.top() - 4), QPointF(box.right(), y - 4));
+    painter.drawLine(QPointF(box.left(), y), QPointF(box.right(), y));
+    arrow({box.left(), y}, {1, 0});
+    arrow({box.right(), y}, {-1, 0});
+    painter.drawLine(QPointF(box.left() - 4, box.top()), QPointF(x - 4, box.top()));
+    painter.drawLine(QPointF(box.left() - 4, box.bottom()), QPointF(x - 4, box.bottom()));
+    painter.drawLine(QPointF(x, box.top()), QPointF(x, box.bottom()));
+    arrow({x, box.top()}, {0, 1});
+    arrow({x, box.bottom()}, {0, -1});
+    written({box.center().x(), y}, wide);
+    painter.translate(x, box.center().y());
+    painter.rotate(-90);
+    written({0, 0}, high);
+    painter.restore();
+}
+
+// Digits are commands of the window (2D, 3D); while something is drawn they are its size.
+bool BoardView::event(QEvent* event) {
+    if (event->type() == QEvent::ShortcutOverride && m_tool == Tool::Draw && !m_drawPoints.empty() && m_drawKind != DrawKind::Dimension && m_drawKind != DrawKind::Arc) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        const bool plain = (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
+        if (plain && key->text().size() == 1 && key->text().front().isDigit()) {
+            event->accept();
+            return true;
+        }
+    }
+    return QWidget::event(event);
 }
 
 // The corners clicked so far become a keepout area on every layer, when they are at least three.
@@ -2198,6 +2385,8 @@ bool BoardView::moveSelectedBy(Point step) {
         drawing.a = by(drawing.a);
         drawing.b = by(drawing.b);
         for (Point& corner : drawing.points) corner = by(corner);
+    } else if (m_selection.kind == Selection::Kind::Cutout && m_selection.index < static_cast<int>(board.cutouts.size())) {
+        for (Point& corner : board.cutouts[static_cast<std::size_t>(m_selection.index)]) corner = by(corner);
     } else {
         m_session.forgetCheckpoint();  // nothing that moves
         return false;
@@ -2217,6 +2406,11 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         Point step = arrow == Qt::Key_Left ? Point{-g, 0} : arrow == Qt::Key_Right ? Point{g, 0} : arrow == Qt::Key_Up ? Point{0, g} : Point{0, -g};
         if (m_flipped) step.x = -step.x;   // seen from below, left is the other way
         moveSelectedBy(step);
+        return;
+    }
+    if (m_tool == Tool::Draw && !m_drawPoints.empty() && m_drawKind != DrawKind::Dimension && m_drawKind != DrawKind::Arc &&
+        (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier && event->text().size() == 1 && event->text().front().isDigit()) {
+        emit exactSizeWanted(event->text());
         return;
     }
     // The keys of these are commands of the window (Tools -> While Drawing), which can be given other keys;
@@ -2668,7 +2862,12 @@ std::vector<Point>* BoardView::selectedCorners() {
     Board& board = m_session.board;
     const std::size_t index = static_cast<std::size_t>(std::max(0, m_selection.index));
     if (m_selection.kind == Selection::Kind::Keepout && index < board.keepouts.size()) return &board.keepouts[index].outline;
-    if (m_selection.kind == Selection::Kind::Cutout && index < board.cutouts.size()) return &board.cutouts[index];
+    if (m_selection.kind == Selection::Kind::Cutout && index < board.cutouts.size()) return board.cutouts[index].size() <= 40 ? &board.cutouts[index] : nullptr;
+    if (m_selection.kind == Selection::Kind::Outline && board.outline.size() >= 3 && board.outline.size() <= 40) {
+        // With an edge connector its tab would come apart; the size of the board is then changed in its window.
+        const bool tabs = std::any_of(board.footprints.begin(), board.footprints.end(), [](const Footprint& f) { return f.locked && ctrlboard::core::isEdgeConnector(f); });
+        return tabs ? nullptr : &board.outline;
+    }
     if (m_selection.kind == Selection::Kind::RuleArea && index < board.ruleAreas.size()) return &board.ruleAreas[index].outline;
     if (m_selection.kind == Selection::Kind::Zone && index < board.zones.size() && board.zones[index].outline.size() >= 3) return &board.zones[index].outline;
     return nullptr;
@@ -2770,6 +2969,10 @@ void BoardView::deleteSelected() {
         (m_selection.kind == Selection::Kind::Via && board.vias[m_selection.index].locked)) {
         return;  // locked: it stays
     }
+    if (m_selection.kind == Selection::Kind::Outline) {
+        emit hint(tr("A board needs its outline: draw another one in its place."));
+        return;
+    }
     // As KiCad: Delete in the middle of a move or a paste deletes what is moved; it is one step of undo with
     // the move, back to before it.
     bool inMove = false;
@@ -2797,7 +3000,10 @@ void BoardView::deleteSelected() {
         std::vector<int> group = m_group;
         std::sort(group.rbegin(), group.rend());
         for (int index : group) {
-            if (!board.footprints[index].locked) {
+            // An edge connector is locked to the edge so that it is not moved off it; it goes with its tab.
+            if (ctrlboard::core::isEdgeConnector(board.footprints[index])) {
+                ctrlboard::core::removeEdgeConnector(board, index);
+            } else if (!board.footprints[index].locked) {
                 board.footprints.erase(board.footprints.begin() + index);
             }
         }
@@ -4686,6 +4892,13 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(Qt::NoBrush);
         painter.drawPolygon(area);
     }
+    if (m_selection.kind == Selection::Kind::Outline) {
+        QPolygonF edge;
+        for (Point p : board.outline) edge << mm(p);
+        painter.setPen(QPen(QColor(255, 255, 255, 220), 0, Qt::SolidLine));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPolygon(edge);
+    }
     // The selected drawing of the board: its points marked.
     if (m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(board.drawings.size())) {
         const FootprintGraphic& drawing = board.drawings[m_selection.index];
@@ -4904,6 +5117,21 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
     }
     drawRouteFacts(painter);
+    if (m_showBoardSize) paintBoardSize(painter);
+    if (const QString measure = drawMeasure(); !measure.isEmpty()) {
+        const QFont font = Appearance::font(13);
+        const QFontMetrics metrics(font);
+        QRect plate(0, 0, metrics.horizontalAdvance(measure) + 14, metrics.height() + 6);
+        plate.moveTopLeft(toScreen(m_cursor).toPoint() + QPoint(18, 18));
+        if (plate.right() > width()) plate.moveRight(toScreen(m_cursor).toPoint().x() - 12);
+        if (plate.bottom() > height()) plate.moveBottom(toScreen(m_cursor).toPoint().y() - 12);
+        painter.setFont(font);
+        painter.setPen(QPen(QColor(0x4c, 0xc2, 0xff), 1));
+        painter.setBrush(QColor(20, 24, 30, 235));
+        painter.drawRoundedRect(plate, 4, 4);
+        painter.setPen(Qt::white);
+        painter.drawText(plate, Qt::AlignCenter, measure);
+    }
     if (m_cursorInside) {
         Appearance::paintCursor(painter, toScreen(snapped(m_cursor)), rect(), canvas);
     }
