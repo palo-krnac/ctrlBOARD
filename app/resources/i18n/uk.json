@@ -1890,5 +1890,7 @@
  "For Claude Code, once in a terminal:": "Для Claude Code, один раз у терміналі:",
  "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Інші програми надсилають його з кожним запитом у заголовку Authorization: Bearer і ключ.",
  "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Адреса для ШІ-агентів. Вони працюють на платі, відкритій тут. Натисніть, щоб побачити потрібний їм ключ.",
- "MCP: off": "MCP: вимкнено"
+ "MCP: off": "MCP: вимкнено",
+ "%1 tracks and vias went with their pads to another net": "Доріжок і перехідних отворів, що перейшли з площадками до іншого кола: %1",
+ "Another footprint: %1": "Інший футпринт: %1"
 }

@@ -1890,5 +1890,7 @@
  "For Claude Code, once in a terminal:": "Für Claude Code, einmal in einem Terminal:",
  "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Andere Programme senden ihn mit jeder Anfrage in der Kopfzeile Authorization: Bearer und dem Schlüssel.",
  "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Adresse für KI-Agenten. Sie arbeiten an der hier geöffneten Platine. Klicken zeigt den Schlüssel, den sie brauchen.",
- "MCP: off": "MCP: aus"
+ "MCP: off": "MCP: aus",
+ "%1 tracks and vias went with their pads to another net": "%1 Leiterbahnen und Vias gingen mit ihren Pads auf ein anderes Netz über",
+ "Another footprint: %1": "Anderer Footprint: %1"
 }

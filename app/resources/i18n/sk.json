@@ -1959,5 +1959,7 @@
  "For Claude Code, once in a terminal:": "Pre Claude Code, raz v termináli:",
  "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Iné programy ho posielajú s každou požiadavkou v hlavičke Authorization: Bearer a kľúč.",
  "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Adresa pre AI agentov. Pracujú na doske otvorenej tu. Kliknutím ukáže kľúč, ktorý potrebujú.",
- "MCP: off": "MCP: vypnuté"
+ "MCP: off": "MCP: vypnuté",
+ "%1 tracks and vias went with their pads to another net": "Spojov a prekovov, ktoré prešli s plôškami na inú sieť: %1",
+ "Another footprint: %1": "Iné puzdro: %1"
 }

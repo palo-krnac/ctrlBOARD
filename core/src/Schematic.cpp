@@ -1564,6 +1564,10 @@ std::map<std::string, std::string> annotateSchematic(Schematic& schematic, const
         if (number >= 0 && !renumbered(symbol)) used[letters].insert(number);  // kept: its number is taken
     }
     std::map<std::string, std::string> changed;
+    std::set<std::string> seen;   // old references met already
+    for (const SchSymbol* symbol : symbols) {
+        if (!renumbered(symbol)) seen.insert(symbol->reference);   // the one that keeps the name is the one on the board
+    }
     // The units of one part stay together: those that had one number get one number again, and
     // units not numbered yet fill a part up before the next one is begun.
     std::map<std::string, std::string> together;  // old reference -> new, for parts of several units
@@ -1601,11 +1605,10 @@ std::map<std::string, std::string> annotateSchematic(Schematic& schematic, const
         }
         taken.insert(next);
         const std::string reference = letters + std::to_string(next);
-        if (reference != symbol->reference) {
-            // Two parts with the same old reference cannot both be followed onto the board; the first one is.
-            changed.emplace(symbol->reference, reference);
-            symbol->reference = reference;
-        }
+        // Two parts with the same old reference cannot both be followed onto the board; the first one is, also when
+        // it keeps its number.
+        if (seen.insert(old).second && reference != old) changed.emplace(old, reference);
+        symbol->reference = reference;
         if (several && number >= 0) {
             together[old] = reference;
         } else if (several) {
