@@ -1371,7 +1371,7 @@ void SchematicView::endFloating(bool keep) {
         tidy();
         finishEdit();
     } else {
-        m_session.undo();
+        m_session.takeBack();
         m_selected.clear();
         emit selectionChanged();
         refresh();
@@ -2362,7 +2362,7 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
         m_dragEnds = 15;
         if (m_dragMoved) {
             m_dragMoved = false;
-            if (m_session.undo()) m_session.redoStack.pop_back();  // given up, not a step to redo
+            m_session.takeBack();  // given up, not a step to redo
             m_session.notify();
         }
         update();

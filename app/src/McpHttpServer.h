@@ -1,8 +1,10 @@
 #pragma once
 
 #include <deque>
+#include <functional>
 
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QPointer>
@@ -35,6 +37,7 @@ public:
         int clients = 16;
         int headerMs = 10'000;     // until the headers are there
         int requestMs = 60'000;    // until the whole request is there
+        int busyMs = 20'000;       // for the person at the window to end what they are in the middle of
     };
 
     // Without a key (empty) nothing is served.
@@ -50,6 +53,9 @@ public:
     // Requests with the key before are refused from now on.
     void setKey(const QString& key) { m_key = key.toLatin1(); }
     void setLimits(const Limits& limits);
+    // Says whether somebody is in the middle of an edit by hand (a drag, a track being drawn). Requests wait for
+    // the end of it, and are sent away when it takes too long.
+    void setBusy(std::function<bool()> busy) { m_busy = std::move(busy); }
 
     // A key nobody can guess: 256 bits from the system's source of random numbers, as text.
     static QString newKey();
@@ -64,6 +70,7 @@ private:
     struct Request {
         QPointer<QTcpSocket> socket;
         QByteArray body;
+        QElapsedTimer since;
     };
 
     void accept(QTcpSocket* socket);
@@ -82,4 +89,6 @@ private:
     QHash<QTcpSocket*, Client> m_clients;
     std::deque<Request> m_waiting;   // whole requests, done one after another
     bool m_working = false;
+    std::function<bool()> m_busy;
+    QTimer* m_later;             // looks again whether the window is free
 };

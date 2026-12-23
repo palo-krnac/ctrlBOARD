@@ -408,7 +408,9 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
         pin.hidden = pins->item(row, 3)->checkState() == Qt::Checked;
     }
     session.checkpoint();
+    const std::string old = sheet.symbols[static_cast<std::size_t>(index)].reference;
     sheet.symbols[static_cast<std::size_t>(index)] = changed;
+    if (!power) followReference(session.board, old, changed.reference);   // the part on the board keeps its place
     session.notify();
     return true;
 }
@@ -1000,6 +1002,7 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
         return false;
     }
     session.checkpoint();
+    renameParts(board, {{board.footprints[static_cast<std::size_t>(index)].reference, name}});
     Footprint& changed = board.footprints[static_cast<std::size_t>(index)];
     changed.reference = name;
     changed.value = value->text().trimmed().toStdString();
@@ -1388,7 +1391,7 @@ bool editZone(QWidget* parent, ctrlboard::mcp::Session& session, int index, bool
     cornerPage->addRow(new QLabel(tr("Corners are also dragged on the board, with the pour selected by its edge."), &window.dialog));
 
     if (!window.run()) {
-        if (fresh && session.undo()) session.redoStack.pop_back();   // the pour just made goes again
+        if (fresh) session.takeBack();   // the pour just made goes again
         return false;
     }
     std::vector<Point> outline;

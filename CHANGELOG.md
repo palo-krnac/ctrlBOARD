@@ -4,6 +4,16 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Schéma a doska (docs/AUDIT-2026-12-23-C.md)
+- **Aktualizovať zo schémy (F8)** vymení puzdro súčiastky, ktorej sa v schéme zmenilo; miesto, otočenie a strana ostanú.
+- **Spoje, prekovy a rozliata meď** idú s plôškami, keď sa sieť v schéme premenuje alebo prečísluje. Predtým ostali na starej sieti ako skraty.
+- **Premenovaná súčiastka** (R1 → R7) v schéme si na doske drží svoje miesto, tiež vo variantoch a kótach. Predtým sa pod dosku pridala nová a stará ostala.
+- **Prečíslovanie** už nevyrobí na doske dve súčiastky s rovnakým označením a „nájsť a nahradiť“ dve v schéme.
+- **Údaj zmazaný v schéme** (napríklad číslo dielu) zmizne aj z dosky, takže v kusovníku neostane starý diel. Údaje zadané na doske ostávajú.
+- **Do schémy z dosky** sa už nedostanú poznámky a licencia puzdra z knižnice.
+- **Zrušené ťahanie (Esc)** nechá krok „Znova“ použiteľný.
+- **AI agent** počká, kým dotiahneš spoj alebo zavrieš okno; po 20 sekundách dostane správu, nech to skúsi znova. Predtým mohol zmeniť dosku uprostred ťahania a Esc vrátil jeho krok namiesto tvojho.
+
 ### Opravy po dvoch externých auditoch (docs/AUDIT-2026-12-23-B.md)
 - **AI agent potrebuje kľúč.** Kto má agenta pripojeného k otvorenému programu, musí ho raz pridať znova: Nástroje → AI agent (MCP) ukáže adresu, kľúč a hotový príkaz. Tam sa dá urobiť aj nový kľúč a prístup vypnúť. `ctrlboard-cli mcp` kľúč nepotrebuje.
 - **Gerber:** plôšky so zaoblenými rohmi otočené pod šikmým uhlom mali ostré rohy (meď, maska aj pasta). Kto má takú dosku, nech výrobné súbory vytvorí znova.

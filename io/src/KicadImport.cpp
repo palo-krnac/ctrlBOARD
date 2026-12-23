@@ -1,6 +1,7 @@
 #include "ctrlboard/io/KicadImport.h"
 
 #include "ctrlboard/core/Checked.h"
+#include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/OutlineFont.h"
 #include "IntoBoard.h"
 
@@ -713,7 +714,7 @@ Netlist readKicadNetlist(const std::string& text) {
     return netlist;
 }
 
-SchematicUpdateReport updateSchematicFromBoard(Board& board) {
+SchematicUpdateReport updateSchematicFromBoard(Board& board, const std::map<std::string, Footprint>& library) {
     SchematicUpdateReport report;
     // Every part of the schematic, on whatever sheet; the units of one part share a reference.
     std::map<std::string, std::vector<SchSymbol*>> parts;
@@ -792,8 +793,17 @@ SchematicUpdateReport updateSchematicFromBoard(Board& board) {
         if (first.footprint != footprint.name && !footprint.name.empty()) {
             report.footprints.push_back(footprint.reference + ": footprint " + first.footprint + " -> " + footprint.name);
         }
+        // What the footprint says of itself (its licence, where it comes from) was not said of this part on the board.
+        const auto drawn = library.find(footprint.name);
+        const auto ofLibrary = [&](const std::string& name, const std::string& value) {
+            if (name == "license" || name == "source" || name == "keywords") return true;
+            if (drawn == library.end()) return false;
+            const auto same = drawn->second.fields.find(name);
+            return same != drawn->second.fields.end() && same->second == value;
+        };
         // Fields set or changed on the board; a field the board does not have stays in the schematic.
         for (const auto& [name, value] : footprint.fields) {
+            if (ofLibrary(name, value)) continue;
             const auto had = first.fields.find(name);
             if (had == first.fields.end() ? !value.empty() : had->second != value) {
                 report.fields.push_back(footprint.reference + ": " + name + " -> " + value);
@@ -806,16 +816,121 @@ SchematicUpdateReport updateSchematicFromBoard(Board& board) {
             symbol->value = footprint.value;
             if (!footprint.name.empty()) symbol->footprint = footprint.name;
             for (const auto& [name, value] : footprint.fields) {
-                if (!value.empty() || symbol->fields.count(name)) symbol->fields[name] = value;
+                if (!ofLibrary(name, value) && (!value.empty() || symbol->fields.count(name))) symbol->fields[name] = value;
             }
             symbol->doNotPlace = footprint.doNotPlace;
+        }
+    }
+    for (Footprint& footprint : board.footprints) {
+        const auto found = parts.find(footprint.reference);
+        if (found == parts.end()) continue;
+        footprint.schematicFields.clear();
+        for (const auto& [name, value] : found->second.front()->fields) {
+            if (footprint.fields.count(name)) footprint.schematicFields.insert(name);
         }
     }
     return report;
 }
 
+namespace {
+
+// Tracks, vias and pours follow their pads to the net these have now: with a net renamed in the schematic (or a part
+// numbered anew, by which nets without a name are called) they would otherwise stay on the old one and short the new.
+class CopperFollows {
+public:
+    CopperFollows(const Board& board, const Netlist& netlist) {
+        for (const NetlistComponent& component : netlist.components) m_parts.insert(component.reference);
+        for (const NetlistNet& net : netlist.nets) {
+            for (const auto& pin : net.pins) m_wanted[pin] = net.name;
+        }
+        // Where every net of the board goes: the names its pads have after.
+        bool moved = false;
+        m_nets.resize(board.nets.size());
+        for (const Footprint& footprint : board.footprints) {
+            for (const Pad& pad : footprint.pads) {
+                if (pad.net <= 0) continue;
+                const std::string name = after(board, footprint, pad);
+                if (!name.empty()) m_nets[static_cast<std::size_t>(pad.net)].insert(name);
+                moved = moved || (!name.empty() && name != board.nets[static_cast<std::size_t>(pad.net)].name);
+            }
+        }
+        if (moved && (!board.tracks.empty() || !board.vias.empty())) m_copper = findConnectivity(board);
+        for (std::size_t i = 0; i < m_copper.items.size(); ++i) {
+            const CopperItem& item = m_copper.items[i];
+            if (item.kind != CopperItem::Kind::Pad || item.net <= 0) continue;
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(item.index)];
+            const std::string name = after(board, footprint, footprint.pads[static_cast<std::size_t>(item.padIndex)]);
+            if (!name.empty()) m_groups[m_copper.group[i]].insert(name);
+        }
+        m_moved = moved;
+    }
+
+    // After the pads have their nets. How many tracks and vias went with them.
+    int follow(Board& board) const {
+        if (!m_moved) return 0;
+        int count = 0;
+        // The one net all pads of a net went to, or the net itself when they went to several or to none.
+        std::vector<int> whole(m_nets.size());
+        for (std::size_t net = 0; net < m_nets.size(); ++net) {
+            whole[net] = m_nets[net].size() == 1 ? board.addNet(*m_nets[net].begin()) : static_cast<int>(net);
+        }
+        std::vector<char> done(board.tracks.size() + board.vias.size());
+        for (std::size_t i = 0; i < m_copper.items.size(); ++i) {
+            const CopperItem& item = m_copper.items[i];
+            const bool track = item.kind == CopperItem::Kind::Track;
+            if ((!track && item.kind != CopperItem::Kind::Via) || item.net <= 0) continue;
+            const std::size_t index = static_cast<std::size_t>(item.index), mark = track ? index : board.tracks.size() + index;
+            if (done[mark]) continue;
+            done[mark] = 1;
+            const auto group = m_groups.find(m_copper.group[i]);
+            // Copper that joins pads now on different nets stays: the rule check shows it, and only the user knows which end is wrong.
+            const int to = group == m_groups.end() ? whole[static_cast<std::size_t>(item.net)]
+                           : group->second.size() == 1 ? board.addNet(*group->second.begin()) : item.net;
+            int& net = track ? board.tracks[index].net : board.vias[index].net;
+            if (net == to) continue;
+            net = to;
+            ++count;
+        }
+        for (Zone& zone : board.zones) {
+            if (zone.net > 0 && static_cast<std::size_t>(zone.net) < whole.size()) zone.net = whole[static_cast<std::size_t>(zone.net)];
+        }
+        // What was said of the net by its name goes along when the old name is no more.
+        for (std::size_t net = 1; net < whole.size(); ++net) {
+            const std::size_t to = static_cast<std::size_t>(whole[net]);
+            if (to == net) continue;
+            if (board.nets[to].trackWidth == 0) board.nets[to].trackWidth = board.nets[net].trackWidth;
+            const std::string from = board.nets[net].name, name = board.nets[to].name;
+            const auto rename = [&](std::vector<std::string>& names) {
+                const auto old = std::find(names.begin(), names.end(), from);
+                if (old == names.end()) return;
+                if (std::find(names.begin(), names.end(), name) == names.end()) *old = name;
+                else names.erase(old);
+            };
+            for (NetClass& one : board.rules.classes) rename(one.patterns);
+            for (auto& one : board.lengthGroups) rename(one.nets);
+        }
+        return count;
+    }
+
+private:
+    std::string after(const Board& board, const Footprint& footprint, const Pad& pad) const {
+        if (!m_parts.count(footprint.reference)) return board.nets[static_cast<std::size_t>(pad.net)].name;
+        const auto wanted = m_wanted.find({footprint.reference, pad.name});
+        return wanted == m_wanted.end() ? std::string() : wanted->second;
+    }
+    std::set<std::string> m_parts;
+    std::map<std::pair<std::string, std::string>, std::string> m_wanted;
+    std::vector<std::set<std::string>> m_nets;
+    std::map<int, std::set<std::string>> m_groups;
+    Connectivity m_copper;
+    bool m_moved = false;
+};
+
+}  // namespace
+
 NetlistReport applyNetlist(Board& board, const Netlist& netlist, const std::map<std::string, Footprint>& library) {
     NetlistReport report;
+    const CopperFollows copper(board, netlist);
 
     // New parts are parked in rows below the board (or below the origin).
     Coord left = 0, bottom = 0, right = fromMm(100);
@@ -869,12 +984,39 @@ NetlistReport applyNetlist(Board& board, const Netlist& netlist, const std::map<
             report.added.push_back(component.reference);
         } else {
             report.updated.push_back(component.reference);
+            // Another footprint in the schematic: it takes the place of the one that is there.
+            Footprint& there = board.footprints[static_cast<std::size_t>(index)];
+            if (!component.footprint.empty() && component.footprint != there.name) {
+                if (const auto found = library.find(component.footprint); found == library.end()) {
+                    report.missing.push_back(component.reference + ": footprint " + component.footprint + " is not in the library");
+                } else {
+                    Footprint fresh = found->second;
+                    fresh.reference = there.reference;
+                    fresh.position = there.position;
+                    fresh.rotation = there.rotation;
+                    fresh.side = there.side;
+                    fresh.locked = there.locked;
+                    fresh.group = there.group;
+                    report.replaced.push_back(component.reference + ": " + there.name + " -> " + component.footprint);
+                    there = std::move(fresh);
+                }
+            }
         }
         Footprint& footprint = board.footprints[index];
         footprint.value = component.value;
         footprint.doNotPlace = component.doNotPlace;
+        for (const std::string& key : footprint.schematicFields) {
+            if (component.fields.count(key)) continue;
+            footprint.fields.erase(key);
+            // What the footprint has of its own shows again.
+            const auto drawn = library.find(footprint.name);
+            if (drawn == library.end()) continue;
+            if (const auto own = drawn->second.fields.find(key); own != drawn->second.fields.end()) footprint.fields[key] = own->second;
+        }
+        footprint.schematicFields.clear();
         for (const auto& [key, value] : component.fields) {
             footprint.fields[key] = value;
+            footprint.schematicFields.insert(key);
         }
         // The netlist decides the nets of this part.
         for (Pad& pad : footprint.pads) {
@@ -905,6 +1047,8 @@ NetlistReport applyNetlist(Board& board, const Netlist& netlist, const std::map<
             }
         }
     }
+
+    report.copper = copper.follow(board);
 
     for (const Footprint& footprint : board.footprints) {
         if (!inNetlist.count(footprint.reference)) {

@@ -67,6 +67,8 @@ struct NetlistReport {
     std::vector<std::string> missing;    // "R1: footprint R_0603 is not in the library"
     std::vector<std::string> unknownPins;  // "U1.33": the footprint has no such pad
     std::vector<std::string> notInNetlist;  // parts on the board the netlist does not have
+    std::vector<std::string> replaced;   // "R1: R_0603 -> R_0402": parts that got another footprint, in the same place
+    int copper = 0;                      // tracks and vias that went with their pads to another net
     int nets = 0;
 };
 
@@ -86,12 +88,14 @@ struct SchematicUpdateReport {
     std::vector<std::string> unknown;     // parts of the board the schematic does not have
     int changes() const { return static_cast<int>(values.size() + footprints.size() + references.size() + fields.size()); }
 };
-SchematicUpdateReport updateSchematicFromBoard(core::Board& board);
+// `library` tells what a footprint brought along itself; that is not taken for a change of the part.
+SchematicUpdateReport updateSchematicFromBoard(core::Board& board, const std::map<std::string, core::Footprint>& library = {});
 
 // Brings the board in line with the netlist. New parts are placed from the
 // library in a row below the board, ready to be moved into place. Parts that
 // are on the board keep their position; their value, fields and nets are
-// updated. Nothing is removed.
+// updated, and a part with another footprint in the netlist gets it in the same place. Tracks, vias and pours
+// follow their pads when a net is called otherwise. Nothing is removed.
 NetlistReport applyNetlist(core::Board& board, const Netlist& netlist,
                            const std::map<std::string, core::Footprint>& library);
 

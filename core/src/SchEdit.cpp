@@ -2,6 +2,8 @@
 
 #include "ctrlboard/core/StrokeFont.h"
 
+#include <map>
+#include <set>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -389,7 +391,6 @@ int replaceOn(Schematic& sheet, const std::string& what, const std::string& with
     int changed = 0;
     for (SchSymbol& symbol : sheet.symbols) {
         const bool mark = !symbol.reference.empty() && symbol.reference.front() == '#';
-        if (options.references && !mark) changed += replaceIn(symbol.reference, what, with, options);
         if (mark ? options.netNames : options.values) changed += replaceIn(symbol.value, what, with, options);
         if (options.fields && !mark) {
             // Found by the name of the footprint too, so replaced in it; an empty name would take the footprint away.
@@ -585,8 +586,39 @@ int replaceBoardTexts(Board& board, const std::string& what, const std::string& 
     return changed;
 }
 
-int replaceInSchematic(Schematic& root, const std::string& what, const std::string& with, const SchFindOptions& options) {
-    return what.empty() ? 0 : replaceOn(root, what, with, options);
+int replaceInSchematic(Schematic& root, const std::string& what, const std::string& with, const SchFindOptions& options,
+                       std::map<std::string, std::string>* renamed) {
+    if (what.empty()) return 0;
+    int changed = 0;
+    if (options.references) {
+        // All sheets at once: the units of a part stay one part, and two parts never become one.
+        std::vector<SchSymbol*> parts;
+        std::vector<Schematic*> open{&root};
+        while (!open.empty()) {
+            Schematic& sheet = *open.back();
+            open.pop_back();
+            for (SchSymbol& symbol : sheet.symbols) {
+                if (!symbol.reference.empty() && symbol.reference.front() != '#') parts.push_back(&symbol);
+            }
+            for (Schematic& child : sheet.children) open.push_back(&child);
+        }
+        std::set<std::string> used;
+        for (const SchSymbol* part : parts) used.insert(part->reference);
+        std::map<std::string, std::string> names;
+        for (const std::string& reference : std::set<std::string>(used)) {
+            std::string name = reference;
+            if (!replaceIn(name, what, with, options) || name.empty() || name.front() == '#' || !used.insert(name).second) continue;
+            names[reference] = name;
+        }
+        for (SchSymbol* part : parts) {
+            if (const auto found = names.find(part->reference); found != names.end()) {
+                part->reference = found->second;
+                ++changed;
+            }
+        }
+        if (renamed) *renamed = names;
+    }
+    return changed + replaceOn(root, what, with, options);
 }
 
 }  // namespace ctrlboard::core

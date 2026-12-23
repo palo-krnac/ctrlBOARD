@@ -273,6 +273,7 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
     if (footprint.maskExpansion) result["mask_expansion"] = *footprint.maskExpansion;
     if (footprint.pasteShrink) result["paste_shrink"] = *footprint.pasteShrink;
     if (!footprint.fields.empty()) result["fields"] = footprint.fields;
+    if (!footprint.schematicFields.empty()) result["schematic_fields"] = footprint.schematicFields;
     if (table && footprint.model) result["model"] = table->nameOf(footprint.model);
     else if (!footprint.modelName.empty()) result["model"] = footprint.modelName;  // read from a model file when needed
     else if (footprint.model) result["model"] = footprint.model->source;
@@ -299,6 +300,7 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
     if (j.contains("mask_expansion")) footprint.maskExpansion = j["mask_expansion"].get<Coord>();
     if (j.contains("paste_shrink")) footprint.pasteShrink = j["paste_shrink"].get<Coord>();
     if (j.contains("fields")) footprint.fields = j["fields"].get<std::map<std::string, std::string>>();
+    if (j.contains("schematic_fields")) footprint.schematicFields = j["schematic_fields"].get<std::set<std::string>>();
     if (j.contains("model")) {
         footprint.modelName = j["model"].get<std::string>();
         if (table) {
