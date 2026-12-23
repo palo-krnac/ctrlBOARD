@@ -4,6 +4,24 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Opravy po dvoch externých auditoch (docs/AUDIT-2026-12-23-B.md)
+- **AI agent potrebuje kľúč.** Kto má agenta pripojeného k otvorenému programu, musí ho raz pridať znova: Nástroje → AI agent (MCP) ukáže adresu, kľúč a hotový príkaz. Tam sa dá urobiť aj nový kľúč a prístup vypnúť. `ctrlboard-cli mcp` kľúč nepotrebuje.
+- **Gerber:** plôšky so zaoblenými rohmi otočené pod šikmým uhlom mali ostré rohy (meď, maska aj pasta). Kto má takú dosku, nech výrobné súbory vytvorí znova.
+- **Autorouter** drží odstup od dier, výrezov a zakázaných plôch aj na krátkom spoji od plôšky a po vyrovnaní spojov neostane rozliata meď pri spoji. Pri záverečnom vylepšovaní hľadá cestu s najmenej zalomeniami.
+- **MCP:** argumenty sa overia podľa schémy nástroja, dĺžky nad 100 m sa odmietnu, chybné správy dostanú správnu odpoveď. Server má limity na veľkosť, čas a počet spojení.
+- **Import** KiCadu, EAGLE, Altia a Specctra zmení dosku, až keď je celý súbor prečítaný a overený. Poškodené čísla, zle spárované značky a príliš veľké súbory odmietne s vysvetlením.
+- **3D modely:** poškodený súbor modelov sa odmietne, trojuholníky bez plochy sa vynechajú.
+
+### Audit celého programu (docs/AUDIT-2026-12-23.md)
+- **Čísla v súboroch na Linuxe a macOS:** pod slovenským, českým či nemeckým systémom program čítal „0.25“ ako 0. Windows sa to netýkalo.
+- **Neočakávaná chyba neukončí program:** ukáže sa okno a pracuje sa ďalej. Predtým napríklad export cez MCP do priečinka, kam sa nedá písať, zavrel celý program aj s neuloženou doskou. Keby program predsa len skončil, najprv uloží kópiu dosky a ponúkne ju pri ďalšom štarte.
+- **Poškodené súbory** KiCadu, Altia, EAGLE, STEP, VRML, Gerber, Specctra aj vlastné sa odmietnu s vysvetlením, program pri nich nespadne ani nezamrzne.
+- **MCP:** správy čítačky STEP už nekazia odpovede servera; stránka z internetu sa nevydá za tento počítač; ceny s vlastným kurzom meny sa počítajú správne; nezmyselné čísla sa odmietnu.
+- **Simulácia:** príkazy ukryté v cudzom projekte sa do ngspice nedostanú.
+- **Import KiCadu:** chýbajúci list ostane prázdny a zvyšok projektu sa načíta.
+- **Príkazový riadok:** `import-project` berie aj projekty Altia a EAGLE.
+- **Licencie** programu a všetkého, čo je v ňom, sú v každom balíku (priečinok `licenses`).
+
 ### Oblé vlnky na dorovnanie dĺžky
 - Vlnky sú z oblúkov: na vrchu sa otočia polkruhom, a keď treba pridať len málo, je z nich mierna vlna. Predtým mali zrezané rohy a zaoblenie bolo z krátkych rovných úsekov.
 - Platí to pre jeden spoj, diferenciálny pár (oba spoje idú okolo spoločných stredov), zväzok (M), zrovnanie skupiny sietí aj MCP, kde bolo predtým predvolené 45° alebo pravý uhol.

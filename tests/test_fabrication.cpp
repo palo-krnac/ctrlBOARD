@@ -1,3 +1,6 @@
+#include <cctype>
+#include <random>
+#include <cmath>
 #include <algorithm>
 #include <array>
 #include <filesystem>
@@ -10,6 +13,7 @@
 
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/core/BasicLibrary.h"
+#include "ctrlboard/core/Copper.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/Ipc2581.h"
 #include "ctrlboard/io/Odb.h"
@@ -1448,4 +1452,261 @@ TEST_CASE("Block apertures, repeated parts and turned, mirrored and grown apertu
     // A repeat that would fill the memory is refused, a stray end of a block counted.
     CHECK(io::readGerber(head + "%SRX1000000Y1000000I1J1*%\nD10*\nX0Y0D03*\n%SR*%\nM02*\n").notUnderstood == 1);
     CHECK(io::readGerber(head + "%AB*%\nM02*\n").notUnderstood == 1);
+}
+
+namespace {
+
+// A Gerber reader of its own, written for this test after the standard and sharing nothing with the program: it knows
+// round, rectangular and oblong apertures, lines, arcs, flashes and regions, and answers one thing only - how far a
+// place is from the copper.
+class GerberReference {
+public:
+    explicit GerberReference(const std::string& text) {
+        std::string word;
+        bool extended = false;
+        for (const char c : text) {
+            if (c == '\n' || c == '\r') continue;
+            if (c == '%') {
+                extended = !extended;
+            } else if (c == '*') {
+                extended ? parameter(word) : command(word);
+                word.clear();
+            } else {
+                word += c;
+            }
+        }
+        REQUIRE(m_ended);
+        REQUIRE_FALSE(m_inRegion);
+    }
+    // Millimetres to the copper; 0 on it.
+    double gap(double x, double y) const {
+        double best = 1e300;
+        for (const Line& line : m_lines) best = std::min(best, std::max(0.0, toLine(x, y, line) - line.r));
+        for (const Box& box : m_boxes) best = std::min(best, std::hypot(std::max(0.0, std::abs(x - box.x) - box.w / 2), std::max(0.0, std::abs(y - box.y) - box.h / 2)));
+        for (const Region& region : m_regions) {
+            int turns = 0;
+            double edge = 1e300;
+            for (std::size_t i = 0; i + 1 < region.size(); ++i) {
+                const auto [ax, ay] = region[i];
+                const auto [bx, by] = region[i + 1];
+                const double side = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+                if (ay <= y && by > y && side > 0) ++turns;
+                if (ay > y && by <= y && side < 0) --turns;
+                edge = std::min(edge, toLine(x, y, {ax, ay, bx, by, 0}));
+            }
+            best = std::min(best, turns != 0 ? 0 : edge);
+        }
+        return best;
+    }
+    std::size_t things() const { return m_lines.size() + m_boxes.size() + m_regions.size(); }
+    std::size_t regions() const { return m_regions.size(); }
+    std::size_t arcs() const { return m_arcs; }
+
+private:
+    struct Line {
+        double ax, ay, bx, by, r;
+    };
+    struct Box {
+        double x, y, w, h;
+    };
+    using Region = std::vector<std::pair<double, double>>;
+    struct Aperture {
+        char kind = 0;
+        double a = 0, b = 0;
+    };
+    static double toLine(double x, double y, const Line& l) {
+        const double dx = l.bx - l.ax, dy = l.by - l.ay, whole = dx * dx + dy * dy;
+        const double t = whole > 0 ? std::min(1.0, std::max(0.0, ((x - l.ax) * dx + (y - l.ay) * dy) / whole)) : 0;
+        return std::hypot(x - l.ax - t * dx, y - l.ay - t * dy);
+    }
+    void parameter(const std::string& p) {
+        if (p.rfind("FSLA", 0) == 0) {
+            REQUIRE(p == "FSLAX46Y46");
+        } else if (p.rfind("MO", 0) == 0) {
+            REQUIRE(p == "MOMM");
+        } else if (p.rfind("LP", 0) == 0) {
+            REQUIRE(p == "LPD");
+        } else if (p.rfind("ADD", 0) == 0) {
+            std::size_t at = 3;
+            int code = 0;
+            while (std::isdigit(static_cast<unsigned char>(p[at]))) code = code * 10 + (p[at++] - '0');
+            Aperture made;
+            made.kind = p[at];
+            REQUIRE((made.kind == 'C' || made.kind == 'R' || made.kind == 'O'));
+            REQUIRE(p[at + 1] == ',');
+            const std::string sizes = p.substr(at + 2);
+            made.a = std::stod(sizes);
+            made.b = made.kind == 'C' ? made.a : std::stod(sizes.substr(sizes.find('X') + 1));
+            m_apertures[code] = made;
+        } else {
+            REQUIRE(p[0] == 'T');   // attributes
+        }
+    }
+    void command(std::string c) {
+        if (c.rfind("G04", 0) == 0) return;
+        if (c == "M02") {
+            m_ended = true;
+            return;
+        }
+        while (!c.empty() && c[0] == 'G') {
+            const std::string code = c.substr(0, 3);
+            c = c.substr(3);
+            if (code == "G01") m_mode = 1;
+            else if (code == "G02") m_mode = 2;
+            else if (code == "G03") m_mode = 3;
+            else if (code == "G36") m_inRegion = true;
+            else if (code == "G37") m_inRegion = false;
+            else REQUIRE(code == "G75");
+        }
+        if (c.empty()) return;
+        double x = m_x, y = m_y, i = 0, j = 0;
+        int d = 0;
+        for (std::size_t at = 0; at < c.size();) {
+            const char letter = c[at++];
+            std::size_t used = 0;
+            const long long value = std::stoll(c.substr(at), &used);
+            at += used;
+            if (letter == 'X') x = value / 1e6;
+            else if (letter == 'Y') y = value / 1e6;
+            else if (letter == 'I') i = value / 1e6;
+            else if (letter == 'J') j = value / 1e6;
+            else if (letter == 'D') d = static_cast<int>(value);
+            else FAIL("letter " << letter);
+        }
+        if (d >= 10) {
+            REQUIRE(m_apertures.count(d));
+            m_tool = m_apertures[d];
+            return;
+        }
+        if (d == 2) {
+            if (m_inRegion) m_regions.push_back({{x, y}});
+        } else if (d == 1) {
+            std::vector<std::pair<double, double>> way{{m_x, m_y}};
+            if (m_mode != 1) {
+                ++m_arcs;
+                const double cx = m_x + i, cy = m_y + j, r = std::hypot(i, j), pi = std::acos(-1.0);
+                const double from = std::atan2(m_y - cy, m_x - cx);
+                double sweep = std::atan2(y - cy, x - cx) - from;
+                if (m_mode == 3 && sweep <= 1e-12) sweep += 2 * pi;
+                if (m_mode == 2 && sweep >= -1e-12) sweep -= 2 * pi;
+                for (int k = 1; k < 200; ++k) way.emplace_back(cx + r * std::cos(from + sweep * k / 200), cy + r * std::sin(from + sweep * k / 200));
+            }
+            way.emplace_back(x, y);
+            if (m_inRegion) {
+                REQUIRE_FALSE(m_regions.empty());
+                m_regions.back().insert(m_regions.back().end(), way.begin() + 1, way.end());
+            } else {
+                REQUIRE(m_tool.kind == 'C');
+                for (std::size_t k = 0; k + 1 < way.size(); ++k) m_lines.push_back({way[k].first, way[k].second, way[k + 1].first, way[k + 1].second, m_tool.a / 2});
+            }
+        } else {
+            REQUIRE(d == 3);
+            if (m_tool.kind == 'C') m_lines.push_back({x, y, x, y, m_tool.a / 2});
+            if (m_tool.kind == 'R') m_boxes.push_back({x, y, m_tool.a, m_tool.b});
+            if (m_tool.kind == 'O') {
+                const double r = std::min(m_tool.a, m_tool.b) / 2, dx = m_tool.a / 2 - r, dy = m_tool.b / 2 - r;
+                m_lines.push_back({x - dx, y - dy, x + dx, y + dy, r});
+            }
+        }
+        m_x = x, m_y = y;
+    }
+
+    std::map<int, Aperture> m_apertures;
+    Aperture m_tool;
+    std::vector<Line> m_lines;
+    std::vector<Box> m_boxes;
+    std::vector<Region> m_regions;
+    double m_x = 0, m_y = 0;
+    int m_mode = 1;
+    std::size_t m_arcs = 0;
+    bool m_inRegion = false, m_ended = false;
+};
+
+}  // namespace
+
+TEST_CASE("The copper in the Gerber files is the copper of the board, read by another reader") {
+    std::mt19937 random(20261223);
+    const auto between = [&](double low, double high) { return low + (high - low) * static_cast<double>(random() % 10000) / 10000; };
+    std::size_t arcs = 0, regions = 0, onCopper = 0;
+    for (int round = 0; round < 12; ++round) {
+        Board board;
+        board.name = "ref";
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        board.copperLayers = round % 3 == 0 ? 4 : 2;
+        const auto place = [&] { return Point{fromMm(between(1, 29)), fromMm(between(1, 19))}; };
+        for (int n = 0; n < 4; ++n) board.addNet("N" + std::to_string(n));
+        for (int k = 0; k < 25; ++k) {
+            Footprint part;
+            part.reference = "U" + std::to_string(k);
+            part.position = place();
+            part.rotation = std::array{0.0, 90.0, 180.0, 30.0, 45.0, 213.7}[random() % 6];
+            part.side = random() % 2 ? Side::Front : Side::Back;
+            Pad pad;
+            pad.name = "1";
+            pad.shape = std::array{PadShape::Circle, PadShape::Rect, PadShape::Oval, PadShape::RoundRect, PadShape::Polygon}[random() % 5];
+            pad.offset = {fromMm(between(-1, 1)), fromMm(between(-1, 1))};
+            pad.width = fromMm(between(0.3, 2.5));
+            pad.height = pad.shape == PadShape::Circle ? pad.width : fromMm(between(0.3, 2.5));
+            pad.rotation = std::array{0.0, 90.0, 60.0}[random() % 3];
+            pad.cornerRatio = between(0, 0.5);
+            pad.net = 1 + static_cast<int>(random() % 4);
+            if (pad.shape == PadShape::Polygon) {
+                const Coord w = pad.width / 2, h = pad.height / 2;
+                pad.outline = {{-w, -h}, {w, -h}, {w / 3, 0}, {w, h}, {-w, h}};
+            }
+            if (random() % 3 == 0) pad.type = PadType::ThroughHole, pad.drill = std::min(pad.width, pad.height) / 2;
+            part.pads.push_back(pad);
+            board.footprints.push_back(part);
+        }
+        for (int k = 0; k < 20; ++k) {
+            Track track{1 + static_cast<int>(random() % 4), static_cast<int>(random() % static_cast<unsigned>(board.copperLayers)), place(), place(), fromMm(between(0.1, 1))};
+            if (k % 3 == 0) track.bow = toCoord(trackLength(track) * between(-0.7, 0.7));
+            board.tracks.push_back(track);
+        }
+        for (int k = 0; k < 8; ++k) {
+            Via via;
+            via.net = 1 + static_cast<int>(random() % 4);
+            via.position = place();
+            via.diameter = fromMm(between(0.4, 1));
+            via.drill = via.diameter / 2;
+            if (board.copperLayers == 4 && k % 2) via.from = 1, via.to = 2;
+            board.vias.push_back(via);
+        }
+        Zone zone;
+        zone.net = 1;
+        zone.layer = round % 2;
+        zone.outline = {{fromMm(2), fromMm(2)}, {fromMm(28), fromMm(3)}, {fromMm(20), fromMm(10)}, {fromMm(27), fromMm(18)}, {fromMm(3), fromMm(17)}};
+        zone.hatched = round % 4 == 1;
+        zone.padConnection = round % 3 == 1 ? Zone::PadConnection::Thermal : Zone::PadConnection::Solid;
+        board.zones.push_back(zone);
+        fillZones(board);
+
+        const std::map<std::string, std::string> files = io::fabricationFiles(board, "ref");
+        const std::vector<CopperItem> copper = collectCopper(board);
+        for (int layer = 0; layer < board.copperLayers; ++layer) {
+            std::string name = board.layerName(layer);
+            std::replace(name.begin(), name.end(), '.', '_');
+            INFO("round " << round << " " << name);
+            REQUIRE(files.count("ref-" + name + ".gbr"));
+            const GerberReference reference(files.at("ref-" + name + ".gbr"));
+            arcs += reference.arcs(), regions += reference.regions();
+            for (int k = 0; k < 1500; ++k) {
+                const Point at{fromMm(between(0, 30)), fromMm(between(0, 20))};
+                double ours = 1e300;
+                for (const CopperItem& item : copper) {
+                    if (item.onLayer(layer)) ours = std::min(ours, distance(toVec(at), item.shape) / 1e6);
+                }
+                const double theirs = reference.gap(toMm(at.x), toMm(at.y));
+                CAPTURE(toMm(at.x), toMm(at.y), ours, theirs);
+                // Arcs are made of short straight pieces in either. The program takes a round corner of a turned pad for
+                // up to a hundredth of its radius larger than it is, never smaller: the check errs to the safe side.
+                REQUIRE(theirs - ours < 0.013);
+                REQUIRE(ours - theirs < 0.004);
+                onCopper += ours == 0;
+            }
+        }
+    }
+    CHECK(regions > 20);
+    CHECK(onCopper > 5000);
+    CHECK(arcs > 10);
 }

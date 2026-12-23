@@ -95,8 +95,8 @@ public:
             // A stadium is a stroke with a round aperture, exact at any angle.
             const double half = static_cast<double>(std::max(w, h) - std::min(w, h)) / 2;
             const double direction = radians + (w >= h ? 0.0 : 3.14159265358979323846 / 2);
-            const Point d = {static_cast<Coord>(std::llround(std::cos(direction) * half)),
-                             static_cast<Coord>(std::llround(std::sin(direction) * half))};
+            const Point d = {toCoord(std::cos(direction) * half),
+                             toCoord(std::sin(direction) * half)};
             line({centre.x - d.x, centre.y - d.y}, {centre.x + d.x, centre.y + d.y}, std::min(w, h));
             return;
         }
@@ -104,7 +104,7 @@ public:
         const bool level = std::abs(quarter) < 1e-6, upright = std::abs(quarter - 90.0) < 1e-6;
         // Round corners: the radius of the pad itself, grown with the pad.
         const Coord corner = pad.shape == PadShape::RoundRect
-                                 ? static_cast<Coord>(std::llround(std::clamp(pad.cornerRatio, 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height)))) + grow
+                                 ? toCoord(std::clamp(pad.cornerRatio, 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height))) + grow
                                  : 0;
         if ((level || upright) && corner > 0 && 2 * corner < std::min(w, h)) {
             // Two rectangles that cross and a circle in each corner.
@@ -125,14 +125,23 @@ public:
         } else if (upright) {
             rect(centre, h, w);
         } else {
-            std::vector<Point> corners;
-            for (const auto& [sx, sy] : {std::pair{-1, -1}, std::pair{1, -1}, std::pair{1, 1}, std::pair{-1, 1}}) {
-                const double x = sx * static_cast<double>(w) / 2;
-                const double y = sy * static_cast<double>(h) / 2;
-                corners.push_back({centre.x + static_cast<Coord>(std::llround(x * std::cos(radians) - y * std::sin(radians))),
-                                   centre.y + static_cast<Coord>(std::llround(x * std::sin(radians) + y * std::cos(radians)))});
+            const auto turned = [&](double x, double y) {
+                return Point{centre.x + toCoord(x * std::cos(radians) - y * std::sin(radians)), centre.y + toCoord(x * std::sin(radians) + y * std::cos(radians))};
+            };
+            const auto box = [&](double across, double along) {
+                region({turned(-across / 2, -along / 2), turned(across / 2, -along / 2), turned(across / 2, along / 2), turned(-across / 2, along / 2)});
+            };
+            const double wide = static_cast<double>(w), high = static_cast<double>(h), radius = std::min(static_cast<double>(corner), std::min(wide, high) / 2);
+            if (radius <= 0) {
+                box(wide, high);
+                return;
             }
-            region(corners);
+            // The same as straight: two rectangles that cross, those that are left of them, and a circle in each corner.
+            if (high - 2 * radius > 1) box(wide, high - 2 * radius);
+            if (wide - 2 * radius > 1) box(wide - 2 * radius, high);
+            for (const auto& [sx, sy] : {std::pair{-1, -1}, std::pair{1, -1}, std::pair{1, 1}, std::pair{-1, 1}}) {
+                circle(turned(sx * (wide / 2 - radius), sy * (high / 2 - radius)), 2 * toCoord(radius));
+            }
         }
     }
 
@@ -248,7 +257,7 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
             TrackArc arc;
             if (trackArc(track, arc)) {
                 // One circular stroke (G02/G03) around its centre.
-                gerber.arc(track.a, track.b, {static_cast<Coord>(std::llround(arc.centreX)), static_cast<Coord>(std::llround(arc.centreY))}, arc.sweep < 0, track.width);
+                gerber.arc(track.a, track.b, {toCoord(arc.centreX), toCoord(arc.centreY)}, arc.sweep < 0, track.width);
             } else {
                 gerber.line(track.a, track.b, track.width);
             }
@@ -350,8 +359,8 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
                     Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
                     for (int i = 1; i <= 32; ++i) {
                         const double a = 2 * 3.14159265358979323846 * i / 32;
-                        const Point next = {placed.points[0].x + static_cast<Coord>(std::llround(g.radius * std::cos(a))),
-                                            placed.points[0].y + static_cast<Coord>(std::llround(g.radius * std::sin(a)))};
+                        const Point next = {placed.points[0].x + toCoord(g.radius * std::cos(a)),
+                                            placed.points[0].y + toCoord(g.radius * std::sin(a))};
                         silk.line(previous, next, width);
                         previous = next;
                     }

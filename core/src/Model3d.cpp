@@ -1,4 +1,5 @@
 #include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/Copper.h"
 
 #include <algorithm>
@@ -202,6 +203,22 @@ void smoothNormals(Mesh3& mesh) {
 std::shared_ptr<const Mesh3> finishMesh(Mesh3 mesh) {
     mesh.vertices.resize(mesh.vertices.size() / 9 * 9);
     mesh.colours.resize(mesh.triangles(), 0x8d99a8);
+    // Triangles with two corners in one place, or with a corner that is no place at all, have no surface to
+    // show, to collide or to give a direction to: they are left out.
+    constexpr float most = static_cast<float>(kFurthest / kNmPerMm);
+    std::size_t kept = 0;
+    for (std::size_t t = 0; t < mesh.triangles(); ++t) {
+        const float* v = mesh.vertices.data() + 9 * t;
+        const auto same = [&](int a, int b) { return v[3 * a] == v[3 * b] && v[3 * a + 1] == v[3 * b + 1] && v[3 * a + 2] == v[3 * b + 2]; };
+        if (!std::all_of(v, v + 9, [&](float c) { return c >= -most && c <= most; }) || same(0, 1) || same(1, 2) || same(2, 0)) continue;
+        if (kept != t) {
+            std::copy(v, v + 9, mesh.vertices.begin() + static_cast<std::ptrdiff_t>(9 * kept));
+            mesh.colours[kept] = mesh.colours[t];
+        }
+        ++kept;
+    }
+    mesh.vertices.resize(9 * kept);
+    mesh.colours.resize(kept);
     smoothNormals(mesh);
     for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
         const int axis = static_cast<int>(i % 3);

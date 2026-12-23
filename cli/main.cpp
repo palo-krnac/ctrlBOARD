@@ -6,6 +6,7 @@
 //   ctrlboard-cli --version  print the version
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -21,6 +22,7 @@
 #include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/ModelFile.h"
+#include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/mcp/Session.h"
 
@@ -41,14 +43,28 @@ void printUsage(std::ostream& out) {
         << "                            --only-used-footprints    leave out footprints no symbol uses\n"
         << "                            --models <folder>         STEP files of the 3D models the footprints name; may be given more than once\n"
         << "                            --prefer-altium           an Altium part replaces a KiCad part of the same name\n"
-        << "  ctrlboard-cli import-kicad <project.kicad_pro | .pro | .kicad_sch | .sch | .kicad_pcb> -o <board.ctrlboard>\n"
-        << "                            Bring a whole KiCad project over: its schematic with all sheets and its board.\n"
+        << "  ctrlboard-cli import-project <project> -o <board.ctrlboard>\n"
+        << "                            Bring a whole project over, its schematic with all sheets and its board: KiCad\n"
+        << "                            (.kicad_pro .pro .kicad_sch .sch .kicad_pcb), Altium Designer (.PrjPcb .PcbDoc\n"
+        << "                            .SchDoc) or EAGLE (.brd .sch). import-kicad is the same.\n"
         << "  ctrlboard-cli footprint-graphics <folder or file>... --into <library.ctrllib>\n"
         << "                            Give the footprints of a library their silkscreen, fabrication outline,\n"
         << "                            courtyard and texts from KiCad footprints of the same name.\n"
         << "  ctrlboard-cli basic-models <folder> -o <file.ctrllib>   the basic library with 3D models from KiCad's STEP files\n"
         << "  ctrlboard-cli basic-models --names                      the model files that command looks for\n"
         << "  ctrlboard-cli --version  Print the version\n";
+}
+
+// The board and schematic of a project of KiCad, Altium Designer or EAGLE, told apart by the file.
+ctrlboard::core::Board importProject(const std::string& path, ctrlboard::io::KicadProjectReport* report) {
+    std::string ending = std::filesystem::path(path).extension().string();
+    std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (ending == ".prjpcb" || ending == ".schdoc" || ending == ".pcbdoc") return ctrlboard::io::importAltiumProject(path, report);
+    // KiCad 5 and EAGLE both call a schematic .sch.
+    if (ending == ".brd" || (ending == ".sch" && ctrlboard::io::readTextFile(path).substr(0, 200).find("EESchema") == std::string::npos)) {
+        return ctrlboard::io::importEagleProject(path, report);
+    }
+    return ctrlboard::io::importKicadProject(path, report);
 }
 
 // Converts every KiCad footprint and symbol under the given paths into one library file.
@@ -534,7 +550,7 @@ int main(int argc, char* argv[]) {
         }
         return basicModels(folder, output, names);
     }
-    if (command == "import-kicad") {
+    if (command == "import-kicad" || command == "import-project") {
         std::string input, output;
         for (int i = 2; i < argc; ++i) {
             const std::string_view argument = argv[i];
@@ -545,12 +561,12 @@ int main(int argc, char* argv[]) {
             }
         }
         if (input.empty() || output.empty()) {
-            std::cerr << "import-kicad needs a KiCad project and -o <board.ctrlboard>\n";
+            std::cerr << "import-project needs a project and -o <board.ctrlboard>\n";
             return 2;
         }
         try {
             ctrlboard::io::KicadProjectReport report;
-            ctrlboard::core::Board board = ctrlboard::io::importKicadProject(input, &report);
+            ctrlboard::core::Board board = importProject(input, &report);
             // The STEP files the footprints name, from the project's folder and KiCad's model folders.
             std::vector<std::string> folders{std::filesystem::path(input).parent_path().string()};
             for (const std::string& folder : ctrlboard::step::kicadModelFolders()) folders.push_back(folder);

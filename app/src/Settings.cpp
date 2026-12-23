@@ -1,5 +1,7 @@
 #include "Settings.h"
 
+#include "McpHttpServer.h"
+
 #include <algorithm>
 
 #include <QCoreApplication>
@@ -96,6 +98,17 @@ QString Settings::libraryFolderEntry(const QString& path) {
     const QString relative = QDir(QCoreApplication::applicationDirPath()).relativeFilePath(clean);
     // Inside the folder of the program: kept relative, so it moves with the program.
     return QDir::isAbsolutePath(clean) && !relative.startsWith(QStringLiteral("..")) && !QDir::isAbsolutePath(relative) ? relative : clean;
+}
+
+QString Settings::agentKey() {
+    const QString kept = QSettings().value(QStringLiteral("mcp/key")).toString();
+    return kept.size() >= 32 ? kept : newAgentKey();
+}
+
+QString Settings::newAgentKey() {
+    const QString key = McpHttpServer::newKey();
+    QSettings().setValue(QStringLiteral("mcp/key"), key);
+    return key;
 }
 
 QByteArray Settings::toJson() const {

@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/Mechanical.h"
 
 namespace ctrlboard::step {
@@ -52,7 +53,7 @@ std::shared_ptr<const core::Mesh3> readVrml(const std::string& text) {
     std::map<std::string, std::uint32_t> materials;             // DEF name -> colour
     std::map<std::string, std::vector<double>> coordinates;     // DEF name -> points
     std::size_t at = 0;
-    const auto number = [&](std::size_t i) { return i < words.size() ? std::strtod(std::string(words[i]).c_str(), nullptr) : 0.0; };
+    const auto number = [&](std::size_t i) { return i < words.size() ? core::checkedNumber(std::string(words[i])) : 0.0; };
     const auto isNumber = [&](std::size_t i) { return i < words.size() && !words[i].empty() && (std::isdigit(static_cast<unsigned char>(words[i][0])) || words[i][0] == '-' || words[i][0] == '+' || words[i][0] == '.'); };
     struct Shape {
         std::vector<double> points;
@@ -60,7 +61,15 @@ std::shared_ptr<const core::Mesh3> readVrml(const std::string& text) {
         std::uint32_t colour = 0x9aa0a6;
     };
     // Reads up to the brace that closes what is open now; nodes inside are read in their turn.
+    int depth = 0;
     const std::function<void(const Frame&, Shape*)> read = [&](const Frame& frame, Shape* shape) {
+        struct Deeper {
+            int& depth;
+            explicit Deeper(int& d) : depth(d) {
+                if (++depth > 200) throw std::runtime_error("The VRML file is damaged: its nodes are nested too deep");
+            }
+            ~Deeper() { --depth; }
+        } const deeper(depth);
         Frame here = frame;
         std::string named;   // the name DEF gave the next node
         while (at < words.size()) {

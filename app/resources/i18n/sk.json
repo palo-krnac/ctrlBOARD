@@ -1946,5 +1946,18 @@
  "Beside what is near the mouse": "Popri tom, čo je blízko myši",
  "Made equally long where they end": "Na konci sa vyrovnajú dĺžky",
  "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ prepne, ktorý úsek ide prvý, V položí prekov pod myšou, F spoj dokončí, W ho rozšíri, H ho vedie popri inom, Ctrl uvoľní mriežku. S podržaným tlačidlom sa cesta kreslí voľnou rukou.",
- "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ mení rohy vĺn: zaoblené, zrezané pod 45°, pravé."
+ "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ mení rohy vĺn: zaoblené, zrezané pod 45°, pravé.",
+ "Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program.": "Vytvorené s Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json a stb_truetype. Ich licencie sú v priečinku „licenses“ programu.",
+ "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "Toto sa nepodarilo: %1\n\nProgram beží ďalej. Pre istotu ulož dosku pod iným názvom.",
+ "AI Agent (MCP)": "AI agent (MCP)",
+ "AI Agent (MCP)...": "AI agent (MCP)...",
+ "Let AI agents in": "Pustiť AI agentov",
+ "An AI agent connected here works on the board that is open. Only an agent with the key is let in; give the key to no one you would not let draw on your board.": "AI agent pripojený tu pracuje na doske, ktorá je otvorená. Pustí sa len agent s kľúčom; nedávaj kľúč nikomu, koho by si nenechal kresliť do svojej dosky.",
+ "New Key": "Nový kľúč",
+ "Agents that have the old key are let in no more": "Agenti so starým kľúčom sa už nedostanú dnu",
+ "Key": "Kľúč",
+ "For Claude Code, once in a terminal:": "Pre Claude Code, raz v termináli:",
+ "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Iné programy ho posielajú s každou požiadavkou v hlavičke Authorization: Bearer a kľúč.",
+ "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Adresa pre AI agentov. Pracujú na doske otvorenej tu. Kliknutím ukáže kľúč, ktorý potrebujú.",
+ "MCP: off": "MCP: vypnuté"
 }

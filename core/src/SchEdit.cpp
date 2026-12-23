@@ -11,7 +11,7 @@ namespace ctrlboard::core {
 namespace {
 
 bool on(Point p, Point a, Point b) {
-    const Coord cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    const double cross = crossOf(a, b, p);
     return cross == 0 && p.x >= std::min(a.x, b.x) && p.x <= std::max(a.x, b.x) && p.y >= std::min(a.y, b.y) && p.y <= std::max(a.y, b.y);
 }
 

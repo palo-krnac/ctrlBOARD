@@ -9,9 +9,11 @@
 #include <set>
 #include <stdexcept>
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/SchEdit.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "IntoBoard.h"
 
 namespace ctrlboard::io {
 
@@ -34,11 +36,7 @@ struct Element {
         return found == attributes.end() ? empty : found->second;
     }
     double number(const std::string& key, double otherwise = 0) const {
-        const std::string& value = attr(key);
-        if (value.empty()) return otherwise;
-        char* end = nullptr;
-        const double read = std::strtod(value.c_str(), &end);
-        return end == value.c_str() ? otherwise : read;
+        return checkedWholeNumber(attr(key), otherwise);
     }
     const Element* child(const std::string& childName) const {
         for (const Element& element : children) {
@@ -63,6 +61,8 @@ public:
     explicit XmlReader(const std::string& text) : m_text(text) {}
 
     Element read() {
+        checkFileSize(m_text.size(), ImportLimits::xmlBytes, "The EAGLE file");
+        std::size_t elements = 0, attributes = 0;
         Element root;
         root.name = "#document";
         std::vector<Element*> open{&root};
@@ -91,8 +91,14 @@ public:
                 }
                 ++m_at;
             } else if (m_text.compare(m_at, 2, "</") == 0) {
+                m_at += 2;
+                const std::string closing = name();
                 skipPast(">");
-                if (open.size() > 1) open.pop_back();
+                // Closed in another order than opened, the elements would lie in each other otherwise than they were written.
+                if (open.size() < 2 || open.back()->name != closing) {
+                    damaged(open.size() < 2 ? "</" + closing + "> closes nothing" : "<" + open.back()->name + "> is closed by </" + closing + ">");
+                }
+                open.pop_back();
             } else {
                 ++m_at;
                 Element element;
@@ -130,15 +136,21 @@ public:
                         continue;
                     }
                     element.attributes[key] = value;
+                    if (++attributes > ImportLimits::xmlAttributes) damaged("it has too many attributes");
                 }
+                if (element.name.empty()) damaged("an element has no name");
+                if (++elements > ImportLimits::xmlElements) damaged("it has too many elements");
                 open.back()->children.push_back(std::move(element));
+                if (open.size() > ImportLimits::xmlDepth) damaged("its elements are nested too deep");
                 if (!closed) open.push_back(&open.back()->children.back());
             }
         }
+        if (open.size() > 1) damaged("it ends within <" + open.back()->name + ">");
         return root;
     }
 
 private:
+    [[noreturn]] static void damaged(const std::string& why) { throw std::runtime_error("The EAGLE file is damaged: " + why.substr(0, 200)); }
     void skipSpace() {
         while (m_at < m_text.size() && std::isspace(static_cast<unsigned char>(m_text[m_at]))) ++m_at;
     }
@@ -210,7 +222,7 @@ Element parse(const std::string& text) {
 
 // ---- small helpers ------------------------------------------------------------------------------------
 
-Coord mm(double value) { return static_cast<Coord>(std::llround(value * 1e6)); }
+Coord mm(double value) { return checkedCoord(value * 1e6); }
 Point at(const Element& e, const char* x = "x", const char* y = "y") { return {mm(e.number(x)), mm(e.number(y))}; }
 
 // "R90", "MR180", "SR45", "SMR270": the angle, and whether it is mirrored.
@@ -225,7 +237,7 @@ Turn turnOf(const std::string& rot) {
         if (rot[i] == 'M') turn.mirror = true;
         ++i;
     }
-    if (i < rot.size() && rot[i] == 'R') turn.angle = std::strtod(rot.c_str() + i + 1, nullptr);
+    if (i < rot.size() && rot[i] == 'R') turn.angle = checkedWholeNumber(rot.substr(i + 1));
     return turn;
 }
 
@@ -238,7 +250,7 @@ Coord bowOf(Point a, Point b, double curve) {
     const double radius = chord / (2 * std::sin(half));
     const double sagitta = radius * (1 - std::cos(half));
     // Counter-clockwise from a to b the arc lies on the right of the way from a to b: a negative bow.
-    return static_cast<Coord>(std::llround(curve > 0 ? -sagitta : sagitta));
+    return toCoord(curve > 0 ? -sagitta : sagitta);
 }
 
 // An arc as short straight pieces (for tracks and outlines).
@@ -283,7 +295,7 @@ double ruleValue(const Element* rules, const std::string& name, double otherwise
         const std::string value = param.attr("value");
         char* end = nullptr;
         const double read = std::strtod(value.c_str(), &end);
-        if (end == value.c_str()) return otherwise;
+        if (end == value.c_str() || !std::isfinite(read)) return otherwise;
         const std::string unit = end;
         if (unit.rfind("mil", 0) == 0) return read * 0.0254;
         if (unit.rfind("mm", 0) == 0) return read;
@@ -298,7 +310,7 @@ double ruleValue(const Element* rules, const std::string& name, double otherwise
 
 // ---- the board ----------------------------------------------------------------------------------------
 
-void importEagleBoard(const std::string& text, Board& board, KicadProjectReport* report) {
+static void readEagleBoard(const std::string& text, Board& board, KicadProjectReport* report) {
     const Element eagle = parse(text);
     const Element* drawing = eagle.child("drawing");
     const Element* brd = drawing ? drawing->child("board") : nullptr;
@@ -373,7 +385,7 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
             const Point c = placed(at(item));
             const double r = item.number("radius") * 1e6;
             std::vector<Point> corners;
-            for (int i = 0; i < 72; ++i) corners.push_back({c.x + static_cast<Coord>(std::llround(r * std::cos(i * kPi / 36))), c.y + static_cast<Coord>(std::llround(r * std::sin(i * kPi / 36)))});
+            for (int i = 0; i < 72; ++i) corners.push_back({c.x + toCoord(r * std::cos(i * kPi / 36)), c.y + toCoord(r * std::sin(i * kPi / 36))});
             closed.push_back(corners);
         } else if (item.name == "rectangle") {
             const Point a = placed(at(item, "x1", "y1")), b = placed(at(item, "x2", "y2"));
@@ -410,15 +422,15 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
         } else if (item.name == "circle") {
             const Point c = placed(at(item));
             const double r = item.number("radius") * 1e6 + item.number("width") * 5e5;
-            for (int i = 0; i < 36; ++i) area.outline.push_back({c.x + static_cast<Coord>(std::llround(r * std::cos(i * kPi / 18))), c.y + static_cast<Coord>(std::llround(r * std::sin(i * kPi / 18)))});
+            for (int i = 0; i < 36; ++i) area.outline.push_back({c.x + toCoord(r * std::cos(i * kPi / 18)), c.y + toCoord(r * std::sin(i * kPi / 18))});
         } else if (item.name == "wire" && item.number("width") > 0) {
             // A thick line: the band it covers.
             const Point a = placed(at(item, "x1", "y1")), b = placed(at(item, "x2", "y2"));
             const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
             if (length <= 0) return;
             const double half = item.number("width") * 5e5;
-            const Coord nx = static_cast<Coord>(std::llround(-dy / length * half)), ny = static_cast<Coord>(std::llround(dx / length * half));
-            const Coord ex = static_cast<Coord>(std::llround(dx / length * half)), ey = static_cast<Coord>(std::llround(dy / length * half));
+            const Coord nx = toCoord(-dy / length * half), ny = toCoord(dx / length * half);
+            const Coord ex = toCoord(dx / length * half), ey = toCoord(dy / length * half);
             area.outline = {{a.x - ex + nx, a.y - ey + ny}, {b.x + ex + nx, b.y + ey + ny}, {b.x + ex - nx, b.y + ey - ny}, {a.x - ex - nx, a.y - ey - ny}};
         }
         if (area.outline.size() >= 3) restricts.push_back(std::move(area));
@@ -604,7 +616,7 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
                 kept.text = field;
                 kept.layer = layer == "27" || layer == "28" || layer == "51" || layer == "52" ? DrawLayer::Fabrication : DrawLayer::Silkscreen;
                 kept.back = (layer == "26" || layer == "28" || layer == "22" || layer == "52") != (part.side == Side::Back);
-                kept.a = {static_cast<Coord>(std::llround(lx)), static_cast<Coord>(std::llround(ly))};
+                kept.a = {toCoord(lx), toCoord(ly)};
                 kept.size = mm(own->number("size", 1.27));
                 kept.width = std::max<Coord>(kept.size / 8, mm(0.1));
                 kept.rotation = turnOf(own->attr("rot")).angle - part.rotation;
@@ -857,7 +869,7 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
 
 // ---- the schematic ------------------------------------------------------------------------------------
 
-Schematic importEagleSchematic(const std::string& text, KicadProjectReport* report) {
+static Schematic readEagleSchematic(const std::string& text, KicadProjectReport* report) {
     const Element eagle = parse(text);
     const Element* sch = eagle.at("drawing/schematic");
     if (!sch) throw std::runtime_error("This EAGLE file holds no schematic");
@@ -1163,6 +1175,16 @@ Schematic importEagleSchematic(const std::string& text, KicadProjectReport* repo
         report->labels += static_cast<int>(labelsCount);
     }
     return top;
+}
+
+void importEagleBoard(const std::string& text, Board& board, KicadProjectReport* report) {
+    intoBoard(board, report, [&](Board& made, KicadProjectReport* told) { readEagleBoard(text, made, told); });
+}
+
+Schematic importEagleSchematic(const std::string& text, KicadProjectReport* report) {
+    Schematic made = readEagleSchematic(text, report);
+    checkSchematic(made);
+    return made;
 }
 
 Board importEagleProject(const std::string& path, KicadProjectReport* report) {

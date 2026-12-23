@@ -61,7 +61,7 @@ QRectF symbolBox(const SchSymbol& symbol) {
 }
 
 bool onSegment(Point p, Point a, Point b) {
-    return (b.x - a.x) * (p.y - a.y) == (b.y - a.y) * (p.x - a.x) && p.x >= std::min(a.x, b.x) &&
+    return ctrlboard::core::crossOf(a, b, p) == 0 && p.x >= std::min(a.x, b.x) &&
            p.x <= std::max(a.x, b.x) && p.y >= std::min(a.y, b.y) && p.y <= std::max(a.y, b.y);
 }
 

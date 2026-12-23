@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include "ctrlboard/io/Simulation.h"
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
@@ -572,7 +573,7 @@ void centreSheet(Schematic& schematic) {
     drawing.frame = builtinFrame("None");
     const SchematicFrame bounds = schematicFrame(drawing);
     const auto snap = [](double value) {
-        return static_cast<Coord>(std::llround(value / static_cast<double>(kSchematicGrid))) * kSchematicGrid;
+        return toCoord(value / static_cast<double>(kSchematicGrid)) * kSchematicGrid;
     };
     const double inner = schematic.frame.margin + schematic.frame.gap;
     // The drawing is centred in the room above the title block.
@@ -734,7 +735,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 << Y(box.position.y + box.height + 800'000) << "\">" << xml(box.name) << "</text>\n";
             for (const SheetPin& pin : box.pins) {
                 // A sign of its shape on the edge, pointing into the box for an input, and the name inside after it.
-                const LabelLayout layout = labelLayout(schematic, sheetPinLabel(box, pin), static_cast<Coord>(std::llround(style.labelSize * 1e6)));
+                const LabelLayout layout = labelLayout(schematic, sheetPinLabel(box, pin), toCoord(style.labelSize * 1e6));
                 const std::string& colour = DrawingStyle::orElse(style.hierLabel, DrawingStyle::orElse(style.sheet, style.symbol));
                 svg << "<polygon stroke=\"" << colour << "\" stroke-width=\"" << number(style.symbolWidth) << "\" fill=\"" << style.symbolFill << "\" points=\"";
                 for (Point p : layout.outline) svg << X(p.x) << ',' << Y(p.y) << ' ';
@@ -893,7 +894,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         for (auto& [at, count] : ends) {
             const Point p = {at.first, at.second};
             const bool inside = !(p == wire.a) && !(p == wire.b) &&
-                                (wire.b.x - wire.a.x) * (p.y - wire.a.y) == (wire.b.y - wire.a.y) * (p.x - wire.a.x) &&
+                                core::crossOf(wire.a, wire.b, p) == 0 &&
                                 p.x >= std::min(wire.a.x, wire.b.x) && p.x <= std::max(wire.a.x, wire.b.x) &&
                                 p.y >= std::min(wire.a.y, wire.b.y) && p.y <= std::max(wire.a.y, wire.b.y);
             if (inside) {
@@ -1084,7 +1085,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "</g>\n";
     // Net names: a plain one written on its wire, a global one on a flag, a hierarchical one after a sign of its
     // shape (see core::labelLayout).
-    const Coord labelHeight = static_cast<Coord>(std::llround(style.labelSize * 1e6));
+    const Coord labelHeight = toCoord(style.labelSize * 1e6);
     const std::string& plainColour = DrawingStyle::orElse(style.netName, style.label);
     const std::string& hierColour = DrawingStyle::orElse(style.hierLabel, DrawingStyle::orElse(style.sheet, style.symbol));
     svg << "<g id=\"labels\" font-size=\"" << number(style.labelSize) << "\" stroke-linejoin=\"miter\">\n";
@@ -2189,7 +2190,7 @@ std::uint32_t zipCrc(const std::string& data) {
 // Inflate as RFC 1951 tells it: bits taken from the low end of each byte, Huffman codes canonical.
 class Inflater {
 public:
-    explicit Inflater(const std::string& data) : m_data(data) {}
+    Inflater(const std::string& data, std::size_t most) : m_data(data), m_most(most) {}
     std::string run() {
         bool last = false;
         while (!last) {
@@ -2213,6 +2214,10 @@ private:
     std::uint32_t m_bits = 0;
     int m_have = 0;
     std::string m_out;
+    std::size_t m_most;   // a few bytes can stand for a thousand times as many
+    void room(std::size_t more) const {
+        if (more > m_most - m_out.size()) throw std::runtime_error("The packed file is larger than it says");
+    }
 
     int bits(int need) {
         while (m_have < need) {
@@ -2259,6 +2264,7 @@ private:
         if ((length ^ 0xFFFFu) != check) throw std::runtime_error("Broken deflate stream (stored length)");
         m_at += 4;
         if (m_at + length > m_data.size()) throw std::runtime_error("Broken deflate stream (stored block ends too soon)");
+        room(length);
         m_out.append(m_data, m_at, length);
         m_at += length;
     }
@@ -2270,6 +2276,7 @@ private:
         for (;;) {
             int symbol = decode(lengthCodes);
             if (symbol < 256) {
+                room(1);
                 m_out.push_back(static_cast<char>(symbol));
             } else if (symbol == 256) {
                 return;
@@ -2281,6 +2288,7 @@ private:
                 if (d >= 30) throw std::runtime_error("Broken deflate stream (distance code)");
                 const std::size_t distance = static_cast<std::size_t>(distanceBase[d] + bits(distanceExtra[d]));
                 if (distance > m_out.size()) throw std::runtime_error("Broken deflate stream (distance too far back)");
+                room(static_cast<std::size_t>(length));
                 for (int i = 0; i < length; ++i) m_out.push_back(m_out[m_out.size() - distance]);
             }
         }
@@ -2333,7 +2341,7 @@ private:
 
 }  // namespace
 
-std::string inflateRaw(const std::string& data) { return Inflater(data).run(); }
+std::string inflateRaw(const std::string& data, std::size_t most) { return Inflater(data, std::min(most, core::ImportLimits::unpackedBytes)).run(); }
 
 std::map<std::string, std::string> readZipArchive(const std::string& archive) {
     const auto u16 = [&](std::size_t at) -> std::uint32_t {
@@ -2355,6 +2363,7 @@ std::map<std::string, std::string> readZipArchive(const std::string& archive) {
     if (end == std::string::npos) throw std::runtime_error("This is no ZIP archive");
     const std::uint32_t count = u16(end + 10);
     std::size_t at = u32(end + 16);
+    std::size_t unpacked = 0;
     std::map<std::string, std::string> files;
     for (std::uint32_t i = 0; i < count; ++i) {
         if (u32(at) != 0x02014b50) throw std::runtime_error("The list of files of this ZIP archive is broken");
@@ -2368,9 +2377,12 @@ std::map<std::string, std::string> readZipArchive(const std::string& archive) {
         if (u32(local) != 0x04034b50) continue;
         const std::size_t data = local + 30 + u16(local + 26) + u16(local + 28);
         if (data + packed > archive.size()) continue;
+        // The same bytes may be listed as many files; what counts is what they take unpacked.
+        unpacked += size;
+        if (unpacked > core::ImportLimits::unpackedBytes) throw std::runtime_error("The files of this ZIP archive are too large unpacked");
         std::string content;
         try {
-            content = method == 0 ? archive.substr(data, packed) : inflateRaw(archive.substr(data, packed));
+            content = method == 0 ? archive.substr(data, packed) : inflateRaw(archive.substr(data, packed), size);
         } catch (const std::exception&) {
             continue;
         }
@@ -2552,7 +2564,7 @@ std::string boardDxf(const Board& board) {
             // A slot: its two long sides and two half circles at the ends.
             const double dx = static_cast<double>(hole.b.x - hole.a.x), dy = static_cast<double>(hole.b.y - hole.a.y), len = std::hypot(dx, dy);
             const double r = static_cast<double>(hole.width) / 2, nx = -dy / len * r, ny = dx / len * r;
-            const auto at = [](Point p, double ox, double oy) { return Point{p.x + static_cast<Coord>(std::llround(ox)), p.y + static_cast<Coord>(std::llround(oy))}; };
+            const auto at = [](Point p, double ox, double oy) { return Point{p.x + toCoord(ox), p.y + toCoord(oy)}; };
             line("Drill", at(hole.a, nx, ny), at(hole.b, nx, ny));
             line("Drill", at(hole.a, -nx, -ny), at(hole.b, -nx, -ny));
             const double base = std::atan2(dy, dx);

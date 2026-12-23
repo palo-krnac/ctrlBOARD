@@ -1,3 +1,4 @@
+#include <clocale>
 // Tests of the window. They move the mouse and press keys the way a person
 // does and then look at the board.
 
@@ -45,6 +46,10 @@
 #include <QStandardItemModel>
 #include <QScopeGuard>
 #include <QSettings>
+#include <QTcpSocket>
+#include <QHostAddress>
+#include <QElapsedTimer>
+#include <QPlainTextEdit>
 #include <QLabel>
 #include <QTabBar>
 #include <QTabWidget>
@@ -68,6 +73,7 @@
 #include <QProgressDialog>
 
 #include "Appearance.h"
+#include "Application.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/core/Length.h"
 #include "BoardSetup.h"
@@ -109,6 +115,8 @@
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/mcp/Session.h"
+#include "AgentDialog.h"
+#include "McpHttpServer.h"
 
 using namespace ctrlboard::core;
 
@@ -167,10 +175,22 @@ QPoint at(const BoardView& view, double xMm, double yMm) { return view.toScreen(
 
 }  // namespace
 
+// The application as it runs, its errors written down in place of a window that would wait for a click.
+class TestApplication : public Application {
+public:
+    using Application::Application;
+    static inline QStringList errors;
+
+protected:
+    void report(const QString& what) override { errors << what; }
+};
+
 class UiTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void cleanup() { QCOMPARE(TestApplication::errors, QStringList()); }
+
     void aPartIsSelectedMovedTurnedAndFlipped() {
         ctrlboard::mcp::Session session;
         session.board = sample();
@@ -5292,6 +5312,33 @@ private slots:
         QVERIFY2(differ < later.width() * later.height() / 200, qPrintable(QString::number(differ)));
     }
 
+    void numbersInFilesHaveAPointInEveryCountry() {
+        // Qt takes the language of the system over on Linux and macOS; under a Slovak one the C library would read 0.25 as 0.
+        QCOMPARE(QByteArray(std::setlocale(LC_NUMERIC, nullptr)), QByteArray("C"));
+        QCOMPARE(std::strtod("0.25", nullptr), 0.25);
+    }
+
+    void anErrorNobodyCaughtIsShownAndTheProgramGoesOn() {
+        class Throws : public QObject {
+            bool event(QEvent* event) override {
+                if (event->type() == QEvent::User) throw std::runtime_error("no room on the disk");
+                return QObject::event(event);
+            }
+        } object;
+        QVERIFY(TestApplication::errors.isEmpty());
+        // Three commands that end with an error: it is shown once, not three times.
+        for (int i = 0; i < 3; ++i) Application::guarded([] { throw std::runtime_error("the folder is gone"); });
+        QTest::qWait(50);
+        QCOMPARE(TestApplication::errors, QStringList{QStringLiteral("the folder is gone")});
+        TestApplication::errors.clear();
+#ifndef Q_OS_MACOS   // there an error cannot pass through Qt (see Application)
+        for (int i = 0; i < 3; ++i) QCoreApplication::postEvent(&object, new QEvent(QEvent::User));
+        QTest::qWait(50);
+        QCOMPARE(TestApplication::errors, QStringList{QStringLiteral("no room on the disk")});
+        TestApplication::errors.clear();
+#endif
+    }
+
     void whatIsWrittenDownIsDrawnTheSame() {
         // A drawing written into a list and played in bands by several threads is the drawing itself: every kind of
         // shape a board or a sheet is made of.
@@ -10286,7 +10333,7 @@ private slots:
         session.board = sample();
         int changes = 0;
         session.onChange = [&] { ++changes; };
-        McpHttpServer server(session);
+        McpHttpServer server(session, QStringLiteral("key"));
         QVERIFY(server.start(18765));
         const QUrl url(server.address());
 
@@ -10296,7 +10343,7 @@ private slots:
             if (!socket.waitForConnected(3000)) {
                 return QByteArray("no connection");
             }
-            socket.write("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n" + extra +
+            socket.write("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nAuthorization: Bearer key\r\n" + extra +
                          "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
             QByteArray answer;
             while (socket.state() != QAbstractSocket::UnconnectedState || socket.bytesAvailable() > 0) {
@@ -10312,6 +10359,14 @@ private slots:
 
         QVERIFY(post(R"({"jsonrpc":"2.0","method":"notifications/initialized"})").startsWith("HTTP/1.1 202"));
         QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Origin: https://example.com\r\n").startsWith("HTTP/1.1 403"));
+
+        // A name that only begins like this computer is somebody else's; this computer itself may ask.
+        QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Origin: http://localhost.example.com\r\n").startsWith("HTTP/1.1 403"));
+        QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Origin: http://127.0.0.1.example.com:80\r\n").startsWith("HTTP/1.1 403"));
+        QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Origin: http://localhost:5173\r\n").startsWith("HTTP/1.1 200"));
+        // An export that cannot be written is an answer, not the end of the program.
+        answer = post(R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"export_odb","arguments":{"path":""}}})");
+        QVERIFY(answer.contains("\"isError\":true"));
 
         // The agent routes the board that is open in the session.
         answer = post(R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"autoroute","arguments":{}}})");
@@ -10598,10 +10653,231 @@ private slots:
         action->trigger();
     }
 
+    // What a program (or a web page) that reaches the port may send, and what it gets. The answer to the text sent as it
+    // is, "" when the connection was closed without one.
+    static QByteArray exchange(const McpHttpServer& server, const QByteArray& sent, int waitMs = 5000) {
+        QTcpSocket socket;
+        socket.connectToHost(QHostAddress::LocalHost, static_cast<quint16>(QUrl(server.address()).port()));
+        if (!socket.waitForConnected(2000)) return "no connection";
+        socket.write(sent);
+        QByteArray got;
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < waitMs) {
+            QTest::qWait(5);
+            got += socket.readAll();
+            const qsizetype end = got.indexOf("\r\n\r\n");
+            if (end > 0) {
+                const qsizetype at = got.indexOf("Content-Length: ");
+                const qsizetype length = got.mid(at + 16, got.indexOf('\r', at) - at - 16).toLongLong();
+                if (got.size() >= end + 4 + length) return got;
+            }
+            if (socket.state() == QAbstractSocket::UnconnectedState) break;
+        }
+        return got;
+    }
+    static int statusOf(const QByteArray& answer) { return answer.mid(9, 3).toInt(); }
+    static QByteArray request(const QByteArray& body, const QByteArray& headers, const QByteArray& first = "POST /mcp HTTP/1.1") {
+        return first + "\r\nHost: 127.0.0.1\r\n" + headers + "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+    }
+
+    void agentsNeedTheKeyAndComeFromThisComputer() {
+        ctrlboard::mcp::Session session;
+        const QString key = McpHttpServer::newKey();
+        QCOMPARE(key.size(), 64);
+        QVERIFY(key != McpHttpServer::newKey());
+        McpHttpServer server(session, key);
+        QVERIFY(server.start(18765));
+        const QByteArray ping = R"({"jsonrpc":"2.0","id":1,"method":"ping"})", bearer = "Authorization: Bearer " + key.toLatin1() + "\r\n";
+
+        const QByteArray good = exchange(server, request(ping, bearer));
+        QCOMPARE(statusOf(good), 200);
+        QVERIFY(good.endsWith(R"("result":{}})"));
+        for (const QByteArray origin : {"http://127.0.0.1:3000", "http://localhost", "https://localhost:8080", "http://[::1]:80"}) {
+            QCOMPARE(statusOf(exchange(server, request(ping, bearer + "Origin: " + origin + "\r\n"))), 200);
+        }
+        // The key missing, wrong, nearly right, in another scheme.
+        QByteArray nearly = key.toLatin1();
+        nearly[63] = nearly[63] == '0' ? '1' : '0';
+        for (const QByteArray wrong : {QByteArray(), QByteArray("Authorization: Bearer \r\n"), QByteArray("Authorization: Bearer x\r\n"), "Authorization: Bearer " + nearly + "\r\n",
+                                       "Authorization: Bearer " + key.toLatin1() + "0\r\n", "Authorization: Basic " + key.toLatin1() + "\r\n", "Authorization: " + key.toLatin1() + "\r\n"}) {
+            const QByteArray answer = exchange(server, request(ping, wrong));
+            QCOMPARE(statusOf(answer), 401);
+            QVERIFY(answer.contains("WWW-Authenticate: Bearer"));
+            QVERIFY(!answer.contains(key.toLatin1()));
+        }
+        // Web pages, also those with a name that looks like this computer, and with the key.
+        for (const QByteArray origin : {"http://example.com", "http://localhost.example.com", "http://127.0.0.1.example.com", "http://localhost@example.com", "null", "file://", "http://"}) {
+            QCOMPARE(statusOf(exchange(server, request(ping, bearer + "Origin: " + origin + "\r\n"))), 403);
+        }
+        // A name that was made to lead here.
+        for (const QByteArray host : {"example.com", "localhost.example.com:8765", "127.0.0.1@example.com", "", "a b"}) {
+            QCOMPARE(statusOf(exchange(server, "POST /mcp HTTP/1.1\r\nHost: " + host + "\r\n" + bearer + "Content-Length: 2\r\n\r\n{}")), 403);
+        }
+        QCOMPARE(statusOf(exchange(server, "POST /mcp HTTP/1.1\r\n" + bearer + "Content-Length: 2\r\n\r\n{}")), 403);
+        // The rest of the protocol.
+        QCOMPARE(statusOf(exchange(server, request(ping, bearer, "POST /other HTTP/1.1"))), 404);
+        QCOMPARE(statusOf(exchange(server, request({}, bearer, "GET /mcp HTTP/1.1"))), 405);
+        QCOMPARE(statusOf(exchange(server, request({}, bearer, "DELETE /mcp HTTP/1.1"))), 200);
+        QCOMPARE(statusOf(exchange(server, request(R"({"jsonrpc":"2.0","method":"notifications/initialized"})", bearer))), 202);
+        // Another key: the old one is out at once.
+        server.setKey(QStringLiteral("0123456789abcdef0123456789abcdef"));
+        QCOMPARE(statusOf(exchange(server, request(ping, bearer))), 401);
+        QCOMPARE(statusOf(exchange(server, request(ping, "Authorization: bearer 0123456789abcdef0123456789abcdef\r\n"))), 200);
+        // Without a key nobody is let in, and not with an empty one.
+        server.setKey({});
+        QCOMPARE(statusOf(exchange(server, request(ping, "Authorization: Bearer \r\n"))), 401);
+    }
+
+    void damagedRequestsOfAgentsAreAnswered() {
+        ctrlboard::mcp::Session session;
+        McpHttpServer server(session, QStringLiteral("key"));
+        McpHttpServer::Limits limits;
+        limits.body = 100'000;
+        limits.headerMs = 300;
+        limits.requestMs = 400;
+        limits.clients = 4;
+        server.setLimits(limits);
+        QVERIFY(server.start(18785));
+        const QByteArray ping = R"({"jsonrpc":"2.0","id":1,"method":"ping"})", bearer = "Authorization: Bearer key\r\n";
+        const QByteArray head = "POST /mcp HTTP/1.1\r\nHost: localhost\r\n" + bearer;
+
+        for (const QByteArray length : {"-1", "+5", "abc", "", "5 5", "0x10", "1e3", "5,5"}) {
+            QCOMPARE(statusOf(exchange(server, head + "Content-Length: " + length + "\r\n\r\n{}")), 400);
+        }
+        QCOMPARE(statusOf(exchange(server, head + "Content-Length: 5\r\nContent-Length: 6\r\n\r\n{}")), 400);
+        QCOMPARE(statusOf(exchange(server, head + "\r\n{}")), 411);
+        QCOMPARE(statusOf(exchange(server, head + "Transfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n")), 411);
+        // Too large: said from the length alone, before anything of the body is there; also a length no number holds.
+        QCOMPARE(statusOf(exchange(server, head + "Content-Length: 100001\r\n\r\n")), 413);
+        QCOMPARE(statusOf(exchange(server, head + "Content-Length: 99999999999999999999999999\r\n\r\n")), 413);
+        QCOMPARE(statusOf(exchange(server, head + "X: " + QByteArray(20'000, 'x') + "\r\n\r\n")), 431);
+        QCOMPARE(statusOf(exchange(server, QByteArray(400'000, 'x'))), 431);
+        QCOMPARE(statusOf(exchange(server, "HELLO\r\n\r\n")), 400);
+        QCOMPARE(statusOf(exchange(server, "\r\n\r\n")), 400);
+        // A body refused for the key is answered although it is still coming.
+        QCOMPARE(statusOf(exchange(server, "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Length: 90000\r\n\r\n" + QByteArray(50'000, 'x'))), 401);
+
+        // JSON that is none, and messages that are none.
+        for (const QByteArray body : {"", "{", "nonsense", "{\"jsonrpc\":\"2.0\","}) {
+            const QByteArray answer = exchange(server, request(body, bearer));
+            QCOMPARE(statusOf(answer), 400);
+            QVERIFY(answer.contains("-32700"));
+        }
+        for (const QByteArray body : {"5", "[]", "{}", "[5]", "null"}) QVERIFY(exchange(server, request(body, bearer)).contains("-32600"));
+        QVERIFY(exchange(server, request("[" + ping + "," + ping + "]", bearer)).contains("}},{") || exchange(server, request("[" + ping + "," + ping + "]", bearer)).contains("},{"));
+
+        // In small pieces, as a slow program sends it.
+        {
+            QTcpSocket socket;
+            socket.connectToHost(QHostAddress::LocalHost, static_cast<quint16>(QUrl(server.address()).port()));
+            QVERIFY(socket.waitForConnected(2000));
+            const QByteArray whole = request(ping, bearer);
+            for (qsizetype i = 0; i < whole.size(); i += 20) {
+                socket.write(whole.mid(i, 20));
+                socket.flush();
+                QTest::qWait(2);
+            }
+            QTRY_VERIFY(socket.bytesAvailable() > 0);
+            QCOMPARE(statusOf(socket.readAll()), 200);
+        }
+        // The headers, or the body, never end.
+        QCOMPARE(statusOf(exchange(server, "POST /mcp HTTP/1.1\r\nHost: loc")), 408);
+        QCOMPARE(statusOf(exchange(server, head + "Content-Length: 50\r\n\r\n{")), 408);
+        QCOMPARE(statusOf(exchange(server, {})), 408);
+
+        // Many at once: four are served, the others are told to come later, and when they are gone there is room again.
+        QTest::qWait(1200);
+        {
+            std::vector<std::unique_ptr<QTcpSocket>> many;
+            for (int i = 0; i < 12; ++i) {
+                many.push_back(std::make_unique<QTcpSocket>());
+                many.back()->connectToHost(QHostAddress::LocalHost, static_cast<quint16>(QUrl(server.address()).port()));
+                QVERIFY(many.back()->waitForConnected(2000));
+            }
+            QTest::qWait(100);
+            int turnedAway = 0;
+            for (const auto& socket : many) turnedAway += statusOf(socket->readAll()) == 503;
+            QCOMPARE(turnedAway, 8);
+        }
+        // Clients that leave in the middle of it.
+        for (int i = 0; i < 20; ++i) {
+            QTcpSocket socket;
+            socket.connectToHost(QHostAddress::LocalHost, static_cast<quint16>(QUrl(server.address()).port()));
+            QVERIFY(socket.waitForConnected(2000));
+            socket.write(request(ping, bearer).left(20 * i));
+            socket.flush();
+            socket.abort();
+            QTest::qWait(2);
+        }
+        for (int i = 0; i < 50; ++i) QCOMPARE(statusOf(exchange(server, request(ping, bearer))), 200);
+    }
+
+    void largeRequestsAndLongNamesGoThrough() {
+        ctrlboard::mcp::Session session;
+        McpHttpServer server(session, QStringLiteral("key"));
+        QVERIFY(server.start(18805));
+        // Larger than the buffer of a socket, so it comes in many pieces.
+        const QByteArray body = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"sch_find\",\"arguments\":{\"text\":\"" + QByteArray(3000000, 'a') + "\"}}}";
+        const QByteArray answer = exchange(server, request(body, "Authorization: Bearer key\r\nExpect: 100-continue\r\n"), 20000);
+        QVERIFY(answer.startsWith("HTTP/1.1 100 Continue"));
+        // Edits made this way are the window's.
+        const QByteArray made = exchange(server, request(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"board_new","arguments":{"name":"agent","width":30,"height":20}}})", "Authorization: Bearer key\r\n"));
+        QCOMPARE(statusOf(made), 200);
+        QCOMPARE(QString::fromStdString(session.board.name), QStringLiteral("agent"));
+    }
+
+    void agentWindowGivesAddressKeyAndCommand() {
+        const QString before = Settings::agentKey();
+        QCOMPARE(Settings::agentKey(), before);   // the same one each time
+        QVERIFY(!Settings::load().toJson().contains(before.toLatin1()));   // a profile goes to others
+        ctrlboard::mcp::Session session;
+        McpHttpServer server(session, before);
+        QVERIFY(server.start(18825));
+        AgentDialog dialog(&server);
+        QCOMPARE(dialog.findChild<QLineEdit*>("agentAddress")->text(), server.address());
+        QCOMPARE(dialog.findChild<QLineEdit*>("agentKey")->text(), before);
+        QVERIFY(dialog.findChild<QPlainTextEdit*>("agentCommand")->toPlainText().contains(server.address() + " --header \"Authorization: Bearer " + before + "\""));
+        dialog.findChild<QPushButton*>("agentNewKey")->click();
+        const QString after = Settings::agentKey();
+        QVERIFY(after != before);
+        QCOMPARE(dialog.findChild<QLineEdit*>("agentKey")->text(), after);
+        QVERIFY(dialog.findChild<QPlainTextEdit*>("agentCommand")->toPlainText().contains(after));
+        const QByteArray ping = R"({"jsonrpc":"2.0","id":1,"method":"ping"})";
+        QCOMPARE(statusOf(exchange(server, request(ping, "Authorization: Bearer " + before.toLatin1() + "\r\n"))), 401);
+        QCOMPARE(statusOf(exchange(server, request(ping, "Authorization: Bearer " + after.toLatin1() + "\r\n"))), 200);
+        // Switched off and on again in the window: nobody is let in, then with the same key.
+        {
+            MainWindow window;
+            QAction* action = window.findChild<QAction*>("cmd:AI Agent (MCP)...");
+            QVERIFY(action);
+            QTimer::singleShot(0, [&] {
+                auto* open = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                QVERIFY(open && open->objectName() == "agentDialog");
+                auto* on = open->findChild<QCheckBox*>("agentOn");
+                auto* address = open->findChild<QLineEdit*>("agentAddress");
+                QVERIFY(on->isChecked() && !address->text().isEmpty());
+                on->setChecked(false);
+                QVERIFY(address->text().isEmpty());
+                QVERIFY(!window.findChild<McpHttpServer*>());
+                QVERIFY(!Settings::load().mcpEnabled);
+                on->setChecked(true);
+                QVERIFY(address->text().startsWith("http://127.0.0.1:"));
+                QVERIFY(Settings::load().mcpEnabled);
+                QCOMPARE(statusOf(exchange(*window.findChild<McpHttpServer*>(), request(ping, "Authorization: Bearer " + after.toLatin1() + "\r\n"))), 200);
+                open->reject();
+            });
+            action->trigger();
+        }
+        // Without a server the window opens too.
+        AgentDialog off(nullptr);
+        QVERIFY(off.findChild<QLineEdit*>("agentAddress")->text().isEmpty());
+    }
+
 };
 
 int main(int argc, char* argv[]) {
-    QApplication app(argc, argv);
+    TestApplication app(argc, argv);
     QApplication::setOrganizationName("ctrl32-tests");
     QApplication::setApplicationName("ctrlBOARD-tests");
     // Copies for recovery of the windows the tests open: in a folder of their own, not among the user's.

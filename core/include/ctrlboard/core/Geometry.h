@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -12,7 +13,14 @@ using Coord = std::int64_t;
 
 constexpr Coord kNmPerMm = 1'000'000;
 
-inline Coord fromMm(double mm) { return static_cast<Coord>(std::llround(mm * 1e6)); }
+// The furthest place there is: 100 m. A file with a number beyond it (damaged, or no board at all) must not lead to
+// sums that do not fit; what is no number becomes 0.
+constexpr Coord kFurthest = 100'000 * kNmPerMm;
+inline Coord toCoord(double nm) {
+    if (!(nm > -static_cast<double>(kFurthest))) return nm == nm ? -kFurthest : 0;
+    return nm < static_cast<double>(kFurthest) ? static_cast<Coord>(std::llround(nm)) : kFurthest;
+}
+inline Coord fromMm(double mm) { return toCoord(mm * 1e6); }
 inline double toMm(Coord value) { return static_cast<double>(value) / 1e6; }
 inline double toMm(double value) { return value / 1e6; }
 
@@ -21,6 +29,15 @@ struct Point {
     Coord y = 0;
     bool operator==(const Point&) const = default;
 };
+
+// Which side of the line from `a` to `b` a point lies on: more than 0 left, less right, 0 on it. Exact for anything a
+// board holds; farther apart (more than 2 m) the products would not fit into whole numbers and are rounded.
+inline double crossOf(Point a, Point b, Point p) {
+    const Coord dx = b.x - a.x, dy = b.y - a.y, px = p.x - a.x, py = p.y - a.y, fits = 2'000'000'000;
+    const auto small = [](Coord v, Coord most) { return v <= most && v >= -most; };
+    if (small(dx, fits) && small(dy, fits) && small(px, fits) && small(py, fits)) return static_cast<double>(dx * py - dy * px);
+    return static_cast<double>(dx) * static_cast<double>(py) - static_cast<double>(dy) * static_cast<double>(px);
+}
 
 // A point for geometry calculations, in nanometres.
 struct Vec2 {
@@ -44,8 +61,10 @@ struct Shape {
     static Shape capsule(Vec2 a, Vec2 b, double r) { return {Kind::Capsule, a, b, r, {}}; }
     static Shape circle(Vec2 centre, double r) { return {Kind::Capsule, centre, centre, r, {}}; }
     static Shape rect(Vec2 min, Vec2 max) { return {Kind::Rect, min, max, 0, {}}; }
-    // A rectangle with round corners: a and b are its outer box, r the radius of the corners.
-    static Shape roundRect(Vec2 min, Vec2 max, double radius) { return {Kind::Rect, min, max, radius, {}}; }
+    // A rectangle with round corners: a and b are its outer box, r the radius of the corners, half the shorter side at most.
+    static Shape roundRect(Vec2 min, Vec2 max, double radius) {
+        return {Kind::Rect, min, max, std::max(0.0, std::min({radius, (max.x - min.x) / 2, (max.y - min.y) / 2})), {}};
+    }
     static Shape polygon(std::vector<Vec2> corners) { return {Kind::Polygon, {}, {}, 0, std::move(corners)}; }
 
     // Bounding box.

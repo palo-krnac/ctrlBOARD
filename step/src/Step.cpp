@@ -43,7 +43,12 @@
 #include <IFSelect_ReturnStatus.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Quantity_Color.hxx>
+#include <Message.hxx>
+#include <Message_Messenger.hxx>
+#include <Message_Printer.hxx>
 #include <STEPCAFControl_Reader.hxx>
+#include <Interface_Check.hxx>
+#include <StepData_StepModel.hxx>
 #include <Standard_Failure.hxx>
 #include <TDF_ChildIterator.hxx>
 #include <TDF_LabelSequence.hxx>
@@ -163,6 +168,18 @@ struct Reader {
 
 }  // namespace
 
+namespace {
+// The kernel writes its messages to the standard output, where the answers of the MCP server go: a client could not
+// read them any more. What is wrong with a file is said by the errors thrown here.
+void quiet() {
+    static const bool done = [] {
+        Message::DefaultMessenger()->RemovePrinters(STANDARD_TYPE(Message_Printer));
+        return true;
+    }();
+    (void)done;
+}
+}  // namespace
+
 bool available() { return true; }
 
 namespace {
@@ -170,6 +187,7 @@ std::shared_ptr<const core::Mesh3> readStepFile(const std::string& path, const P
 }  // namespace
 
 std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Placement& placement) {
+    quiet();
     // The kernel reports a file it cannot cope with by an error of its own kind.
     try {
         return readStepFile(path, placement);
@@ -180,14 +198,50 @@ std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Place
 
 namespace {
 
+// Entities that could not be read whole, in a file cut short or changed on the way. The kernel goes on with what is
+// missing as a null pointer when it builds the shapes, and the program would end with it. Units are left out: some
+// programs write them with a parameter less, and the kernel copes with that.
+struct Damage {
+    bool shapes = false, colours = false;
+};
+Damage damageOf(const Handle(StepData_StepModel)& model) {
+    Damage damage;
+    if (model.IsNull()) return {true, true};
+    for (int i = 1; i <= model->NbEntities(); ++i) {
+        if (!model->Check(i, true)->HasFailed()) continue;
+        const std::string kind = model->Value(i)->DynamicType()->Name();
+        if (kind.rfind("StepVisual_", 0) == 0) damage.colours = true;
+        else if (kind.rfind("StepBasic_", 0) != 0 || kind.find("Unit") == std::string::npos) damage.shapes = true;
+    }
+    return damage;
+}
+
 std::shared_ptr<const core::Mesh3> readStepFile(const std::string& path, const Placement& placement) {
     Handle(TDocStd_Document) document = new TDocStd_Document("ctrlboard");
+    // Brackets in brackets without an end would run the kernel out of stack.
+    {
+        std::ifstream in(path, std::ios::binary);
+        std::vector<char> part(1 << 16);
+        int depth = 0;
+        bool words = false;
+        while (in.read(part.data(), static_cast<std::streamsize>(part.size())), in.gcount() > 0) {
+            for (std::streamsize i = 0; i < in.gcount(); ++i) {
+                const char c = part[static_cast<std::size_t>(i)];
+                if (c == '\'') words = !words;
+                else if (c == ';' && !words) depth = 0;
+                else if (!words && c == '(' && ++depth > 200) throw std::runtime_error("The STEP file is damaged: " + path);
+                else if (!words && c == ')') --depth;
+            }
+        }
+    }
     STEPCAFControl_Reader reader;
     reader.SetColorMode(true);
     reader.SetNameMode(false);
-    if (reader.ReadFile(path.c_str()) != IFSelect_RetDone || !reader.Transfer(document)) {
-        throw std::runtime_error("Cannot read the STEP file " + path);
-    }
+    if (reader.ReadFile(path.c_str()) != IFSelect_RetDone) throw std::runtime_error("Cannot read the STEP file " + path);
+    const Damage damage = damageOf(reader.Reader().StepModel());
+    if (damage.shapes) throw std::runtime_error("The STEP file is damaged: " + path);
+    if (damage.colours) reader.SetColorMode(false);
+    if (!reader.Transfer(document)) throw std::runtime_error("Cannot read the STEP file " + path);
     Reader work;
     work.shapes = XCAFDoc_DocumentTool::ShapeTool(document->Main());
     work.colours = XCAFDoc_DocumentTool::ColorTool(document->Main());
