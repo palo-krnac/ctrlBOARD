@@ -20,17 +20,20 @@ struct PowerMap {
         double cell = 0;                     // nm
         int columns = 0, rows = 0;           // rows upwards
         std::vector<std::uint32_t> colours;  // 0xAARRGGBB, 0: nothing there
+        std::vector<float> values;           // in the unit of the map
     };
     struct Stroke {
         int layer = 0;
         std::vector<core::Point> points;
         core::Coord width = 0;
         std::uint32_t colour = 0;
+        float value = 0;
     };
     struct Dot {
         core::Point at;
         core::Coord diameter = 0;
         std::uint32_t colour = 0;
+        float value = 0;
     };
     std::vector<Grid> grids;
     std::vector<Stroke> strokes;
@@ -39,6 +42,8 @@ struct PowerMap {
     double low = 0, high = 1;                // of the colours: mV, A/mm2 or degrees Celsius
 };
 
+// The value under a place of a layer; false where there is none.
+bool powerValueAt(const PowerMap& map, core::Point place, int layer, double& value);
 // From blue over green and yellow to red.
 std::uint32_t powerColour(double share);
 // `net` empty: all of them. `layer` is of the temperature (the copper layer), -1 for the front.

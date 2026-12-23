@@ -87,6 +87,16 @@ struct HeatSource {
     int layer = 0;
     double watts = 0;
 };
+// A part: its heat goes into the board by the pads it finds the easiest way through, not evenly.
+struct HeatBody {
+    double watts = 0;
+    struct Foot {
+        Vec2 at;
+        int layer = 0;
+        double conductance = 0;   // from the inside of the part to the board there, W/K
+    };
+    std::vector<Foot> feet;
+};
 struct BoardHeat {
     Point corner;
     double cell = 0;           // nm
@@ -104,7 +114,8 @@ struct BoardHeat {
 };
 // The heat spreads through the copper of all layers, through the board and the vias, and leaves both faces by
 // moving air and by radiation. Sources on places outside the board count at the nearest place on it.
-BoardHeat solveHeat(const Board& board, const std::vector<HeatSource>& sources, const BoardCooling& cooling, double platingMm = 0.02);
+BoardHeat solveHeat(const Board& board, const std::vector<HeatSource>& sources, const BoardCooling& cooling, double platingMm = 0.02,
+                    const std::vector<HeatBody>& bodies = {});
 
 // ---- the whole board ------------------------------------------------------------------------------------
 
@@ -122,7 +133,8 @@ struct PowerFinding {
     Point at;
     int layer = 0;
     std::string message;       // in English
-    double wantedWidth = 0;    // of a track, mm: what would do
+    double wantedWidth = 0;    // of a track, mm: what would do; of a via: how many
+    double width = 0, amperes = 0, volts = 0;   // of the track (mm); what it carries; what arrives at a load
 };
 struct PowerReport {
     std::vector<NetFlow> flows;                    // the supplies, then the nets back

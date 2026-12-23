@@ -259,6 +259,27 @@ TEST_CASE("The heat of a board goes to the air, all of it") {
     REQUIRE(split.celsiusAt({40e6, 50e6}, 0) > copper.celsiusAt({40e6, 50e6}, 0));
 }
 
+TEST_CASE("The heat of a part takes the easy way: the pad on the copper") {
+    Board board = empty();
+    Footprint chip = onePad("U1", 60, 30, 3, 3, board.findNet("GND"));
+    Pad leg = chip.pads[0];
+    leg.name = "2", leg.net = 0, leg.offset = {fromMm(5), 0};
+    chip.pads.push_back(leg);
+    board.footprints = {chip};
+    Zone zone;
+    zone.solid = true, zone.net = board.findNet("GND");
+    zone.outline = rectangleOutline({0, 0}, {fromMm(62.5), fromMm(60)});
+    board.zones = {zone};
+    fillZones(board);
+    board.partHeat["U1"] = {1, 0, 0};
+    const PowerReport report = analysePower(board);
+    REQUIRE(near(report.heat.toAir, 1, 0.01));
+    // Evenly shared, the leg without copper would be far hotter than the pad.
+    const double pad = report.heat.celsiusAt({60e6, 30e6}, 0), alone = report.heat.celsiusAt({65e6, 30e6}, 0);
+    const BoardHeat even = solveHeat(board, {{{60e6, 30e6}, 0, 0.5}, {{65e6, 30e6}, 0, 0.5}}, {});
+    REQUIRE(alone - pad < 0.5 * (even.celsiusAt({65e6, 30e6}, 0) - even.celsiusAt({60e6, 30e6}, 0)));
+}
+
 TEST_CASE("Heat runs along copper as a fin") {
     // A strip 100 x 5 mm, copper on both sides, heated at one end, in a wind that makes the film nearly constant:
     // T(x) = T0 cosh(m (L - x)) / cosh(m L), m^2 = perimeter film / (k section).
@@ -349,6 +370,30 @@ TEST_CASE("The whole board: rails with a regulator between them, the way back, f
     REQUIRE(has(PowerFinding::Kind::Unreached, "U2"));
     REQUIRE(has(PowerFinding::Kind::Unknown, "J1"));
     REQUIRE(analysePower(Board{}).flows.empty());
+}
+
+TEST_CASE("The current of an inductor comes from the regulator behind it, and goes back to it") {
+    Board board = empty();
+    const int gnd = board.findNet("GND"), in = board.addNet("+12V"), sw = board.addNet("SW"), out = board.addNet("+5V");
+    const auto part = [&](const std::string& reference, double x, std::vector<int> nets) {
+        Footprint footprint = onePad(reference, x, 30, 1.5, 1.5, nets[0]);
+        for (std::size_t i = 1; i < nets.size(); ++i) {
+            Pad pad = footprint.pads[0];
+            pad.name = std::to_string(i + 1), pad.net = nets[i], pad.offset = {0, fromMm(5.0 * static_cast<double>(i))};
+            footprint.pads.push_back(pad);
+        }
+        return footprint;
+    };
+    board.footprints = {part("J1", 10, {in, gnd}), part("U1", 40, {in, gnd, sw}), part("L1", 60, {out, sw}), part("U2", 100, {out, gnd})};
+    board.tracks = {track(in, 0, 10, 30, 40, 30, 1), track(gnd, 0, 10, 35, 100, 35, 1), track(sw, 0, 40, 40, 60, 35, 1), track(out, 0, 60, 30, 100, 30, 1)};
+    board.tracks[2].layer = 1;
+    board.rails = {{"+12V", 12, "GND", {"J1"}, {{"U1", 0.5}}}, {"+5V", 5, "GND", {"L1"}, {{"U2", 1}}}};
+    REQUIRE(near(wattsByRails(board).at("U1"), 1, 1e-9));
+    const PowerReport report = analysePower(board);
+    REQUIRE(report.flows.size() == 3);
+    for (const NetFlow::Piece& piece : report.flows[2].pieces) REQUIRE(near(piece.amperes, piece.a.x < fromMm(40) && piece.b.x <= fromMm(41) ? 0.5 : 1.0, 1e-3));
+    REQUIRE(report.loads[1].dropReturn > 0.02);
+    REQUIRE(std::none_of(report.findings.begin(), report.findings.end(), [](const PowerFinding& f) { return f.kind == PowerFinding::Kind::NoReturn; }));
 }
 
 TEST_CASE("The voltage a net name tells") {

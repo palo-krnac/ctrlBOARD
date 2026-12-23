@@ -80,6 +80,7 @@
 #include "ctrlboard/core/Length.h"
 #include "BoardSetup.h"
 #include "BoardView.h"
+#include "PowerWindow.h"
 #include "ctrlboard/core/BoardShape.h"
 #include "DrawingList.h"
 #include "FrameEditor.h"
@@ -11267,6 +11268,95 @@ private slots:
         QCOMPARE(board.footprints[0].rotation, 90.0);
         QCOMPARE(board.footprints[0].position.x, fromMm(97));
         QSettings().remove("board/overEdge");
+    }
+
+    void currentsAndHeatAreWorkedOutAndLaidOverTheBoard() {
+        MainWindow window;
+        window.resize(1500, 950);
+        window.show();
+        auto* view = window.findChild<BoardView*>();
+        Board& board = window.session().board;
+        const int gnd = board.addNet("GND"), out = board.addNet("+3V3");
+        const auto part = [&](const char* reference, double x) {
+            Footprint footprint;
+            footprint.reference = reference;
+            footprint.position = {fromMm(x), fromMm(40)};
+            for (int k = 0; k < 2; ++k) {
+                Pad pad;
+                pad.name = std::to_string(k + 1), pad.width = pad.height = fromMm(1.5), pad.net = k == 0 ? out : gnd, pad.offset = {0, fromMm(5.0 * k)};
+                footprint.pads.push_back(pad);
+            }
+            return footprint;
+        };
+        board.footprints = {part("J1", 10), part("U1", 90), part("C1", 80)};
+        const auto track = [&](int net, double y, double width) {
+            Track t;
+            t.net = net, t.a = {fromMm(10), fromMm(y)}, t.b = {fromMm(90), fromMm(y)}, t.width = fromMm(width);
+            return t;
+        };
+        board.tracks = {track(out, 40, 0.2), track(gnd, 45, 2)};
+        window.session().notify();
+        window.findChild<QAction*>("cmd:Currents and Heat...")->trigger();
+        auto* power = window.findChild<PowerWindow*>("powerWindow");
+        QVERIFY(power && power->isVisible());
+        QVERIFY(!power->calculate());   // nothing told yet
+        QTest::mouseClick(power->findChild<QPushButton*>("findRails"), Qt::LeftButton);
+        QCOMPARE(board.rails.size(), std::size_t(1));
+        QCOMPARE(board.rails[0].net, std::string("+3V3"));
+        QCOMPARE(power->findChild<QLineEdit*>("railSources")->text(), QString("J1"));
+        auto* loads = power->findChild<QTableWidget*>("railLoads");
+        QCOMPARE(loads->rowCount(), 1);
+        QCOMPARE(loads->item(0, 0)->text(), QString("U1"));
+        loads->item(0, 1)->setText("1,5");   // with a comma, as it is typed here
+        QCOMPARE(board.rails[0].loads[0].amperes, 1.5);
+        // What it draws is its heat; what is typed over it stays.
+        auto* heat = power->findChild<QTableWidget*>("partHeat");
+        QCOMPARE(heat->rowCount(), 1);
+        QCOMPARE(heat->item(0, 1)->text(), QString("4.95"));
+        QVERIFY(board.partHeat.empty());
+        heat->item(0, 1)->setText("1");
+        heat->item(0, 2)->setText("20");
+        QCOMPARE(board.partHeat.at("U1").watts, 1.0);
+        QCOMPARE(board.partHeat.at("U1").thetaJB, 20.0);
+
+        QTest::mouseClick(power->findChild<QPushButton*>("calculate"), Qt::LeftButton);
+        QVERIFY(power->hasResult());
+        QVERIFY(view->powerMap());
+        QCOMPARE(view->powerMap()->view, ctrlboard::io::PowerView::Drop);
+        auto* findings = power->findChild<QTableWidget*>("powerFindings");
+        QVERIFY(findings->rowCount() >= 2);
+        QCOMPARE(power->findChild<QTableWidget*>("powerLoads")->rowCount(), 1);
+        // Along the thin track more and more is lost; what is under a place is told.
+        double atStart = 0, atEnd = 0;
+        QVERIFY(ctrlboard::io::powerValueAt(*view->powerMap(), {fromMm(20), fromMm(40)}, 0, atStart));
+        QVERIFY(ctrlboard::io::powerValueAt(*view->powerMap(), {fromMm(85), fromMm(40)}, 0, atEnd));
+        QVERIFY(atEnd > 5 * atStart);
+        QVERIFY(view->powerText({fromMm(85), fromMm(40)}).contains("mV"));
+        QVERIFY(view->powerText({fromMm(50), fromMm(10)}).isEmpty());
+        // Its colours are on the board.
+        const QImage seen = view->grab().toImage();
+        const QPoint at88 = view->toScreen({fromMm(88), fromMm(40)}).toPoint() * seen.devicePixelRatio();
+        bool red = false;
+        for (int dy = -3; dy <= 3; ++dy) {
+            const QColor there = seen.pixelColor(at88 + QPoint(0, dy));
+            red = red || (there.red() > 180 && there.blue() < 90);
+        }
+        QVERIFY(red);
+        power->findChild<QComboBox*>("mapKind")->setCurrentIndex(2);
+        QCOMPARE(view->powerMap()->view, ctrlboard::io::PowerView::Temperature);
+        QVERIFY(view->powerText({fromMm(50), fromMm(10)}).contains("C"));
+
+        // The board changes: the result is no longer true and comes off. Undone, it is calculated again.
+        window.session().checkpoint();
+        board.tracks[0].width = fromMm(1);
+        window.session().notify();
+        QVERIFY(!power->hasResult());
+        QVERIFY(!view->powerMap());
+        QVERIFY(power->calculate());
+        QVERIFY(power->report()->loads[0].dropSupply < 0.1);
+        power->close();
+        QVERIFY(!view->powerMap());
+        QSettings().remove("folders/last");
     }
 
 };
