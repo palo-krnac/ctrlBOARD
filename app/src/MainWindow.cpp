@@ -18,6 +18,7 @@
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
 #include "PowerWindow.h"
+#include "LogoDialog.h"
 #include "TransistorLoss.h"
 #include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/AltiumImport.h"
@@ -1835,6 +1836,16 @@ void MainWindow::buildActions() {
         add(draw, nullptr, "sch-polygon", QT_TR_NOOP("Draw a Polygon"), {}, [this] { startDrawing(Kind::Polygon, Target::Layer); });
         add(draw, nullptr, "ruler-measure", QT_TR_NOOP("Draw a Dimension"), {}, [this] { startDrawing(Kind::Dimension, Target::Layer); });
     }
+    add(board, nullptr, "sch-image", QT_TR_NOOP("Logo from a Picture..."), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        LogoDialog dialog(m_session, this);
+        if (dialog.exec() != QDialog::Accepted) return;
+        m_view->setTool(BoardView::Tool::Select);
+        m_view->select({BoardView::Selection::Kind::Drawing, dialog.placed()});
+        m_view->setFocus();
+        statusBar()->showMessage(tr("The logo is on the board, one group: drag it where it belongs."), 10000);
+    });
     add(board, nullptr, "brd-hole", QT_TR_NOOP("Screw Holes..."), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
@@ -2839,7 +2850,7 @@ void MainWindow::buildActions() {
     choices("outlineMenu", "brd-outline", tr("Board Outline"));
     choices("cutoutMenu", "brd-cutout", tr("Cutout in the Board"));
     m_drawBar->addSeparator();
-    for (const char* name : {"Draw a Line", "Draw a Rectangle", "Draw a Circle", "Draw an Arc", "Draw a Polygon", "Add Text or Drawing...", "Draw a Dimension"}) m_drawBar->addAction(command(name));
+    for (const char* name : {"Draw a Line", "Draw a Rectangle", "Draw a Circle", "Draw an Arc", "Draw a Polygon", "Add Text or Drawing...", "Logo from a Picture...", "Draw a Dimension"}) m_drawBar->addAction(command(name));
     m_drawBar->addSeparator();
     for (const char* name : {"Screw Holes...", "Edge Connector (PCI Express)...", "Move to the Board Edge..."}) m_drawBar->addAction(command(name));
 }

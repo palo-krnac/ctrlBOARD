@@ -42,6 +42,8 @@ add_library(ctrlboard_ui STATIC
   src/Shapes.cpp
   src/PowerWindow.h
   src/PowerWindow.cpp
+  src/LogoDialog.h
+  src/LogoDialog.cpp
   src/AgentDialog.h
   src/AgentDialog.cpp
   src/McpHttpServer.h
