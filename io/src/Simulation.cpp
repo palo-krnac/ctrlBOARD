@@ -118,8 +118,8 @@ SimResult parseSpiceRaw(const std::string& text) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.rfind("Plotname:", 0) == 0) result.plot = line.substr(std::min(line.size(), line.find_first_not_of(' ', 9)));
         if (line.rfind("Flags:", 0) == 0) result.complex = line.find("complex") != std::string::npos;
-        if (line.rfind("No. Variables:", 0) == 0) variables = std::stoul(line.substr(14));
-        if (line.rfind("No. Points:", 0) == 0) points = std::stoul(line.substr(11));
+        if (line.rfind("No. Variables:", 0) == 0) variables = static_cast<std::size_t>(std::strtoull(line.c_str() + 14, nullptr, 10));
+        if (line.rfind("No. Points:", 0) == 0) points = static_cast<std::size_t>(std::strtoull(line.c_str() + 11, nullptr, 10));
         if (line.rfind("Variables:", 0) == 0) {
             for (std::size_t v = 0; v < variables && std::getline(in, line); ++v) {
                 std::istringstream fields(line);
