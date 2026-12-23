@@ -2046,9 +2046,11 @@ TEST_CASE("Whatever the message, the server answers and goes on", "[mcp]") {
     // Deeper than any call: copying or writing it would use up the stack.
     const std::string deep = std::string(3'000'000, '[') + std::string(3'000'000, ']');
     CHECK(code(deep) == -32600);
-    CHECK(code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"board_info","arguments":{"a":)" + deep + "}}}") == -32600);
+    const std::string deepArguments = R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"board_info","arguments":{"a":)" + deep + "}}}";
+    CHECK(code(deepArguments) == -32600);
     // Brackets within a text are no depth.
-    CHECK(json::parse(server.handleMessage(R"({"jsonrpc":"2.0","id":"a","method":"ping","params":{"x":")" + std::string(500, '[') + "\"}}"))["id"] == "a");
+    const json bracketed = {{"jsonrpc", "2.0"}, {"id", "a"}, {"method", "ping"}, {"params", {{"x", std::string(500, '[')}}}};
+    CHECK(json::parse(server.handleMessage(bracketed.dump()))["id"] == "a");
     // Several at once: each has its answer, a notification none, what is no message is said to be none.
     const json batch = json::parse(server.handleMessage(R"([{"jsonrpc":"2.0","id":1,"method":"ping"},7,{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"nothing"}])"));
     REQUIRE(batch.size() == 3);
