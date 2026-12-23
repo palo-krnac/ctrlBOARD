@@ -11417,6 +11417,42 @@ private slots:
         for (const char* key : {"logo/width", "logo/layer", "logo/folder"}) QSettings().remove(key);
     }
 
+    void thePinsOfTheMicrocontrollerAreAHeader() {
+        MainWindow window;
+        window.show();
+        Board& board = window.session().board;
+        const auto open = [&](auto look) {
+            QTimer::singleShot(0, &window, [&window, look] {
+                if (auto* box = window.findChild<QMessageBox*>()) return box->accept();
+                auto* dialog = window.findChild<QDialog*>("pinHeader");
+                if (!dialog) return;
+                look(*dialog);
+                dialog->reject();
+            });
+            window.findChild<QAction*>("cmd:Pins for the Firmware (board.h)...")->trigger();
+        };
+        open([](QDialog&) { QFAIL("there is no microcontroller yet"); });
+        SchSymbol chip;
+        chip.symbol = makeBoxSymbol("ESP32-C3-MINI-1", "U", {{"1", "IO4", "left"}, {"2", "IO5", "left"}, {"3", "GND", "right"}});
+        chip.reference = "U1", chip.value = "ESP32-C3-MINI-1";
+        board.schematic.symbols = {chip};
+        SchLabel label;
+        label.net = "LED", label.at = pinPosition(chip, chip.symbol.pins[0]);
+        board.schematic.labels = {label};
+        window.session().notify();
+        bool seen = false;
+        open([&seen](QDialog& dialog) {
+            auto* text = dialog.findChild<QPlainTextEdit*>("header");
+            QVERIFY(text->toPlainText().contains("GPIO_NUM_4"));
+            dialog.findChild<QComboBox*>("format")->setCurrentIndex(0);
+            QVERIFY(!text->toPlainText().contains("GPIO_NUM_4"));
+            QVERIFY(text->toPlainText().contains("#define PIN_LED"));
+            QTest::mouseClick(dialog.findChild<QPushButton*>("copy"), Qt::LeftButton);
+            seen = true;
+        });
+        QVERIFY(seen);
+    }
+
 };
 
 int main(int argc, char* argv[]) {

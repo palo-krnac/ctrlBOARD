@@ -3,6 +3,7 @@ add_library(ctrlboard_core STATIC
   src/Checked.cpp
   src/BoardShape.cpp
   src/PowerFlow.cpp
+  src/PinMap.cpp
   src/Board.cpp
   src/Copper.cpp
   src/Zones.cpp

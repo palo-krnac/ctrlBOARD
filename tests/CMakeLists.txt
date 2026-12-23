@@ -15,6 +15,7 @@ add_executable(ctrlboard_tests
   test_shape.cpp
   test_power.cpp
   test_logo.cpp
+  test_pins.cpp
   test_io.cpp
   test_drc.cpp
   test_fabrication.cpp
