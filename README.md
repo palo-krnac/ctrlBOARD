@@ -101,10 +101,12 @@ Záložka **Knižnica** je editor puzdier a symbolov. Vľavo je zoznam s hľadan
 
 ### AI agent nad otvorenou doskou
 
-Aplikácia po spustení počúva na adrese zobrazenej v stavovom riadku, predvolene `http://127.0.0.1:8765/mcp` (len tento počítač). Agent, ktorý sa tam pripojí, pracuje priamo na doske otvorenej v okne: jeho úpravy sú hneď vidieť a dajú sa vrátiť cez Ctrl+Z. Do Claude Code sa pridá takto:
+Aplikácia po spustení počúva na adrese zobrazenej v stavovom riadku, predvolene `http://127.0.0.1:8765/mcp` (len tento počítač). Agent, ktorý sa tam pripojí, pracuje priamo na doske otvorenej v okne: jeho úpravy sú hneď vidieť a dajú sa vrátiť cez Ctrl+Z.
+
+Pustí sa len agent, ktorý pošle kľúč. Adresu, kľúč a hotový príkaz ukáže **Nástroje → AI agent (MCP)** alebo klik na adresu v stavovom riadku; dá sa tam urobiť aj nový kľúč (starý prestane platiť) a prístup vypnúť. Do Claude Code sa pridá takto:
 
 ```
-claude mcp add --transport http ctrlboard http://127.0.0.1:8765/mcp
+claude mcp add --transport http ctrlboard http://127.0.0.1:8765/mcp --header "Authorization: Bearer KĽÚČ"
 ```
 
 ## Ovládanie cez MCP

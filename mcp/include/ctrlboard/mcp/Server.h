@@ -26,9 +26,10 @@ public:
     Server(const Server&) = delete;
     Server& operator=(const Server&) = delete;
 
-    // Handles one JSON-RPC message. Returns the response as one line of
-    // JSON, or an empty string when the message was a notification.
-    std::string handleMessage(const std::string& message);
+    // Handles one JSON-RPC message, or several in an array. Returns the response as one line of
+    // JSON, or an empty string when there were only notifications. Never throws. `unreadable`, if given,
+    // is set when the text is no JSON at all.
+    std::string handleMessage(const std::string& message, bool* unreadable = nullptr);
 
     // stdio transport: one JSON message per line, until end of input.
     void run(std::istream& in, std::ostream& out);

@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/Mechanical.h"
 
 namespace ctrlboard::step {
@@ -52,7 +53,7 @@ std::shared_ptr<const core::Mesh3> readVrml(const std::string& text) {
     std::map<std::string, std::uint32_t> materials;             // DEF name -> colour
     std::map<std::string, std::vector<double>> coordinates;     // DEF name -> points
     std::size_t at = 0;
-    const auto number = [&](std::size_t i) { return i < words.size() ? std::strtod(std::string(words[i]).c_str(), nullptr) : 0.0; };
+    const auto number = [&](std::size_t i) { return i < words.size() ? core::checkedNumber(std::string(words[i])) : 0.0; };
     const auto isNumber = [&](std::size_t i) { return i < words.size() && !words[i].empty() && (std::isdigit(static_cast<unsigned char>(words[i][0])) || words[i][0] == '-' || words[i][0] == '+' || words[i][0] == '.'); };
     struct Shape {
         std::vector<double> points;

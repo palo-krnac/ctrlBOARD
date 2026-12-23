@@ -1,12 +1,15 @@
 #include "ctrlboard/io/KicadImport.h"
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/OutlineFont.h"
+#include "IntoBoard.h"
 
 #include "ctrlboard/core/Schematic.h"
 
 #include "ctrlboard/core/Zones.h"
 
 #include "ctrlboard/core/SchEdit.h"
+#include "ctrlboard/io/BoardFile.h"
 
 #include <utility>
 #include <cmath>
@@ -27,6 +30,9 @@
 
 namespace ctrlboard::io {
 namespace {
+
+// Millimetres of the file as the board keeps them; one no board can have is refused (core::fromMm would hold it to the largest).
+core::Coord fromMm(double mm) { return core::checkedCoord(mm * 1e6); }
 
 
 using namespace ctrlboard::core;
@@ -54,7 +60,7 @@ struct Node {
         static const std::string empty;
         return n + 1 < items.size() && !items[n + 1].isList ? items[n + 1].text : empty;
     }
-    double number(std::size_t n) const { return std::strtod(value(n).c_str(), nullptr); }
+    double number(std::size_t n) const { return core::checkedNumber(value(n)); }
 };
 
 class Parser {
@@ -1163,13 +1169,7 @@ Netlist schematicNetlist(const Schematic& schematic) {
 namespace {
 
 std::string readFile(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        throw std::runtime_error("Cannot read " + path.string());
-    }
-    std::ostringstream text;
-    text << in.rdbuf();
-    return text.str();
+    return readTextFile(path.string());
 }
 
 std::string afterColon(const std::string& name) {
@@ -1184,6 +1184,7 @@ struct SchReader {
     KicadProjectReport* report;
     std::set<std::string> skipped;
     std::vector<std::filesystem::path> open;   // the sheets being read, one in the other
+    int sheetsRead = 0;
 
     void note(const std::string& text) {
         if (report && skipped.insert(text).second) report->notes.push_back(text);
@@ -1192,6 +1193,8 @@ struct SchReader {
     // `instance`: the path of this sheet in the project ("/<root uuid>/<sheet uuid>..."), by which
     // a sheet that is used more than once tells its parts' references apart.
     Schematic read(const std::filesystem::path& path, const std::string& instance, int depth) {
+        // Ten sheets, each with ten times the next in it, are ten files and ten thousand million drawings.
+        if (++sheetsRead > 10'000) throw std::runtime_error("The project has too many sheets");
         if (depth > 16) {
             throw std::runtime_error("The sheets of " + path.string() + " lie in each other without end");
         }
@@ -1650,7 +1653,7 @@ struct SchReader {
 
 }  // namespace
 
-Schematic importKicadSchematic(const std::string& path, KicadProjectReport* report) {
+static Schematic readKicadSchematic(const std::string& path, KicadProjectReport* report) {
     SchReader reader{report};
     Schematic schematic = reader.read(std::filesystem::path(path), std::string(), 0);
     if (reader.implicit) {
@@ -1660,7 +1663,7 @@ Schematic importKicadSchematic(const std::string& path, KicadProjectReport* repo
     return schematic;
 }
 
-void importKicadBoard(const std::string& text, Board& board, KicadProjectReport* report) {
+static void readKicadBoard(const std::string& text, Board& board, KicadProjectReport* report) {
     const Node root = Parser(text).parse("board");
     if (root.head() != "kicad_pcb") {
         throw std::runtime_error("This is not a KiCad board");
@@ -1778,7 +1781,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         } else if (kind == "gr_arc" && item.child("start") && item.child("mid") && item.child("end")) {
             const auto point = [&](const char* name) {
                 const Vec2 p = raw(*item.child(name));
-                return Point{toCoord(p.x), toCoord(p.y)};
+                return Point{checkedCoord(p.x), checkedCoord(p.y)};
             };
             for (const auto& [from, to] : arcChords(point("start"), point("mid"), point("end"))) {
                 pieces.push_back({toVec(from), toVec(to)});
@@ -1877,7 +1880,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         }
         if (minX > 1e299) minX = 0, maxY = 0;
     }
-    const auto place = [&](Vec2 p) { return Point{toCoord(p.x - minX), toCoord(maxY - p.y)}; };
+    const auto place = [&](Vec2 p) { return Point{checkedCoord(p.x - minX), checkedCoord(maxY - p.y)}; };
     // KiCad's grid origin, where the grid of the board runs through.
     if (const Node* setup = root.child("setup")) {
         if (const Node* origin = setup->child("grid_origin")) board.gridOrigin = place(plain(*origin));
@@ -2316,6 +2319,16 @@ void readKicadProjectRules(const std::string& text, Board& board, KicadProjectRe
 }
 
 }  // namespace
+
+void importKicadBoard(const std::string& text, Board& board, KicadProjectReport* report) {
+    intoBoard(board, report, [&](Board& made, KicadProjectReport* told) { readKicadBoard(text, made, told); });
+}
+
+Schematic importKicadSchematic(const std::string& path, KicadProjectReport* report) {
+    Schematic made = readKicadSchematic(path, report);
+    checkSchematic(made);
+    return made;
+}
 
 Board importKicadProject(const std::string& path, KicadProjectReport* report) {
     namespace fs = std::filesystem;

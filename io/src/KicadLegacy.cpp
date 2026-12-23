@@ -2,6 +2,8 @@
 // schematic (.kicad_sch), which the schematic reader of KicadImport.cpp then reads like any other.
 #include "KicadLegacy.h"
 
+#include "ctrlboard/core/Checked.h"
+
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -64,11 +66,7 @@ std::vector<std::string> words(const std::string& line) {
 
 double num(const std::vector<std::string>& w, std::size_t i, double otherwise = 0) {
     if (i >= w.size()) return otherwise;
-    try {
-        return std::stod(w[i]);
-    } catch (...) {
-        return otherwise;
-    }
+    return core::checkedNumber(w[i], otherwise);
 }
 
 std::vector<std::string> linesOf(const std::string& text) {

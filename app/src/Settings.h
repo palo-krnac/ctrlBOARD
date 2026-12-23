@@ -47,6 +47,10 @@ struct Settings {
     int autosaveMinutes = 2;
     int mcpPort = 8765;                         // where the MCP server listens on this computer
     bool mcpEnabled = true;
+    // The key AI agents must send to be let in, made at the first call and kept with the settings of this user.
+    // It is not part of a profile: a profile goes to other computers and other people.
+    static QString agentKey();
+    static QString newAgentKey();   // another one: those who have the old one are let in no more
 
     static Settings load();
     void save() const;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -60,8 +61,10 @@ struct Shape {
     static Shape capsule(Vec2 a, Vec2 b, double r) { return {Kind::Capsule, a, b, r, {}}; }
     static Shape circle(Vec2 centre, double r) { return {Kind::Capsule, centre, centre, r, {}}; }
     static Shape rect(Vec2 min, Vec2 max) { return {Kind::Rect, min, max, 0, {}}; }
-    // A rectangle with round corners: a and b are its outer box, r the radius of the corners.
-    static Shape roundRect(Vec2 min, Vec2 max, double radius) { return {Kind::Rect, min, max, radius, {}}; }
+    // A rectangle with round corners: a and b are its outer box, r the radius of the corners, half the shorter side at most.
+    static Shape roundRect(Vec2 min, Vec2 max, double radius) {
+        return {Kind::Rect, min, max, std::max(0.0, std::min({radius, (max.x - min.x) / 2, (max.y - min.y) / 2})), {}};
+    }
     static Shape polygon(std::vector<Vec2> corners) { return {Kind::Polygon, {}, {}, 0, std::move(corners)}; }
 
     // Bounding box.

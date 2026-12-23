@@ -1,3 +1,5 @@
+#include <array>
+#include <random>
 #include <filesystem>
 #include <catch2/catch_test_macros.hpp>
 
@@ -1282,6 +1284,149 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
     CHECK_FALSE(tooMuch.done);
     CHECK(!tooMuch.reason.empty());
     CHECK(board.tracks.size() == before);
+}
+
+namespace {
+// What the check says about the copper the router laid, not about how the board was drawn.
+int copperFaults(const Board& board) {
+    int faults = 0;
+    for (const drc::Violation& violation : drc::check(board).violations) {
+        const bool counts = violation.type == "clearance" || violation.type == "short" || violation.type == "edge_clearance" || violation.type == "hole_clearance" ||
+                            violation.type == "keepout" || violation.type == "track_width" || violation.type == "hole_to_hole" || violation.type == "via_size";
+        if (!counts) continue;
+        UNSCOPED_INFO(violation.type + ": " + violation.message);
+        ++faults;
+    }
+    return faults;
+}
+
+Footprint padAt(const std::string& reference, double x, double y, double w, double h, int net) {
+    Footprint part;
+    part.reference = reference;
+    part.position = {fromMm(x), fromMm(y)};
+    Pad pad;
+    pad.name = "1";
+    pad.width = fromMm(w);
+    pad.height = fromMm(h);
+    pad.net = net;
+    part.pads.push_back(pad);
+    return part;
+}
+}  // namespace
+
+TEST_CASE("The short track from a pad to the grid keeps out of a narrow keepout, cutout and hole beside it") {
+    // A coarse grid: the first free cell of a small pad may lie on the other side of a sliver narrower than a cell.
+    for (const int kind : {0, 1, 2}) {
+        for (int step = 0; step < 20; ++step) {
+            Board board;
+            board.setRectangularOutline(fromMm(20), fromMm(10));
+            board.rules.edgeClearance = fromMm(kind == 2 ? 0.05 : 0.01);
+            board.rules.holeClearance = fromMm(0.3);
+            board.rules.clearance = fromMm(0.1);
+            const int net = board.addNet("A");
+            const double x = 5 + step * 0.05;
+            board.footprints.push_back(padAt("P1", x, 5, 0.3, 0.3, net));
+            board.footprints.push_back(padAt("P2", 15, 5, 0.3, 0.3, net));
+            const double from = x + 0.2 + step * 0.005;
+            const std::vector<Point> sliver = {{fromMm(from), fromMm(3)}, {fromMm(from + 0.02), fromMm(3)}, {fromMm(from + 0.02), fromMm(7)}, {fromMm(from), fromMm(7)}};
+            if (kind == 0) {
+                Keepout keepout;
+                keepout.outline = sliver;
+                board.keepouts.push_back(keepout);
+            } else if (kind == 1) {
+                board.cutouts.push_back(sliver);
+            } else {
+                Footprint hole;
+                hole.reference = "H1";
+                hole.position = {fromMm(x + 0.75), fromMm(5)};
+                Pad drilled;
+                drilled.type = PadType::Mechanical;
+                drilled.width = drilled.height = drilled.drill = fromMm(0.4);
+                hole.pads.push_back(drilled);
+                board.footprints.push_back(hole);
+            }
+            route::Options options;
+            options.grid = fromMm(0.5);
+            route::autoroute(board, options);
+            INFO("kind " << kind << " step " << step);
+            CHECK(copperFaults(board) == 0);
+        }
+    }
+}
+
+TEST_CASE("Whatever the board, what the router lays keeps every rule") {
+    std::mt19937 random(20261223);
+    const auto between = [&](double low, double high) { return low + (high - low) * static_cast<double>(random() % 10000) / 10000; };
+    int routed = 0;
+    for (int round = 0; round < 40; ++round) {
+        Board board;
+        const double width = between(20, 45), height = between(15, 35);
+        board.setRectangularOutline(fromMm(width), fromMm(height));
+        board.copperLayers = std::array{1, 2, 4, 6}[random() % 4];
+        board.rules.clearance = fromMm(between(0.1, 0.25));
+        board.rules.edgeClearance = fromMm(between(0.05, 0.6));
+        board.rules.holeClearance = fromMm(between(0.05, 0.6));
+        board.rules.trackWidth = fromMm(between(0.12, 0.3));
+        if (board.copperLayers >= 4 && round % 2 == 0) board.rules.viaSpans = {{0, 1}, {1, 2}};
+        std::vector<Vec2> taken;   // places of parts, holes and areas, apart from each other
+        const auto place = [&](double apart) {
+            for (int tries = 0; tries < 200; ++tries) {
+                const Vec2 at{between(2, width - 2), between(2, height - 2)};
+                if (std::all_of(taken.begin(), taken.end(), [&](Vec2 other) { return std::hypot(at.x - other.x, at.y - other.y) > apart; })) {
+                    taken.push_back(at);
+                    return at;
+                }
+            }
+            return Vec2{-1, -1};
+        };
+        const int nets = 4 + static_cast<int>(random() % 10);
+        for (int n = 1; n <= nets; ++n) {
+            board.addNet("N" + std::to_string(n));
+            for (int k = 0; k < 2 + static_cast<int>(random() % 2); ++k) {
+                const Vec2 at = place(2.6);
+                if (at.x < 0) continue;
+                Footprint part = padAt("P" + std::to_string(n) + "_" + std::to_string(k), at.x, at.y, between(0.3, 1.5), between(0.3, 1.5), n);
+                part.rotation = std::array{0.0, 45.0, 90.0, 17.0}[random() % 4];
+                if (random() % 3 == 0) {
+                    part.pads[0].drill = std::min(part.pads[0].width, part.pads[0].height) / 2;
+                    part.pads[0].type = PadType::ThroughHole;
+                } else if (board.copperLayers > 1 && random() % 3 == 0) {
+                    part.side = Side::Back;
+                }
+                board.footprints.push_back(part);
+            }
+        }
+        for (int k = 0; k < 4; ++k) {
+            const Vec2 at = place(2.2);
+            if (at.x < 0) continue;
+            const double a = between(0.05, 0.8), b = between(0.05, 0.8);
+            const std::vector<Point> area = {{fromMm(at.x - a), fromMm(at.y - b)}, {fromMm(at.x + a), fromMm(at.y - b / 2)}, {fromMm(at.x + a / 2), fromMm(at.y + b)}};
+            if (k == 0) board.cutouts.push_back(area);
+            if (k == 1 || k == 2) {
+                Keepout keepout;
+                keepout.outline = area;
+                if (k == 2) keepout.layer = 0;
+                board.keepouts.push_back(keepout);
+            }
+            if (k == 3) {
+                Footprint hole;
+                hole.reference = "H";
+                hole.position = {fromMm(at.x), fromMm(at.y)};
+                Pad drilled;
+                drilled.type = PadType::Mechanical;
+                drilled.width = drilled.height = drilled.drill = fromMm(between(0.4, 1.5));
+                hole.pads.push_back(drilled);
+                board.footprints.push_back(hole);
+            }
+        }
+        const int before = copperFaults(board);
+        route::Options options;
+        options.grid = fromMm(std::array{0.1, 0.25, 0.4}[random() % 3]);
+        routed += route::autoroute(board, options).routed;
+        INFO("round " << round);
+        CHECK(copperFaults(board) <= before);
+    }
+    CHECK(routed > 200);
 }
 
 TEST_CASE("A track leaves a pad narrowed when its neighbours leave no room for its width") {
@@ -2860,4 +3005,74 @@ TEST_CASE("A meander is folded on the side and around the place asked for") {
     REQUIRE(route::tuneLength(board, 0, fromMm(54), fromMm(1)).done);
     spread(left, right, low, high);
     CHECK(std::abs((left + right) / 2 - fromMm(30)) < fromMm(1));
+}
+
+TEST_CASE("Two dense ball grids with uneven balls are joined within the rules, by blind and buried vias too") {
+    for (const bool spans : {false, true}) {
+        std::mt19937 random(7);
+        Board board;
+        board.setRectangularOutline(fromMm(60), fromMm(30));
+        board.copperLayers = 6;
+        board.rules.clearance = fromMm(0.1);
+        board.rules.trackWidth = board.rules.minTrackWidth = fromMm(0.1);
+        board.rules.viaDiameter = board.rules.minViaDiameter = fromMm(0.4);
+        board.rules.viaDrill = fromMm(0.2);
+        board.rules.holeToHole = fromMm(0.2);
+        board.rules.edgeClearance = fromMm(0.45);
+        board.rules.holeClearance = fromMm(0.35);
+        if (spans) board.rules.viaSpans = {{0, 1}, {1, 4}, {4, 5}};
+        // Eight by eight at 0.8 mm, some balls missing, each of a size of its own and a little out of its place.
+        std::vector<int> nets;
+        for (int n = 0; n < 40; ++n) nets.push_back(board.addNet("D" + std::to_string(n)));
+        for (int side = 0; side < 2; ++side) {
+            Footprint grid;
+            grid.reference = "U" + std::to_string(side + 1);
+            grid.position = {fromMm(side ? 45 : 15), fromMm(15)};
+            std::size_t next = 0;
+            for (int row = 0; row < 8; ++row) {
+                for (int column = 0; column < 8; ++column) {
+                    if ((row * 5 + column * 3) % 7 == 0) continue;
+                    Pad ball;
+                    ball.name = std::string(1, static_cast<char>('A' + row)) + std::to_string(column + 1);
+                    ball.shape = PadShape::Circle;
+                    ball.width = ball.height = fromMm(0.3 + 0.01 * static_cast<double>(random() % 12));
+                    ball.offset = {fromMm(-2.8 + column * 0.8 + 0.001 * static_cast<double>(random() % 40)), fromMm(-2.8 + row * 0.8 + 0.001 * static_cast<double>(random() % 40))};
+                    if (next < nets.size()) ball.net = nets[side ? nets.size() - 1 - next : next];
+                    ++next;
+                    grid.pads.push_back(ball);
+                }
+            }
+            board.footprints.push_back(grid);
+        }
+        Footprint hole = padAt("H1", 30, 15, 3, 3, 0);
+        hole.pads[0].type = PadType::Mechanical;
+        hole.pads[0].drill = fromMm(3);
+        board.footprints.push_back(hole);
+        REQUIRE(copperFaults(board) == 0);
+        const route::Result result = route::autoroute(board);
+        INFO("spans " << spans << " routed " << result.routed << " failed " << result.failed);
+        CHECK(copperFaults(board) == 0);
+        CHECK(result.routed >= 36);
+        if (spans) CHECK(std::any_of(board.vias.begin(), board.vias.end(), [&](const Via& via) { return !viaIsThrough(board, via); }));
+    }
+}
+
+TEST_CASE("The search that keeps every direction lays within the rules too, and not worse") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    for (int n = 0; n < 12; ++n) {
+        const int net = board.addNet("N" + std::to_string(n));
+        board.footprints.push_back(padAt("A" + std::to_string(n), 3 + (n % 4) * 1.5, 4 + (n / 4) * 8, 0.8, 0.8, net));
+        board.footprints.push_back(padAt("B" + std::to_string(n), 30 + (n * 7 % 4) * 1.5, 4 + (n * 5 % 3) * 8, 0.8, 0.8, net));
+    }
+    double corners[2] = {0, 0};
+    for (const bool directions : {false, true}) {
+        Board routed = board;
+        route::Options options;
+        options.directions = directions;
+        CHECK(route::autoroute(routed, options).failed == 0);
+        CHECK(copperFaults(routed) == 0);
+        corners[directions] = static_cast<double>(routed.tracks.size());
+    }
+    CHECK(corners[1] <= corners[0] * 1.2);
 }

@@ -125,14 +125,23 @@ public:
         } else if (upright) {
             rect(centre, h, w);
         } else {
-            std::vector<Point> corners;
-            for (const auto& [sx, sy] : {std::pair{-1, -1}, std::pair{1, -1}, std::pair{1, 1}, std::pair{-1, 1}}) {
-                const double x = sx * static_cast<double>(w) / 2;
-                const double y = sy * static_cast<double>(h) / 2;
-                corners.push_back({centre.x + toCoord(x * std::cos(radians) - y * std::sin(radians)),
-                                   centre.y + toCoord(x * std::sin(radians) + y * std::cos(radians))});
+            const auto turned = [&](double x, double y) {
+                return Point{centre.x + toCoord(x * std::cos(radians) - y * std::sin(radians)), centre.y + toCoord(x * std::sin(radians) + y * std::cos(radians))};
+            };
+            const auto box = [&](double across, double along) {
+                region({turned(-across / 2, -along / 2), turned(across / 2, -along / 2), turned(across / 2, along / 2), turned(-across / 2, along / 2)});
+            };
+            const double wide = static_cast<double>(w), high = static_cast<double>(h), radius = std::min(static_cast<double>(corner), std::min(wide, high) / 2);
+            if (radius <= 0) {
+                box(wide, high);
+                return;
             }
-            region(corners);
+            // The same as straight: two rectangles that cross, those that are left of them, and a circle in each corner.
+            if (high - 2 * radius > 1) box(wide, high - 2 * radius);
+            if (wide - 2 * radius > 1) box(wide - 2 * radius, high);
+            for (const auto& [sx, sy] : {std::pair{-1, -1}, std::pair{1, -1}, std::pair{1, 1}, std::pair{-1, 1}}) {
+                circle(turned(sx * (wide / 2 - radius), sy * (high / 2 - radius)), 2 * toCoord(radius));
+            }
         }
     }
 

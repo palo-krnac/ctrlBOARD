@@ -1879,5 +1879,16 @@
  "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ change le segment qui vient en premier, V pose un via sous la souris, F termine la piste, W l'élargit, H la fait longer une autre, Ctrl libère la grille. Bouton maintenu, le chemin se dessine à main levée.",
  "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ change les angles des ondulations : arrondis, coupés à 45°, droits.",
  "Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program.": "Réalisé avec Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json et stb_truetype. Leurs licences se trouvent dans le dossier « licenses » du programme.",
- "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "Cela n’a pas fonctionné : %1\n\nLe programme continue. Par précaution, enregistrez la carte sous un autre nom."
+ "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "Cela n’a pas fonctionné : %1\n\nLe programme continue. Par précaution, enregistrez la carte sous un autre nom.",
+ "AI Agent (MCP)": "Agent IA (MCP)",
+ "AI Agent (MCP)...": "Agent IA (MCP)...",
+ "Let AI agents in": "Laisser entrer les agents IA",
+ "An AI agent connected here works on the board that is open. Only an agent with the key is let in; give the key to no one you would not let draw on your board.": "Un agent IA connecté ici travaille sur la carte ouverte. Seul un agent muni de la clé peut entrer ; ne donnez la clé à personne que vous ne laisseriez pas dessiner sur votre carte.",
+ "New Key": "Nouvelle clé",
+ "Agents that have the old key are let in no more": "Les agents munis de l'ancienne clé ne peuvent plus entrer",
+ "Key": "Clé",
+ "For Claude Code, once in a terminal:": "Pour Claude Code, une fois dans un terminal :",
+ "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Les autres programmes l'envoient avec chaque requête, dans l'en-tête Authorization: Bearer suivi de la clé.",
+ "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Adresse pour les agents IA. Ils travaillent sur la carte ouverte ici. Cliquez pour voir la clé dont ils ont besoin.",
+ "MCP: off": "MCP : désactivé"
 }
