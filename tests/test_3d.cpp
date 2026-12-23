@@ -605,6 +605,35 @@ TEST_CASE("Two clicks make a dimension: the nearest edges, along the wider way",
     CHECK_THROWS(dimensionBetween(board, edge, {0, 0, 0}, DimAnchor{DimAnchor::Kind::Footprint, "X9", ""}, {5, 5, 0}));
 }
 
+TEST_CASE("A damaged STEP file is refused and does not end the program", "[3d][step]") {
+    if (!step::available()) return;
+    const std::filesystem::path good = std::filesystem::path(CTRLBOARD_TEST_DATA) / "R_0603.step";
+    std::ifstream in(good, std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), {}};
+    REQUIRE(text.size() > 1000);
+    const std::filesystem::path bad = std::filesystem::temp_directory_path() / "ctrlboard-damaged.step";
+    const auto read = [&](const std::string& content) {
+        std::ofstream(bad, std::ios::binary | std::ios::trunc) << content;
+        try {
+            (void)step::readStep(bad.string());
+        } catch (const std::runtime_error&) {
+        }
+    };
+    // Cut short; a direction and a point without what they are made of; brackets without an end.
+    for (int part = 1; part < 8; ++part) read(text.substr(0, text.size() * static_cast<std::size_t>(part) / 8));
+    for (const char* kind : {"DIRECTION(", "CARTESIAN_POINT(", "VERTEX_POINT("}) {
+        std::string changed = text;
+        const std::size_t at = changed.find(kind, changed.size() / 2);
+        if (at == std::string::npos) continue;
+        changed.erase(at, changed.find(';', at) - at);
+        read(changed);
+    }
+    CHECK_THROWS(step::readStep((std::filesystem::temp_directory_path() / "no such file.step").string()));
+    read("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1=A(" + std::string(200'000, '(') + ");\nENDSEC;\nEND-ISO-10303-21;\n");
+    std::filesystem::remove(bad);
+    CHECK_FALSE(step::readStep(good.string())->vertices.empty());
+}
+
 TEST_CASE("The board written as a STEP file comes back as a solid of its size") {
     if (!step::available()) {
         SUCCEED("This build has no Open CASCADE");

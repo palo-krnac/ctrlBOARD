@@ -1877,5 +1877,7 @@
  "Beside what is near the mouse": "Уздовж того, що біля миші",
  "Made equally long where they end": "Наприкінці довжини вирівнюються",
  "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ змінює, який відрізок іде першим, V ставить перехідний отвір під мишею, F завершує доріжку, W розширює її, H веде вздовж іншої, Ctrl звільняє від сітки. З натиснутою кнопкою шлях малюється від руки.",
- "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ змінює кути хвиль: заокруглені, зрізані під 45°, прямі."
+ "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ змінює кути хвиль: заокруглені, зрізані під 45°, прямі.",
+ "Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program.": "Створено з Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json та stb_truetype. Їхні ліцензії — у теці «licenses» програми.",
+ "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "Це не вдалося: %1\n\nПрограма працює далі. Про всяк випадок збережіть плату під іншою назвою."
 }

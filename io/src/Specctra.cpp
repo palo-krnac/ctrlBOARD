@@ -63,6 +63,7 @@ Item parse(const std::string& text) {
     while (i < text.size()) {
         const char c = text[i];
         if (c == '(') {
+            if (stack.size() > 1000) throw std::runtime_error("The file is damaged: its lists are nested too deep");
             stack.emplace_back();
             stack.back().list = true;
             ++i;
@@ -302,7 +303,7 @@ SessionReport applySpecctraSession(Board& board, const std::string& session) {
         const double steps = std::strtod(resolution->value(1).c_str(), nullptr);
         perUnit = base / (steps > 0 ? steps : 1);
     }
-    const auto length = [&](const std::string& text) { return static_cast<Coord>(std::llround(std::strtod(text.c_str(), nullptr) * perUnit)); };
+    const auto length = [&](const std::string& text) { return toCoord(std::strtod(text.c_str(), nullptr) * perUnit); };
     SessionReport report;
     for (const Item& net : network->items) {
         if (net.head() != "net") continue;

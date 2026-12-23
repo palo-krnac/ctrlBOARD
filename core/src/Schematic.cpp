@@ -24,7 +24,7 @@ int findRoot(std::vector<int>& parent, int i) {
 bool onSegment(Point p, Point a, Point b) {
     // Whole numbers, so the test is exact. A sheet is far smaller than the
     // two metres at which these products would no longer fit.
-    const Coord cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    const double cross = crossOf(a, b, p);
     if (cross != 0) {
         return false;
     }

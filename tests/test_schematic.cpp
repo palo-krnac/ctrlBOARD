@@ -1881,6 +1881,29 @@ TEST_CASE("The schematic is simulated with ngspice: the deck, the results read b
     CHECK_FALSE(io::runSimulation(schematic, broken, {"OUT"}).error.empty());
 }
 
+TEST_CASE("Commands hidden in the parts of a project do not reach the simulator") {
+    const std::filesystem::path mark = std::filesystem::temp_directory_path() / "ctrlboard-simulator-mark";
+    std::filesystem::remove(mark);
+    const std::string commands = ".CONTROL\nshell touch " + mark.string() + "\n.endc";
+    Schematic schematic;
+    schematic.symbols = {part("R", "V1", 0, 0), part("R", "R1", 10.16, 0), part("GND", "#PWR1", 0, -7.62)};
+    schematic.symbols[0].fields["spice_model"] = "DC 5\n" + commands;
+    schematic.symbols[1].fields["spice_lib"] = "* model\n  " + commands + "\n*# shell touch " + mark.string() + "\n.param x=1";
+    schematic.symbols[1].value = "1k";
+    schematic.wires = {{at(0, 3.81), at(10.16, 3.81)}, {at(0, -3.81), at(0, -7.62)}, {at(10.16, -3.81), at(10.16, -7.62)}, {at(10.16, -7.62), at(0, -7.62)}};
+    const std::string deck = io::simulationDeck(schematic, {}, {}, "result.raw", "title\n" + commands);
+    CHECK(deck.find("shell") == std::string::npos);
+    CHECK(deck.find(".param x=1") != std::string::npos);
+    CHECK(deck.find(".control") == deck.rfind(".control"));
+    CHECK(deck.find("write result.raw") != std::string::npos);
+    if (!io::findNgspice().empty()) {
+        const io::SimResult result = io::runSimulation(schematic, {}, {});
+        INFO(result.error + "\n" + result.log);
+        CHECK(result.error.empty());
+    }
+    CHECK_FALSE(std::filesystem::exists(mark));
+}
+
 TEST_CASE("A part brings its own SPICE model, written for PSpice") {
     // The 1M of the divider as a subcircuit of a maker (EPC writes its models so): its text in the field
     // spice_lib goes into the netlist once however many parts have it, and ngspice reads it in PSpice mode.

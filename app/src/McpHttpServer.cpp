@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QUrl>
 
 namespace {
 
@@ -17,8 +18,11 @@ bool originAllowed(const QByteArray& origin) {
     if (origin.isEmpty()) {
         return true;
     }
-    return origin.startsWith("http://127.0.0.1") || origin.startsWith("http://localhost") ||
-           origin.startsWith("https://127.0.0.1") || origin.startsWith("https://localhost");
+    // The whole name of the computer is compared: http://localhost.example.com is somebody else's.
+    const QUrl from(QString::fromLatin1(origin), QUrl::StrictMode);
+    const QString host = from.host();
+    return from.isValid() && (from.scheme() == QLatin1String("http") || from.scheme() == QLatin1String("https")) &&
+           (host == QLatin1String("127.0.0.1") || host == QLatin1String("localhost") || host == QLatin1String("::1"));
 }
 
 }  // namespace
@@ -64,6 +68,7 @@ void McpHttpServer::readFrom(QTcpSocket* socket) {
     QByteArray& buffer = m_buffers[socket];
     buffer += socket->readAll();
     if (buffer.size() > kLargestRequest) {
+        buffer.clear();
         respond(socket, 413, "Payload Too Large", {});
         return;
     }
@@ -85,7 +90,18 @@ void McpHttpServer::readFrom(QTcpSocket* socket) {
         const QByteArray name = lines[i].left(colon).trimmed().toLower();
         const QByteArray value = lines[i].mid(colon + 1).trimmed();
         if (name == "content-length") {
-            length = value.toLongLong();
+            bool number = false;
+            length = value.toLongLong(&number);
+            if (!number || length < 0) {
+                buffer.clear();
+                respond(socket, 400, "Bad Request", {});
+                return;
+            }
+            if (length > kLargestRequest) {
+                buffer.clear();
+                respond(socket, 413, "Payload Too Large", {});
+                return;
+            }
         } else if (name == "origin") {
             origin = value;
         }

@@ -572,7 +572,7 @@ void centreSheet(Schematic& schematic) {
     drawing.frame = builtinFrame("None");
     const SchematicFrame bounds = schematicFrame(drawing);
     const auto snap = [](double value) {
-        return static_cast<Coord>(std::llround(value / static_cast<double>(kSchematicGrid))) * kSchematicGrid;
+        return toCoord(value / static_cast<double>(kSchematicGrid)) * kSchematicGrid;
     };
     const double inner = schematic.frame.margin + schematic.frame.gap;
     // The drawing is centred in the room above the title block.
@@ -734,7 +734,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 << Y(box.position.y + box.height + 800'000) << "\">" << xml(box.name) << "</text>\n";
             for (const SheetPin& pin : box.pins) {
                 // A sign of its shape on the edge, pointing into the box for an input, and the name inside after it.
-                const LabelLayout layout = labelLayout(schematic, sheetPinLabel(box, pin), static_cast<Coord>(std::llround(style.labelSize * 1e6)));
+                const LabelLayout layout = labelLayout(schematic, sheetPinLabel(box, pin), toCoord(style.labelSize * 1e6));
                 const std::string& colour = DrawingStyle::orElse(style.hierLabel, DrawingStyle::orElse(style.sheet, style.symbol));
                 svg << "<polygon stroke=\"" << colour << "\" stroke-width=\"" << number(style.symbolWidth) << "\" fill=\"" << style.symbolFill << "\" points=\"";
                 for (Point p : layout.outline) svg << X(p.x) << ',' << Y(p.y) << ' ';
@@ -893,7 +893,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         for (auto& [at, count] : ends) {
             const Point p = {at.first, at.second};
             const bool inside = !(p == wire.a) && !(p == wire.b) &&
-                                (wire.b.x - wire.a.x) * (p.y - wire.a.y) == (wire.b.y - wire.a.y) * (p.x - wire.a.x) &&
+                                core::crossOf(wire.a, wire.b, p) == 0 &&
                                 p.x >= std::min(wire.a.x, wire.b.x) && p.x <= std::max(wire.a.x, wire.b.x) &&
                                 p.y >= std::min(wire.a.y, wire.b.y) && p.y <= std::max(wire.a.y, wire.b.y);
             if (inside) {
@@ -1084,7 +1084,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "</g>\n";
     // Net names: a plain one written on its wire, a global one on a flag, a hierarchical one after a sign of its
     // shape (see core::labelLayout).
-    const Coord labelHeight = static_cast<Coord>(std::llround(style.labelSize * 1e6));
+    const Coord labelHeight = toCoord(style.labelSize * 1e6);
     const std::string& plainColour = DrawingStyle::orElse(style.netName, style.label);
     const std::string& hierColour = DrawingStyle::orElse(style.hierLabel, DrawingStyle::orElse(style.sheet, style.symbol));
     svg << "<g id=\"labels\" font-size=\"" << number(style.labelSize) << "\" stroke-linejoin=\"miter\">\n";
@@ -2552,7 +2552,7 @@ std::string boardDxf(const Board& board) {
             // A slot: its two long sides and two half circles at the ends.
             const double dx = static_cast<double>(hole.b.x - hole.a.x), dy = static_cast<double>(hole.b.y - hole.a.y), len = std::hypot(dx, dy);
             const double r = static_cast<double>(hole.width) / 2, nx = -dy / len * r, ny = dx / len * r;
-            const auto at = [](Point p, double ox, double oy) { return Point{p.x + static_cast<Coord>(std::llround(ox)), p.y + static_cast<Coord>(std::llround(oy))}; };
+            const auto at = [](Point p, double ox, double oy) { return Point{p.x + toCoord(ox), p.y + toCoord(oy)}; };
             line("Drill", at(hole.a, nx, ny), at(hole.b, nx, ny));
             line("Drill", at(hole.a, -nx, -ny), at(hole.b, -nx, -ny));
             const double base = std::atan2(dy, dx);

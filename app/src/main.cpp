@@ -6,6 +6,7 @@
 #include <QTranslator>
 
 #include "Appearance.h"
+#include "Application.h"
 #include "BoardView.h"
 #include "MainWindow.h"
 #include "Settings.h"
@@ -13,7 +14,7 @@
 #include "Translator.h"
 
 int main(int argc, char* argv[]) {
-    QApplication app(argc, argv);
+    Application app(argc, argv);
     QApplication::setApplicationName("ctrlBOARD");
     QApplication::setOrganizationName("ctrl32");
     QApplication::setApplicationVersion(CTRLBOARD_VERSION);

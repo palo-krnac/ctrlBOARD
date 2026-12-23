@@ -110,6 +110,12 @@ double number(const json& args, const char* key) {
 double number(const json& args, const char* key, double fallback) {
     return args.contains(key) ? number(args, key) : fallback;
 }
+// A count or an angle in whole degrees; far more than any of them can be stays within what an int holds.
+int whole(const json& args, const char* key, double fallback) {
+    const double value = number(args, key, fallback);
+    return value == value ? static_cast<int>(std::clamp(value, -1e6, 1e6)) : 0;
+}
+int whole(const json& args, const char* key) { return whole(args, key, number(args, key)); }
 std::string text(const json& args, const char* key) {
     if (!args.contains(key) || !args[key].is_string()) {
         throw ParamError(std::string("'") + key + "' must be a string");
@@ -124,6 +130,7 @@ Coord length(const json& args, const char* key) {
     if (!(mm > 0)) {
         throw ParamError(std::string("'") + key + "' must be greater than zero");
     }
+    if (fromMm(mm) <= 0) throw ParamError(std::string("'") + key + "' is less than a nanometre");
     return fromMm(mm);
 }
 
@@ -1019,7 +1026,7 @@ struct Server::Impl {
              {"layers", num("Number of copper layers, 1 to 32. Default 2.")},
              {"thickness", num("Board thickness in mm. Default 1.6.")}},
             {"width", "height"}, true, [this](const json& args) {
-                const int layers = static_cast<int>(number(args, "layers", 2));
+                const int layers = whole(args, "layers", 2);
                 if (layers < 1 || layers > 32) {
                     throw ParamError("'layers' must be 1 to 32");
                 }
@@ -1583,8 +1590,8 @@ struct Server::Impl {
                 if (spec.name.empty()) throw ParamError("'name' must not be empty");
                 if (pattern != "row" && pattern != "two_rows" && pattern != "four_sides" && pattern != "grid") throw ParamError("'pattern' must be row, two_rows, four_sides or grid");
                 spec.pads.kind = pattern == "row" ? PadPattern::Kind::Row : pattern == "two_rows" ? PadPattern::Kind::TwoRows : pattern == "grid" ? PadPattern::Kind::Grid : PadPattern::Kind::FourSides;
-                spec.pads.columns = static_cast<int>(number(args, "columns", 0));
-                spec.pads.pins = static_cast<int>(number(args, "pins"));
+                spec.pads.columns = whole(args, "columns", 0);
+                spec.pads.pins = whole(args, "pins");
                 const int group = pattern == "row" || pattern == "grid" ? 1 : pattern == "two_rows" ? 2 : 4;
                 if (args.contains("skip")) {
                     if (!args["skip"].is_array()) throw ParamError("'skip' must be a list of numbers");
@@ -1594,12 +1601,12 @@ struct Server::Impl {
                     }
                 }
                 if (pattern == "two_rows" && args.contains("second_row")) {
-                    spec.pads.secondRow = static_cast<int>(number(args, "second_row"));
-                    if (spec.pads.secondRow < 0 || spec.pads.secondRow > static_cast<int>(number(args, "pins"))) throw ToolError("'second_row' must be between 0 and 'pins'");
+                    spec.pads.secondRow = whole(args, "second_row");
+                    if (spec.pads.secondRow < 0 || spec.pads.secondRow > whole(args, "pins")) throw ToolError("'second_row' must be between 0 and 'pins'");
                     spec.pads.secondPadWidth = fromMm(number(args, "second_pad_width", 0));
                 }
                 if (pattern == "four_sides") {
-                    spec.pads.pinsAcross = static_cast<int>(number(args, "pins_across", 0));
+                    spec.pads.pinsAcross = whole(args, "pins_across", 0);
                     spec.pads.spanY = fromMm(number(args, "span_y", 0));
                     if (spec.pads.pinsAcross < 0 || spec.pads.spanY < 0) throw ToolError("'pins_across' and 'span_y' must not be negative");
                     if (spec.pads.pinsAcross > 0) {
@@ -1704,9 +1711,9 @@ struct Server::Impl {
                 if (density != "most" && density != "nominal" && density != "least") throw ParamError("'density' must be most, nominal or least");
                 package.density = density == "most" ? ipc::Density::Most : density == "least" ? ipc::Density::Least : ipc::Density::Nominal;
                 const bool chip = ipc::leadOf(package.family) == ipc::Lead::Chip || package.family == ipc::Family::TantalumCapacitor || ipc::leadOf(package.family) == ipc::Lead::Melf;
-                package.pins = static_cast<int>(number(args, "pins", chip ? 2 : 0));
+                package.pins = whole(args, "pins", chip ? 2 : 0);
                 package.rounded = args.value("rounded", false);
-                package.pinsAcross = static_cast<int>(number(args, "pins_across", 0));
+                package.pinsAcross = whole(args, "pins_across", 0);
                 package.pitch = number(args, "pitch", 0);
                 package.span = dim("span");
                 package.spanY = dim("span_y");
@@ -1728,9 +1735,9 @@ struct Server::Impl {
                         package.skip.push_back(place.get<int>());
                     }
                 }
-                package.secondRow = static_cast<int>(number(args, "second_row", -1));
+                package.secondRow = whole(args, "second_row", -1);
                 package.secondWidth = dim("second_lead_width");
-                package.columns = static_cast<int>(number(args, "columns", 0));
+                package.columns = whole(args, "columns", 0);
                 package.ball = number(args, "ball", 0);
                 package.collapsing = args.value("collapsing", true);
                 if (package.family != ipc::Family::Bga && (!package.span.given() || !package.width.given())) {
@@ -3284,8 +3291,9 @@ struct Server::Impl {
                 options.fanout = args.value("fanout", true);
                 options.blindVias = args.value("blind_vias", true);
                 if (args.contains("grid")) options.grid = length(args, "grid");
+                if (options.grid < fromMm(0.01) || options.grid > fromMm(5)) throw ParamError("'grid' must be between 0.01 and 5 mm");
                 if (args.contains("via_cost")) options.viaCostMm = number(args, "via_cost");
-                if (args.contains("max_ripups")) options.maxRipups = static_cast<int>(number(args, "max_ripups"));
+                if (args.contains("max_ripups")) options.maxRipups = whole(args, "max_ripups");
                 if (args.contains("nets")) {
                     for (const std::string& name : args["nets"].get<std::vector<std::string>>()) {
                         options.nets.push_back(netOf(name));
@@ -3481,11 +3489,12 @@ struct Server::Impl {
              {"format", {{"type", "string"}, {"enum", {"csv", "xlsx"}}, {"description", "With 'path'. Default csv."}}}},
             {}, false, [this](const json& args) {
                 core::CostOptions options;
-                options.boards = std::max(1, static_cast<int>(args.value("boards", 1.0)));
+                options.boards = std::max(1, whole(args, "boards", 1));
                 options.sparePercent = std::max(0.0, args.value("spare_percent", 0.0));
-                options.spareMinimum = std::max(0, static_cast<int>(args.value("spare_minimum", 0.0)));
+                options.spareMinimum = std::max(0, whole(args, "spare_minimum", 0));
                 options.currency = text(args, "currency", "EUR");
-                for (const auto& [currency, value] : args.value("rates", json::object()).items()) {
+                const json rates = args.value("rates", json::object());
+                for (const auto& [currency, value] : rates.items()) {
                     if (!value.is_number() || value.get<double>() <= 0) throw ParamError("each rate is a number above 0");
                     options.rates[currency] = value.get<double>();
                 }
@@ -3641,8 +3650,8 @@ struct Server::Impl {
                 PanelOptions options;
                 options.fiducials = args.value("fiducials", false);
                 options.toolingHole = fromMm(number(args, "tooling_hole", 0));
-                options.columns = static_cast<int>(number(args, "columns", 2));
-                options.rows = static_cast<int>(number(args, "rows", 2));
+                options.columns = whole(args, "columns", 2);
+                options.rows = whole(args, "rows", 2);
                 const std::string parting = args.value("parting", std::string("vcut"));
                 if (parting != "vcut" && parting != "tabs") throw ParamError("parting is vcut or tabs");
                 const bool tabs = parting == "tabs";
@@ -3650,7 +3659,7 @@ struct Server::Impl {
                 options.gap = fromMm(number(args, "gap", tabs ? 2 : 0));
                 options.rail = fromMm(number(args, "rail", 5));
                 options.tabWidth = fromMm(number(args, "tab_width", 5));
-                options.tabsPerEdge = static_cast<int>(number(args, "tabs_per_edge", 0));
+                options.tabsPerEdge = whole(args, "tabs_per_edge", 0);
                 options.biteDrill = fromMm(number(args, "bite_drill", 0.5));
                 options.biteSpacing = fromMm(number(args, "bite_spacing", 0.75));
                 Board panel;
@@ -4659,7 +4668,7 @@ struct Server::Impl {
                 }
                 note.at = schPoint(number(args, "x"), number(args, "y"));
                 note.size = fromMm(std::clamp(number(args, "size", 1.8), 0.5, 20.0));
-                note.rotation = static_cast<int>(number(args, "rotation", 0)) == 90 ? 90 : 0;
+                note.rotation = whole(args, "rotation", 0) == 90 ? 90 : 0;
                 sch().texts.push_back(note);
                 return json{{"texts", sch().texts.size()}};
             }});
@@ -5529,8 +5538,8 @@ struct Server::Impl {
                 io::SceneOptions options;
                 options.style = styleOf(args);
                 if (args.contains("parts")) options.parts = args["parts"].get<bool>();
-                const int width = std::clamp(static_cast<int>(number(args, "width", 800)), 64, 4000);
-                const int height = std::clamp(static_cast<int>(number(args, "height", 500)), 64, 4000);
+                const int width = std::clamp(whole(args, "width", 800), 64, 4000);
+                const int height = std::clamp(whole(args, "height", 500), 64, 4000);
                 const io::Scene scene = io::buildScene(board, options);
                 const io::Camera camera = io::fitCamera(scene, width, height, number(args, "yaw", -30), number(args, "pitch", 50));
                 const std::string png = io::encodePng(io::render(scene, camera, io::colourOf(options.style.canvas)));
@@ -5573,7 +5582,7 @@ struct Server::Impl {
     // Schematic positions land on a 1.27 mm grid, so pins, wires and labels meet exactly.
     static Point schPoint(double xMm, double yMm) {
         const Coord grid = kSchematicGrid / 2;
-        const auto snap = [&](double mm) { return static_cast<Coord>(std::llround(mm * 1e6 / static_cast<double>(grid))) * grid; };
+        const auto snap = [&](double mm) { return static_cast<Coord>(std::llround(static_cast<double>(fromMm(mm)) / static_cast<double>(grid))) * grid; };
         return {snap(xMm), snap(yMm)};
     }
 
@@ -5766,6 +5775,17 @@ struct Server::Impl {
             if (it->second.edits) {
                 board = before;
             }
+            return {{"content", {{{"type", "text"}, {"text", error.what()}}}}, {"isError", true}};
+        } catch (const ParamError&) {
+            if (it->second.edits) board = before;
+            throw;
+        } catch (const json::exception&) {
+            if (it->second.edits) board = before;
+            throw;
+        } catch (const std::exception& error) {
+            // A file that cannot be written, a damaged one, no memory left: the call fails, the server and the program
+            // it may run in go on.
+            if (it->second.edits) board = before;
             return {{"content", {{{"type", "text"}, {"text", error.what()}}}}, {"isError", true}};
         } catch (...) {
             if (it->second.edits) {

@@ -1946,5 +1946,7 @@
  "Beside what is near the mouse": "Popri tom, čo je blízko myši",
  "Made equally long where they end": "Na konci sa vyrovnajú dĺžky",
  "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ prepne, ktorý úsek ide prvý, V položí prekov pod myšou, F spoj dokončí, W ho rozšíri, H ho vedie popri inom, Ctrl uvoľní mriežku. S podržaným tlačidlom sa cesta kreslí voľnou rukou.",
- "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ mení rohy vĺn: zaoblené, zrezané pod 45°, pravé."
+ "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ mení rohy vĺn: zaoblené, zrezané pod 45°, pravé.",
+ "Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program.": "Vytvorené s Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json a stb_truetype. Ich licencie sú v priečinku „licenses“ programu.",
+ "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "Toto sa nepodarilo: %1\n\nProgram beží ďalej. Pre istotu ulož dosku pod iným názvom."
 }

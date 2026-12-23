@@ -152,7 +152,7 @@ std::string padShapeId(Shapes& shapes, const Footprint& footprint, const Pad& pa
     }
     if (pad.shape == PadShape::Oval) return shapes.standard("<Oval width=\"" + mm(w) + "\" height=\"" + mm(h) + "\"/>");
     if (pad.shape == PadShape::RoundRect) {
-        const Coord radius = static_cast<Coord>(std::llround(std::clamp(pad.cornerRatio, 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height)))) + grow;
+        const Coord radius = toCoord(std::clamp(pad.cornerRatio, 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height))) + grow;
         if (radius > 0) {
             return shapes.standard("<RectRound width=\"" + mm(w) + "\" height=\"" + mm(h) + "\" radius=\"" + mm(std::min(radius, std::min(w, h) / 2)) +
                                    "\" upperRight=\"true\" upperLeft=\"true\" lowerLeft=\"true\" lowerRight=\"true\"/>");
@@ -239,7 +239,7 @@ std::string ipc2581(const Board& board, const std::string& name) {
         if (trackArc(track, arc)) {
             // An arc as one Arc feature around its centre.
             out << "<Arc startX=\"" << mm(track.a.x) << "\" startY=\"" << mm(track.a.y) << "\" endX=\"" << mm(track.b.x) << "\" endY=\"" << mm(track.b.y)
-                << "\" centerX=\"" << mm(static_cast<Coord>(std::llround(arc.centreX))) << "\" centerY=\"" << mm(static_cast<Coord>(std::llround(arc.centreY)))
+                << "\" centerX=\"" << mm(toCoord(arc.centreX)) << "\" centerY=\"" << mm(toCoord(arc.centreY))
                 << "\" clockwise=\"" << (arc.sweep < 0 ? "true" : "false") << "\"><LineDescRef id=\"" << shapes.line(std::max<Coord>(track.width, 1000)) << "\"/></Arc>\n";
         } else {
             lineFeature(out, track.a, track.b, track.width);
@@ -298,7 +298,7 @@ std::string ipc2581(const Board& board, const std::string& name) {
                 Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
                 for (int i = 1; i <= 36; ++i) {
                     const double a = 2 * 3.14159265358979323846 * i / 36;
-                    const Point next = {placed.points[0].x + static_cast<Coord>(std::llround(g.radius * std::cos(a))), placed.points[0].y + static_cast<Coord>(std::llround(g.radius * std::sin(a)))};
+                    const Point next = {placed.points[0].x + toCoord(g.radius * std::cos(a)), placed.points[0].y + toCoord(g.radius * std::sin(a))};
                     lineFeature(out, previous, next, width);
                     previous = next;
                 }
@@ -335,7 +335,7 @@ std::string ipc2581(const Board& board, const std::string& name) {
             }
             // A slot: an oval as long as the hole, turned the way it runs.
             const double dx = static_cast<double>(drilled.b.x - drilled.a.x), dy = static_cast<double>(drilled.b.y - drilled.a.y);
-            const Coord length = static_cast<Coord>(std::llround(std::hypot(dx, dy))) + drilled.width;
+            const Coord length = toCoord(std::hypot(dx, dy)) + drilled.width;
             const std::string id = shapes.standard("<Oval width=\"" + mm(length) + "\" height=\"" + mm(drilled.width) + "\"/>");
             const Point centre{(drilled.a.x + drilled.b.x) / 2, (drilled.a.y + drilled.b.y) / 2};
             out << "<SlotCavity name=\"S" << ++holeNumber << "\" platingStatus=\"" << plating << "\" plusTol=\"0\" minusTol=\"0\">" << location(centre)

@@ -1877,5 +1877,7 @@
  "Beside what is near the mouse": "Le long de ce qui est près de la souris",
  "Made equally long where they end": "Longueurs égalisées à l'arrivée",
  "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ change le segment qui vient en premier, V pose un via sous la souris, F termine la piste, W l'élargit, H la fait longer une autre, Ctrl libère la grille. Bouton maintenu, le chemin se dessine à main levée.",
- "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ change les angles des ondulations : arrondis, coupés à 45°, droits."
+ "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ change les angles des ondulations : arrondis, coupés à 45°, droits.",
+ "Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program.": "Réalisé avec Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json et stb_truetype. Leurs licences se trouvent dans le dossier « licenses » du programme.",
+ "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "Cela n’a pas fonctionné : %1\n\nLe programme continue. Par précaution, enregistrez la carte sous un autre nom."
 }

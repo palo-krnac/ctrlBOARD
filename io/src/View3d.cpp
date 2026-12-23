@@ -605,8 +605,8 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
                 const int sides = Builder::sidesFor(toMm(g.radius));
                 for (int i = 1; i <= sides; ++i) {
                     const double a = 2 * 3.14159265358979323846 * i / sides;
-                    const Point next = {placed.points[0].x + static_cast<Coord>(std::llround(g.radius * std::cos(a))),
-                                        placed.points[0].y + static_cast<Coord>(std::llround(g.radius * std::sin(a)))};
+                    const Point next = {placed.points[0].x + toCoord(g.radius * std::cos(a)),
+                                        placed.points[0].y + toCoord(g.radius * std::sin(a))};
                     ribbon(previous, next, g.width, placed.back);
                     previous = next;
                 }
