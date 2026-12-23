@@ -818,7 +818,7 @@ double BoardHeat::celsiusAt(Vec2 place, int layer) const {
     return found;
 }
 
-BoardHeat solveHeat(const Board& board, const std::vector<HeatSource>& sources, const BoardCooling& cooling, double platingMm) {
+BoardHeat solveHeat(const Board& board, const std::vector<HeatSource>& sources, const BoardCooling& cooling, double platingMm, const std::vector<HeatBody>& bodies) {
     BoardHeat heat;
     if (board.outline.size() < 3) return heat;
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
@@ -916,20 +916,34 @@ BoardHeat solveHeat(const Board& board, const std::vector<HeatSource>& sources, 
             }
         }
     }
-    std::vector<double> into(static_cast<std::size_t>(count * planes), 0.0);
+    const std::size_t nodes = static_cast<std::size_t>(count * planes) + bodies.size();
+    std::vector<double> into(nodes, 0.0);
+    const auto squareAt = [&](Vec2 at) {
+        const int c = std::clamp(static_cast<int>(std::floor((at.x - x0) / heat.cell)), 0, heat.columns - 1);
+        const int r = std::clamp(static_cast<int>(std::floor((at.y - y0) / heat.cell)), 0, heat.rows - 1);
+        std::size_t square = solid.index(c, r);
+        if (number[square] >= 0) return square;
+        double best = 1e300;
+        for (int y = 0; y < heat.rows; ++y) for (int x = 0; x < heat.columns; ++x) {
+            if (number[solid.index(x, y)] >= 0 && std::hypot(x - c, y - r) < best) best = std::hypot(x - c, y - r), square = solid.index(x, y);
+        }
+        return square;
+    };
     for (const HeatSource& source : sources) {
         if (!(source.watts > 0)) continue;
-        int c = std::clamp(static_cast<int>(std::floor((source.at.x - x0) / heat.cell)), 0, heat.columns - 1);
-        int r = std::clamp(static_cast<int>(std::floor((source.at.y - y0) / heat.cell)), 0, heat.rows - 1);
-        std::size_t square = solid.index(c, r);
-        if (number[square] < 0) {
-            double best = 1e300;
-            for (int y = 0; y < heat.rows; ++y) for (int x = 0; x < heat.columns; ++x) {
-                if (number[solid.index(x, y)] >= 0 && std::hypot(x - c, y - r) < best) best = std::hypot(x - c, y - r), square = solid.index(x, y);
-            }
-        }
-        into[static_cast<std::size_t>(node(square, std::clamp(source.layer, 0, planes - 1)))] += source.watts;
+        into[static_cast<std::size_t>(node(squareAt(source.at), std::clamp(source.layer, 0, planes - 1)))] += source.watts;
         heat.watts += source.watts;
+    }
+    for (std::size_t b = 0; b < bodies.size(); ++b) {
+        const int body = count * planes + static_cast<int>(b);
+        double joined = 0;
+        for (const HeatBody::Foot& foot : bodies[b].feet) {
+            links.push_back({node(squareAt(foot.at), std::clamp(foot.layer, 0, planes - 1)), body, foot.conductance});
+            joined += foot.conductance;
+        }
+        if (joined <= 0) continue;
+        into[static_cast<std::size_t>(body)] += bodies[b].watts;
+        heat.watts += bodies[b].watts;
     }
 
     // Air: how much a square millimetre gives off depends on how warm it is, so it is worked out a few times.
@@ -945,15 +959,15 @@ BoardHeat solveHeat(const Board& board, const std::vector<HeatSource>& sources, 
         const double blown = cooling.airSpeed > 0 ? 3.9 * std::sqrt(cooling.airSpeed / along) : 0;
         return (std::max(still, blown) + radiation) * 1e-6;   // W/(mm2 K)
     };
-    std::vector<double> rise(static_cast<std::size_t>(count * planes), 0.0);
+    std::vector<double> rise(nodes, 0.0);
     double mean = whole > 0 ? heat.watts / (whole * 2 * 1e-5) : 0;
     std::fill(rise.begin(), rise.end(), std::min(mean, 100.0));
     for (int round = 0; round < 12; ++round) {
-        Network network(static_cast<std::size_t>(count * planes));
+        Network network(nodes);
         for (const Link& link : links) network.link(link.a, link.b, link.g);
         std::vector<double> before = rise;
         heat.toAir = 0;
-        std::vector<double> gives(static_cast<std::size_t>(count * planes), 0.0);
+        std::vector<double> gives(nodes, 0.0);
         for (std::size_t i = 0; i < squares; ++i) {
             if (number[i] < 0) continue;
             const double face = side * side * ones(solid.bits[i]) / 64;
@@ -987,25 +1001,71 @@ BoardHeat solveHeat(const Board& board, const std::vector<HeatSource>& sources, 
 
 // ---- the whole board ------------------------------------------------------------------------------------
 
+namespace {
+// Whether a place has a pad on the net.
+bool isOnNet(const Board& board, const std::string& at, const std::string& net) {
+    int footprint = -1;
+    std::string name;
+    placeOf(board, at, footprint, name);
+    const int number = board.findNet(net);
+    if (footprint < 0 || number <= 0) return false;
+    const std::string& reference = board.footprints[static_cast<std::size_t>(footprint)].reference;
+    return std::any_of(board.footprints.begin(), board.footprints.end(), [&](const Footprint& part) {
+        return part.reference == reference && std::any_of(part.pads.begin(), part.pads.end(), [&](const Pad& pad) { return pad.net == number && pad.type != PadType::Mechanical && (name.empty() || pad.name == name); });
+    });
+}
+std::string lettersOf(const std::string& reference) {
+    std::string letters;
+    for (char c : reference) {
+        if (!std::isalpha(static_cast<unsigned char>(c))) break;
+        letters += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    return letters;
+}
+
+// Who really gives the current of a rail and takes it back: the source itself when it is on the net back. The current of
+// an inductor, a fuse or a diode comes from the part behind it: the regulator, the connector.
+std::string giverOf(const Board& board, const PowerRail& rail, const std::string& source) {
+    const std::string part = partOf(board, source);
+    if (rail.returnNet.empty() || isOnNet(board, part, rail.returnNet)) return part;
+    const int own = board.findNet(rail.net), index = board.findFootprint(part);
+    if (index < 0) return part;
+    std::set<int> behind;
+    for (const Pad& pad : board.footprints[static_cast<std::size_t>(index)].pads) if (pad.net > 0 && pad.net != own) behind.insert(pad.net);
+    const bool coil = lettersOf(part) == "L";
+    std::string best;
+    int bestRank = 100;
+    for (const Footprint& other : board.footprints) {
+        if (other.reference == part || !isOnNet(board, other.reference, rail.returnNet)) continue;
+        if (std::none_of(other.pads.begin(), other.pads.end(), [&](const Pad& pad) { return behind.count(pad.net) > 0; })) continue;
+        const std::string kind = lettersOf(other.reference);
+        const bool chip = kind == "U" || kind == "IC" || kind == "VR" || kind == "Q" || kind == "PS", plug = kind == "J" || kind == "P" || kind == "X" || kind == "CN" || kind == "CON" || kind == "BT";
+        const int rank = chip ? (coil ? 0 : 1) : plug ? (coil ? 1 : 0) : kind == "D" ? 2 : kind == "C" || kind == "R" ? 100 : 3;
+        if (rank < bestRank) best = other.reference, bestRank = rank;
+    }
+    return best.empty() ? part : best;
+}
+}  // namespace
+
 std::map<std::string, double> wattsByRails(const Board& board) {
     std::map<std::string, double> in, out;
     std::set<std::string> feeds;
     for (const PowerRail& rail : board.rails) {
         double all = 0;
-        for (const PowerRail::Load& load : rail.loads) in[partOf(board, load.at)] += rail.voltage * load.amperes, all += load.amperes;
+        for (const PowerRail::Load& load : rail.loads) {
+            if (!isOnNet(board, load.at, rail.net)) continue;   // a mistake, told as one
+            in[partOf(board, load.at)] += rail.voltage * load.amperes;
+            all += load.amperes;
+        }
         for (const std::string& source : rail.sources) {
-            const std::string part = partOf(board, source);
+            const std::string part = giverOf(board, rail, source);
             feeds.insert(part);
             out[part] += rail.voltage * all / static_cast<double>(rail.sources.size());
         }
     }
     std::map<std::string, double> watts;
     for (const auto& [reference, taken] : in) {
-        std::string letters;
-        for (char c : reference) {
-            if (!std::isalpha(static_cast<unsigned char>(c))) break;
-            letters += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        }
+        const std::string letters = lettersOf(reference);
         if (letters == "J" || letters == "P" || letters == "X" || letters == "CN" || letters == "CON" || letters == "TP") {
             if (!feeds.count(reference)) continue;   // what it feeds is elsewhere
         }
@@ -1056,14 +1116,19 @@ std::vector<PowerRail> guessRails(const Board& board) {
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
         for (const Pad& pad : board.footprints[f].pads) if (pad.net > 0 && pad.net < static_cast<int>(on.size()) && pad.type != PadType::Mechanical) on[static_cast<std::size_t>(pad.net)].insert(static_cast<int>(f));
     }
-    // The way back: the net called ground with the most parts.
-    std::string ground;
-    std::size_t most = 0;
-    for (std::size_t n = 1; n < board.nets.size(); ++n) {
-        std::string name = board.nets[n].name.substr(board.nets[n].name.rfind('/') == std::string::npos ? 0 : board.nets[n].name.rfind('/') + 1);
+    // The ways back: nets called ground, the one with the most parts first.
+    std::vector<int> grounds;
+    const auto lastName = [&](std::size_t n) {
+        const std::string& path = board.nets[n].name;
+        std::string name = path.substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
         for (char& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        if ((name.rfind("GND", 0) == 0 || name == "VSS" || name == "0V" || name == "PGND") && on[n].size() > most) most = on[n].size(), ground = board.nets[n].name;
+        return name;
+    };
+    for (std::size_t n = 1; n < board.nets.size(); ++n) {
+        const std::string name = lastName(n);
+        if (!on[n].empty() && (name.find("GND") != std::string::npos || name == "VSS" || name == "0V")) grounds.push_back(static_cast<int>(n));
     }
+    std::stable_sort(grounds.begin(), grounds.end(), [&](int a, int b) { return on[static_cast<std::size_t>(a)].size() > on[static_cast<std::size_t>(b)].size(); });
     const auto letters = [&](int f) {
         std::string result;
         for (char c : board.footprints[static_cast<std::size_t>(f)].reference) {
@@ -1075,14 +1140,24 @@ std::vector<PowerRail> guessRails(const Board& board) {
     std::map<int, double> supplies;
     for (std::size_t n = 1; n < board.nets.size(); ++n) {
         const double volts = voltageOfName(board.nets[n].name);
-        if (volts > 0 && on[n].size() >= 2 && board.nets[n].name != ground) supplies[static_cast<int>(n)] = volts;
+        // Signals named after a supply are none: its enable, its feedback, what measures it.
+        const std::string name = lastName(n);
+        const bool signal = std::any_of(name.begin(), name.end(), [](char c) { return c == ' '; }) ||
+                            [&] {
+                                for (const char* word : {"EN", "PG", "FB", "ADC", "MON", "SENSE", "MEAS", "PWM", "A", "OK", "FAULT"}) {
+                                    const std::string w = word;
+                                    if (name.rfind(w + "_", 0) == 0 || (name.size() > w.size() + 1 && name.compare(name.size() - w.size() - 1, w.size() + 1, "_" + w) == 0)) return true;
+                                }
+                                return false;
+                            }();
+        if (volts > 0 && !signal && on[n].size() >= 2) supplies[static_cast<int>(n)] = volts;
     }
     std::vector<PowerRail> rails;
     for (const auto& [net, volts] : supplies) {
         const std::string& name = board.nets[static_cast<std::size_t>(net)].name;
         if (std::any_of(board.rails.begin(), board.rails.end(), [&](const PowerRail& rail) { return rail.net == name; })) continue;
         PowerRail rail;
-        rail.net = name, rail.voltage = volts, rail.returnNet = ground;
+        rail.net = name, rail.voltage = volts;
         const std::set<int>& parts = on[static_cast<std::size_t>(net)];
         // A regulator or its inductor: a chip also on a higher supply. Else a connector.
         int source = -1;
@@ -1097,6 +1172,18 @@ std::vector<PowerRail> guessRails(const Board& board) {
             if (source < 0 && (kind == "J" || kind == "P" || kind == "X" || kind == "CN" || kind == "CON" || kind == "USB" || kind == "BT")) source = f;
         }
         if (source >= 0) rail.sources.push_back(board.footprints[static_cast<std::size_t>(source)].reference);
+        // Back by the ground the source is on, and of those the one most of its parts are on.
+        std::size_t most = 0;
+        for (const bool strict : {true, false}) {
+            for (int ground : grounds) {
+                const std::set<int>& there = on[static_cast<std::size_t>(ground)];
+                if (strict && source >= 0 && !there.count(source)) continue;
+                const std::size_t shared = static_cast<std::size_t>(std::count_if(parts.begin(), parts.end(), [&](int f) { return there.count(f) > 0; }));
+                if (shared > most) most = shared, rail.returnNet = board.nets[static_cast<std::size_t>(ground)].name;
+            }
+            if (most > 0) break;
+        }
+        if (most == 0) rail.returnNet.clear();
         for (int f : parts) {
             const std::string kind = letters(f);
             if (f != source && (kind == "U" || kind == "IC" || kind == "Q" || kind == "M" || kind == "VR")) rail.loads.push_back({board.footprints[static_cast<std::size_t>(f)].reference, 0});
@@ -1134,7 +1221,7 @@ PowerReport analysePower(const Board& board, const PowerLimits& limits, const Fl
             if (!rail.returnNet.empty()) {
                 for (const NetFlow::Port& port : flow.ports) {
                     const bool source = std::find(rail.sources.begin(), rail.sources.end(), port.at) != rail.sources.end();
-                    const std::string part = partOf(board, port.at);
+                    const std::string part = source ? giverOf(board, rail, port.at) : partOf(board, port.at);
                     back[rail.returnNet][part] += port.amperes;   // a load gives its current back, a source takes it (negative)
                     std::vector<std::string>& of = roots[rail.returnNet];
                     if (source && !loadsOfSomething.count(part) && std::find(of.begin(), of.end(), part) == of.end()) of.push_back(part);
@@ -1145,13 +1232,7 @@ PowerReport analysePower(const Board& board, const PowerLimits& limits, const Fl
         }
         for (const auto& [net, parts] : back) {
             std::vector<FlowPort> ports;
-            const int number = board.findNet(net);
-            const auto onNet = [&](const std::string& part) {
-                const int footprint = board.findFootprint(part);
-                if (footprint < 0) return false;
-                const std::vector<Pad>& pads = board.footprints[static_cast<std::size_t>(footprint)].pads;
-                return std::any_of(pads.begin(), pads.end(), [&](const Pad& pad) { return pad.net == number && pad.type != PadType::Mechanical; });
-            };
+            const auto onNet = [&, own = net](const std::string& part) { return isOnNet(board, part, own); };
             // One place is held at 0; the others give and take what the rails say.
             std::string zero;
             for (const std::string& root : roots[net]) if (zero.empty() && onNet(root)) zero = root;
@@ -1167,11 +1248,15 @@ PowerReport analysePower(const Board& board, const PowerLimits& limits, const Fl
         }
         std::vector<HeatSource> sources;
         for (const NetFlow& flow : report.flows) for (const NetFlow::Warmth& warmth : flow.warmth) sources.push_back({warmth.at, warmth.layer, warmth.watts});
+        std::vector<HeatBody> bodies;
         for (const auto& [reference, power] : watts) {
             const int index = board.findFootprint(reference);
             if (index < 0 || !(power > 0)) continue;
             const Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
-            // Through its pads, by their area; a part has no other way in this sum. Large pads in pieces of a millimetre.
+            // Through its pads; a part has no other way in this sum. A square millimetre of solder and lead takes about
+            // 20 mW for a kelvin (50 K/W): a leg next to nothing, a pad under the chip nearly all. Large pads in pieces of a millimetre.
+            HeatBody body;
+            body.watts = power;
             double all = 0;
             for (const Pad& pad : footprint.pads) if (pad.type != PadType::Mechanical) all += toMm(pad.width) * toMm(pad.height);
             if (all <= 0) continue;
@@ -1185,11 +1270,12 @@ PowerReport analysePower(const Board& board, const PowerLimits& limits, const Fl
                     const double radians = pad.rotation * kPi / 180, dx = (a + 0.5) / nx - 0.5, dy = (b + 0.5) / ny - 0.5;
                     const double px = dx * static_cast<double>(pad.width), py = dy * static_cast<double>(pad.height);
                     piece.offset = {pad.offset.x + toCoord(px * std::cos(radians) - py * std::sin(radians)), pad.offset.y + toCoord(px * std::sin(radians) + py * std::cos(radians))};
-                    sources.push_back({toVec(padPosition(footprint, piece)), layer, power * toMm(pad.width) * toMm(pad.height) / all / nx / ny});
+                    body.feet.push_back({toVec(padPosition(footprint, piece)), layer, 0.02 * toMm(pad.width) * toMm(pad.height) / nx / ny});
                 }
             }
+            bodies.push_back(std::move(body));
         }
-        report.heat = solveHeat(board, sources, board.cooling, options.platingMm);
+        report.heat = solveHeat(board, sources, board.cooling, options.platingMm, bodies);
         if (report.heat.celsius.empty() || report.copperWatts < 1e-6 || round == 2) break;
         const BoardHeat heat = report.heat;
         options.temperature = [heat](Vec2 at, int layer) { return heat.celsiusAt(at, layer); };
@@ -1234,7 +1320,8 @@ PowerReport analysePower(const Board& board, const PowerLimits& limits, const Fl
         const NetFlow& flow = report.flows[r];
         const NetFlow* home = rail.returnNet.empty() ? nullptr : flowOf(rail.returnNet, false);
         if (rail.sources.empty()) report.findings.push_back({PowerFinding::Kind::NoSource, rail.net, rail.net, 0, 0, {}, 0, rail.net + " has no source", 0});
-        if (!rail.returnNet.empty() && !home && !rail.loads.empty()) {
+        const bool given = std::any_of(rail.sources.begin(), rail.sources.end(), [&](const std::string& source) { return isOnNet(board, giverOf(board, rail, source), rail.returnNet); });
+        if (!rail.returnNet.empty() && !rail.sources.empty() && !given && !rail.loads.empty()) {
             report.findings.push_back({PowerFinding::Kind::NoReturn, rail.net, rail.returnNet, 0, 0, {}, 0, "The current of " + rail.net + " has no way back: no source of it is on " + rail.returnNet, 0});
         }
         const auto place = [&](const std::string& at) {
@@ -1252,13 +1339,14 @@ PowerReport analysePower(const Board& board, const PowerLimits& limits, const Fl
                     return false;
                 };
                 double here = 0, there = 0;
-                if (voltsOf(partOf(board, load.at), here) && !rail.sources.empty() && voltsOf(partOf(board, rail.sources.front()), there)) entry.dropReturn = here - there;
+                if (voltsOf(partOf(board, load.at), here) && !rail.sources.empty() && voltsOf(giverOf(board, rail, rail.sources.front()), there)) entry.dropReturn = here - there;
             }
             entry.volts = rail.voltage - entry.dropSupply - entry.dropReturn;
             const double percent = rail.voltage > 0 ? 100 * (entry.dropSupply + entry.dropReturn) / rail.voltage : 0;
             if (percent > limits.dropPercent) {
                 report.findings.push_back({PowerFinding::Kind::Drop, load.at, rail.net, percent, limits.dropPercent, place(load.at), 0,
                                            load.at + " gets " + figure(entry.volts, 3) + " V of " + figure(rail.voltage, 2) + " V: " + figure(percent, 1) + " % is lost in the copper", 0});
+                report.findings.back().volts = entry.volts, report.findings.back().amperes = load.amperes;
             }
             report.loads.push_back(entry);
         }
@@ -1289,6 +1377,7 @@ PowerReport analysePower(const Board& board, const PowerLimits& limits, const Fl
                                        {(piece->a.x + piece->b.x) / 2, (piece->a.y + piece->b.y) / 2}, track.layer,
                                        "A track of " + flow.net + ", " + figure(toMm(track.width), 2) + " mm wide, carries " + figure(piece->amperes, 2) + " A and warms up by " + figure(std::min(piece->rise, 9999.0), 0) + " K; " +
                                            figure(wide, 2) + " mm would do", wide});
+            report.findings.back().width = toMm(track.width), report.findings.back().amperes = piece->amperes;
         }
         for (const NetFlow::Hole& hole : flow.vias) {
             if (hole.rise <= limits.viaRise) continue;
@@ -1297,6 +1386,7 @@ PowerReport analysePower(const Board& board, const PowerLimits& limits, const Fl
             const int wanted = most > 0 ? static_cast<int>(std::ceil(hole.amperes / most)) : 0;
             report.findings.push_back({PowerFinding::Kind::Via, "via " + std::to_string(hole.via), flow.net, hole.rise, limits.viaRise, via.position, viaFirstLayer(board, via),
                                        "A via of " + flow.net + " carries " + figure(hole.amperes, 2) + " A and warms up by " + figure(std::min(hole.rise, 9999.0), 0) + " K; " + std::to_string(wanted) + " of them would do", static_cast<double>(wanted)});
+            report.findings.back().amperes = hole.amperes;
         }
     }
     const auto weight = [](const PowerFinding& finding) {

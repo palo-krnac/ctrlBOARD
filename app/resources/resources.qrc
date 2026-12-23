@@ -20,6 +20,7 @@
     <file alias="brd-cutout.svg">icons/brd-cutout.svg</file>
     <file alias="brd-edge.svg">icons/brd-edge.svg</file>
     <file alias="brd-hole.svg">icons/brd-hole.svg</file>
+    <file alias="brd-power.svg">icons/brd-power.svg</file>
     <file alias="brd-outline.svg">icons/brd-outline.svg</file>
     <file alias="brd-to-edge.svg">icons/brd-to-edge.svg</file>
     <file alias="brd-rule-area.svg">icons/brd-rule-area.svg</file>

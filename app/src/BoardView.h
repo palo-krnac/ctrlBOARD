@@ -1,5 +1,9 @@
 #pragma once
 
+#include <memory>
+#include <QImage>
+#include "ctrlboard/io/PowerMap.h"
+
 #include <array>
 #include <map>
 #include <set>
@@ -137,6 +141,11 @@ public:
     // Where the next point would go now, with the mouse where it is.
     ctrlboard::core::Point drawingTo() const { return drawPoint(m_cursor, false); }
     // The width and the height of the board, written along its edges.
+    // The currents or the heat of the board in colours, laid over it with their scale; null takes them off.
+    void setPowerMap(std::shared_ptr<const ctrlboard::io::PowerMap> map);
+    const ctrlboard::io::PowerMap* powerMap() const { return m_powerMap.get(); }
+    // What the map says under a place, "12.4 mV"; empty where it says nothing.
+    QString powerText(ctrlboard::core::Point place) const;
     bool showBoardSize() const { return m_showBoardSize; }
     void setShowBoardSize(bool on) { m_showBoardSize = on, update(); }
     // The corners of the selected area or outline that can be dragged; none when it has too many (a circle).
@@ -695,6 +704,10 @@ private:
     void drawClick(ctrlboard::core::Point point);
     DrawTarget m_drawTarget = DrawTarget::Layer;
     bool m_showBoardSize = true;
+    std::shared_ptr<const ctrlboard::io::PowerMap> m_powerMap;
+    std::vector<QImage> m_powerImages;   // of its grids
+    void paintPowerMap(QPainter& painter);
+    void paintPowerScale(QPainter& painter);
     void shapeDrawn(const std::vector<ctrlboard::core::Point>& ring);   // with a target that is no layer
     void dragCornerTo(ctrlboard::core::Point point, bool alone);
     void paintBoardSize(QPainter& painter);

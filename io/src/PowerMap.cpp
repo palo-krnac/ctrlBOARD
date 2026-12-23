@@ -40,6 +40,7 @@ PowerMap powerMap(const Board& board, const PowerReport& report, PowerView view,
             for (int c = 0; c < heat.columns; ++c) {
                 const double t = heat.at(c, r, layer);
                 grid.colours.push_back(t == t ? powerColour((t - map.low) / (map.high - map.low)) : 0);
+                grid.values.push_back(static_cast<float>(t));
             }
         }
         map.grids.push_back(std::move(grid));
@@ -74,29 +75,66 @@ PowerMap powerMap(const Board& board, const PowerReport& report, PowerView view,
             PowerMap::Grid grid;
             grid.layer = sheet.layer, grid.corner = sheet.corner, grid.cell = sheet.cell, grid.columns = sheet.columns, grid.rows = sheet.rows;
             grid.colours.reserve(sheet.volts.size());
-            for (std::size_t i = 0; i < sheet.volts.size(); ++i) grid.colours.push_back(sheet.volts[i] == sheet.volts[i] ? colour(density ? sheet.density[i] : lost(flow, sheet.volts[i])) : 0);
+            for (std::size_t i = 0; i < sheet.volts.size(); ++i) {
+                const bool there = sheet.volts[i] == sheet.volts[i];
+                const double value = there ? density ? static_cast<double>(sheet.density[i]) : lost(flow, sheet.volts[i]) : 0;
+                grid.colours.push_back(there ? colour(value) : 0);
+                grid.values.push_back(static_cast<float>(value));
+            }
             map.grids.push_back(std::move(grid));
         }
         for (const NetFlow::Piece& piece : flow.pieces) {
             const Track& track = board.tracks[static_cast<std::size_t>(piece.track)];
             if (density || piece.points.size() > 2) {
-                map.strokes.push_back({track.layer, piece.points, track.width, colour(density ? piece.density : (lost(flow, piece.fromVolts) + lost(flow, piece.toVolts)) / 2)});
+                const double value = density ? piece.density : (lost(flow, piece.fromVolts) + lost(flow, piece.toVolts)) / 2;
+                map.strokes.push_back({track.layer, piece.points, track.width, colour(value), static_cast<float>(value)});
                 continue;
             }
             // The voltage falls along it: in steps no eye sees.
             const double from = lost(flow, piece.fromVolts), to = lost(flow, piece.toVolts);
             const int steps = std::clamp(static_cast<int>(std::ceil(std::abs(to - from) / map.high * 40)), 1, 40);
             const auto at = [&](int k) { return Point{piece.a.x + (piece.b.x - piece.a.x) * k / steps, piece.a.y + (piece.b.y - piece.a.y) * k / steps}; };
-            for (int k = 0; k < steps; ++k) map.strokes.push_back({track.layer, {at(k), at(k + 1)}, track.width, colour(from + (to - from) * (k + 0.5) / steps)});
+            for (int k = 0; k < steps; ++k) {
+                const double value = from + (to - from) * (k + 0.5) / steps;
+                map.strokes.push_back({track.layer, {at(k), at(k + 1)}, track.width, colour(value), static_cast<float>(value)});
+            }
         }
         for (const NetFlow::Hole& hole : flow.vias) {
             if (!density) break;
             const Via& via = board.vias[static_cast<std::size_t>(hole.via)];
             const double wall = 3.14159265358979323846 * (toMm(via.drill > 0 ? via.drill : board.viaDrillOf(via.net)) + 0.02) * 0.02;
-            map.dots.push_back({via.position, via.diameter > 0 ? via.diameter : board.viaDiameterOf(via.net), colour(hole.amperes / wall)});
+            map.dots.push_back({via.position, via.diameter > 0 ? via.diameter : board.viaDiameterOf(via.net), colour(hole.amperes / wall), static_cast<float>(hole.amperes / wall)});
         }
     }
     return map;
+}
+
+bool powerValueAt(const PowerMap& map, Point place, int layer, double& value) {
+    for (const PowerMap::Dot& dot : map.dots) {
+        if (std::hypot(static_cast<double>(dot.at.x - place.x), static_cast<double>(dot.at.y - place.y)) <= static_cast<double>(dot.diameter) / 2) {
+            value = dot.value;
+            return true;
+        }
+    }
+    for (const PowerMap::Stroke& stroke : map.strokes) {
+        if (stroke.layer != layer) continue;
+        for (std::size_t i = 1; i < stroke.points.size(); ++i) {
+            if (pointSegmentDistance(toVec(place), toVec(stroke.points[i - 1]), toVec(stroke.points[i])) <= static_cast<double>(stroke.width) / 2) {
+                value = stroke.value;
+                return true;
+            }
+        }
+    }
+    for (const PowerMap::Grid& grid : map.grids) {
+        if (grid.layer != layer) continue;
+        const double c = std::floor(static_cast<double>(place.x - grid.corner.x) / grid.cell), r = std::floor(static_cast<double>(place.y - grid.corner.y) / grid.cell);
+        if (c < 0 || r < 0 || c >= grid.columns || r >= grid.rows) continue;
+        const std::size_t at = static_cast<std::size_t>(r) * static_cast<std::size_t>(grid.columns) + static_cast<std::size_t>(c);
+        if (!grid.colours[at]) continue;
+        value = grid.values[at];
+        return true;
+    }
+    return false;
 }
 
 Frame powerPicture(const Board& board, const PowerMap& map, int width, int layer) {

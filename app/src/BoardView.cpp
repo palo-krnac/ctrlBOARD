@@ -2219,6 +2219,106 @@ void BoardView::paintBoardSize(QPainter& painter) {
     painter.restore();
 }
 
+// ---- currents and heat over the board -------------------------------------------------
+
+void BoardView::setPowerMap(std::shared_ptr<const ctrlboard::io::PowerMap> map) {
+    m_powerMap = std::move(map);
+    m_powerImages.clear();
+    if (m_powerMap) {
+        for (const ctrlboard::io::PowerMap::Grid& grid : m_powerMap->grids) {
+            QImage image(grid.columns, grid.rows, QImage::Format_ARGB32);
+            for (int r = 0; r < grid.rows; ++r) {
+                std::memcpy(image.scanLine(r), grid.colours.data() + static_cast<std::ptrdiff_t>(r) * grid.columns, static_cast<std::size_t>(grid.columns) * 4);
+            }
+            m_powerImages.push_back(std::move(image));
+        }
+    }
+    update();
+}
+
+namespace {
+QString powerFigure(const ctrlboard::io::PowerMap& map, double value) {
+    const int decimals = std::abs(value) < 10 ? 2 : std::abs(value) < 100 ? 1 : 0;
+    const QString number = QLocale().toString(value, 'f', decimals);
+    return map.view == ctrlboard::io::PowerView::Drop ? number + QStringLiteral(" mV")
+           : map.view == ctrlboard::io::PowerView::Density ? number + QStringLiteral(" A/mm\u00b2") : number + QStringLiteral(" \u00b0C");
+}
+}  // namespace
+
+QString BoardView::powerText(Point place) const {
+    if (!m_powerMap) return QString();
+    const int layers = m_session.board.copperLayers;
+    double value = 0;
+    // The layer that lies on top, as it is seen; the heat has its one layer whether that is shown or not.
+    for (int k = 0; k < layers; ++k) {
+        const int layer = m_flipped ? layers - 1 - k : k;
+        if (m_powerMap->view != ctrlboard::io::PowerView::Temperature && !layerVisible(layer)) continue;
+        if (ctrlboard::io::powerValueAt(*m_powerMap, place, layer, value)) return powerFigure(*m_powerMap, value);
+    }
+    return QString();
+}
+
+// In board coordinates, over the picture of the board: that one darkened, so that the colours are what is seen.
+void BoardView::paintPowerMap(QPainter& painter) {
+    const Board& board = m_session.board;
+    const bool heat = m_powerMap->view == ctrlboard::io::PowerView::Temperature;
+    painter.save();
+    if (!heat) {
+        QPolygonF edge;
+        for (Point p : board.outline) edge << mm(p);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(12, 16, 22, 175));
+        painter.drawPolygon(edge);
+    }
+    for (int k = 0; k < board.copperLayers; ++k) {
+        const int layer = m_flipped ? k : board.copperLayers - 1 - k;   // the nearest last
+        if (!heat && !layerVisible(layer)) continue;
+        painter.setOpacity(heat ? 0.72 : 1);
+        for (std::size_t g = 0; g < m_powerMap->grids.size(); ++g) {
+            const ctrlboard::io::PowerMap::Grid& grid = m_powerMap->grids[g];
+            if (grid.layer != layer) continue;
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, heat);
+            painter.drawImage(QRectF(toMm(grid.corner.x), toMm(grid.corner.y), grid.cell * grid.columns / 1e6, grid.cell * grid.rows / 1e6), m_powerImages[g]);
+        }
+        painter.setOpacity(1);
+        painter.setBrush(Qt::NoBrush);
+        for (const ctrlboard::io::PowerMap::Stroke& stroke : m_powerMap->strokes) {
+            if (stroke.layer != layer) continue;
+            painter.setPen(QPen(QColor::fromRgba(stroke.colour), toMm(stroke.width), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            QPolygonF line;
+            for (Point p : stroke.points) line << mm(p);
+            painter.drawPolyline(line);
+        }
+    }
+    painter.setPen(Qt::NoPen);
+    for (const ctrlboard::io::PowerMap::Dot& dot : m_powerMap->dots) {
+        painter.setBrush(QColor::fromRgba(dot.colour));
+        painter.drawEllipse(mm(dot.at), toMm(dot.diameter) / 2, toMm(dot.diameter) / 2);
+    }
+    painter.restore();
+}
+
+// The scale of its colours in the lower left corner, and what is under the mouse.
+void BoardView::paintPowerScale(QPainter& painter) {
+    painter.save();
+    const QFont font = Appearance::font(12);
+    const QFontMetrics metrics(font);
+    painter.setFont(font);
+    const QString name = m_powerMap->view == ctrlboard::io::PowerView::Drop ? tr("Voltage lost") : m_powerMap->view == ctrlboard::io::PowerView::Density ? tr("Current density") : tr("Temperature");
+    const QRect plate(12, height() - 74, 236, 62);
+    painter.setPen(QPen(QColor(255, 255, 255, 60), 1));
+    painter.setBrush(QColor(16, 20, 26, 235));
+    painter.drawRoundedRect(plate, 5, 5);
+    painter.setPen(Qt::white);
+    painter.drawText(plate.adjusted(10, 6, -10, 0), Qt::AlignLeft | Qt::AlignTop, name);
+    if (m_cursorInside) painter.drawText(plate.adjusted(10, 6, -10, 0), Qt::AlignRight | Qt::AlignTop, powerText(m_cursor));
+    const QRect bar(plate.left() + 10, plate.top() + 10 + metrics.height(), plate.width() - 20, 10);
+    for (int x = 0; x < bar.width(); ++x) painter.fillRect(bar.left() + x, bar.top(), 1, bar.height(), QColor::fromRgba(ctrlboard::io::powerColour(static_cast<double>(x) / bar.width())));
+    painter.drawText(QRect(bar.left(), bar.bottom() + 2, bar.width(), metrics.height()), Qt::AlignLeft | Qt::AlignTop, powerFigure(*m_powerMap, m_powerMap->low));
+    painter.drawText(QRect(bar.left(), bar.bottom() + 2, bar.width(), metrics.height()), Qt::AlignRight | Qt::AlignTop, powerFigure(*m_powerMap, m_powerMap->high));
+    painter.restore();
+}
+
 // Digits are commands of the window (2D, 3D); while something is drawn they are its size.
 bool BoardView::event(QEvent* event) {
     if (event->type() == QEvent::ShortcutOverride && m_tool == Tool::Draw && !m_drawPoints.empty() && m_drawKind != DrawKind::Dimension && m_drawKind != DrawKind::Arc) {
@@ -4834,6 +4934,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         }
     }
 
+    if (m_powerMap) paintPowerMap(painter);
     drawBundle(painter);
 
     // Copper pours with an outline of their own: a thin dashed frame in the colour of their layer, where
@@ -5118,6 +5219,7 @@ void BoardView::paintEvent(QPaintEvent*) {
     }
     drawRouteFacts(painter);
     if (m_showBoardSize) paintBoardSize(painter);
+    if (m_powerMap) paintPowerScale(painter);
     if (const QString measure = drawMeasure(); !measure.isEmpty()) {
         const QFont font = Appearance::font(13);
         const QFontMetrics metrics(font);

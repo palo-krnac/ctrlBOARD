@@ -17,6 +17,7 @@
 #include <QGridLayout>
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
+#include "PowerWindow.h"
 #include "TransistorLoss.h"
 #include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/AltiumImport.h"
@@ -2083,6 +2084,15 @@ void MainWindow::buildActions() {
         statusBar()->showMessage(message, 15000);
     });
     add(board, nullptr, "versions", QT_TR_NOOP("Assembly Variants..."), {}, [this] { editVariants(); });
+    add(board, nullptr, "brd-power", QT_TR_NOOP("Currents and Heat..."), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        auto* window = findChild<PowerWindow*>(QStringLiteral("powerWindow"));
+        if (!window) window = new PowerWindow(m_session, *m_view, this);
+        window->boardChanged();
+        window->show();
+        window->raise();
+    });
     add(board, nullptr, "calculator", QT_TR_NOOP("Calculators..."), {}, [this] {
         if (auto* open = findChild<QDialog*>(QStringLiteral("calculators"))) {
             open->raise();
@@ -2814,7 +2824,7 @@ void MainWindow::buildActions() {
     };
     put({tr("Select"), tr("Track / Wire"), tr("Tune Length with the Mouse"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Draw Keepout Area"), tr("Add Teardrops"), tr("Dimension")});
     put({tr("Properties..."), tr("Rotate"), tr("Flip / Mirror"), tr("Lock / Unlock"), tr("Create Array..."), tr("Delete")});
-    put({tr("Update from Schematic"), tr("Autoroute"), tr("Check Rules"), tr("Board Setup..."), tr("3D")});
+    put({tr("Update from Schematic"), tr("Autoroute"), tr("Check Rules"), tr("Currents and Heat..."), tr("Board Setup..."), tr("3D")});
 
     // Down the right side: drawing. A button with several shapes opens its menu.
     const auto choices = [this](const char* menu, const char* icon, const QString& name) {
@@ -3353,6 +3363,7 @@ void MainWindow::buildPanels() {
 // ---- keeping the window in step with the board ---------------------------------
 
 void MainWindow::sessionChanged() {
+    if (auto* power = findChild<PowerWindow*>(QStringLiteral("powerWindow"))) power->boardChanged();
     m_view->boardChanged();
     if (m_view3dWindow && m_view3dWindow->isVisible()) {
         m_view3dWindow->boardChanged();
