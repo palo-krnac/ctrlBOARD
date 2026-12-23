@@ -6,7 +6,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Audit celého programu (docs/AUDIT-2026-12-23.md)
 - **Čísla v súboroch na Linuxe a macOS:** pod slovenským, českým či nemeckým systémom program čítal „0.25“ ako 0. Windows sa to netýkalo.
-- **Neočakávaná chyba neukončí program:** ukáže sa okno a pracuje sa ďalej. Predtým napríklad export cez MCP do priečinka, kam sa nedá písať, zavrel celý program aj s neuloženou doskou.
+- **Neočakávaná chyba neukončí program:** ukáže sa okno a pracuje sa ďalej. Predtým napríklad export cez MCP do priečinka, kam sa nedá písať, zavrel celý program aj s neuloženou doskou. Keby program predsa len skončil, najprv uloží kópiu dosky a ponúkne ju pri ďalšom štarte.
 - **Poškodené súbory** KiCadu, Altia, EAGLE, STEP, VRML, Gerber, Specctra aj vlastné sa odmietnu s vysvetlením, program pri nich nespadne ani nezamrzne.
 - **MCP:** správy čítačky STEP už nekazia odpovede servera; stránka z internetu sa nevydá za tento počítač; ceny s vlastným kurzom meny sa počítajú správne; nezmyselné čísla sa odmietnu.
 - **Simulácia:** príkazy ukryté v cudzom projekte sa do ngspice nedostanú.
