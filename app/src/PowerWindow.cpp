@@ -137,13 +137,13 @@ PowerWindow::PowerWindow(mcp::Session& session, BoardView& view, QWidget* parent
     auto* warm = new QWidget(this);
     auto* warmColumn = new QVBoxLayout(warm);
     auto* air = new QFormLayout;
-    m_ambient = box(warm, "ambient", 25, -60, 200, 1, QStringLiteral("\u00b0C"));
+    m_ambient = box(warm, "ambient", 25, -60, 200, 1, QStringLiteral("°C"));
     m_air = box(warm, "airSpeed", 0, 0, 50, 1, QStringLiteral("m/s"));
     m_air->setSpecialValueText(tr("still air"));
     air->addRow(tr("Air around the board (in a closed box, inside it)"), m_ambient);
     air->addRow(tr("Air moved by a fan"), m_air);
     warmColumn->addLayout(air);
-    m_heat = table(warm, "partHeat", {tr("Part"), tr("Heat (W)"), tr("Junction to board (K/W)"), tr("Highest allowed (\u00b0C)"), tr("What it is")});
+    m_heat = table(warm, "partHeat", {tr("Part"), tr("Heat (W)"), tr("Junction to board (K/W)"), tr("Highest allowed (°C)"), tr("What it is")});
     warmColumn->addWidget(m_heat, 1);
     auto* warmButtons = new QHBoxLayout;
     m_heatPart = new QComboBox(warm);
@@ -186,7 +186,7 @@ PowerWindow::PowerWindow(mcp::Session& session, BoardView& view, QWidget* parent
     m_findings->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_findings->setWordWrap(true);
     m_arrives = table(results, "powerLoads", {tr("Load"), tr("Supply"), tr("Current (A)"), tr("Voltage at it (V)"), tr("Lost there (mV)"), tr("Lost back (mV)")});
-    m_parts = table(results, "powerParts", {tr("Part"), tr("Heat (W)"), tr("Board under it (\u00b0C)"), tr("Junction (\u00b0C)")});
+    m_parts = table(results, "powerParts", {tr("Part"), tr("Heat (W)"), tr("Board under it (°C)"), tr("Junction (°C)")});
     resultTabs->addTab(m_findings, tr("Findings"));
     resultTabs->addTab(m_arrives, tr("Loads"));
     resultTabs->addTab(m_parts, tr("Parts"));
