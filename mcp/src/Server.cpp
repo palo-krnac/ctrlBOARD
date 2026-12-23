@@ -26,6 +26,7 @@
 
 #include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/PowerFlow.h"
+#include "ctrlboard/core/Logo.h"
 #include "ctrlboard/io/PowerMap.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/SchEdit.h"
@@ -3954,6 +3955,35 @@ struct Server::Impl {
                         result["_png"] = io::toBase64(png);
                     }
                 }
+                return result;
+            }});
+
+        add("logo_add", {"Put a picture (PNG, JPEG, BMP, GIF, SVG) on the board as filled shapes: a logo on the silkscreen, or on the solder mask to bare the "
+                         "copper under it. Letters of an SVG must be curves. It is one group: moved and removed whole.",
+            {{"path", str("The picture")}, {"data", str("Or the picture itself, base64")}, {"width", num("Width of the logo in mm; the height follows")},
+             {"x", num("Its middle in mm. Default the middle of the board.")}, {"y", num("Its middle in mm")}, {"rotation", num("Degrees, counter-clockwise. Default 0.")},
+             {"layer", str("F.SilkS (default), B.SilkS, F.Mask, B.Mask, F.Fab, Dwgs.User...; on the back it is mirrored so that it reads from there")},
+             {"draw", choice("What of the picture is printed. auto: the whole shape when its ground is transparent, else what is dark", {"auto", "dark", "light", "opaque"})},
+             {"threshold", num("0 to 1: higher takes less of the greys. Default 0.5.")}},
+            {"width"}, true, [this](const json& args) {
+                if (args.contains("path") == args.contains("data")) throw ParamError("Give either 'path' or 'data'");
+                LogoOptions options;
+                options.width = length(args, "width");
+                const std::string ink = text(args, "draw", "auto");
+                options.ink = ink == "dark" ? LogoOptions::Ink::Dark : ink == "light" ? LogoOptions::Ink::Light : ink == "opaque" ? LogoOptions::Ink::Opaque : LogoOptions::Ink::Auto;
+                options.threshold = number(args, "threshold", 0.5);
+                DrawLayer layer = DrawLayer::Silkscreen;
+                bool back = false;
+                if (!parseDrawLayer(text(args, "layer", "F.SilkS"), layer, back)) throw ToolError("No such drawing layer: " + text(args, "layer"));
+                if (layer == DrawLayer::Edge) throw ToolError("A logo cannot be the edge of the board");
+                const Logo logo = traceLogo(args.contains("path") ? io::readTextFile(text(args, "path")) : io::fromBase64(text(args, "data")), options);
+                if (!logo.error.empty()) throw ToolError(logo.error);
+                const OutlineSize size = outlineSize(board.outline);
+                const Point centre{args.contains("x") ? position(args, "x") : (size.low.x + size.high.x) / 2, args.contains("y") ? position(args, "y") : (size.low.y + size.high.y) / 2};
+                const int first = addLogo(board, logo, layer, back, centre, number(args, "rotation", 0));
+                json result = {{"index", first}, {"shapes", logo.shapes.size()}, {"width", toMm(logo.width)}, {"height", toMm(logo.height)}};
+                if (logo.tooThin > 0) result["too_thin_percent"] = std::round(logo.tooThin * 1000) / 10;
+                if (logo.hasText) result["note"] = "Letters in the SVG were left out: they must be turned into curves first";
                 return result;
             }});
 

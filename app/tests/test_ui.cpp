@@ -81,6 +81,7 @@
 #include "BoardSetup.h"
 #include "BoardView.h"
 #include "PowerWindow.h"
+#include "LogoDialog.h"
 #include "ctrlboard/core/BoardShape.h"
 #include "DrawingList.h"
 #include "FrameEditor.h"
@@ -11357,6 +11358,63 @@ private slots:
         power->close();
         QVERIFY(!view->powerMap());
         QSettings().remove("folders/last");
+    }
+
+    void aPictureBecomesALogoOnTheSilkscreen() {
+        MainWindow window;
+        window.show();
+        auto* view = window.findChild<BoardView*>();
+        Board& board = window.session().board;
+        QTemporaryDir folder;
+        QImage image(300, 150, QImage::Format_ARGB32);
+        image.fill(Qt::transparent);
+        {
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setBrush(QColor(20, 90, 200));
+            painter.setPen(Qt::NoPen);
+            painter.drawEllipse(10, 10, 130, 130);
+            painter.drawRect(160, 10, 130, 130);
+        }
+        const QString path = folder.filePath("logo.png");
+        QVERIFY(image.save(path));
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<LogoDialog*>("logo");
+            if (!dialog) return;
+            QVERIFY(!dialog->openPicture(folder.filePath("none.png")));
+            QVERIFY(dialog->openPicture(path));
+            dialog->findChild<QDoubleSpinBox*>("width")->setValue(28);
+            QTRY_COMPARE(dialog->logo().width, fromMm(28));
+            QVERIFY(std::abs(dialog->findChild<QDoubleSpinBox*>("height")->value() - 13) < 0.05);
+            // The height typed: the width follows.
+            dialog->findChild<QDoubleSpinBox*>("height")->setValue(26);
+            QVERIFY(std::abs(dialog->findChild<QDoubleSpinBox*>("width")->value() - 56) < 0.3);
+            dialog->findChild<QDoubleSpinBox*>("width")->setValue(28);
+            dialog->findChild<QDoubleSpinBox*>("x")->setValue(40);
+            static_cast<QDialog*>(dialog)->done(QDialog::Rejected);
+        });
+        window.findChild<QAction*>("cmd:Logo from a Picture...")->trigger();
+        QVERIFY(board.drawings.empty());
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<LogoDialog*>("logo");
+            if (!dialog) return;
+            dialog->openPicture(path);
+            dialog->findChild<QDoubleSpinBox*>("width")->setValue(28);
+            dialog->findChild<QDoubleSpinBox*>("x")->setValue(40);
+            QTest::mouseClick(dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok), Qt::LeftButton);
+        });
+        window.findChild<QAction*>("cmd:Logo from a Picture...")->trigger();
+        QCOMPARE(board.drawings.size(), std::size_t(2));
+        QCOMPARE(board.drawings[0].layer, DrawLayer::Silkscreen);
+        QVERIFY(board.drawings[0].group != 0 && board.drawings[0].group == board.drawings[1].group);
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Drawing);
+        // One step of undo, and it goes whole.
+        window.findChild<QAction*>("cmd:Delete")->trigger();
+        QVERIFY(board.drawings.empty());
+        window.session().undo();
+        window.session().undo();
+        QVERIFY(board.drawings.empty());
+        for (const char* key : {"logo/width", "logo/layer", "logo/folder"}) QSettings().remove(key);
     }
 
 };
