@@ -162,6 +162,9 @@ struct Footprint {
     // Free fields for the bill of materials: "mpn", "manufacturer",
     // "supplier", "supplier_pn" and anything else the user adds.
     std::map<std::string, std::string> fields;
+    // Which of the fields the schematic gave when the board was last brought in line with it: one that is gone
+    // from the schematic goes from here too, one set on the board stays.
+    std::set<std::string> schematicFields;
     // The mask and paste openings of all pads of this footprint, when they differ from the board's rules.
     std::optional<Coord> maskExpansion;
     std::optional<Coord> pasteShrink;
@@ -766,6 +769,13 @@ std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, 
 // its corners too) or the middle of a footprint, else a via, else a track (the end keeps its share of the
 // way along it), else a corner of the outline or of a cutout, else a drawing of a footprint (the end holds on
 // to that footprint) or of the board - not of another dimension -, else nothing.
+// Parts are called otherwise in the schematic (old reference -> new; all at once, so R1 and R2 may change places):
+// their footprints, what the variants say of them and the dimensions that hold on to them follow. A footprint the
+// schematic knows nothing of that has a name now given to another gets the next free number.
+void renameParts(Board& board, const std::map<std::string, std::string>& changed);
+// One part got another reference in the schematic already. Nothing follows while another unit of it keeps the old one.
+void followReference(Board& board, const std::string& from, const std::string& to);
+
 DimensionEnd dimensionEndAt(const Board& board, Point point);
 // Draws a dimension between two points as one group of drawings. With `follow`, an end that lies on
 // a footprint or on a corner of the outline holds on to it. Returns how many drawings were made:

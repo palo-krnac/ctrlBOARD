@@ -92,11 +92,20 @@ struct Session {
     // when the pads lie alike. Returns how many got one.
     int modelsOfLikePackages();
 
+private:
+    std::vector<core::Board> m_redoBefore;   // what the last checkpoint() put an end to
+public:
+
     // Called after the board, the library or the undo history changed.
     std::function<void()> onChange;
 
     // Remembers the board as it is now as an undo step. Call before an edit.
     void checkpoint();
+    // The edit since the last checkpoint() is given up (Esc in the middle of a drag): the board is as it was
+    // then, and what could be redone can be again.
+    void takeBack();
+    // The edit the last checkpoint() was for changed nothing: it is no step to undo.
+    void forgetCheckpoint();
     // Both return false when there is nothing to undo or redo.
     bool undo();
     bool redo();

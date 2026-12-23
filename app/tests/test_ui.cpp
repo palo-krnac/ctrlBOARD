@@ -10874,6 +10874,74 @@ private slots:
         QVERIFY(off.findChild<QLineEdit*>("agentAddress")->text().isEmpty());
     }
 
+    // An agent works beside the person: not in the middle of a drag, and Esc takes back the drag, not the agent's edit.
+    void anAgentWaitsForTheEndOfADrag() {
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(50), fromMm(40));
+        const int net = session.board.addNet("A");
+        session.board.tracks.push_back({net, 0, {fromMm(10), fromMm(10)}, {fromMm(30), fromMm(10)}, fromMm(0.5)});
+        McpHttpServer server(session, QStringLiteral("key"));
+        QVERIFY(server.start(18845));
+        bool busy = true;
+        server.setBusy([&] { return busy; });
+        McpHttpServer::Limits limits;
+        limits.busyMs = 300;
+        server.setLimits(limits);
+        const QByteArray remove = request(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"unroute","arguments":{}}})", "Authorization: Bearer key\r\n");
+        // Too long: told so, and nothing done.
+        const QByteArray refused = exchange(server, remove);
+        QCOMPARE(statusOf(refused), 503);
+        QCOMPARE(session.board.tracks.size(), std::size_t(1));
+        QVERIFY(session.undoStack.empty());
+        // The end of the drag lets it go on by itself.
+        QTimer::singleShot(150, [&] { busy = false; });
+        QCOMPARE(statusOf(exchange(server, remove)), 200);
+        QVERIFY(session.board.tracks.empty());
+        // In the program itself: a dialog that is open counts, and the board in the middle of a drag.
+        MainWindow window;
+        window.show();
+        auto* own = window.findChild<McpHttpServer*>();
+        QVERIFY(own && !own->address().isEmpty());
+        own->setLimits(limits);
+        const QByteArray info = request(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Authorization: Bearer " + Settings::agentKey().toLatin1() + "\r\n");
+        QCOMPARE(statusOf(exchange(*own, info)), 200);
+        int during = 0;
+        QDialog dialog(&window);
+        QTimer::singleShot(0, [&] {
+            during = statusOf(exchange(*own, info));
+            dialog.reject();
+        });
+        dialog.exec();
+        QCOMPARE(during, 503);
+        QCOMPARE(statusOf(exchange(*own, info)), 200);
+    }
+
+    void aDragGivenUpKeepsWhatCouldBeRedone() {
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(50), fromMm(40));
+        session.checkpoint();
+        session.board.name = "one";
+        session.checkpoint();
+        session.board.name = "two";
+        QVERIFY(session.undo());
+        QCOMPARE(session.redoStack.size(), std::size_t(1));
+        // A drag, given up; and a command that found nothing to do.
+        session.checkpoint();
+        session.board.name = "dragged";
+        session.takeBack();
+        QCOMPARE(session.board.name, std::string("one"));
+        QCOMPARE(session.undoStack.size(), std::size_t(1));
+        session.checkpoint();
+        session.forgetCheckpoint();
+        QVERIFY(session.redo());
+        QCOMPARE(session.board.name, std::string("two"));
+        // A real edit ends it.
+        QVERIFY(session.undo());
+        session.checkpoint();
+        session.board.name = "three";
+        QVERIFY(!session.redo());
+    }
+
 };
 
 int main(int argc, char* argv[]) {

@@ -656,6 +656,15 @@ McpHttpServer* MainWindow::serveAgents(bool on) {
         return nullptr;
     }
     m_mcp = new McpHttpServer(m_session, Settings::agentKey(), this);
+    // An agent's edit in the middle of a drag would change what the drag counts by, and Esc would take back the
+    // agent's edit instead of the drag. A dialog may hold on to what it was opened for; the agent's own does not.
+    m_mcp->setBusy([this] {
+        if (const QWidget* dialog = QApplication::activeModalWidget(); dialog && dialog->objectName() != QLatin1String("agentDialog")) return true;
+        const QList<BoardView*> boards = findChildren<BoardView*>();
+        const QList<SchematicView*> schematics = findChildren<SchematicView*>();
+        return std::any_of(boards.begin(), boards.end(), [](const BoardView* view) { return view->busy(); }) ||
+               std::any_of(schematics.begin(), schematics.end(), [](const SchematicView* view) { return view->busy(); });
+    });
     if (m_mcp->start(static_cast<quint16>(Settings::load().mcpPort))) {
         link(tr("MCP: %1").arg(m_mcp->address()));
         m_agent->setToolTip(tr("Address for AI agents. They work on the board that is open here. Click for the key they need."));
@@ -1693,14 +1702,7 @@ void MainWindow::buildActions() {
     const auto number = [this](core::AnnotateOptions options) {
         m_session.checkpoint();
         const std::map<std::string, std::string> changed = core::annotateSchematic(m_session.board.schematic, options);
-        std::vector<std::string> next;
-        for (const core::Footprint& footprint : m_session.board.footprints) {
-            const auto found = changed.find(footprint.reference);
-            next.push_back(found == changed.end() ? footprint.reference : found->second);
-        }
-        for (std::size_t i = 0; i < next.size(); ++i) {
-            m_session.board.footprints[i].reference = next[i];
-        }
+        core::renameParts(m_session.board, changed);
         m_session.notify();
         statusBar()->showMessage(tr("%1 parts got a new number.").arg(changed.size()), 8000);
     };
@@ -2600,7 +2602,7 @@ void MainWindow::buildActions() {
             without += footprint.model ? 0 : 1;
         }
         if (given == 0) {
-            m_session.undoStack.pop_back();
+            m_session.forgetCheckpoint();
         }
         m_session.notify();
         statusBar()->showMessage(tr("Models added: %1. Parts still without a model: %2.").arg(given).arg(without), 10000);
@@ -2625,7 +2627,7 @@ void MainWindow::buildActions() {
         m_session.checkpoint();
         const int moved = core::alignToGrid(m_schematic->sheet());
         if (moved == 0) {
-            m_session.undoStack.pop_back();
+            m_session.forgetCheckpoint();
             statusBar()->showMessage(tr("Everything on this sheet is on the grid already."), 8000);
             return;
         }
@@ -2635,7 +2637,7 @@ void MainWindow::buildActions() {
     add(schematicMenu, nullptr, "", QT_TR_NOOP("Break Wire"), {}, [this] {
         m_session.checkpoint();
         if (!core::breakWire(m_schematic->sheet(), m_schematic->cursorPoint())) {
-            m_session.undoStack.pop_back();
+            m_session.forgetCheckpoint();
             statusBar()->showMessage(tr("No wire runs under the cursor to break."), 8000);
             return;
         }
@@ -5942,7 +5944,7 @@ void MainWindow::updateBoardFromSchematic() {
                 return;
             }
             m_session.checkpoint();
-            core::annotateSchematic(m_session.board.schematic, false);
+            core::renameParts(m_session.board, core::annotateSchematic(m_session.board.schematic, false));
         }
     }
     core::Board board = m_session.board;
@@ -5956,6 +5958,12 @@ void MainWindow::updateBoardFromSchematic() {
     showPage(m_boardPage);
     m_view->fit();
     QStringList lines;
+    for (const std::string& line : report.replaced) {
+        lines << tr("Another footprint: %1").arg(QString::fromStdString(line));
+    }
+    if (report.copper > 0) {
+        lines << tr("%1 tracks and vias went with their pads to another net").arg(report.copper);
+    }
     for (const std::string& line : report.missing) {
         lines << QString::fromStdString(line);
     }
@@ -5988,7 +5996,7 @@ void MainWindow::updateSchematicFromBoard() {
         return;
     }
     core::Board board = m_session.board;
-    const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
+    const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board, m_session.library);
     if (report.changes() > 0) {
         m_session.checkpoint();
         m_session.board = board;
@@ -7928,7 +7936,9 @@ void MainWindow::findInSchematic() {
     });
     connect(replaceAll, &QPushButton::clicked, dialog, [=, this] {
         m_session.checkpoint();
-        const int changed = core::replaceInSchematic(m_session.board.schematic, what->text().toStdString(), with->text().toStdString(), options());
+        std::map<std::string, std::string> renamed;
+        const int changed = core::replaceInSchematic(m_session.board.schematic, what->text().toStdString(), with->text().toStdString(), options(), &renamed);
+        core::renameParts(m_session.board, renamed);
         m_session.notify();
         search();
         count->setText(tr("Replaced: %1").arg(changed));

@@ -49,7 +49,9 @@ bool sameKey(const QByteArray& given, const QByteArray& key) {
 }  // namespace
 
 McpHttpServer::McpHttpServer(ctrlboard::mcp::Session& session, const QString& key, QObject* parent)
-    : QObject(parent), m_server(session), m_listener(new QTcpServer(this)), m_key(key.toLatin1()) {
+    : QObject(parent), m_server(session), m_listener(new QTcpServer(this)), m_key(key.toLatin1()), m_later(new QTimer(this)) {
+    m_later->setSingleShot(true);
+    connect(m_later, &QTimer::timeout, this, &McpHttpServer::work);
     connect(m_listener, &QTcpServer::newConnection, this, [this] {
         while (QTcpSocket* socket = m_listener->nextPendingConnection()) accept(socket);
     });
@@ -227,7 +229,9 @@ void McpHttpServer::readFrom(QTcpSocket* socket) {
     client.buffer.truncate(client.body);
     client.patience->stop();
     client.answered = true;   // one request for each connection
-    m_waiting.push_back({socket, std::move(client.buffer)});
+    Request request{socket, std::move(client.buffer), {}};
+    request.since.start();
+    m_waiting.push_back(std::move(request));
     client.buffer = {};
     work();
 }
@@ -239,6 +243,18 @@ void McpHttpServer::work() {
     m_working = true;
     const QPointer<McpHttpServer> self(this);
     while (self && !m_waiting.empty()) {
+        if (m_busy && m_busy()) {
+            // Whoever has waited too long is told so; the others are looked at again soon.
+            while (!m_waiting.empty() && m_waiting.front().since.elapsed() > m_limits.busyMs) {
+                if (QTcpSocket* socket = m_waiting.front().socket) {
+                    refuse(socket, 503, "Service Unavailable", "The person at the window is in the middle of an edit or has a dialog open. Nothing was done; try again in a moment",
+                           "Retry-After: 5\r\n");
+                }
+                m_waiting.pop_front();
+            }
+            if (!m_waiting.empty()) m_later->start(50);
+            break;
+        }
         const Request request = std::move(m_waiting.front());
         m_waiting.pop_front();
         if (!request.socket) continue;   // gone before its turn came: nobody waits for the answer

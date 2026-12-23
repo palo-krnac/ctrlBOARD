@@ -80,7 +80,9 @@ std::vector<SchFound> findInSchematic(const Schematic& root, const std::string& 
 // Puts `with` in place of `what` everywhere it is found; with net names also in the pins of the sheet
 // boxes, so a sheet stays joined. Returns the number of texts changed. Parts whose reference was
 // changed are told from one another afterwards by the check of the schematic.
-int replaceInSchematic(Schematic& root, const std::string& what, const std::string& with, const SchFindOptions& options = {});
+// References are only changed to names no other part has; `renamed` gets them, old -> new, for renameParts().
+int replaceInSchematic(Schematic& root, const std::string& what, const std::string& with, const SchFindOptions& options = {},
+                       std::map<std::string, std::string>* renamed = nullptr);
 
 // The footprints of a board whose reference, value, footprint name or one of the fields holds `what`.
 std::vector<int> findFootprints(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);

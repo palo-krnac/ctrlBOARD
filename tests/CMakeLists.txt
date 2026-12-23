@@ -20,6 +20,7 @@ add_executable(ctrlboard_tests
   test_zones.cpp
   test_3d.cpp
   test_mcp.cpp
+  test_consistency.cpp
 )
 target_link_libraries(ctrlboard_tests PRIVATE ctrlboard::core ctrlboard::io ctrlboard::drc ctrlboard::route
   ctrlboard::mcp nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
