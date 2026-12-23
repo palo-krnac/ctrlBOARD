@@ -1155,6 +1155,18 @@ std::string writeBoard(const Board& board) {
     if (!board.placementRotations.empty()) {
         j["placement_rotations"] = board.placementRotations;
     }
+    if (!board.rails.empty()) {
+        j["power_rails"] = json::array();
+        for (const PowerRail& rail : board.rails) {
+            json entry = {{"net", rail.net}, {"voltage", rail.voltage}, {"return", rail.returnNet}, {"sources", rail.sources}, {"loads", json::array()}};
+            for (const PowerRail::Load& load : rail.loads) entry["loads"].push_back({{"at", load.at}, {"amperes", load.amperes}});
+            j["power_rails"].push_back(entry);
+        }
+    }
+    for (const auto& [reference, heat] : board.partHeat) {
+        j["part_heat"][reference] = {{"watts", heat.watts}, {"theta_jb", heat.thetaJB}, {"limit", heat.limit}};
+    }
+    if (!(board.cooling == BoardCooling{})) j["cooling"] = {{"ambient", board.cooling.ambient}, {"air_speed", board.cooling.airSpeed}};
     if (!board.offers.empty()) {
         j["offers"] = json::array();
         for (const Offer& offer : board.offers) {
@@ -1492,6 +1504,22 @@ Board readBoard(const std::string& text) {
                 }
             }
         }
+        for (const json& entry : j.value("power_rails", json::array())) {
+            PowerRail rail;
+            rail.net = entry.value("net", "");
+            rail.voltage = entry.value("voltage", 3.3);
+            rail.returnNet = entry.value("return", "");
+            const json sources = entry.value("sources", json::array()), loads = entry.value("loads", json::array());
+            for (const json& source : sources) rail.sources.push_back(source.get<std::string>());
+            for (const json& load : loads) rail.loads.push_back({load.value("at", ""), load.value("amperes", 0.0)});
+            if (!rail.net.empty()) board.rails.push_back(rail);
+        }
+        if (j.contains("part_heat")) {
+            for (const auto& [reference, entry] : j["part_heat"].items()) {
+                board.partHeat[reference] = {entry.value("watts", 0.0), entry.value("theta_jb", 0.0), entry.value("limit", 0.0)};
+            }
+        }
+        if (j.contains("cooling")) board.cooling = {j["cooling"].value("ambient", 25.0), j["cooling"].value("air_speed", 0.0)};
         for (const json& entry : j.value("offers", json::array())) {
             Offer offer;
             offer.mpn = entry.value("mpn", "");

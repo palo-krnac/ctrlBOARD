@@ -16,6 +16,7 @@ add_library(ctrlboard_io STATIC
   src/Stl.cpp
   src/ModelFile.cpp
   src/View3d.cpp
+  src/PowerMap.cpp
 )
 add_library(ctrlboard::io ALIAS ctrlboard_io)
 

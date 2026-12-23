@@ -25,6 +25,8 @@
 #include <nlohmann/json.hpp>
 
 #include "ctrlboard/core/BoardShape.h"
+#include "ctrlboard/core/PowerFlow.h"
+#include "ctrlboard/io/PowerMap.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/SchEdit.h"
 #include "ctrlboard/core/StrokeFont.h"
@@ -3800,6 +3802,159 @@ struct Server::Impl {
                 }
                 return json{{"lines", lines}, {"boards", cost.boards}, {"currency", cost.currency}, {"total", cost.total},
                             {"per_board", cost.perBoard}, {"priced", cost.priced}, {"unpriced", cost.unpriced}, {"short_of_stock", cost.shortOfStock}};
+            }});
+
+        const auto railJson = [](const PowerRail& rail) {
+            json loads = json::array();
+            for (const PowerRail::Load& load : rail.loads) loads.push_back({{"at", load.at}, {"amperes", load.amperes}});
+            return json{{"net", rail.net}, {"voltage", rail.voltage}, {"return", rail.returnNet}, {"sources", rail.sources}, {"loads", loads}};
+        };
+        add("power_rail_set", {"Say what a supply of the board carries, for power_analyse: its voltage, where the current comes from, which part draws "
+                               "how much, and the net it goes back by. A place is a part (U3: all its pads on the net) or one pad (J1.2). "
+                               "Replaces the rail of that net. A regulator is a load of its input rail and the source of its output rail.",
+            {{"net", str("The supply net, for example +3V3")}, {"voltage", num("In volts")},
+             {"return", str("The net back. Default GND; empty text: not worked out.")},
+             {"sources", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Where the current comes from: J1, U2"}}},
+             {"loads", {{"type", "array"}, {"description", "Who draws how much: {\"at\": \"U3\", \"amperes\": 0.25}"},
+                        {"items", {{"type", "object"}, {"properties", {{"at", str("Part or pad")}, {"amperes", num("Current")}}}, {"required", {"at", "amperes"}}}}}},
+             {"remove", boolean("Take the rail away instead")}},
+            {"net"}, true, [this, railJson](const json& args) {
+                const std::string net = text(args, "net");
+                const auto known = std::find_if(board.rails.begin(), board.rails.end(), [&](const PowerRail& rail) { return rail.net == net; });
+                if (args.value("remove", false)) {
+                    if (known == board.rails.end()) throw ToolError("No rail for " + net);
+                    board.rails.erase(known);
+                    return json{{"removed", net}};
+                }
+                if (board.findNet(net) <= 0) throw ToolError("No such net: " + net);
+                PowerRail rail = known != board.rails.end() ? *known : PowerRail{net, voltageOfName(net) > 0 ? voltageOfName(net) : 3.3, "GND", {}, {}};
+                if (args.contains("voltage")) rail.voltage = number(args, "voltage");
+                if (args.contains("return")) rail.returnNet = text(args, "return");
+                if (!rail.returnNet.empty() && board.findNet(rail.returnNet) <= 0) throw ToolError("No such net: " + rail.returnNet);
+                if (args.contains("sources")) {
+                    rail.sources.clear();
+                    for (const json& source : args["sources"]) rail.sources.push_back(source.get<std::string>());
+                }
+                if (args.contains("loads")) {
+                    rail.loads.clear();
+                    for (const json& load : args["loads"]) {
+                        const double amperes = number(load, "amperes");
+                        if (amperes < 0) throw ParamError("'amperes' must not be negative");
+                        rail.loads.push_back({text(load, "at"), amperes});
+                    }
+                }
+                if (known != board.rails.end()) *known = rail;
+                else board.rails.push_back(rail);
+                return railJson(rail);
+            }});
+
+        add("power_rail_list", {"The supplies told with power_rail_set, the heat of the parts and the air around, and the supplies the board seems to have "
+                                "by the names of its nets (`guessed`: their currents are not known).", json::object(), {}, false, [this, railJson](const json&) {
+                json rails = json::array(), guessed = json::array(), heat = json::object();
+                for (const PowerRail& rail : board.rails) rails.push_back(railJson(rail));
+                for (const PowerRail& rail : guessRails(board)) guessed.push_back(railJson(rail));
+                for (const auto& [reference, part] : board.partHeat) heat[reference] = {{"watts", part.watts}, {"theta_jb", part.thetaJB}, {"limit", part.limit}};
+                return json{{"rails", rails}, {"guessed", guessed}, {"part_heat", heat}, {"ambient", board.cooling.ambient}, {"air_speed", board.cooling.airSpeed}};
+            }});
+
+        add("part_heat_set", {"What a part gives off as heat, for power_analyse. Without it a part gives off what the rails say it draws. Also the air around the board.",
+            {{"reference", str("Reference of the part")}, {"watts", num("Heat in watts")}, {"theta_jb", num("From the junction to the board, K/W (datasheet: RthJB or psiJB)")},
+             {"limit", num("Highest temperature allowed, degrees Celsius. Default 125 for a junction, 105 for the board under a part.")},
+             {"remove", boolean("Forget what was said of the part")},
+             {"ambient", num("Temperature of the air, degrees Celsius; in a closed box that inside it. Default 25.")}, {"air_speed", num("Air moving over the board, m/s. Default 0: still air.")}},
+            {}, true, [this](const json& args) {
+                if (args.contains("ambient")) board.cooling.ambient = std::clamp(number(args, "ambient"), -60.0, 200.0);
+                if (args.contains("air_speed")) board.cooling.airSpeed = std::clamp(number(args, "air_speed"), 0.0, 50.0);
+                if (!args.contains("reference")) {
+                    if (!args.contains("ambient") && !args.contains("air_speed")) throw ParamError("Give a 'reference', or 'ambient' or 'air_speed'");
+                    return json{{"ambient", board.cooling.ambient}, {"air_speed", board.cooling.airSpeed}};
+                }
+                const std::string reference = text(args, "reference");
+                if (args.value("remove", false)) {
+                    board.partHeat.erase(reference);
+                    return json{{"removed", reference}};
+                }
+                if (board.findFootprint(reference) < 0) throw ToolError("No such part: " + reference);
+                PartHeat heat = board.partHeat.count(reference) ? board.partHeat[reference] : PartHeat{};
+                if (!args.contains("watts") && !board.partHeat.count(reference)) {
+                    const auto drawn = wattsByRails(board);
+                    if (const auto at = drawn.find(reference); at != drawn.end()) heat.watts = at->second;
+                }
+                if (args.contains("watts")) heat.watts = std::max(0.0, number(args, "watts"));
+                if (args.contains("theta_jb")) heat.thetaJB = std::max(0.0, number(args, "theta_jb"));
+                if (args.contains("limit")) heat.limit = number(args, "limit");
+                board.partHeat[reference] = heat;
+                return json{{"reference", reference}, {"watts", heat.watts}, {"theta_jb", heat.thetaJB}, {"limit", heat.limit}};
+            }});
+
+        add("power_analyse", {"Work out the currents in the copper of the supplies (power_rail_set) and the way back, and the temperature of the board: the voltage that "
+                              "arrives at every load, tracks and vias that carry too much, how warm the parts get. The copper is taken as drawn (tracks, pours, "
+                              "vias, thickness from the stackup); direct current, a steady state. With `picture` a map of the board in colours.",
+            {{"max_drop_percent", num("Report loads that lose more than this of their voltage, there and back. Default 3.")},
+             {"max_rise", num("Report tracks and vias that warm up more than this by IPC-2221, K. Default 20.")},
+             {"plating", num("Copper on the walls of the holes in mm. Default 0.02.")},
+             {"picture", choice("Draw a map", {"drop", "density", "temperature"})}, {"net", str("Of the map: only this net")},
+             {"layer", str("Of the map: only this copper layer")}, {"width", num("Of the map, in points. Default 1000.")}, {"path", str("Write the map (PNG) to this file")},
+             {"csv", str("Write all figures as a table to this file")}},
+            {}, false, [this](const json& args) {
+                if (board.rails.empty() && board.partHeat.empty()) throw ToolError("Nothing to work out: tell the supplies with power_rail_set or the heat of parts with part_heat_set");
+                PowerLimits limits;
+                limits.dropPercent = number(args, "max_drop_percent", 3);
+                limits.trackRise = limits.viaRise = number(args, "max_rise", 20);
+                FlowOptions options;
+                if (args.contains("plating")) options.platingMm = toMm(length(args, "plating"));
+                const PowerReport report = analysePower(board, limits, options);
+                const auto rounded = [](double value, double step) { return std::round(value / step) * step; };
+                json loads = json::array(), parts = json::array(), findings = json::array(), nets = json::array();
+                for (const PowerReport::Load& load : report.loads) {
+                    loads.push_back({{"at", load.at}, {"net", load.net}, {"amperes", load.amperes}, {"volts", rounded(load.volts, 1e-4)},
+                                     {"lost_supply_mv", rounded(load.dropSupply * 1000, 1e-2)}, {"lost_return_mv", rounded(load.dropReturn * 1000, 1e-2)}});
+                }
+                for (const PowerReport::Part& part : report.parts) {
+                    json entry = {{"reference", part.reference}, {"watts", rounded(part.watts, 1e-4)}, {"board_c", rounded(part.board, 0.1)}};
+                    if (part.junction > part.board) entry["junction_c"] = rounded(part.junction, 0.1);
+                    parts.push_back(entry);
+                }
+                for (const NetFlow& flow : report.flows) {
+                    double densest = 0;
+                    for (const NetFlow::Piece& piece : flow.pieces) densest = std::max(densest, piece.density);
+                    json sources = json::array();
+                    for (const NetFlow::Port& port : flow.ports) if (port.amperes < 0) sources.push_back({{"at", port.at}, {"amperes", rounded(-port.amperes, 1e-6)}});
+                    nets.push_back({{"net", flow.net}, {"lost_watts", rounded(flow.watts, 1e-6)}, {"most_a_mm2_in_a_track", rounded(densest, 0.01)}, {"into_it_at", sources}});
+                }
+                for (const PowerFinding& finding : report.findings) {
+                    if (findings.size() >= 200) break;
+                    json entry = {{"what", finding.message}, {"where", finding.where}, {"net", finding.net}, {"at", mmPoint(finding.at)}};
+                    if (finding.kind == PowerFinding::Kind::Track) entry["width_that_would_do"] = rounded(finding.wantedWidth, 0.01);
+                    findings.push_back(entry);
+                }
+                json result = {{"loads", loads}, {"parts", parts}, {"nets", nets}, {"findings", findings}, {"findings_total", report.findings.size()}, {"copper_watts", rounded(report.copperWatts, 1e-5)}};
+                if (!report.heat.celsius.empty()) {
+                    result["hottest_c"] = rounded(report.heat.hottest, 0.1);
+                    result["hottest_at"] = mmPoint(report.heat.hottestAt);
+                }
+                if (args.contains("csv")) {
+                    io::writeTextFile(text(args, "csv"), io::powerCsv(board, report));
+                    result["csv"] = text(args, "csv");
+                }
+                if (args.contains("picture")) {
+                    const std::string what = text(args, "picture");
+                    int layer = -1;
+                    if (args.contains("layer")) {
+                        for (int l = 0; l < board.copperLayers; ++l) if (board.layerName(l) == text(args, "layer")) layer = l;
+                        if (layer < 0) throw ToolError("No such copper layer: " + text(args, "layer"));
+                    }
+                    const io::PowerMap map = io::powerMap(board, report, what == "density" ? io::PowerView::Density : what == "temperature" ? io::PowerView::Temperature : io::PowerView::Drop, text(args, "net", ""), layer);
+                    const std::string png = io::encodePng(io::powerPicture(board, map, whole(args, "width", 1000), layer));
+                    result["scale"] = {{"blue", rounded(map.low, 0.01)}, {"red", rounded(map.high, 0.01)}, {"unit", what == "density" ? "A/mm2" : what == "temperature" ? "C" : "mV lost"}};
+                    if (args.contains("path")) {
+                        io::writeTextFile(text(args, "path"), png);
+                        result["path"] = text(args, "path");
+                    } else {
+                        result["_png"] = io::toBase64(png);
+                    }
+                }
+                return result;
             }});
 
         add("placement_rotation", {"The table that turns parts in the placement file: an assembler's reel holds a part "
