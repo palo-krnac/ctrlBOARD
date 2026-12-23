@@ -94,6 +94,54 @@ LengthGroupState lengthGroupState(const Board& board, const Board::LengthGroup& 
     return state;
 }
 
+namespace {
+
+// The stretch of a track that has another beside it, along the first from its start, and how far apart the two are,
+// copper to copper: two straight ones that are parallel, or two arcs round the same centre.
+struct Stretch {
+    double from = 0, to = 0, between = 0;
+};
+bool runsBeside(const Track& p, const Track& n, Stretch& stretch) {
+    const double half = static_cast<double>(p.width + n.width) / 2;
+    TrackArc one, other;
+    const bool bent = trackArc(p, one);
+    if (bent != trackArc(n, other)) return false;
+    if (bent) {
+        if (std::hypot(one.centreX - other.centreX, one.centreY - other.centreY) > std::max(2'000.0, 0.02 * one.radius)) return false;
+        const double span = std::abs(one.sweep), width = std::abs(other.sweep);
+        // The middle of the other arc seen from the middle of this one, in the direction this one runs.
+        const double middle = std::remainder(other.start + other.sweep / 2 - one.start - one.sweep / 2, 2 * 3.14159265358979323846) * (one.sweep < 0 ? -1 : 1);
+        stretch.from = std::max(0.0, span / 2 + middle - width / 2) * one.radius;
+        stretch.to = std::min(span, span / 2 + middle + width / 2) * one.radius;
+        stretch.between = std::abs(one.radius - other.radius) - half;
+        return true;
+    }
+    const double px = static_cast<double>(p.b.x - p.a.x), py = static_cast<double>(p.b.y - p.a.y), length = std::hypot(px, py);
+    const double nx = static_cast<double>(n.b.x - n.a.x), ny = static_cast<double>(n.b.y - n.a.y), span = std::hypot(nx, ny);
+    if (length <= 0 || span <= 0) return false;
+    const double ux = px / length, uy = py / length;
+    if (std::abs(ux * ny - uy * nx) / span > 0.02) return false;  // not parallel
+    const double a = static_cast<double>(n.a.x - p.a.x) * ux + static_cast<double>(n.a.y - p.a.y) * uy;
+    const double b = static_cast<double>(n.b.x - p.a.x) * ux + static_cast<double>(n.b.y - p.a.y) * uy;
+    stretch.from = std::max(0.0, std::min(a, b));
+    stretch.to = std::min(length, std::max(a, b));
+    stretch.between = std::abs(static_cast<double>(n.a.x - p.a.x) * -uy + static_cast<double>(n.a.y - p.a.y) * ux) - half;
+    return true;
+}
+
+// The point so far along a track from its start.
+Point pointAlong(const Track& track, double along) {
+    TrackArc arc;
+    if (trackArc(track, arc)) {
+        const double angle = arc.start + (arc.sweep < 0 ? -1 : 1) * along / arc.radius;
+        return {static_cast<Coord>(std::llround(arc.centreX + arc.radius * std::cos(angle))), static_cast<Coord>(std::llround(arc.centreY + arc.radius * std::sin(angle)))};
+    }
+    const double x = static_cast<double>(track.b.x - track.a.x), y = static_cast<double>(track.b.y - track.a.y), length = std::hypot(x, y);
+    return {track.a.x + static_cast<Coord>(std::llround(x / length * along)), track.a.y + static_cast<Coord>(std::llround(y / length * along))};
+}
+
+}  // namespace
+
 DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coord gap) {
     DiffPairCoupling result;
     if (gap <= 0) return result;
@@ -115,21 +163,13 @@ DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coor
     };
     for (const Track& p : board.tracks) {
         if (p.net != pair.positive || p.teardrop || leavesPad(p)) continue;
-        const double px = static_cast<double>(p.b.x - p.a.x), py = static_cast<double>(p.b.y - p.a.y), length = std::hypot(px, py);
-        if (length <= 0) continue;
-        const double ux = px / length, uy = py / length;
+        if (p.a == p.b) continue;
         for (const Track& n : board.tracks) {
             if (n.net != pair.negative || n.teardrop || n.layer != p.layer || leavesPad(n)) continue;
-            const double nx = static_cast<double>(n.b.x - n.a.x), ny = static_cast<double>(n.b.y - n.a.y), other = std::hypot(nx, ny);
-            if (other <= 0 || std::abs(ux * ny - uy * nx) / other > 0.02) continue;  // not parallel
-            // The stretch of p that has n beside it: n laid along p.
-            const double a = (static_cast<double>(n.a.x - p.a.x) * ux + static_cast<double>(n.a.y - p.a.y) * uy);
-            const double b = (static_cast<double>(n.b.x - p.a.x) * ux + static_cast<double>(n.b.y - p.a.y) * uy);
-            const double from = std::max(0.0, std::min(a, b)), to = std::min(length, std::max(a, b));
+            Stretch stretch;
+            if (!runsBeside(p, n, stretch)) continue;
+            const auto [from, to, between] = stretch;
             if (to - from < 1'000) continue;
-            // How far n lies to the side of p, copper to copper.
-            const double across = std::abs(static_cast<double>(n.a.x - p.a.x) * -uy + static_cast<double>(n.a.y - p.a.y) * ux);
-            const double between = across - static_cast<double>(p.width + n.width) / 2;
             if (between > reach) continue;  // they only pass each other at a distance
             result.coupled += to - from;
             if (std::abs(between - wanted) > allowed) {
@@ -137,8 +177,7 @@ DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coor
                 if (std::abs(between - wanted) > furthest) {
                     furthest = std::abs(between - wanted);
                     result.worst = between;
-                    const double middle = (from + to) / 2;
-                    result.at = {p.a.x + static_cast<Coord>(std::llround(ux * middle)), p.a.y + static_cast<Coord>(std::llround(uy * middle))};
+                    result.at = pointAlong(p, (from + to) / 2);
                 }
             }
         }
@@ -153,21 +192,15 @@ DiffPairUncoupled diffPairUncoupled(const Board& board, const DiffPair& pair, Co
         double apart = 0;
         for (const Track& p : board.tracks) {
             if (p.net != one || p.teardrop) continue;
-            const double px = static_cast<double>(p.b.x - p.a.x), py = static_cast<double>(p.b.y - p.a.y), length = std::hypot(px, py);
+            const double length = trackLength(p);
             if (length <= 0) continue;
-            const double ux = px / length, uy = py / length;
             // The stretches of p that have the other net beside them, put together.
             std::vector<std::pair<double, double>> beside;
             for (const Track& n : board.tracks) {
                 if (n.net != other || n.teardrop || n.layer != p.layer) continue;
-                const double nx = static_cast<double>(n.b.x - n.a.x), ny = static_cast<double>(n.b.y - n.a.y), span = std::hypot(nx, ny);
-                if (span <= 0 || std::abs(ux * ny - uy * nx) / span > 0.02) continue;  // not parallel
-                const double across = std::abs(static_cast<double>(n.a.x - p.a.x) * -uy + static_cast<double>(n.a.y - p.a.y) * ux);
-                if (across - static_cast<double>(p.width + n.width) / 2 > static_cast<double>(reach)) continue;
-                const double a = static_cast<double>(n.a.x - p.a.x) * ux + static_cast<double>(n.a.y - p.a.y) * uy;
-                const double b = static_cast<double>(n.b.x - p.a.x) * ux + static_cast<double>(n.b.y - p.a.y) * uy;
-                const double from = std::max(0.0, std::min(a, b)), to = std::min(length, std::max(a, b));
-                if (to > from) beside.push_back({from, to});
+                Stretch stretch;
+                if (!runsBeside(p, n, stretch) || stretch.between > static_cast<double>(reach)) continue;
+                if (stretch.to > stretch.from) beside.push_back({stretch.from, stretch.to});
             }
             std::sort(beside.begin(), beside.end());
             // The gaps between them are apart.
@@ -177,8 +210,7 @@ DiffPairUncoupled diffPairUncoupled(const Board& board, const DiffPair& pair, Co
                     apart += until - reached;
                     if (until - reached > longest) {
                         longest = until - reached;
-                        const double middle = (reached + until) / 2;
-                        result.at = {p.a.x + static_cast<Coord>(std::llround(ux * middle)), p.a.y + static_cast<Coord>(std::llround(uy * middle))};
+                        result.at = pointAlong(p, (reached + until) / 2);
                     }
                 }
             };

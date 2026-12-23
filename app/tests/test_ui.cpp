@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include <QScrollBar>
 #include <QAbstractButton>
 #include <QGraphicsView>
 #include <QPdfWriter>
@@ -67,9 +68,11 @@
 #include <QProgressDialog>
 
 #include "Appearance.h"
+#include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/core/Length.h"
 #include "BoardSetup.h"
 #include "BoardView.h"
+#include "DrawingList.h"
 #include "FrameEditor.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/GerberView.h"
@@ -1473,6 +1476,24 @@ private slots:
         QVERIFY(!view.layingPair());
         QCOMPARE(board.tracks.size(), std::size_t(4));
         QCOMPARE(view.tool(), BoardView::Tool::Pair);
+        // From pads to pads with a single click: straight, slanted, straight, square to the pads at both ends.
+        QTest::keyClick(&view, Qt::Key_Escape);
+        board.tracks.clear();
+        board.vias.clear();
+        view.boardChanged();
+        view.setTool(BoardView::Tool::Pair);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QVERIFY(view.layingPair());
+        QTest::mouseMove(&view, at(view, 20, 8));
+        QTest::mouseMove(&view, at(view, 30, 10.5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 30, 10.5));
+        QVERIFY(!view.layingPair());
+        QVERIFY(findAirwires(board).empty());
+        QVERIFY(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.a.y != t.b.y && t.a.x != t.b.x; }));
+        QVERIFY(board.tracks.size() >= 10);   // a stub, three pieces and a stub each
+        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
+        }
     }
 
     void aPairDrawnByHandGoesRoundWhatIsInItsWayAndTakesBlindVias() {
@@ -2023,6 +2044,22 @@ private slots:
         QVERIFY(std::abs(pairLength() - 43e6) < 5000);
         QVERIFY(hints.back().contains(QStringLiteral("USB_P + USB_N")));
         QCOMPARE(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const auto& t) { return t.net == other; }), std::ptrdiff_t(1));
+        // Its bumps are arcs; / makes them cut and square ones, then arcs again, and the choice is kept.
+        const auto arcs = [&] { return std::count_if(board.tracks.begin(), board.tracks.end(), [](const auto& t) { return t.bow != 0; }); };
+        const auto rounded = arcs();
+        QVERIFY(rounded > 0);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURES")) {
+            view.grab().save(qEnvironmentVariable("CTRLBOARD_PICTURES") + "/meander-pair.png");
+        }
+        for (int i = 0; i < 2; ++i) {
+            QTest::keyClick(&view, Qt::Key_Slash);
+            QCOMPARE(arcs(), std::ptrdiff_t(0));
+            QVERIFY(std::abs(pairLength() - 43e6) < 5000);
+        }
+        QVERIFY(BoardView::meanderCorners() == ctrlboard::route::Corners::Square);
+        QTest::keyClick(&view, Qt::Key_Slash);
+        QCOMPARE(arcs(), rounded);
+        QVERIFY(BoardView::meanderCorners() == ctrlboard::route::Corners::Round);
         // Above, where the other track runs: it is lifted over the bumps, and Esc puts everything back.
         QTest::mouseMove(&view, at(view, 20, 17));
         QVERIFY(std::abs(pairLength() - 43e6) < 5000);
@@ -2452,6 +2489,291 @@ private slots:
         QCOMPARE(two.board.vias.size(), std::size_t(1));
         QVERIFY(ctrlboard::core::viaIsThrough(two.board, two.board.vias[0]));
         QCOMPARE(plain.activeLayer(), 1);
+    }
+
+    void severalTracksAreDrawnAtOnceFromAFrameToAnotherPart() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(50), fromMm(30));
+        board.rules.clearance = fromMm(0.15);
+        board.rules.trackWidth = fromMm(0.2);
+        std::vector<int> nets;
+        for (int i = 0; i < 6; ++i) nets.push_back(board.addNet("D" + std::to_string(i)));
+        const auto row = [&](const char* reference, double x, double y, double dx, double dy, double w, double h) {
+            Footprint part;
+            part.reference = reference;
+            part.position = {fromMm(x), fromMm(y)};
+            for (int i = 0; i < 6; ++i) {
+                Pad pad;
+                pad.name = std::to_string(i + 1);
+                pad.offset = {fromMm(dx * i), fromMm(dy * i)};
+                pad.width = fromMm(w);
+                pad.height = fromMm(h);
+                pad.net = nets[static_cast<std::size_t>(i)];
+                part.pads.push_back(pad);
+            }
+            board.footprints.push_back(part);
+        };
+        row("U1", 10, 6, 1.27, 0, 0.6, 1.5);
+        row("U2", 40, 22, 0, -1.27, 1.5, 0.6);
+        const Board bare = board;
+        BoardView view(session);
+        view.resize(1200, 760);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        const auto rules = [&] {
+            for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+                QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
+            }
+        };
+        const auto frame = [&] {
+            view.setTool(BoardView::Tool::Bundle);
+            QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8.5, 4));
+            QTest::mouseMove(&view, at(view, 14, 7));
+            QTest::mouseMove(&view, at(view, 17.5, 8));
+            QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 17.5, 8));
+        };
+        frame();
+        QVERIFY(view.layingBundle());
+        QCOMPARE(view.bundleSize(), 6);
+        // A corner on the way, then a pad of the other part: all six end there.
+        QTest::mouseMove(&view, at(view, 13, 12));
+        QTest::mouseMove(&view, at(view, 20, 17));
+        QVERIFY(!view.routeFacts().isEmpty());
+        QVERIFY(!view.grab().isNull());
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 17));
+        QVERIFY(view.layingBundle());
+        QVERIFY(board.tracks.size() >= 12);
+        QTest::keyClick(&view, Qt::Key_Backspace);
+        QVERIFY(board.tracks.empty());
+        QVERIFY(view.layingBundle());
+        QTest::mouseMove(&view, at(view, 30, 20));
+        QTest::mouseMove(&view, at(view, 40, 18.2));
+        picture(&view, "bundle.png");
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 40, 18.2));
+        QVERIFY(!view.layingBundle());
+        QVERIFY(findAirwires(board).empty());
+        rules();
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+        QVERIFY(session.undo());
+        QVERIFY(board.tracks.empty());
+        view.boardChanged();
+
+        // F does the whole of it.
+        view.setTool(BoardView::Tool::Select);
+        frame();
+        QVERIFY(view.completeRoute());
+        QVERIFY(!view.layingBundle());
+        QVERIFY(findAirwires(board).empty());
+        rules();
+        QVERIFY(session.undo());
+        view.boardChanged();
+
+        // M: all of them equally long where they end.
+        view.setTool(BoardView::Tool::Select);
+        frame();
+        QTest::keyClick(&view, Qt::Key_M);
+        QTest::mouseMove(&view, at(view, 30, 20));
+        QTest::mouseMove(&view, at(view, 40, 18.2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 40, 18.2));
+        QVERIFY(!view.layingBundle());
+        QVERIFY(findAirwires(board).empty());
+        rules();
+        double shortest = 1e300, longest = 0;
+        for (int net : nets) {
+            const double length = ctrlboard::core::netLength(board, net) / 1e6;
+            shortest = std::min(shortest, length);
+            longest = std::max(longest, length);
+        }
+        picture(&view, "bundle-even.png");
+        QVERIFY2(longest - shortest <= 0.11, qPrintable(QStringLiteral("%1 to %2").arg(shortest).arg(longest)));
+        QVERIFY(session.undo());
+        view.boardChanged();
+
+        // Wider apart, vias for all, and on on the other side.
+        view.setTool(BoardView::Tool::Select);
+        frame();
+        QTest::keyClick(&view, Qt::Key_M);   // off again
+        QTest::mouseMove(&view, at(view, 13, 12));
+        QTest::mouseMove(&view, at(view, 13, 15));
+        QTest::keyClick(&view, Qt::Key_B);
+        QTest::keyClick(&view, Qt::Key_V);
+        QCOMPARE(board.vias.size(), std::size_t(6));
+        QCOMPARE(view.activeLayer(), board.copperLayers - 1);
+        QTest::mouseMove(&view, at(view, 25, 25));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 25, 25));
+        QVERIFY(std::any_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.layer == board.copperLayers - 1; }));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(!view.layingBundle());
+        rules();
+    }
+
+    void aTrackIsDrawnFreelyWithTheButtonHeldAndBesideAnotherOne() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        Board& board = session.board;
+        const int other = board.addNet("OTHER");
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        const Point a = padPosition(board.footprints[0], board.footprints[0].pads[1]), b = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+        const auto drag = [&](double x, double y) {
+            QMouseEvent move(QEvent::MouseMove, QPointF(at(view, x, y)), view.mapToGlobal(QPointF(at(view, x, y))), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(&view, &move);
+        };
+        // From the pad up in a bow and down on to the other pad.
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(a.x), toMm(a.y)));
+        QVERIFY(view.isRouting());
+        for (int i = 1; i <= 40; ++i) {
+            const double t = i / 40.0;
+            drag(toMm(a.x) + (toMm(b.x) - toMm(a.x)) * t, toMm(a.y) + 5 * std::sin(3.14159 * t));
+        }
+        QVERIFY(view.isScribbling());
+        QVERIFY(board.tracks.empty());
+        QVERIFY(!view.grab().isNull());
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(b.x), toMm(b.y)));
+        QVERIFY(!view.isRouting());
+        QVERIFY(board.tracks.size() >= 3 && board.tracks.size() <= 12);
+        Coord highest = 0;
+        for (const Track& track : board.tracks) {
+            QVERIFY(ctrlboard::route::alongEight(track.a, track.b));
+            highest = std::max(highest, std::max(track.a.y, track.b.y));
+        }
+        QVERIFY(highest > a.y + fromMm(4));   // where the hand went, not the shortest way
+        QCOMPARE(findAirwires(board).size(), std::size_t(0));
+        QVERIFY(session.undo());
+        view.boardChanged();
+
+        // H: beside a track with a corner, at the distance of the rules.
+        board.tracks = {{other, 0, {fromMm(5), fromMm(15)}, {fromMm(20), fromMm(15)}, fromMm(0.3)}, {other, 0, {fromMm(20), fromMm(15)}, {fromMm(24), fromMm(11)}, fromMm(0.3)}};
+        view.boardChanged();
+        const Board before = board;
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(a.x), toMm(a.y)));
+        QTest::keyClick(&view, Qt::Key_H);
+        QVERIFY(view.hugging());
+        QTest::mouseMove(&view, at(view, 17, 14.2));
+        const std::vector<Point> way = view.routeShown();
+        const double keep = 0.15 + toMm(board.clearanceBetween(board.footprints[0].pads[1].net, other)) + toMm(board.trackWidthOn(board.footprints[0].pads[1].net, 0)) / 2;
+        QVERIFY(std::abs(15 - keep - toMm(way.back().y)) < 0.02);
+        picture(&view, "hug.png");
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 17, 14.2));
+        QVERIFY(board.tracks.size() > before.tracks.size());
+        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
+        }
+        QTest::keyClick(&view, Qt::Key_H);
+        QVERIFY(!view.hugging());
+        QTest::keyClick(&view, Qt::Key_Escape);
+    }
+
+    void aTrackIsFinishedByKeyMadeWiderAndTheOldWayGoes() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        Board& board = session.board;
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        const Point a = padPosition(board.footprints[0], board.footprints[0].pads[1]);
+        const int net = board.footprints[0].pads[1].net;
+        const auto open = [&] {
+            int n = 0;
+            for (const auto& wire : findAirwires(board)) n += wire.net == net;
+            return n;
+        };
+        QVERIFY(open() > 0);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(a.x), toMm(a.y)));
+        QVERIFY(view.isRouting());
+        const Coord own = view.routeWidthNow();
+        QTest::keyClick(&view, Qt::Key_W);
+        QVERIFY(view.routeWidthNow() > own);
+        const Coord wide = view.routeWidthNow();
+        QTest::keyClick(&view, Qt::Key_F);
+        QVERIFY(!view.isRouting());
+        QCOMPARE(open(), 0);
+        QCOMPARE(board.tracks.back().width, wide);
+        const std::vector<Track> first = board.tracks;
+        const Point b = first.back().b;
+        // Drawn anew another way: the first one goes, and comes back with one step of undo.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(a.x), toMm(a.y)));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, (toMm(a.x) + toMm(b.x)) / 2, toMm(a.y) + 4));
+        QTest::mouseMove(&view, at(view, toMm(b.x), toMm(b.y)));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(b.x), toMm(b.y)));
+        QVERIFY(!view.isRouting());
+        QCOMPARE(open(), 0);
+        for (const Track& was : first) {
+            QVERIFY(std::none_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.a == was.a && t.b == was.b; }));
+        }
+        QVERIFY(session.undo());
+        QCOMPARE(board.tracks.size(), first.size());
+    }
+
+    void aTrackFollowsTheMouseInStraightAndSlantedPiecesAndMeetsThePadSquarely() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        Board& board = session.board;
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        const auto even = [&] {
+            const std::vector<Point> way = view.routeShown();
+            for (std::size_t i = 1; i < way.size(); ++i) {
+                if (!ctrlboard::route::alongEight(way[i - 1], way[i])) return false;
+            }
+            return way.size() >= 2;
+        };
+        const Point start = padPosition(board.footprints[0], board.footprints[0].pads[1]);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(start.x), toMm(start.y)));
+        QVERIFY(view.isRouting());
+        // Out to the right first: straight, then slanted, all the way to the mouse.
+        QTest::mouseMove(&view, at(view, toMm(start.x) + 1, toMm(start.y)));
+        QTest::mouseMove(&view, at(view, toMm(start.x) + 6, toMm(start.y) + 3.4));
+        std::vector<Point> way = view.routeShown();
+        QCOMPARE(way.size(), std::size_t(3));
+        QCOMPARE(way[1].y, start.y);
+        QVERIFY(even());
+        QVERIFY(std::abs(toMm(way.back().y - start.y) - 3.4) < 0.3);   // it reaches the mouse, not only its own direction
+        // "/": the slanted piece first.
+        QVERIFY(view.switchPosture());
+        way = view.routeShown();
+        QCOMPARE(way[1].x - start.x, way[1].y - start.y);
+        QVERIFY(view.switchPosture());
+        QCOMPARE(view.routeShown()[1].y, start.y);
+        picture(&view, "route-posture.png");
+        // Nearly level with the start: exactly level, one piece.
+        QTest::mouseMove(&view, at(view, toMm(start.x) + 5, toMm(start.y) + 2 / 25.0));
+        QCOMPARE(view.routeShown().size(), std::size_t(2));
+        QCOMPARE(view.routeShown().back().y, start.y);
+        // Everywhere on the board every piece lies along the eight directions.
+        for (double x = 3; x < 27; x += 1.37) {
+            for (double y = 3; y < 17; y += 2.13) {
+                QTest::mouseMove(&view, at(view, x, y));
+                QVERIFY2(even(), qPrintable(QStringLiteral("%1 %2").arg(x).arg(y)));
+            }
+        }
+        // V sets the via under the mouse, with the track up to it.
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(start.x), toMm(start.y)));
+        const std::size_t before = board.tracks.size(), vias = board.vias.size();
+        QTest::mouseMove(&view, at(view, toMm(start.x) + 3, toMm(start.y) + 5));
+        QTest::keyClick(&view, Qt::Key_V);
+        QCOMPARE(board.vias.size(), vias + 1);
+        QVERIFY(board.tracks.size() > before);
+        QVERIFY(std::abs(toMm(board.vias.back().position.x - start.x) - 3) < 0.4);
+        for (const Track& track : board.tracks) QVERIFY(ctrlboard::route::alongEight(track.a, track.b));
     }
 
     void aTrackIsDrawnFromPadToPadWithAVia() {
@@ -4970,6 +5292,97 @@ private slots:
         QVERIFY2(differ < later.width() * later.height() / 200, qPrintable(QString::number(differ)));
     }
 
+    void whatIsWrittenDownIsDrawnTheSame() {
+        // A drawing written into a list and played in bands by several threads is the drawing itself: every kind of
+        // shape a board or a sheet is made of.
+        const auto paint = [](QPainter& p) {
+            p.setPen(QPen(Qt::darkGreen, 6, Qt::SolidLine, Qt::RoundCap));
+            p.drawPoint(QPointF(30, 30));
+            p.drawLine(QPointF(60, 30), QPointF(160, 50));
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(200, 40, 40, 150));
+            p.drawRect(QRectF(20, 60, 80, 40));
+            p.drawEllipse(QPointF(140, 80), 25, 15);
+            p.drawRoundedRect(QRectF(180, 60, 60, 50), 8, 8);
+            p.drawPie(QRectF(250, 60, 50, 50), 90 * 16, 180 * 16);
+            p.fillRect(QRectF(20, 110, 30, 30), Qt::blue);
+            QPainterPath ring;
+            ring.addEllipse(QPointF(100, 150), 30, 30);
+            ring.addEllipse(QPointF(100, 150), 12, 12);
+            p.drawPath(ring);
+            p.save();
+            p.translate(220, 170);
+            p.rotate(30);
+            p.scale(2, 2);
+            p.setPen(QPen(Qt::black, 1.5));
+            p.setBrush(Qt::NoBrush);
+            p.drawPolygon(QPolygonF({{0, 0}, {30, 0}, {15, 20}}));
+            QImage picture(10, 10, QImage::Format_RGB32);
+            picture.fill(Qt::magenta);
+            p.drawImage(QRectF(-20, 0, 15, 15), picture);
+            p.restore();
+        };
+        const DrawingList list = DrawingList::record(paint);
+        for (const double zoom : {1.0, 3.0}) {
+            QImage straight(static_cast<int>(320 * zoom), static_cast<int>(260 * zoom), QImage::Format_RGB32), played = straight;
+            straight.fill(Qt::white);
+            {
+                QPainter p(&straight);
+                p.setRenderHint(QPainter::Antialiasing);
+                p.scale(zoom, zoom);
+                paint(p);
+            }
+            DrawingList::inBands(played, [&](QPainter& p, const QRectF& band) {
+                p.fillRect(band, Qt::white);
+                p.scale(zoom, zoom);
+                list.play(p, QRectF(band.left() / zoom, band.top() / zoom, band.width() / zoom, band.height() / zoom), 1 / zoom);
+            });
+            int differ = 0;
+            for (int y = 0; y < straight.height(); ++y) {
+                for (int x = 0; x < straight.width(); ++x) {
+                    const QColor a = straight.pixelColor(x, y), b = played.pixelColor(x, y);
+                    differ += std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 120;
+                }
+            }
+            QVERIFY2(differ < 40 * zoom, qPrintable(QStringLiteral("%1 at %2").arg(differ).arg(zoom)));
+        }
+    }
+
+    void aChangeOfTheBoardWhileTheViewGlidesIsShown() {
+        // While the view moves the board is not looked at for each picture: a change made just then still appears.
+        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
+        const auto off = qScopeGuard([] { qunsetenv("CTRLBOARD_SMOOTH_ZOOM"); });
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(700, 500);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        QTest::qWait(50);
+        const auto turn = [&](int by) {
+            QWheelEvent wheel(QPointF(350, 250), view.mapToGlobal(QPointF(350, 250)), {}, {0, by}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(&view, &wheel);
+        };
+        turn(120);
+        QTest::qWait(30);
+        turn(-120);
+        session.board.footprints.clear();
+        session.board.tracks.clear();
+        session.board.vias.clear();
+        session.board.zones.clear();
+        view.update();   // together with the picture of the glide
+        QTest::qWait(1500);
+        const QImage later = view.grab().toImage();
+        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        const QImage straight = view.grab().toImage();
+        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        int differ = 0;
+        for (int y = 0; y < later.height(); ++y)
+            for (int x = 0; x < later.width(); ++x) differ += later.pixel(x, y) != straight.pixel(x, y);
+        QVERIFY2(differ < later.width() * later.height() / 200, qPrintable(QString::number(differ)));
+    }
+
     void theProjectStaysAtTheTopOfTheLeftColumn() {
         // An older layout put the nets above the project: the project goes back to the top, the nets under it.
         MainWindow window;
@@ -5307,10 +5720,23 @@ private slots:
         auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
         const auto open = [&](const QString& name) -> QWidget* {
             for (QTreeWidgetItemIterator it(tree); *it; ++it) {
-                if ((*it)->data(0, Qt::UserRole).toString().endsWith(name)) {
-                    emit tree->itemDoubleClicked(*it, 0);
-                    return tabs->currentWidget();
+                if (!(*it)->data(0, Qt::UserRole).toString().endsWith(name)) continue;
+                // With the mouse, as a user does it: a click for a file, a second one at once for a board.
+                for (QTreeWidgetItem* parent = (*it)->parent(); parent; parent = parent->parent()) parent->setExpanded(true);
+                tree->scrollToItem(*it);
+                const QPoint at = tree->visualItemRect(*it).center();
+                if (!tree->viewport()->rect().contains(at)) return nullptr;
+                const int scrolled = tree->verticalScrollBar()->value();
+                QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+                const bool board = name.endsWith(QStringLiteral("pcb"));
+                if (board) {
+                    QTest::mouseDClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+                } else {
+                    // The tree stays where it was, with the file that is open chosen in it.
+                    if (tree->verticalScrollBar()->value() != scrolled || !tree->currentItem() || !tree->currentItem()->font(0).bold()) return nullptr;
+                    if (!tree->currentItem()->data(0, Qt::UserRole).toString().endsWith(name)) return nullptr;
                 }
+                return tabs->currentWidget();
             }
             return nullptr;
         };
@@ -5355,6 +5781,13 @@ private slots:
         // Opened again: the same tab.
         QCOMPARE(open(QStringLiteral("/README.md")), readme);
         QCOMPARE(tabs->count(), before + opened);
+        // The tree follows the tabs too.
+        tabs->setCurrentWidget(copper);
+        QVERIFY(tree->currentItem()->data(0, Qt::UserRole).toString().endsWith(QStringLiteral("/board-B_Cu.gbr")));
+        window.showSchematic();
+        QVERIFY(tree->currentItem() && tree->currentItem()->font(0).bold());
+        QVERIFY(!tree->currentItem()->data(0, Qt::UserRole).toString().endsWith(QStringLiteral(".gbr")));
+        tabs->setCurrentWidget(readme);
         // On a file the commands of the board are not at hand, and Esc in the Gerber viewer closes nothing.
         QVERIFY(!window.findChild<QAction*>(QStringLiteral("cmd:Delete"))->isVisible());
         tabs->setCurrentWidget(copper);
@@ -5527,6 +5960,138 @@ private slots:
         QTRY_VERIFY(!box->isVisible());
     }
 
+    void timesOfZoomingAProject() {
+        // Only for measuring: CTRLBOARD_PICTURE_PROJECT names a KiCad project (.kicad_pro, .pro or its board). The
+        // wheel is turned over the board and over the sheets; how long a picture takes and until it is sharp.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_PROJECT")) QSKIP("only for measuring");
+        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
+        const auto off = qScopeGuard([] { qunsetenv("CTRLBOARD_SMOOTH_ZOOM"); });
+        ctrlboard::mcp::Session session;
+        session.board = ctrlboard::io::importKicadProject(qEnvironmentVariable("CTRLBOARD_PICTURE_PROJECT").toStdString());
+        const auto measure = [](auto& view, const char* what) {
+            view.resize(1900, 1000);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            QElapsedTimer clock;
+            clock.start();
+            view.fit();
+            view.grab();
+            qInfo() << what << "first picture" << clock.elapsed() << "ms";
+            for (const int direction : {1, -1}) {
+                double worst = 0, sum = 0, sharpest = 0, sharp = 0;
+                int pictures = 0;
+                QStringList each;
+                for (int notch = 0; notch < 10; ++notch) {
+                    QWheelEvent wheel(QPointF(900, 480), view.mapToGlobal(QPointF(900, 480)), QPoint(), QPoint(0, 120 * direction), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                    QApplication::sendEvent(&view, &wheel);
+                    for (int i = 0; i < 6; ++i) {
+                        clock.restart();
+                        view.repaint();
+                        const double took = clock.nsecsElapsed() / 1e6;
+                        worst = std::max(worst, took), sum += took, ++pictures;
+                        QTest::qWait(12);
+                    }
+                    clock.restart();
+                    for (int i = 0; i < 1000 && !view.isSharp(); ++i) QTest::qWait(5);
+                    const double took = clock.nsecsElapsed() / 1e6;
+                    each << QString::number(took, 'f', 0);
+                    sharpest = std::max(sharpest, took), sharp += took;
+                }
+                qInfo() << what << (direction > 0 ? "in: " : "out:") << "a picture" << sum / pictures << "ms, at most" << worst << "; sharp after" << sharp / 10 << "ms, at most" << sharpest << each.join(' ');
+            }
+            // The picture of the other threads against one drawn straight away, at three sizes.
+            for (int size = 0; size < 3; ++size) {
+                QTest::qWait(400);
+                for (int i = 0; i < 400 && !view.isSharp(); ++i) QTest::qWait(10);
+                const QImage later = view.grab().toImage();
+                qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+                const QImage straight = view.grab().toImage();
+                qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+                int differ = 0, much = 0;
+                for (int y = 0; y < later.height(); ++y) {
+                    for (int x = 0; x < later.width(); ++x) {
+                        const QRgb p = later.pixel(x, y), q = straight.pixel(x, y);
+                        const int by = std::max({std::abs(qRed(p) - qRed(q)), std::abs(qGreen(p) - qGreen(q)), std::abs(qBlue(p) - qBlue(q))});
+                        differ += by > 0, much += by > 48;
+                    }
+                }
+                qInfo() << what << "points that differ from a picture drawn straight away" << differ << "much" << much << "of" << later.width() * later.height();
+                if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURES")) {
+                    const QString name = qEnvironmentVariable("CTRLBOARD_PICTURES") + "/zoom-" + what + QString::number(size);
+                    later.save(name + "-later.png");
+                    straight.save(name + "-straight.png");
+                }
+                QWheelEvent wheel(QPointF(900, 480), view.mapToGlobal(QPointF(900, 480)), QPoint(), QPoint(0, 480), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                QApplication::sendEvent(&view, &wheel);
+            }
+        };
+        BoardView board(session);
+        measure(board, "board");
+        SchematicView sheet(session);
+        measure(sheet, "schematic");
+    }
+
+    void picturesOfTracksDrawnOnABoard() {
+        // Only for looking at: CTRLBOARD_PICTURE_BOARD names a KiCad board. Its tracks are taken off net by net
+        // and the first connection of each drawn again with the mouse, in many small moves, as a hand does.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_BOARD") || !qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("only for pictures");
+        ctrlboard::mcp::Session session;
+        QFile file(qEnvironmentVariable("CTRLBOARD_PICTURE_BOARD"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ctrlboard::io::importKicadBoard(file.readAll().toStdString(), session.board);
+        const Board whole = session.board;
+        BoardView view(session);
+        view.resize(1400, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setFocus();
+        int drawn = 0, done = 0, askew = 0, moves = 0, shown = 0;
+        double worst = 0, sum = 0;
+        for (int net = 1; net < static_cast<int>(whole.nets.size()) && drawn < 60; ++net) {
+            session.board = whole;
+            std::erase_if(session.board.tracks, [&](const Track& t) { return t.net == net; });
+            std::erase_if(session.board.vias, [&](const Via& v) { return v.net == net; });
+            std::vector<Point> pads;
+            for (const Footprint& part : session.board.footprints) {
+                for (const Pad& pad : part.pads) {
+                    const int layer = padLayer(session.board, part, pad);
+                    if (pad.net == net && layer <= 0) pads.push_back(padPosition(part, pad));
+                }
+            }
+            if (pads.size() < 2 || pads.size() > 6) continue;
+            const Point a = pads[0], b = pads[1];
+            const double span = std::hypot(toMm(b.x - a.x), toMm(b.y - a.y));
+            if (span < 1 || span > 20) continue;
+            ++drawn;
+            view.boardChanged();
+            view.setTool(BoardView::Tool::Route);
+            view.zoomTo({(a.x + b.x) / 2, (a.y + b.y) / 2});
+            const auto to = [&](double k, double off) {
+                return view.toScreen(Point{a.x + static_cast<Coord>((b.x - a.x) * k - (b.y - a.y) * off), a.y + static_cast<Coord>((b.y - a.y) * k + (b.x - a.x) * off)}).toPoint();
+            };
+            view.setActiveLayer(0);
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, to(0, 0));
+            if (!view.isRouting()) continue;
+            for (int step = 1; step <= 25; ++step) {
+                const double k = step / 25.0;
+                QElapsedTimer clock;
+                clock.start();
+                QMouseEvent move(QEvent::MouseMove, QPointF(to(k, 0.15 * std::sin(k * 3.14159))), view.mapToGlobal(QPointF(to(k, 0))), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(&view, &move);
+                const double took = clock.nsecsElapsed() / 1e6;
+                worst = std::max(worst, took), sum += took, ++moves;
+                const std::vector<Point> way = view.routeShown();
+                for (std::size_t i = 1; i < way.size(); ++i) askew += !ctrlboard::route::alongEight(way[i - 1], way[i]);
+                if (shown < 12 && step == 25 && way.size() > 2) picture(&view, qPrintable(QStringLiteral("hand-%1.png").arg(shown++)));
+            }
+            const std::size_t before = session.board.tracks.size();
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, to(1, 0));
+            done += !view.isRouting() && session.board.tracks.size() != before;
+            view.setTool(BoardView::Tool::Select);
+        }
+        qInfo() << drawn << "connections drawn," << done << "finished on their pad," << askew << "pieces askew; a move takes" << sum / std::max(1, moves) << "ms, at most" << worst;
+    }
+
     void picturesOfADownloadedProject() {
         // Only for looking at: CTRLBOARD_PICTURE_REPO names a git repository, CTRLBOARD_PICTURE_FILES the endings
         // of its files (a;b;c) that are opened on tabs, each with a picture.
@@ -5553,6 +6118,14 @@ private slots:
         qInfo() << "downloaded, converted and opened in" << clock.elapsed() << "ms:" << QString::fromStdString(window.session().board.name);
         QTest::qWait(500);
         picture(&window, "project-board.png");
+        if (auto* view = window.findChild<BoardView*>()) {
+            const auto& parts = window.session().board.footprints;
+            qInfo() << "3D models:" << std::count_if(parts.begin(), parts.end(), [](const auto& part) { return part.model != nullptr; }) << "of" << parts.size();
+            view->set3d(true);
+            QTest::qWait(4000);
+            picture(&window, "project-3d.png");
+            view->set3d(false);
+        }
         auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
         const QStringList files = qEnvironmentVariable("CTRLBOARD_PICTURE_FILES").split(QLatin1Char(';'), Qt::SkipEmptyParts);
         for (int i = 0; i < files.size(); ++i) {
@@ -9515,13 +10088,15 @@ private slots:
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         const Footprint& r1 = session.board.footprints[0];
-        const QPoint oldPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint();
+        // Near a corner of the pad: in its middle is its number, whose edges are drawn twice once the part is let go.
+        const QPoint beside(-8, 8);
+        const QPoint oldPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint() + beside;
         const QImage before = view.grab().toImage();
         // Drag R1 five millimetres to the right and three up, and look at it before letting go.
         QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 10));
         QTest::mouseMove(&view, at(view, 10, 11));
         QTest::mouseMove(&view, at(view, 13, 13));
-        const QPoint newPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint();
+        const QPoint newPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint() + beside;
         QVERIFY(newPad != oldPad);
         const QImage during = view.grab().toImage();
         QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 13, 13));

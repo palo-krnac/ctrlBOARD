@@ -15,6 +15,7 @@
     <file alias="sch-to-brd.svg">icons/sch-to-brd.svg</file>
     <file alias="brd-to-sch.svg">icons/brd-to-sch.svg</file>
     <file alias="search.svg">icons/search.svg</file>
+    <file alias="brd-bundle.svg">icons/brd-bundle.svg</file>
     <file alias="brd-pair.svg">icons/brd-pair.svg</file>
     <file alias="brd-cutout.svg">icons/brd-cutout.svg</file>
     <file alias="brd-rule-area.svg">icons/brd-rule-area.svg</file>

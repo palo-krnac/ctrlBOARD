@@ -844,6 +844,45 @@ TEST_CASE("A board from KiCad gets the STEP models its footprints name, those on
     CHECK(again.footprints[0].model->max[0] == Approx(1.8));
 }
 
+TEST_CASE("A board from a repository finds its 3D models beside another revision, by the footprint and by the package", "[3d][kicad]") {
+    namespace fs = std::filesystem;
+    const fs::path place = fs::temp_directory_path() / "ctrlboard-models-test";
+    fs::remove_all(place);
+    fs::create_directories(place / ".git");
+    fs::create_directories(place / "rev-1" / "3d");
+    fs::create_directories(place / "rev-2");
+    // A square on z = 0 .. 0.1 inch, red, as KiCad writes such files (a unit is a tenth of an inch).
+    std::ofstream(place / "rev-1" / "3d" / "odd_part.wrl") << "#VRML V2.0 utf8\nShape { appearance Appearance { material Material { diffuseColor 1 0 0 } }\n"
+        "geometry IndexedFaceSet { coord Coordinate { point [ 0 0 0, 1 0 0, 1 1 1, 0 1 1 ] } coordIndex [ 0 1 2 3 -1 ] } }\n";
+    const auto part = [](const std::string& name, const std::string& reference, const std::string& model) {
+        return "(footprint \"x:" + name + "\" (layer \"F.Cu\") (at 10 10) (fp_text reference \"" + reference + "\" (at 0 0) (layer \"F.SilkS\"))"
+               " (pad \"1\" smd rect (at -0.5 0) (size 0.5 0.5) (layers \"F.Cu\")) (pad \"2\" smd rect (at 0.5 0) (size 0.5 0.5) (layers \"F.Cu\"))" +
+               (model.empty() ? "" : " (model \"" + model + "\" (offset (xyz 1 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))") + ")\n";
+    };
+    const std::string head = "(kicad_pcb (version 20221018) (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n";
+    std::ofstream(place / "rev-1" / "old.kicad_pcb") << head << part("ODD", "U9", "${KIPRJMOD}/3d/odd_part.wrl") << ")\n";
+
+    mcp::Session session;
+    // In the library a real model of the 0402 resistor, its pads a little nearer to each other.
+    Footprint chip = test::chip("R1", 0, 0);
+    chip.name = "R_0402";
+    chip.pads[0].offset.x = fromMm(-0.45);
+    chip.pads[1].offset.x = fromMm(0.45);
+    chip.model = test::blockModel(1.0, 0.5, 0.35);
+    session.library["R_0402"] = chip;
+    io::importKicadBoard(head + part("ODD", "U1", "") + part("ODD", "U2", "${KIPRJMOD}/lost/odd_part.step") + part("R_0402_5MIL_DWS", "R1", "") + part("LOGO", "G1", "") + ")\n", session.board);
+    CHECK(session.modelsForKicadBoard((place / "rev-2").string()) == 3);
+    REQUIRE(session.board.footprints.size() == 4);
+    REQUIRE(session.board.footprints[0].model);   // named by the other board only
+    CHECK(session.board.footprints[0].model->min[0] == Approx(1));
+    CHECK(session.board.footprints[0].model->max[0] == Approx(3.54));
+    CHECK(session.board.footprints[0].model->colours.front() == 0xff0000);
+    CHECK(session.board.footprints[1].model);     // the path is gone, the file lies elsewhere in the repository
+    CHECK(session.board.footprints[2].model == chip.model);
+    CHECK_FALSE(session.board.footprints[3].model);   // nothing is made up
+    fs::remove_all(place);
+}
+
 TEST_CASE("Without the graphics card the 3D picture is lit as the card lights it, a block throwing its shadow", "[3d]") {
     // A grey floor, 40 mm square, and a block 4 mm high standing on its middle.
     io::Scene scene;

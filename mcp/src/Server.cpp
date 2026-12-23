@@ -382,6 +382,7 @@ int Session::modelsFromLibrary() {
         if (footprint.model || found == library.end()) {
             continue;
         }
+        if (!found->second.model && found->second.modelName.empty()) continue;   // none there: what the footprint names itself stays
         footprint.model = found->second.model;
         footprint.modelName = found->second.modelName;
         if (!footprint.model && !footprint.modelName.empty()) {
@@ -401,12 +402,191 @@ int Session::modelsFromLibrary() {
     return given;
 }
 
+namespace {
+
+std::string lettersOf(const std::string& name) {
+    std::string out;
+    for (const char c : name) {
+        if (std::isalnum(static_cast<unsigned char>(c))) out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return out;
+}
+
+// The name of a model file without its folders and its ending: "R_0402_1005Metric".
+std::string modelStem(const std::string& modelName) {
+    std::string name = modelName.substr(modelName.find_last_of("/\\") + 1);
+    const std::size_t dot = name.rfind('.');
+    if (dot != std::string::npos && name.size() - dot <= 5) name.erase(dot);
+    return name;
+}
+
+// "R0402" for R_0402_5MIL_DWS, R_0402_1005Metric, 0402R: the kind and the size of a chip part; "" for others.
+std::string chipSize(const std::string& footprint, const std::string& reference) {
+    std::string kind, size;
+    for (const char* known : {"0201", "0402", "0603", "0805", "1206", "1210", "2010", "2512"}) {
+        const std::size_t at = footprint.find(known);
+        if (at == std::string::npos) continue;
+        const bool alone = (at == 0 || !std::isdigit(static_cast<unsigned char>(footprint[at - 1]))) && (at + 4 >= footprint.size() || !std::isdigit(static_cast<unsigned char>(footprint[at + 4])));
+        if (alone && (size.empty() || at < footprint.find(size))) size = known;
+    }
+    if (size.empty()) return {};
+    for (const char c : reference) {
+        if (!std::isalpha(static_cast<unsigned char>(c))) break;
+        kind += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    if (footprint.rfind("LED", 0) == 0) kind = "LED";
+    if (kind == "FB") kind = "L";
+    return kind == "R" || kind == "C" || kind == "L" || kind == "LED" || kind == "D" ? kind + size : std::string();
+}
+
+// A KiCad board without its tracks, pours, drawings and dimensions: the footprints are read from it at once,
+// nothing is poured.
+std::string footprintsOnly(const std::string& text) {
+    std::string out;
+    int depth = 0;
+    std::size_t begun = 0;
+    bool quoted = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (quoted) {
+            if (c == '\\') ++i;
+            else if (c == '"') quoted = false;
+        } else if (c == '"') {
+            quoted = true;
+        } else if (c == '(') {
+            if (++depth == 2) begun = i;
+            if (depth == 1) out += text.substr(i, text.find_first_of("( \t\r\n", i + 1) - i) + ' ';
+        } else if (c == ')') {
+            if (depth-- == 2) {
+                const std::string_view block = std::string_view(text).substr(begun, i + 1 - begun);
+                const auto is = [&](std::string_view kind) { return block.substr(0, kind.size()) == kind; };
+                if (is("(footprint") || is("(module") || is("(layers") || is("(net ") || is("(general") || is("(version") || is("(host")) out.append(block).push_back('\n');
+            }
+        }
+    }
+    return out + ")\n";
+}
+
+// The folder of the git repository a folder lies in, or "".
+std::filesystem::path repositoryOf(const std::filesystem::path& folder) {
+    std::error_code error;
+    std::filesystem::path here = std::filesystem::absolute(folder, error);
+    for (int i = 0; i < 12 && !here.empty(); ++i) {
+        if (std::filesystem::exists(here / ".git", error)) return here;
+        if (here == here.parent_path()) break;
+        here = here.parent_path();
+    }
+    return {};
+}
+
+}  // namespace
+
+int Session::modelsOfLikePackages() {
+    // Real models of the same package under another name: the model file the footprint names, the same name
+    // written otherwise (SOT23-5, SOT-23-5), a chip part of the same kind and size. The pads must lie alike.
+    const auto wanted = [](const Footprint& footprint) { return !footprint.model && footprint.pads.size() >= 2; };
+    if (std::none_of(board.footprints.begin(), board.footprints.end(), wanted)) return 0;
+    std::multimap<std::string, const Footprint*> known;
+    for (const auto& [name, footprint] : library) {
+        if (!footprint.model && footprint.modelName.empty()) continue;
+        const std::string size = chipSize(name, name);
+        std::set<std::string> keys{lettersOf(name), lettersOf(modelStem(footprint.modelName))};
+        if (!size.empty()) keys.insert("chip " + size);
+        for (const std::string& key : keys) {
+            if (!key.empty()) known.emplace(key, &footprint);
+        }
+    }
+    int given = 0;
+    std::map<std::pair<std::shared_ptr<const Mesh3>, int>, std::shared_ptr<const Mesh3>> turned;
+    for (Footprint& footprint : board.footprints) {
+        if (!wanted(footprint)) continue;
+        const std::string size = chipSize(footprint.name, footprint.reference);
+        for (const std::string& key : {lettersOf(modelStem(footprint.modelName)), lettersOf(footprint.name), size.empty() ? std::string() : "chip " + size}) {
+            if (key.empty()) continue;
+            const auto [from, to] = known.equal_range(key);
+            for (auto it = from; it != to && !footprint.model; ++it) {
+                const Footprint& like = *it->second;
+                if (like.pads.size() != footprint.pads.size()) continue;
+                const PadFit fit = padFit(like, footprint, 400000);
+                if (fit.turn < 0) continue;
+                std::shared_ptr<const Mesh3> model = like.model ? like.model : findModel(like.modelName, like.name);
+                if (!model) continue;
+                if (!fit.identity()) {
+                    auto& copy = turned[{model, fit.turn + (fit.mirrored ? 1000 : 0)}];
+                    if (!copy) copy = fittedMesh(*model, fit.turn, fit.mirrored);
+                    model = copy;
+                }
+                footprint.model = model;
+                footprint.modelName.clear();
+                footprint.modelPlacement = {};
+                ++given;
+            }
+            if (footprint.model) break;
+        }
+    }
+    return given;
+}
+
 int Session::modelsForKicadBoard(const std::string& projectFolder) {
     modelsFromLibrary();
     std::vector<std::string> folders;
     if (!projectFolder.empty()) folders.push_back(projectFolder);
+    // The whole repository: the models often lie beside another revision of the board only.
+    const std::filesystem::path repository = projectFolder.empty() ? std::filesystem::path() : repositoryOf(projectFolder);
+    if (!repository.empty()) folders.push_back(repository.string());
     for (const std::string& folder : step::kicadModelFolders()) folders.push_back(folder);
-    step::kicadModels(board, folders);
+    step::ModelFinder finder;
+    for (const std::string& folder : folders) finder.addFolder(folder);
+    step::kicadModels(board, finder);
+    // Footprints that name no model, or one that is nowhere: the other boards of the repository may name one
+    // for the same footprint.
+    const auto without = [this] {
+        std::set<std::string> names;
+        for (const Footprint& footprint : board.footprints) {
+            if (!footprint.model && footprint.pads.size() >= 2) names.insert(footprint.name);
+        }
+        return names;
+    };
+    if (std::set<std::string> names = without(); !names.empty() && !repository.empty()) {
+        std::error_code error;
+        std::vector<std::filesystem::path> others;
+        for (auto it = std::filesystem::recursive_directory_iterator(repository, std::filesystem::directory_options::skip_permission_denied, error);
+             it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
+            if (error) break;
+            if (it->path().filename() == ".git") {
+                it.disable_recursion_pending();
+                continue;
+            }
+            if (it->path().extension() == ".kicad_pcb") others.push_back(it->path());
+        }
+        std::sort(others.rbegin(), others.rend());   // the later revisions first
+        if (others.size() > 40) others.resize(40);
+        for (const std::filesystem::path& path : others) {
+            if (names.empty()) break;
+            Board other;
+            try {
+                std::ifstream file(path, std::ios::binary);
+                const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+                if (std::none_of(names.begin(), names.end(), [&](const std::string& name) { return text.find(name) != std::string::npos; })) continue;
+                io::importKicadBoard(footprintsOnly(text), other);
+            } catch (const std::exception&) {
+                continue;
+            }
+            bool named = false;
+            for (const Footprint& like : other.footprints) {
+                if (like.modelName.empty() || !names.count(like.name)) continue;
+                for (Footprint& footprint : board.footprints) {
+                    if (footprint.model || footprint.name != like.name || footprint.side != like.side || footprint.pads.size() != like.pads.size()) continue;
+                    if (footprint.modelName == like.modelName || !padFit(like, footprint).identity()) continue;
+                    footprint.modelName = like.modelName;
+                    footprint.modelPlacement = like.modelPlacement;
+                    named = true;
+                }
+            }
+            if (named && step::kicadModels(board, finder) > 0) names = without();
+        }
+    }
+    modelsOfLikePackages();
     return static_cast<int>(std::count_if(board.footprints.begin(), board.footprints.end(), [](const Footprint& footprint) { return footprint.model != nullptr; }));
 }
 
@@ -2299,7 +2479,7 @@ struct Server::Impl {
              {"target", num("Length the net should have, in mm")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
              {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")},
-             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: square, cut at 45 degrees, or round (quarter circles laid as short straight pieces). Default square."}}},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: round (arcs, a bump turns in half a circle), cut at 45 degrees, or square. Default round."}}},
              {"pair", boolean("Fold the track together with the track of the other net of its differential pair beside it, so the two stay "
                               "side by side; 'target' is then the length of the pair, the mean of its two nets. Default false.")},
              {"here", boolean("Lay the bumps around the point given instead of in the middle of the track. Default false.")},
@@ -2320,7 +2500,7 @@ struct Server::Impl {
                 const Coord amplitude = args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5);
                 const Coord spacing = args.contains("spacing") ? length(args, "spacing") : 0;
                 const bool pair = args.value("pair", false), here = args.value("here", false), push = args.value("push", false);
-                const route::Corners corners = cornersOf(text(args, "corners", "square"));
+                const route::Corners corners = cornersOf(text(args, "corners", "round"));
                 double around = -1;
                 if (here) {
                     const Track& track = board.tracks[static_cast<std::size_t>(best)];
@@ -2347,7 +2527,7 @@ struct Server::Impl {
              {"target", num("Length all should have, in mm. Default: the longest of them.")},
              {"tolerance", num("Nets this near to the length are left alone, in mm. Default 0.1.")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
-             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps. Default 45."}}}},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps. Default round."}}}},
             {}, true, [this](const json& args) {
                 std::vector<int> nets;
                 Coord groupTolerance = fromMm(0.1), groupTarget = 0;
@@ -2367,7 +2547,7 @@ struct Server::Impl {
                 const route::MatchResult matched = route::matchLengths(board, nets, args.contains("tolerance") ? length(args, "tolerance") : groupTolerance,
                                                                        args.contains("target") ? length(args, "target") : groupTarget,
                                                                        args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
-                                                                       cornersOf(text(args, "corners", "45")));
+                                                                       cornersOf(text(args, "corners", "round")));
                 json list = json::array();
                 for (const route::MatchResult::Net& net : matched.nets) {
                     json entry = {{"net", board.nets[static_cast<std::size_t>(net.net)].name}, {"before", net.beforeMm}, {"length", net.lengthMm}, {"bumps", net.bumps}};
