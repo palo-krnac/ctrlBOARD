@@ -27,6 +27,7 @@
 #include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/PowerFlow.h"
 #include "ctrlboard/core/Logo.h"
+#include "ctrlboard/core/PinMap.h"
 #include "ctrlboard/io/PowerMap.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/SchEdit.h"
@@ -3984,6 +3985,36 @@ struct Server::Impl {
                 json result = {{"index", first}, {"shapes", logo.shapes.size()}, {"width", toMm(logo.width)}, {"height", toMm(logo.height)}};
                 if (logo.tooThin > 0) result["too_thin_percent"] = std::round(logo.tooThin * 1000) / 10;
                 if (logo.hasText) result["note"] = "Letters in the SVG were left out: they must be turned into curves first";
+                return result;
+            }});
+
+        add("export_pins", {"What is on which pin of the microcontroller, from the schematic: a header for its firmware (board.h) or a table (json). Pins "
+                            "take the names of their nets; the comments say what is on them. Without 'path' the text comes back.",
+            {{"reference", str("The microcontroller. Default the one with the most pins a program can use.")},
+             {"format", choice("Default by the chip: ESP32 esp-idf, STM32 stm32-hal, RP2040 pico-sdk, AVR avr, else arduino", {"arduino", "esp-idf", "stm32-hal", "pico-sdk", "avr", "json"})},
+             {"path", str("Write it to this file")}},
+            {}, false, [this](const json& args) {
+                const std::vector<Chip> chips = findChips(board.schematic);
+                if (chips.empty()) throw ToolError("The schematic has no microcontroller: no part with pins named GPIO4, IO4, PA5 or P0.13");
+                const Chip* chip = &chips.front();
+                if (args.contains("reference")) {
+                    const auto known = std::find_if(chips.begin(), chips.end(), [&](const Chip& c) { return c.reference == text(args, "reference"); });
+                    if (known == chips.end()) throw ToolError(text(args, "reference") + " has no pins a program can use");
+                    chip = &*known;
+                }
+                PinFormat format = usualFormat(chip->family);
+                if (args.contains("format")) parsePinFormat(text(args, "format"), format);
+                const std::string made = pinHeader(*chip, format, board.name, board.schematic.sheet.revision);
+                std::size_t named = 0;
+                for (const ChipPin& pin : chip->pins) named += !pin.macro.empty();
+                json result = {{"reference", chip->reference}, {"chip", chip->part}, {"pins", chip->pins.size()}, {"named", named}};
+                if (chips.size() > 1) for (const Chip& other : chips) result["microcontrollers"].push_back(other.reference);
+                if (args.contains("path")) {
+                    io::writeTextFile(text(args, "path"), made);
+                    result["path"] = text(args, "path");
+                } else {
+                    result["text"] = made;
+                }
                 return result;
             }});
 

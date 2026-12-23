@@ -19,6 +19,7 @@
 #include "SimulationWindow.h"
 #include "PowerWindow.h"
 #include "LogoDialog.h"
+#include "PinDialog.h"
 #include "TransistorLoss.h"
 #include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/AltiumImport.h"
@@ -1048,6 +1049,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Import Outline from DXF"), QString::fromUtf8(error.what()));
         }
     });
+    add(exportMenu, nullptr, "sch-part", QT_TR_NOOP("Pins for the Firmware (board.h)..."), {}, [this] { showPinHeader(this, m_session.board); });
     add(exportMenu, nullptr, "export", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), startFolder() + QLatin1Char('/') + suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
@@ -2798,6 +2800,7 @@ void MainWindow::buildActions() {
     }
     only(command("Export PDF..."), both);
     only(command("Export SPICE Netlist..."), S);
+    only(command("Pins for the Firmware (board.h)..."), both);
     only(command("Print the Schematic..."), S);
     only(exportMenu->menuAction(), both);
     only(fromRouter->menuAction(), B);
