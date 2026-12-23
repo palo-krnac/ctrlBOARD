@@ -54,6 +54,7 @@
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Simulation.h"
 #include "ctrlboard/io/EagleImport.h"
+#include "ctrlboard/io/EasyEdaImport.h"
 #include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Specctra.h"
@@ -1362,6 +1363,30 @@ struct Server::Impl {
                 result["imported"] = {{"sheets", report.sheets}, {"parts", report.symbols}, {"wires", report.wires}, {"net_names", report.labels},
                                       {"footprints", report.footprints}, {"tracks", report.tracks}, {"vias", report.vias}, {"zones", report.zones}};
                 result["notes"] = report.notes;
+                return result;
+            }});
+
+        add("easyeda_project_import", {"Bring an EasyEDA (LCEDA) project over: of EasyEDA Standard the JSON files of its schematic "
+                                       "and its board (SCH_x.json beside PCB_x.json is found by itself) or the ZIP of a backup, of EasyEDA Pro an "
+                                       ".epro, .epro2 or .zip. Replaces the current board. Returns what came over, notes on what was left "
+                                       "behind, and the names of the boards when the project holds several.",
+            {{"path", str("Path of the .json, .epro, .epro2 or .zip file")},
+             {"board", str("Which board of a project that holds several, by its name. Default: the first one.")}}, {"path"}, true, [this](const json& args) {
+                io::KicadProjectReport report;
+                std::vector<std::string> boards;
+                try {
+                    const std::string path = text(args, "path");
+                    boards = io::easyEdaBoards(path);
+                    board = io::importEasyEdaProject(path, &report, text(args, "board", ""));
+                    sheetPath.clear();
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                json result = summary();
+                result["imported"] = {{"sheets", report.sheets}, {"parts", report.symbols}, {"wires", report.wires}, {"net_names", report.labels},
+                                      {"footprints", report.footprints}, {"tracks", report.tracks}, {"vias", report.vias}, {"zones", report.zones}};
+                result["notes"] = report.notes;
+                if (boards.size() > 1) result["boards"] = boards;
                 return result;
             }});
 

@@ -120,6 +120,9 @@ public:
     bool gitSwitch(const QString& branch, bool create);
     // Size, build and contents of a board, as the rows of a small table.
     static QString boardInfoText(const ctrlboard::core::Board& board);
+    // Opens a file of another program's project (KiCad, EAGLE, Altium, EasyEDA) as the board made from it; false when it
+    // is no such file, or the user thought better of it.
+    bool openForeign(const QString& path);
     void showSchematic();
     void showBoard();
     // Opens the library tab on a footprint (or, failing that, a symbol) of this name.
@@ -207,13 +210,16 @@ private:
     // Asks, takes the project off the list, closes it when it is the one open, and - when asked to - moves its
     // folder to the trash. False when the user thought better of it.
     bool removeRepository(const QString& folder);
-    // Projects of other programs (KiCad, EAGLE, Altium): the file that stands for the project `path` belongs
+    // Projects of other programs (KiCad, EAGLE, Altium, EasyEDA): the file that stands for the project `path` belongs
     // to, or empty when it is no such file. The board made from it is kept beside it as .ctrlboard.
     static QString foreignProject(const QString& path);
-    static QString convertedPath(const QString& project);
+    // `which` names one of several boards in a project of EasyEDA; empty when it has one.
+    static QString convertedPath(const QString& project, const QString& which = {});
+    static QStringList boardsOf(const QString& project);
+    // Which of them the user wants; false when none.
+    bool chooseBoard(const QString& project, QString& which);
     // Makes the .ctrlboard file of a project unless it is there already; returns its path, or empty with the problem.
-    QString convertProject(const QString& project, QString* problem);
-    bool openForeign(const QString& path);
+    QString convertProject(const QString& project, QString* problem, const QString& which = {});
     void importBoard();   // asks for the file
     // Reads the 3D models the KiCad project beside a freshly converted board names, and keeps them in it.
     void modelsOfConverted();

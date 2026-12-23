@@ -6,6 +6,7 @@ add_library(ctrlboard_io STATIC
   src/KicadImport.cpp
   src/KicadLegacy.cpp
   src/EagleImport.cpp
+  src/EasyEdaImport.cpp
   src/AltiumImport.cpp
   src/Outputs.cpp
   src/Simulation.cpp

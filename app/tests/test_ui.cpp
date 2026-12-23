@@ -6347,6 +6347,63 @@ private slots:
         QFile::remove(path);
     }
 
+    void aProjectOfEasyEdaIsOpened() {
+        QTemporaryDir place;
+        // Two boards in one project of EasyEDA Pro: which one is asked.
+        const auto board = [](const char* reference) {
+            return std::string("[\"POLY\",\"o1\",0,\"\",11,10,[\"R\",0,1000,2000,1000,0,0],0]\n[\"COMPONENT\",\"k1\",0,1,500,500,0,{},0]\n") +
+                   "[\"ATTR\",\"n1\",0,\"k1\",3,500,600,\"Designator\",\"" + reference + "\",0,1,\"default\",45,6,0,0,3,0,0,0,0,0]\n[\"ATTR\",\"n2\",0,\"k1\",3,null,null,\"Footprint\",\"fr\",0,0,\"default\",45,6,0,0,3,0,0,0,0,0]\n";
+        };
+        const std::string archive = ctrlboard::io::zipArchive({
+            {"project.json", "{\"footprints\":{\"fr\":{\"title\":\"PAD\"}},\"pcbs\":{\"b1\":\"First\",\"b2\":\"Second\"}}"},
+            {"FOOTPRINT/fr.efoo", "[\"PAD\",\"e1\",0,\"\",1,\"1\",0,0,0,null,[\"RECT\",30,40,0],[],0,0,0,1,0,2,2,0,0,0]\n"},
+            {"PCB/b1.epcb", board("R1")},
+            {"PCB/b2.epcb", board("R2")}});
+        const auto write = [&](const QString& name, const QByteArray& bytes) {
+            QFile file(place.filePath(name));
+            if (file.open(QIODevice::WriteOnly)) file.write(bytes);
+            return place.filePath(name);
+        };
+        const QString project = write(QStringLiteral("two.epro"), QByteArray::fromStdString(archive));
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto answer = [&](int row) {
+            QTimer::singleShot(0, &window, [&window, row] {
+                auto* ask = window.findChild<QInputDialog*>();
+                QVERIFY(ask);
+                QCOMPARE(ask->comboBoxItems(), (QStringList{QStringLiteral("First"), QStringLiteral("Second")}));
+                ask->setTextValue(ask->comboBoxItems().at(row));
+                ask->accept();
+            });
+        };
+        // From the tree or the start page: a file of its own beside the project.
+        answer(1);
+        QVERIFY(window.openForeign(project));
+        QVERIFY(QFileInfo::exists(place.filePath(QStringLiteral("two - Second.ctrlboard"))));
+        QCOMPARE(window.session().board.footprints[0].reference, std::string("R2"));
+        // Dropped on the window; and a JSON file that is something else is not taken.
+        const auto drop = [&](const QString& path) {
+            QMimeData data;
+            data.setUrls({QUrl::fromLocalFile(path)});
+            QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+            enter.setAccepted(false);
+            QApplication::sendEvent(&window, &enter);
+            if (!enter.isAccepted()) return false;
+            QDropEvent event(QPointF(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(&window, &event);
+            return true;
+        };
+        QVERIFY(!drop(write(QStringLiteral("package.json"), "{\"name\": \"x\"}")));
+        const QString standard = write(QStringLiteral("PCB_x.json"), "{\"head\":{\"docType\":\"3\",\"editorVersion\":\"6.5\",\"x\":\"0\",\"y\":\"0\"},\"shape\":[\"TRACK~1~10~~0 0 100 0 100 50 0 50 0 0~a~0\",\"VIA~50~25~2.4~A~0.6~v~0\"]}");
+        QTimer::singleShot(0, &window, [&window] {
+            if (auto* box = window.findChild<QMessageBox*>()) box->accept();
+        });
+        QVERIFY(drop(standard));
+        QCOMPARE(window.session().board.vias.size(), std::size_t(1));
+        QCOMPARE(window.session().board.outline.size(), std::size_t(4));
+    }
+
     void drawingSnapsToThingsAndToEighthsAndArrowsNudge() {
         ctrlboard::mcp::Session session;
         Board& board = session.board;
