@@ -1877,5 +1877,18 @@
  "Beside what is near the mouse": "Уздовж того, що біля миші",
  "Made equally long where they end": "Наприкінці довжини вирівнюються",
  "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ змінює, який відрізок іде першим, V ставить перехідний отвір під мишею, F завершує доріжку, W розширює її, H веде вздовж іншої, Ctrl звільняє від сітки. З натиснутою кнопкою шлях малюється від руки.",
- "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ змінює кути хвиль: заокруглені, зрізані під 45°, прямі."
+ "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ змінює кути хвиль: заокруглені, зрізані під 45°, прямі.",
+ "Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program.": "Створено з Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json та stb_truetype. Їхні ліцензії — у теці «licenses» програми.",
+ "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "Це не вдалося: %1\n\nПрограма працює далі. Про всяк випадок збережіть плату під іншою назвою.",
+ "AI Agent (MCP)": "ШІ-агент (MCP)",
+ "AI Agent (MCP)...": "ШІ-агент (MCP)...",
+ "Let AI agents in": "Впускати ШІ-агентів",
+ "An AI agent connected here works on the board that is open. Only an agent with the key is let in; give the key to no one you would not let draw on your board.": "ШІ-агент, під'єднаний тут, працює на відкритій платі. Впускається лише агент із ключем; не давайте ключ нікому, кому не дозволили б малювати на вашій платі.",
+ "New Key": "Новий ключ",
+ "Agents that have the old key are let in no more": "Агентів зі старим ключем більше не впускають",
+ "Key": "Ключ",
+ "For Claude Code, once in a terminal:": "Для Claude Code, один раз у терміналі:",
+ "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Інші програми надсилають його з кожним запитом у заголовку Authorization: Bearer і ключ.",
+ "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Адреса для ШІ-агентів. Вони працюють на платі, відкритій тут. Натисніть, щоб побачити потрібний їм ключ.",
+ "MCP: off": "MCP: вимкнено"
 }

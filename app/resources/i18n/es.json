@@ -1877,5 +1877,18 @@
  "Beside what is near the mouse": "Junto a lo que está cerca del ratón",
  "Made equally long where they end": "Longitudes igualadas al terminar",
  "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ cambia qué tramo va primero, V pone una vía bajo el ratón, F termina la pista, W la ensancha, H la lleva junto a otra, Ctrl libera la rejilla. Con el botón pulsado el camino se dibuja a mano alzada.",
- "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ cambia las esquinas de las ondas: redondeadas, cortadas a 45°, en ángulo recto."
+ "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ cambia las esquinas de las ondas: redondeadas, cortadas a 45°, en ángulo recto.",
+ "Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program.": "Hecho con Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json y stb_truetype. Sus licencias están en la carpeta «licenses» del programa.",
+ "This did not work: %1\n\nThe program goes on. Save the board under another name to be on the safe side.": "Esto no ha funcionado: %1\n\nEl programa sigue funcionando. Por seguridad, guarde la placa con otro nombre.",
+ "AI Agent (MCP)": "Agente de IA (MCP)",
+ "AI Agent (MCP)...": "Agente de IA (MCP)...",
+ "Let AI agents in": "Dejar entrar a agentes de IA",
+ "An AI agent connected here works on the board that is open. Only an agent with the key is let in; give the key to no one you would not let draw on your board.": "Un agente de IA conectado aquí trabaja en la placa abierta. Solo entra un agente con la clave; no dé la clave a nadie a quien no dejaría dibujar en su placa.",
+ "New Key": "Clave nueva",
+ "Agents that have the old key are let in no more": "Los agentes con la clave antigua ya no pueden entrar",
+ "Key": "Clave",
+ "For Claude Code, once in a terminal:": "Para Claude Code, una vez en un terminal:",
+ "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Otros programas la envían con cada petición, en la cabecera Authorization: Bearer y la clave.",
+ "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Dirección para agentes de IA. Trabajan en la placa abierta aquí. Haga clic para ver la clave que necesitan.",
+ "MCP: off": "MCP: desactivado"
 }

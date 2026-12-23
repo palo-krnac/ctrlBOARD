@@ -88,7 +88,25 @@ std::string simulationDeck(const core::Schematic& schematic, const SimAnalysis& 
         for (const std::string& probe : probes) control << " " << probeName(probe);
     }
     control << "\nquit\n.endc";
-    return spiceNetlist(schematic, title, control.str());
+    const std::string deck = spiceNetlist(schematic, title, control.str());
+    // The parts bring texts of their own (spice_lib, spice_model, values), and a project may come from anybody. Commands
+    // of ngspice, which can start any program (shell), have no business in them: only the block written here stays.
+    const std::size_t ours = deck.rfind(control.str());
+    std::istringstream lines(deck.substr(0, ours));
+    std::string kept;
+    bool commands = false, title0 = true;
+    for (std::string line; std::getline(lines, line); title0 = false) {
+        std::string word = line.substr(std::min(line.size(), line.find_first_not_of(" \t\r")));
+        std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        // "*#" and "*ng_script" are the spellings that hide a command in a comment.
+        const bool start = word.rfind(".control", 0) == 0, end = word.rfind(".endc", 0) == 0;
+        const bool hidden = word.rfind("*#", 0) == 0 || word.rfind("*ng_script", 0) == 0;
+        if (start) commands = true;
+        if (!start && !end && !hidden && !commands) kept += line + "\n";
+        else if (title0) kept += "* ctrlBOARD\n";   // the first line is the title, whatever it says
+        if (end) commands = false;
+    }
+    return kept + deck.substr(ours);
 }
 
 SimResult parseSpiceRaw(const std::string& text) {
@@ -98,10 +116,10 @@ SimResult parseSpiceRaw(const std::string& text) {
     std::size_t variables = 0, points = 0;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.rfind("Plotname:", 0) == 0) result.plot = line.substr(line.find_first_not_of(' ', 9));
+        if (line.rfind("Plotname:", 0) == 0) result.plot = line.substr(std::min(line.size(), line.find_first_not_of(' ', 9)));
         if (line.rfind("Flags:", 0) == 0) result.complex = line.find("complex") != std::string::npos;
-        if (line.rfind("No. Variables:", 0) == 0) variables = std::stoul(line.substr(14));
-        if (line.rfind("No. Points:", 0) == 0) points = std::stoul(line.substr(11));
+        if (line.rfind("No. Variables:", 0) == 0) variables = static_cast<std::size_t>(std::strtoull(line.c_str() + 14, nullptr, 10));
+        if (line.rfind("No. Points:", 0) == 0) points = static_cast<std::size_t>(std::strtoull(line.c_str() + 11, nullptr, 10));
         if (line.rfind("Variables:", 0) == 0) {
             for (std::size_t v = 0; v < variables && std::getline(in, line); ++v) {
                 std::istringstream fields(line);
@@ -112,6 +130,7 @@ SimResult parseSpiceRaw(const std::string& text) {
         }
         if (line.rfind("Values:", 0) == 0) break;
     }
+    variables = std::min(variables, result.names.size());   // as many as are there, whatever the file promises
     if (result.names.empty() || variables == 0) {
         result.error = "ngspice wrote no results";
         return result;
@@ -260,7 +279,13 @@ SimResult runSimulation(const core::Schematic& schematic, const SimAnalysis& ana
     const std::string command = "cd /d \"" + folder.string() + "\" && \"" + program + "\" -b circuit.cir > ngspice.log 2>&1";
     const int code = std::system(("\"" + command + "\"").c_str());
 #else
-    const std::string command = "cd \"" + folder.string() + "\" && \"" + program + "\" -b circuit.cir > ngspice.log 2>&1";
+    // In single quotes nothing of a path means anything to the shell but the quote itself.
+    const auto quoted = [](const std::string& path) {
+        std::string text = "'";
+        for (const char c : path) text += c == '\'' ? std::string("'\\''") : std::string(1, c);
+        return text + "'";
+    };
+    const std::string command = "cd " + quoted(folder.string()) + " && " + quoted(program) + " -b circuit.cir > ngspice.log 2>&1";
     const int code = std::system(command.c_str());
 #endif
     std::ifstream log(logPath);

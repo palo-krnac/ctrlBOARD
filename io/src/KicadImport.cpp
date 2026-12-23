@@ -1,12 +1,15 @@
 #include "ctrlboard/io/KicadImport.h"
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/OutlineFont.h"
+#include "IntoBoard.h"
 
 #include "ctrlboard/core/Schematic.h"
 
 #include "ctrlboard/core/Zones.h"
 
 #include "ctrlboard/core/SchEdit.h"
+#include "ctrlboard/io/BoardFile.h"
 
 #include <utility>
 #include <cmath>
@@ -27,6 +30,9 @@
 
 namespace ctrlboard::io {
 namespace {
+
+// Millimetres of the file as the board keeps them; one no board can have is refused (core::fromMm would hold it to the largest).
+core::Coord fromMm(double mm) { return core::checkedCoord(mm * 1e6); }
 
 
 using namespace ctrlboard::core;
@@ -54,7 +60,7 @@ struct Node {
         static const std::string empty;
         return n + 1 < items.size() && !items[n + 1].isList ? items[n + 1].text : empty;
     }
-    double number(std::size_t n) const { return std::strtod(value(n).c_str(), nullptr); }
+    double number(std::size_t n) const { return core::checkedNumber(value(n)); }
 };
 
 class Parser {
@@ -70,6 +76,7 @@ public:
     }
 
 private:
+    int m_depth = 0;
     void skipSpace() {
         while (m_at < m_text.size() && std::isspace(static_cast<unsigned char>(m_text[m_at]))) {
             ++m_at;
@@ -79,6 +86,8 @@ private:
     Node list(const char* what) {
         Node node;
         node.isList = true;
+        // Lists in lists in lists: a real file has about twenty; without an end the program would run out of stack.
+        if (++m_depth > 1000) throw std::runtime_error(std::string("The KiCad ") + what + " is damaged: its lists are nested too deep");
         ++m_at;  // (
         for (;;) {
             skipSpace();
@@ -88,6 +97,7 @@ private:
             const char c = m_text[m_at];
             if (c == ')') {
                 ++m_at;
+                --m_depth;
                 return node;
             }
             if (c == '(') {
@@ -161,8 +171,8 @@ std::vector<std::pair<Point, Point>> arcChords(Point start, Point mid, Point end
     for (int i = 1; i <= pieces; ++i) {
         const double angle = a0 + a2 * i / pieces;
         const Point next = i == pieces ? end
-                                       : Point{static_cast<Coord>(std::llround(ux + radius * std::cos(angle))),
-                                               static_cast<Coord>(std::llround(uy + radius * std::sin(angle)))};
+                                       : Point{toCoord(ux + radius * std::cos(angle)),
+                                               toCoord(uy + radius * std::sin(angle))};
         chords.emplace_back(previous, next);
         previous = next;
     }
@@ -238,8 +248,8 @@ void readFootprintGraphics(const Node& root, Footprint& footprint) {
             graphic.kind = FootprintGraphic::Kind::Circle;
             graphic.a = flipped(*item.child("center"));
             const Point rim = flipped(*item.child("end"));
-            graphic.radius = static_cast<Coord>(std::llround(std::hypot(static_cast<double>(rim.x - graphic.a.x),
-                                                                        static_cast<double>(rim.y - graphic.a.y))));
+            graphic.radius = toCoord(std::hypot(static_cast<double>(rim.x - graphic.a.x),
+                                                                        static_cast<double>(rim.y - graphic.a.y)));
             graphic.filled = isFilled(item, false);
             footprint.graphics.push_back(graphic);
         } else if (kind == "fp_arc" && item.child("start") && item.child("end")) {
@@ -420,7 +430,7 @@ std::vector<Point> padOutlineInFootprint(const Pad& pad, double angle, Coord gro
     const double c = std::cos(angle * pi / 180.0), s = std::sin(angle * pi / 180.0);
     std::vector<Point> placed;
     for (const auto& [x, y] : local) {
-        placed.push_back({pad.offset.x + static_cast<Coord>(std::llround(x * c - y * s)), pad.offset.y + static_cast<Coord>(std::llround(x * s + y * c))});
+        placed.push_back({pad.offset.x + toCoord(x * c - y * s), pad.offset.y + toCoord(x * s + y * c)});
     }
     return placed;
 }
@@ -508,7 +518,7 @@ Footprint footprintFromNode(const Node& root, bool onBack, double placedAt) {
                 pad.outline = {{-halfW - ddy, -(halfH + ddx)}, {halfW + ddy, -(halfH - ddx)}, {halfW - ddy, -(-halfH + ddx)}, {-halfW + ddy, -(-halfH - ddx)}};
             }
         } else if (shape == "roundrect" && chamferRatio && chamferAt && chamferRatio->number(0) > 0) {
-            const Coord cut = static_cast<Coord>(std::llround(std::clamp(chamferRatio->number(0), 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height))));
+            const Coord cut = toCoord(std::clamp(chamferRatio->number(0), 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height)));
             bool topLeft = false, topRight = false, bottomLeft = false, bottomRight = false;
             for (std::size_t i = 1; i < chamferAt->items.size(); ++i) {
                 const std::string& corner = chamferAt->items[i].text;
@@ -586,7 +596,7 @@ Footprint footprintFromNode(const Node& root, bool onBack, double placedAt) {
                     if (paste) {
                         const Node* margin = item.child("solder_paste_margin");
                         const Node* ratio = item.child("solder_paste_margin_ratio");
-                        grow = (margin ? fromMm(margin->number(0)) : 0) + static_cast<Coord>(std::llround((ratio ? ratio->number(0) : 0.0) * minimum));
+                        grow = (margin ? fromMm(margin->number(0)) : 0) + toCoord((ratio ? ratio->number(0) : 0.0) * minimum);
                     } else if (const Node* margin = item.child("solder_mask_margin")) {
                         grow = fromMm(margin->number(0));
                     }
@@ -1159,13 +1169,7 @@ Netlist schematicNetlist(const Schematic& schematic) {
 namespace {
 
 std::string readFile(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        throw std::runtime_error("Cannot read " + path.string());
-    }
-    std::ostringstream text;
-    text << in.rdbuf();
-    return text.str();
+    return readTextFile(path.string());
 }
 
 std::string afterColon(const std::string& name) {
@@ -1179,6 +1183,8 @@ Point schPoint(const Node& node, std::size_t first = 0) { return {fromMm(node.nu
 struct SchReader {
     KicadProjectReport* report;
     std::set<std::string> skipped;
+    std::vector<std::filesystem::path> open;   // the sheets being read, one in the other
+    int sheetsRead = 0;
 
     void note(const std::string& text) {
         if (report && skipped.insert(text).second) report->notes.push_back(text);
@@ -1187,6 +1193,8 @@ struct SchReader {
     // `instance`: the path of this sheet in the project ("/<root uuid>/<sheet uuid>..."), by which
     // a sheet that is used more than once tells its parts' references apart.
     Schematic read(const std::filesystem::path& path, const std::string& instance, int depth) {
+        // Ten sheets, each with ten times the next in it, are ten files and ten thousand million drawings.
+        if (++sheetsRead > 10'000) throw std::runtime_error("The project has too many sheets");
         if (depth > 16) {
             throw std::runtime_error("The sheets of " + path.string() + " lie in each other without end");
         }
@@ -1449,7 +1457,7 @@ struct SchReader {
             for (std::size_t w = 0; w < count; ++w) {
                 const SchWire wire = schematic.wires[w];
                 const bool inside = !(wire.a == at) && !(wire.b == at) &&
-                                    (wire.b.x - wire.a.x) * (at.y - wire.a.y) == (wire.b.y - wire.a.y) * (at.x - wire.a.x) &&
+                                    core::crossOf(wire.a, wire.b, at) == 0 &&
                                     at.x >= std::min(wire.a.x, wire.b.x) && at.x <= std::max(wire.a.x, wire.b.x) &&
                                     at.y >= std::min(wire.a.y, wire.b.y) && at.y <= std::max(wire.a.y, wire.b.y);
                 if (inside) {
@@ -1500,7 +1508,18 @@ struct SchReader {
                 continue;
             }
             const FrameTemplate frame = schematic.children[static_cast<std::size_t>(index)].frame;
-            schematic.children[static_cast<std::size_t>(index)] = read(path.parent_path() / file, below, depth + 1);
+            // A sheet that is not there stays empty, the rest of the project comes over; one that lies in itself has no end.
+            const std::filesystem::path inside = path.parent_path() / file;
+            std::error_code gone;
+            if (!std::filesystem::is_regular_file(inside, gone)) {
+                note("The sheet " + inside.filename().string() + " is missing: it stays empty.");
+                continue;
+            }
+            const std::filesystem::path whole = std::filesystem::weakly_canonical(inside, gone);
+            if (std::find(open.begin(), open.end(), whole) != open.end()) throw std::runtime_error("The sheet " + inside.string() + " lies in itself");
+            open.push_back(whole);
+            schematic.children[static_cast<std::size_t>(index)] = read(inside, below, depth + 1);
+            open.pop_back();
             schematic.children[static_cast<std::size_t>(index)].frame = frame;
             // One file used by more boxes of this sheet is one drawing: the later boxes repeat the first.
             // The parts are paired by their order in the file; each use keeps its own references.
@@ -1634,7 +1653,7 @@ struct SchReader {
 
 }  // namespace
 
-Schematic importKicadSchematic(const std::string& path, KicadProjectReport* report) {
+static Schematic readKicadSchematic(const std::string& path, KicadProjectReport* report) {
     SchReader reader{report};
     Schematic schematic = reader.read(std::filesystem::path(path), std::string(), 0);
     if (reader.implicit) {
@@ -1644,7 +1663,7 @@ Schematic importKicadSchematic(const std::string& path, KicadProjectReport* repo
     return schematic;
 }
 
-void importKicadBoard(const std::string& text, Board& board, KicadProjectReport* report) {
+static void readKicadBoard(const std::string& text, Board& board, KicadProjectReport* report) {
     const Node root = Parser(text).parse("board");
     if (root.head() != "kicad_pcb") {
         throw std::runtime_error("This is not a KiCad board");
@@ -1762,7 +1781,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         } else if (kind == "gr_arc" && item.child("start") && item.child("mid") && item.child("end")) {
             const auto point = [&](const char* name) {
                 const Vec2 p = raw(*item.child(name));
-                return Point{static_cast<Coord>(std::llround(p.x)), static_cast<Coord>(std::llround(p.y))};
+                return Point{checkedCoord(p.x), checkedCoord(p.y)};
             };
             for (const auto& [from, to] : arcChords(point("start"), point("mid"), point("end"))) {
                 pieces.push_back({toVec(from), toVec(to)});
@@ -1861,7 +1880,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         }
         if (minX > 1e299) minX = 0, maxY = 0;
     }
-    const auto place = [&](Vec2 p) { return Point{static_cast<Coord>(std::llround(p.x - minX)), static_cast<Coord>(std::llround(maxY - p.y))}; };
+    const auto place = [&](Vec2 p) { return Point{checkedCoord(p.x - minX), checkedCoord(maxY - p.y)}; };
     // KiCad's grid origin, where the grid of the board runs through.
     if (const Node* setup = root.child("setup")) {
         if (const Node* origin = setup->child("grid_origin")) board.gridOrigin = place(plain(*origin));
@@ -2011,8 +2030,8 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                         const double radius = static_cast<double>(graphic.radius) + static_cast<double>(graphic.width) / 2;
                         for (int i = 0; i < 48; ++i) {
                             const double angle = i * 3.14159265358979323846 / 24;
-                            pour.outline.push_back({graphic.a.x + static_cast<Coord>(std::llround(radius * std::cos(angle))),
-                                                    graphic.a.y + static_cast<Coord>(std::llround(radius * std::sin(angle)))});
+                            pour.outline.push_back({graphic.a.x + toCoord(radius * std::cos(angle)),
+                                                    graphic.a.y + toCoord(radius * std::sin(angle))});
                         }
                     }
                     if (pour.outline.size() >= 3) {
@@ -2300,6 +2319,16 @@ void readKicadProjectRules(const std::string& text, Board& board, KicadProjectRe
 }
 
 }  // namespace
+
+void importKicadBoard(const std::string& text, Board& board, KicadProjectReport* report) {
+    intoBoard(board, report, [&](Board& made, KicadProjectReport* told) { readKicadBoard(text, made, told); });
+}
+
+Schematic importKicadSchematic(const std::string& path, KicadProjectReport* report) {
+    Schematic made = readKicadSchematic(path, report);
+    checkSchematic(made);
+    return made;
+}
 
 Board importKicadProject(const std::string& path, KicadProjectReport* report) {
     namespace fs = std::filesystem;

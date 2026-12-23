@@ -3,14 +3,21 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
+#include <random>
 #include <cstring>
 #include <fstream>
 #include <map>
 
 #include <filesystem>
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/StrokeFont.h"
+#include "ctrlboard/io/ModelFile.h"
+#include "ctrlboard/io/Stl.h"
 #include "ctrlboard/core/BasicLibrary.h"
+#include "ctrlboard/io/Simulation.h"
+#include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/io/Outputs.h"
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -27,6 +34,41 @@
 
 using namespace ctrlboard::core;
 using namespace ctrlboard;
+
+namespace {
+std::string many(const std::string& what, int times) {
+    std::string text;
+    for (int i = 0; i < times; ++i) text += what;
+    return text;
+}
+}  // namespace
+
+TEST_CASE("Damaged files are refused, whatever is in them") {
+    const int deep = 200'000;
+    Board board;
+    CHECK_THROWS(io::importKicadBoard("(kicad_pcb " + many("(a ", deep), board));
+    CHECK_THROWS(io::importKicadSymbols("(kicad_symbol_lib " + many("(a ", deep) + many(")", deep) + ")"));
+    CHECK_THROWS(io::readKicadNetlist("(export " + many("(a ", deep)));
+    CHECK_THROWS(io::importEagleBoard("<?xml version=\"1.0\"?><eagle>" + many("<a>", deep), board));
+    CHECK_THROWS(io::applySpecctraSession(board, "(session " + many("(a ", deep)));
+    CHECK_THROWS(io::readBoard("{\"format\":\"ctrlBOARD\",\"x\":" + many("[", deep) + many("]", deep) + "}"));
+    (void)io::readGerber("%AMX*1,1," + many("(", deep) + "1" + many(")", deep) + ",0,0*%\n%FSLAX24Y24*%%MOMM*%%ADD10X*%D10*X0Y0D03*M02*");
+    // A number no board has: kept at the furthest place there is, so that nothing counted from it goes over.
+    Board far;
+    far.setRectangularOutline(fromMm(10), fromMm(10));
+    far.addNet("A");
+    far.tracks.push_back({1, 0, {9'000'000'000'000'000'000, 0}, {-9'000'000'000'000'000'000, 5}, fromMm(0.2)});
+    const Board read = io::readBoard(io::writeBoard(far));
+    CHECK(read.tracks[0].a.x == kFurthest);
+    CHECK(read.tracks[0].b.x == -kFurthest);
+    CHECK(fromMm(1e300) == kFurthest);
+    CHECK(fromMm(std::nan("")) == 0);
+    // An Altium file whose header is not one.
+    std::string altium = "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" + std::string(4000, '\xff');
+    CHECK(io::readCompoundFile(altium).empty());
+    // The simulator's answer that promises more than it holds.
+    CHECK_NOTHROW(io::parseSpiceRaw("Plotname:\nNo. Variables: 99999999999\nNo. Points: 1\nVariables:\n\t0\ttime\ttime\nValues:\n 0\t1.0\n"));
+}
 
 TEST_CASE("Pads that are no box come from KiCad with their outline") {
     const Footprint footprint = io::importKicadFootprint(R"((footprint "Shapes" (layer "F.Cu")
@@ -614,6 +656,26 @@ TEST_CASE("A board outline drawn in a footprint, with curves, or with arcs of Ki
     io::importKicadBoard(rounded, second, &second_report);
     CHECK(second.outline.size() > 5);
     CHECK(std::none_of(second_report.notes.begin(), second_report.notes.end(), [](const std::string& n) { return n.find("outline") != std::string::npos; }));
+}
+
+TEST_CASE("A missing sheet of a KiCad project stays empty, one that lies in itself is refused") {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ctrlboard-missing-sheet";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    const auto sheet = [](const std::string& file) {
+        return "(kicad_sch (version 20231120) (generator \"x\") (paper \"A4\") (sheet (at 50 50) (size 20 20) (uuid \"1\") (property \"Sheetname\" \"below\") (property \"Sheetfile\" \"" +
+               file + "\")))";
+    };
+    std::ofstream(folder / "a.kicad_sch") << sheet("gone.kicad_sch");
+    io::KicadProjectReport report;
+    const Schematic schematic = io::importKicadSchematic((folder / "a.kicad_sch").string(), &report);
+    CHECK(schematic.boxes.size() == 1);
+    CHECK(schematic.children.size() == 1);
+    CHECK(std::any_of(report.notes.begin(), report.notes.end(), [](const std::string& note) { return note.find("gone.kicad_sch") != std::string::npos; }));
+    std::ofstream(folder / "b.kicad_sch") << sheet("c.kicad_sch");
+    std::ofstream(folder / "c.kicad_sch") << sheet("b.kicad_sch");
+    CHECK_THROWS(io::importKicadSchematic((folder / "b.kicad_sch").string()));
+    std::filesystem::remove_all(folder);
 }
 
 TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and the board") {
@@ -2402,4 +2464,171 @@ TEST_CASE("The grid origin is kept in the file and comes from KiCad's setup") {
     io::KicadProjectReport report;
     io::importKicadBoard(text, imported, &report);
     REQUIRE(imported.gridOrigin == Point{fromMm(5), fromMm(3)});
+}
+
+TEST_CASE("Numbers and places of foreign files are checked in one way", "[checked]") {
+    CHECK(checkedNumber("12.5mil") == 12.5);
+    CHECK(checkedNumber("", 7) == 7);
+    CHECK(checkedNumber("Info", 7) == 7);   // words, not infinity
+    CHECK(checkedNumber("nano", 7) == 7);
+    for (const char* wrong : {"nan", "inf", "-inf", "infinity", "1e999", "-1e999"}) {
+        CAPTURE(wrong);
+        CHECK_THROWS(checkedNumber(wrong));
+        CHECK_THROWS(checkedWholeNumber(wrong));
+    }
+    CHECK(checkedWholeNumber(" -2.54 ") == -2.54);
+    CHECK(checkedWholeNumber("", 3) == 3);
+    CHECK(checkedWholeNumber("  ", 3) == 3);
+    CHECK_THROWS(checkedWholeNumber("12,5"));
+    CHECK_THROWS(checkedWholeNumber("12.5mil"));
+    CHECK_THROWS(checkedWholeNumber("x"));
+    CHECK(checkedCoord(1.4) == 1);
+    CHECK(checkedCoord(-1e11) == -100'000'000'000);
+    CHECK_THROWS(checkedCoord(1.0001e11));
+    CHECK_THROWS(checkedCoord(std::nan("")));
+    CHECK_THROWS(checkedCoord(HUGE_VAL));
+}
+
+TEST_CASE("A board with what cannot be is refused as a whole", "[checked]") {
+    Board good;
+    good.setRectangularOutline(fromMm(10), fromMm(10));
+    good.addNet("A");
+    good.tracks.push_back({1, 0, {0, 0}, {5, 5}, fromMm(0.2)});
+    good.vias.push_back({1, {5, 5}, fromMm(0.6), fromMm(0.3)});
+    CHECK_NOTHROW(checkBoard(good));
+    const auto refused = [&](auto change) {
+        Board bad = good;
+        change(bad);
+        CHECK_THROWS(checkBoard(bad));
+    };
+    refused([](Board& b) { b.tracks[0].net = 2; });
+    refused([](Board& b) { b.tracks[0].net = -1; });
+    refused([](Board& b) { b.tracks[0].layer = 2; });
+    refused([](Board& b) { b.tracks[0].b.x = kFurthest + 1; });
+    refused([](Board& b) { b.vias[0].position.y = -kFurthest - 1; });
+    refused([](Board& b) { b.vias[0].to = 5; });
+    refused([](Board& b) { b.outline[2].x = std::numeric_limits<Coord>::max(); });
+    refused([](Board& b) { b.copperLayers = 0; });
+    refused([](Board& b) { b.footprints.emplace_back().rotation = std::nan(""); });
+    refused([](Board& b) { b.footprints.emplace_back().pads.emplace_back().net = 9; });
+    refused([](Board& b) { b.zones.emplace_back().layer = 7; });
+    refused([](Board& b) { b.keepouts.emplace_back().layer = -2; });
+    refused([](Board& b) { b.schematic.wires.push_back({{0, 0}, {kFurthest + 1, 0}}); });
+    refused([](Board& b) { b.schematic.boxes.emplace_back(); });   // a sheet without its drawing
+    // The program's own file says its nets and layers by name: what is none is refused there.
+    CHECK_NOTHROW(io::readBoard(io::writeBoard(good)));
+}
+
+TEST_CASE("An import that fails leaves the board as it was", "[checked]") {
+    Board board;
+    board.setRectangularOutline(fromMm(10), fromMm(10));
+    board.addNet("MINE");
+    const std::string before = io::writeBoard(board);
+    io::KicadProjectReport report;
+    report.notes = {"mine"};
+    // Good for a while, then a number that is none: a track had been read by then.
+    CHECK_THROWS(io::importKicadBoard(R"((kicad_pcb (version 20240108) (net 0 "") (net 1 "A")
+        (segment (start 0 0) (end 5 0) (width 0.2) (layer "F.Cu") (net 1))
+        (segment (start 0 0) (end inf 0) (width 0.2) (layer "F.Cu") (net 1))))", board, &report));
+    CHECK_THROWS(io::importKicadBoard(R"((kicad_pcb (version 20240108) (net 0 "") (net 1 "A") (segment (start 0 0) (end 1e12 0) (width 0.2) (layer "F.Cu") (net 1))))", board, &report));
+    const std::string head = R"(<?xml version="1.0"?><eagle><drawing><board><signals><signal name="A">)", tail = "</signal></signals></board></drawing></eagle>";
+    CHECK_THROWS(io::importEagleBoard(head + R"(<wire x1="0" y1="0" x2="5" y2="0" width="0.2" layer="1"/><wire x1="nan" y1="0" x2="5" y2="0" width="0.2" layer="1"/>)" + tail, board, &report));
+    CHECK_THROWS(io::importEagleBoard(head + R"(<wire x1="1e30" y1="0" x2="5" y2="0" width="0.2" layer="1"/>)" + tail, board, &report));
+    CHECK_THROWS(io::importEagleBoard(head + R"(<wire x1="1,5" y1="0" x2="5" y2="0" width="0.2" layer="1"/>)" + tail, board, &report));
+    CHECK(io::writeBoard(board) == before);
+    CHECK(report.notes == std::vector<std::string>{"mine"});
+    CHECK(report.tracks == 0);
+    // The same without the fault goes in.
+    io::importEagleBoard(head + R"(<wire x1="0" y1="0" x2="5" y2="0" width="0.2" layer="1"/>)" + tail, board, &report);
+    CHECK(board.tracks.size() == 1);
+}
+
+TEST_CASE("An EAGLE file whose elements do not close in order is refused", "[checked]") {
+    using Catch::Matchers::ContainsSubstring;
+    const auto read = [](const std::string& text) {
+        Board board;
+        io::importEagleBoard("<?xml version=\"1.0\"?>" + text, board);
+    };
+    CHECK_NOTHROW(read("<!DOCTYPE eagle SYSTEM \"eagle.dtd\"><!-- a > b --><eagle><drawing><board><plain/><signals></signals ></board></drawing></eagle>\n"));
+    CHECK_THROWS_WITH(read("<eagle><drawing><board></drawing></board></eagle>"), ContainsSubstring("<board> is closed by </drawing>"));
+    CHECK_THROWS_WITH(read("<eagle><drawing></drawing></eagle></eagle>"), ContainsSubstring("closes nothing"));
+    CHECK_THROWS_WITH(read("<eagle><drawing><board>"), ContainsSubstring("ends within <board>"));
+    CHECK_THROWS_WITH(read("<eagle>< x=\"1\"/></eagle>"), ContainsSubstring("no name"));
+}
+
+TEST_CASE("A damaged model file is refused before anything is taken from it", "[checked]") {
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / ("ctrlboard_models_" + std::to_string(std::random_device{}()) + ".ctrlmodels");
+    Mesh3 mesh;
+    mesh.vertices = {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1};
+    mesh.colours = {0xff0000, 0x00ff00};
+    io::writeModelFile(path.string(), {{"part", finishMesh(mesh)}});
+    const std::string good = io::readTextFile(path.string());
+    CHECK(io::ModelFile(path.string()).load("part")->triangles() == 2);
+    const auto with = [&](std::size_t at, const std::string& bytes) {
+        std::string bad = good;
+        bad.replace(at, bytes.size(), bytes);
+        io::writeTextFile(path.string(), bad);
+    };
+    // Magic 8, count 4; name size 2, name 4, offset 8, size 4; then triangles 4, corners 4, low 12, high 12 ...
+    with(8, "\xff\xff\xff\xff");
+    CHECK_THROWS(io::ModelFile(path.string()));
+    with(12, "\xff\xff");
+    CHECK_THROWS(io::ModelFile(path.string()));
+    with(18, std::string(7, '\xff'));                    // the model lies past the end
+    CHECK_THROWS(io::ModelFile(path.string()));
+    with(18, std::string(8, '\0'));                      // in the list
+    CHECK_THROWS(io::ModelFile(path.string()));
+    with(26, "\xff\xff\xff\x7f");                       // longer than the file
+    CHECK_THROWS(io::ModelFile(path.string()));
+    const std::string nan("\0\0\xc0\x7f", 4), infinite("\0\0\x80\x7f", 4), huge("\0\0\0\x7e", 4);
+    for (const std::string& value : {nan, infinite, huge}) {
+        for (const std::size_t at : {38u, 50u}) {
+            with(at, value);
+            CHECK(io::ModelFile(path.string()).load("part") == nullptr);
+        }
+    }
+    with(34, "\xff\xff\xff\x7f");                       // corners there cannot be
+    CHECK(io::ModelFile(path.string()).load("part") == nullptr);
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("Models with corners that are none do not get in", "[checked]") {
+    // As text, and as binary.
+    const auto stl = [](const std::string& x) { return "solid a\nfacet normal 0 0 1\nouter loop\nvertex " + x + " 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n"; };
+    CHECK(io::readStl(stl("0"), 1).size() == 9);
+    for (const char* wrong : {"nan", "inf", "1e30", "abc", "1,5"}) {
+        CAPTURE(wrong);
+        CHECK_THROWS(io::readStl(stl(wrong), 1));
+    }
+    std::string binary(84, '\0');
+    binary[80] = 1;
+    binary += std::string(50, '\0');
+    CHECK(io::readStl(binary, 1).size() == 9);
+    binary.replace(84 + 12, 4, std::string("\0\0\xc0\x7f", 4));
+    CHECK_THROWS(io::readStl(binary, 1));
+    // Triangles without a surface are left out, with their colours.
+    Mesh3 mesh;
+    mesh.vertices = {0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, std::nanf(""), 0, 0, 0, 1, 0};
+    mesh.colours = {1, 2, 3};
+    const auto done = finishMesh(mesh);
+    REQUIRE(done->triangles() == 1);
+    CHECK(done->colours == std::vector<std::uint32_t>{2});
+    CHECK(done->max[0] == 1);
+}
+
+TEST_CASE("A packed file says how large it is and may not be larger", "[checked]") {
+    const std::string zeros(5'000'000, '\0');
+    // A stored block and a block of repeats, by hand: "a", then 258 of it 200 times.
+    CHECK(io::readZipArchive(io::zipArchive({{"a", "text"}, {"b", zeros}})).at("b").size() == zeros.size());
+    const std::string packed("\x4b\x04\x00", 3);   // "a" with the fixed codes
+    CHECK(io::inflateRaw(packed) == "a");
+    CHECK_THROWS(io::inflateRaw(packed, 0));
+    // A directory of many entries that all name the same bytes, each a third of what may be unpacked.
+    std::string archive = io::zipArchive({{"a", "text"}});
+    const std::size_t entry = archive.rfind("PK\x01\x02"), end = archive.rfind("PK\x05\x06");
+    std::string one = archive.substr(entry, end - entry);
+    one.replace(24, 4, std::string("\0\0\0\x20", 4));   // half a GB, it says
+    std::string tail = archive.substr(end);
+    tail[10] = 5;
+    CHECK_THROWS(io::readZipArchive(archive.substr(0, entry) + one + one + one + one + one + tail));
 }

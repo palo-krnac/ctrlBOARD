@@ -1,5 +1,7 @@
 #include "ctrlboard/io/ModelFile.h"
 
+#include "ctrlboard/core/Checked.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -112,6 +114,10 @@ std::shared_ptr<const core::Mesh3> unpack(const std::string& blob, const std::st
     float low[3], high[3];
     for (float& v : low) v = in.getFloat();
     for (float& v : high) v = in.getFloat();
+    for (int k = 0; k < 3; ++k) {
+        constexpr float most = static_cast<float>(core::kFurthest / core::kNmPerMm);
+        if (!(low[k] >= -most && low[k] <= high[k] && high[k] <= most)) throw std::runtime_error("The model file is damaged");
+    }
     if (static_cast<std::uint64_t>(cornerCount) * 6 + static_cast<std::uint64_t>(triangles) * 6 > blob.size()) {
         throw std::runtime_error("The model file is damaged");
     }
@@ -131,6 +137,7 @@ std::shared_ptr<const core::Mesh3> unpack(const std::string& blob, const std::st
         mesh.vertices.insert(mesh.vertices.end(), {corners[index * 3], corners[index * 3 + 1], corners[index * 3 + 2]});
     }
     const std::uint32_t runs = in.get<std::uint32_t>();
+    if (static_cast<std::uint64_t>(runs) * 8 > blob.size() - in.at) throw std::runtime_error("The model file is damaged");
     for (std::uint32_t r = 0; r < runs; ++r) {
         const std::uint32_t length = in.get<std::uint32_t>();
         const std::uint32_t colour = in.get<std::uint32_t>();
@@ -182,6 +189,13 @@ ModelFile::ModelFile(const std::string& path) : m_path(path) {
     }
     Cursor start{head, 8};
     const std::uint32_t count = start.get<std::uint32_t>();
+    in.seekg(0, std::ios::end);
+    const std::uint64_t whole = static_cast<std::uint64_t>(std::max<std::streamoff>(in.tellg(), 0));
+    in.seekg(12);
+    // An entry takes 14 bytes and its name; what more it promises than the file has cannot be there.
+    constexpr std::uint64_t kSmallestEntry = 2 + 8 + 4;
+    if (count > (whole - 12) / kSmallestEntry) throw std::runtime_error("The model file is damaged: " + path);
+    std::uint64_t indexEnd = 12;
     for (std::uint32_t i = 0; i < count; ++i) {
         std::string size(2, '\0');
         in.read(size.data(), 2);
@@ -195,7 +209,13 @@ ModelFile::ModelFile(const std::string& path) : m_path(path) {
         Entry entry;
         entry.offset = cursor.get<std::uint64_t>();
         entry.size = cursor.get<std::uint32_t>();
+        indexEnd += kSmallestEntry + name.size();
+        if (entry.offset > whole || entry.size > whole - entry.offset) throw std::runtime_error("The model file is damaged: " + path);
         m_entries[name] = entry;
+    }
+    // A model lies behind the list, never in it.
+    for (const auto& [name, entry] : m_entries) {
+        if (entry.offset < indexEnd) throw std::runtime_error("The model file is damaged: " + path);
     }
 }
 

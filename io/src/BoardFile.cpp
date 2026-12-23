@@ -8,8 +8,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstdint>
 #include <cstring>
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/Stl.h"
 
@@ -22,6 +24,27 @@ using namespace ctrlboard::core;
 constexpr int kFormatVersion = 1;
 
 json point(Point p) { return json::array({p.x, p.y}); }
+// The JSON of a file, its numbers brought within what a board can have (see kFurthest): places and sizes are whole
+// nanometres and are read as they stand.
+json parsed(const std::string& text) {
+    json whole = json::parse(text);
+    std::vector<std::pair<json*, int>> open = {{&whole, 0}};
+    while (!open.empty()) {
+        json& value = *open.back().first;
+        const int depth = open.back().second;
+        open.pop_back();
+        if (value.is_structured()) {
+            // Sheets in sheets are read one in the other.
+            if (depth > 1000) throw std::runtime_error("The file is damaged: it is nested too deep");
+            for (json& inside : value) open.emplace_back(&inside, depth + 1);
+        } else if (value.is_number_unsigned() ? value.get<std::uint64_t>() > static_cast<std::uint64_t>(kFurthest)
+                                              : value.is_number() && std::abs(value.get<double>()) > static_cast<double>(kFurthest)) {
+            value = value.get<double>() < 0 ? -kFurthest : kFurthest;
+        }
+    }
+    return whole;
+}
+
 Point toPoint(const json& j) { return {j.at(0).get<Coord>(), j.at(1).get<Coord>()}; }
 
 const char* name(PadType type) {
@@ -530,7 +553,7 @@ std::string writeFrame(const FrameTemplate& frame) {
 
 FrameTemplate readFrame(const std::string& text) {
     try {
-        const json j = json::parse(text);
+        const json j = parsed(text);
         if (j.value("format", "") != "ctrlframe") {
             throw std::runtime_error("This is not a frame file of ctrlBOARD.");
         }
@@ -1215,7 +1238,7 @@ std::string writeBoard(const Board& board) {
 
 Board readBoard(const std::string& text) {
     try {
-        const json j = json::parse(text);
+        const json j = parsed(text);
         if (j.value("format", "") != "ctrlboard") {
             throw std::runtime_error("This is not a ctrlBOARD board file");
         }
@@ -1545,6 +1568,7 @@ Board readBoard(const std::string& text) {
             dimension.to = anchorFrom(d.at("to"));
             board.dimensions.push_back(dimension);
         }
+        checkBoard(board);
         fillZones(board);
         return board;
     } catch (const json::exception& error) {
@@ -1581,7 +1605,7 @@ std::string writeLibrary(const std::vector<Footprint>& footprints, const std::ve
 
 std::vector<Footprint> readLibrary(const std::string& text) {
     try {
-        const json j = json::parse(text);
+        const json j = parsed(text);
         if (j.value("format", "") != "ctrlboard-library") {
             throw std::runtime_error("This is not a ctrlBOARD library file");
         }
@@ -1597,7 +1621,7 @@ std::vector<Footprint> readLibrary(const std::string& text) {
 
 void readLibraryParts(const std::string& text, std::vector<Footprint>& footprints, std::vector<SymbolDef>& symbols) {
     try {
-        const json j = json::parse(text);
+        const json j = parsed(text);
         if (j.value("format", "") != "ctrlboard-library") {
             throw std::runtime_error("This is not a ctrlBOARD library file");
         }
@@ -1618,7 +1642,7 @@ void readLibraryParts(const std::string& text, std::vector<Footprint>& footprint
 
 std::vector<SymbolDef> readLibrarySymbols(const std::string& text) {
     try {
-        const json j = json::parse(text);
+        const json j = parsed(text);
         if (j.value("format", "") != "ctrlboard-library") {
             throw std::runtime_error("This is not a ctrlBOARD library file");
         }
@@ -1635,6 +1659,9 @@ std::string readTextFile(const std::string& path) {
     if (!file) {
         throw std::runtime_error("Cannot open " + path);
     }
+    std::error_code unknown;
+    const std::uintmax_t size = std::filesystem::file_size(std::filesystem::path(path), unknown);
+    if (!unknown) checkFileSize(static_cast<std::size_t>(std::min<std::uintmax_t>(size, SIZE_MAX)), ImportLimits::fileBytes, path);
     std::ostringstream text;
     text << file.rdbuf();
     return text.str();

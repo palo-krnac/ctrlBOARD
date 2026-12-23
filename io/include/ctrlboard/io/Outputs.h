@@ -155,7 +155,7 @@ std::string zipArchive(const std::map<std::string, std::string>& files);
 std::map<std::string, std::string> readZipArchive(const std::string& archive);
 
 // A raw deflate stream (RFC 1951) unpacked. Throws on a broken stream.
-std::string inflateRaw(const std::string& data);
+std::string inflateRaw(const std::string& data, std::size_t most = static_cast<std::size_t>(-1));
 
 // The schematic as a SPICE netlist (for ngspice, LTspice and the like). The first letter of a
 // reference says what the part is (R, C, L, D, Q, M, V, I ...); the value is written as SPICE reads

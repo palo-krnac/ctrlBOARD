@@ -2,10 +2,15 @@
 #include <QCommandLineParser>
 #include <QIcon>
 #include <QLibraryInfo>
+#include <QThread>
 #include <QTimer>
 #include <QTranslator>
 
+#include <cstdlib>
+#include <exception>
+
 #include "Appearance.h"
+#include "Application.h"
 #include "BoardView.h"
 #include "MainWindow.h"
 #include "Settings.h"
@@ -13,7 +18,7 @@
 #include "Translator.h"
 
 int main(int argc, char* argv[]) {
-    QApplication app(argc, argv);
+    Application app(argc, argv);
     QApplication::setApplicationName("ctrlBOARD");
     QApplication::setOrganizationName("ctrl32");
     QApplication::setApplicationVersion(CTRLBOARD_VERSION);
@@ -106,5 +111,16 @@ int main(int argc, char* argv[]) {
             });
         }, Qt::SingleShotConnection);
     }
-    return QApplication::exec();
+    // The last resort, for an error that nothing caught: the unsaved work is kept as a copy, which the next start offers.
+    static MainWindow* ending = nullptr;
+    ending = &window;
+    std::set_terminate([] {
+        MainWindow* last = ending;
+        ending = nullptr;   // once: what goes wrong here ends the program
+        if (last && QThread::currentThread() == qApp->thread()) last->keepCopy();
+        std::abort();
+    });
+    const int code = QApplication::exec();
+    ending = nullptr;
+    return code;
 }

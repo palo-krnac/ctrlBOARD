@@ -31,6 +31,7 @@
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
+#include <clocale>
 #include <thread>
 #include <chrono>
 #include <atomic>
@@ -108,6 +109,7 @@
 #include <QTreeWidget>
 
 #include "Appearance.h"
+#include "Application.h"
 #include "BoardView.h"
 #include "SchematicView.h"
 #include "BoardSetup.h"
@@ -117,6 +119,7 @@
 #include "SettingsDialog.h"
 #include "LibraryEditor.h"
 #include "Icons.h"
+#include "AgentDialog.h"
 #include "McpHttpServer.h"
 #include "Settings.h"
 #include "Theme.h"
@@ -142,6 +145,12 @@
 using namespace ctrlboard;
 using core::fromMm;
 using core::toMm;
+
+// Qt takes over the language of the system on Linux and macOS, and with it how the C library writes numbers: under a
+// Slovak or German system "0.25" in a file would be read as 0. Files always have a point; what the user sees is
+// written by QLocale, which this does not touch.
+static void numbersWithAPoint() { std::setlocale(LC_NUMERIC, "C"); }
+Q_COREAPP_STARTUP_FUNCTION(numbersWithAPoint)
 
 namespace {
 
@@ -258,6 +267,9 @@ MainWindow::MainWindow() {
     m_position = new QLabel(this);
     m_open = new QLabel(this);
     m_agent = new QLabel(this);
+    connect(m_agent, &QLabel::linkActivated, this, [this] {
+        if (QAction* action = findChild<QAction*>(QStringLiteral("cmd:AI Agent (MCP)..."))) action->trigger();
+    });
     statusBar()->addPermanentWidget(m_agent);
     statusBar()->addPermanentWidget(m_open);
     statusBar()->addPermanentWidget(m_position);
@@ -383,16 +395,7 @@ MainWindow::MainWindow() {
     m_session.onChange = [this] { sessionChanged(); };
 
     // AI agents reach the open board through this.
-    const Settings settings = Settings::load();
-    if (settings.mcpEnabled) {
-        m_mcp = new McpHttpServer(m_session, this);
-        if (m_mcp->start(static_cast<quint16>(settings.mcpPort))) {
-            m_agent->setText(tr("MCP: %1").arg(m_mcp->address()));
-            m_agent->setToolTip(tr("Address for AI agents. They work on the board that is open here."));
-        } else {
-            m_agent->setText(tr("MCP: no free port"));
-        }
-    }
+    serveAgents(Settings::load().mcpEnabled);
     // The user's own parts, made in the library editor.
     m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());
     sessionChanged();
@@ -643,6 +646,25 @@ void MainWindow::showLibrary(const QString& name) {
 
 // ---- actions ------------------------------------------------------------------
 
+McpHttpServer* MainWindow::serveAgents(bool on) {
+    delete m_mcp;
+    m_mcp = nullptr;
+    m_agent->setToolTip({});
+    const auto link = [this](const QString& text) { m_agent->setText(QStringLiteral("<a href=\"#agent\">%1</a>").arg(text)); };
+    if (!on) {
+        link(tr("MCP: off"));
+        return nullptr;
+    }
+    m_mcp = new McpHttpServer(m_session, Settings::agentKey(), this);
+    if (m_mcp->start(static_cast<quint16>(Settings::load().mcpPort))) {
+        link(tr("MCP: %1").arg(m_mcp->address()));
+        m_agent->setToolTip(tr("Address for AI agents. They work on the board that is open here. Click for the key they need."));
+    } else {
+        link(tr("MCP: no free port"));
+    }
+    return m_mcp;
+}
+
 void MainWindow::buildActions() {
     // `name` is the English name of the command: shown translated, and what its shortcut is kept under.
     const auto add = [this](QMenu* menu, QToolBar* bar, const QString& icon, const char* name,
@@ -652,7 +674,13 @@ void MainWindow::buildActions() {
         action->setObjectName(QStringLiteral("cmd:") + QString::fromUtf8(name));
         action->setProperty("defaultShortcuts", QVariant::fromValue(QList<QKeySequence>{shortcut}));
         action->setShortcut(shortcut);
-        connect(action, &QAction::triggered, this, slot);
+        // What goes wrong in a command is said, and the program goes on.
+        connect(action, &QAction::triggered, this, [slot](bool on) mutable {
+            Application::guarded([&] {
+                if constexpr (std::is_invocable_v<decltype(slot)&, bool>) slot(on);
+                else slot();
+            });
+        });
         menu->addAction(action);
         if (bar && !icon.isEmpty()) {
             bar->addAction(action);
@@ -1648,6 +1676,15 @@ void MainWindow::buildActions() {
     });
     // A menu with nothing in it until it opens would not open on some systems.
     pluginMenu->addAction(tr("Plugin Manager..."));
+    add(tools, nullptr, "", QT_TR_NOOP("AI Agent (MCP)..."), {}, [this] {
+        AgentDialog dialog(m_mcp, [this](bool on) {
+            Settings settings = Settings::load();
+            settings.mcpEnabled = on;
+            settings.save();
+            return serveAgents(on);
+        }, this);
+        dialog.exec();
+    });
 
     QMenu* board = menuBar()->addMenu(tr("Board"));
     add(board, nullptr, "sch-to-brd", QT_TR_NOOP("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
@@ -4631,7 +4668,7 @@ bool MainWindow::cloneRepository(const QString& url, const QString& folder) {
         return gitProblem(tr("Clone from Git"), tr("The folder %1 is not empty.").arg(QDir::toNativeSeparators(folder)));
     }
     QDir().mkpath(QFileInfo(folder).absolutePath());
-    const git::Result result = git::run({QStringLiteral("clone"), url.trimmed(), folder}, QFileInfo(folder).absolutePath(), this, tr("Cloning %1...").arg(url.trimmed()));
+    const git::Result result = git::run({QStringLiteral("clone"), QStringLiteral("--"), url.trimmed(), folder}, QFileInfo(folder).absolutePath(), this, tr("Cloning %1...").arg(url.trimmed()));
     if (!result.ok()) return gitProblem(tr("Clone from Git"), result.problem());
     rememberRepository(url.trimmed(), folder);
     return openRepository(folder);
@@ -8498,5 +8535,6 @@ void MainWindow::editThickness() {
 void MainWindow::about() {
     QMessageBox::about(this, tr("About ctrlBOARD"),
                        tr("ctrlBOARD %1\n\nFree, open-source printed circuit board design with an autorouter and an MCP "
-                          "server for AI agents.\n\nLicence: GPL-3.0").arg(QStringLiteral(CTRLBOARD_VERSION)));
+                          "server for AI agents.\n\nLicence: GPL-3.0").arg(QStringLiteral(CTRLBOARD_VERSION)) + QStringLiteral("\n\n") +
+                           tr("Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program."));
 }

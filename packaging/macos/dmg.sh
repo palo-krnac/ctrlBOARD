@@ -15,6 +15,7 @@ cp -R build/qt/app/ctrlBOARD.app "$app"
 cp build/qt/cli/ctrlboard-cli "$app/Contents/MacOS/"
 # The build copies libraries and examples beside the program already; again in case.
 cp -R libraries examples "$app/Contents/MacOS/"
+packaging/licenses.sh "$app/Contents/Resources/licenses"
 mkdir -p "$app/Contents/MacOS/fonts"
 
 # The icon.

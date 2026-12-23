@@ -9,6 +9,7 @@ add_library(ctrlboard_ui STATIC
   src/BoardView.cpp
   src/BoardRouting.cpp
   src/DrawingList.cpp
+  src/Application.cpp
   src/SchematicView.h
   src/SchematicView.cpp
   src/BoardSetup.h
@@ -37,6 +38,8 @@ add_library(ctrlboard_ui STATIC
   src/SettingsDialog.h
   src/SettingsDialog.cpp
   src/Properties.cpp
+  src/AgentDialog.h
+  src/AgentDialog.cpp
   src/McpHttpServer.h
   src/McpHttpServer.cpp
   src/IconChoice.h

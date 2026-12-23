@@ -1156,7 +1156,7 @@ namespace {
 
 PanelResult makePanelWith(const Board& board, const PanelOptions& options, Board& panel, bool aroundOutline) {
     PanelResult result;
-    if (options.columns < 1 || options.rows < 1 || options.columns * options.rows > 400 || options.gap < 0 || options.rail < 0) {
+    if (options.columns < 1 || options.rows < 1 || options.columns > 400 || options.rows > 400 || options.columns * options.rows > 400 || options.gap < 0 || options.rail < 0) {
         result.reason = "columns and rows must be 1 at least, 400 boards at most, gap and rail not negative";
         return result;
     }

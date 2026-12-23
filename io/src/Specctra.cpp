@@ -7,6 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/Copper.h"
 
 namespace ctrlboard::io {
@@ -63,6 +64,7 @@ Item parse(const std::string& text) {
     while (i < text.size()) {
         const char c = text[i];
         if (c == '(') {
+            if (stack.size() > 1000) throw std::runtime_error("The file is damaged: its lists are nested too deep");
             stack.emplace_back();
             stack.back().list = true;
             ++i;
@@ -288,7 +290,7 @@ std::string specctraDsn(const Board& board) {
     return out.str();
 }
 
-SessionReport applySpecctraSession(Board& board, const std::string& session) {
+static SessionReport readSession(Board& board, const std::string& session) {
     const Item file = parse(session);
     const Item* root = file.child("session");
     const Item* routes = root ? root->child("routes") : nullptr;
@@ -299,10 +301,10 @@ SessionReport applySpecctraSession(Board& board, const std::string& session) {
     if (const Item* resolution = routes->child("resolution")) {
         const std::string& unit = resolution->value(0);
         const double base = unit == "mm" ? 1e6 : unit == "mil" ? 25400.0 : unit == "inch" ? 25.4e6 : unit == "cm" ? 1e7 : 1000.0;
-        const double steps = std::strtod(resolution->value(1).c_str(), nullptr);
+        const double steps = checkedNumber(resolution->value(1));
         perUnit = base / (steps > 0 ? steps : 1);
     }
-    const auto length = [&](const std::string& text) { return static_cast<Coord>(std::llround(std::strtod(text.c_str(), nullptr) * perUnit)); };
+    const auto length = [&](const std::string& text) { return checkedCoord(checkedNumber(text) * perUnit); };
     SessionReport report;
     for (const Item& net : network->items) {
         if (net.head() != "net") continue;
@@ -346,6 +348,15 @@ SessionReport applySpecctraSession(Board& board, const std::string& session) {
             }
         }
     }
+    return report;
+}
+
+SessionReport applySpecctraSession(Board& board, const std::string& session) {
+    // On a copy: a session that turns out damaged half way through leaves the board as it was.
+    Board made = board;
+    const SessionReport report = readSession(made, session);
+    checkBoard(made);
+    board = std::move(made);
     return report;
 }
 
