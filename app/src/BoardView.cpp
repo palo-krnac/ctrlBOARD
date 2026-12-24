@@ -4262,6 +4262,14 @@ std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const
     }
     // The texts written into the picture.
     const auto words = [&](const std::string& text) { mix(static_cast<double>(std::hash<std::string>{}(text) >> 12)); };
+    const auto lettering = [&](const FootprintGraphic& text) {
+        words(text.font);
+        mix(static_cast<double>(text.size));
+        mix(text.rotation);
+        mix(text.stretch);
+        mix(text.align * 3 + text.valign);
+        mix(text.mirrored ? 1 : 0);
+    };
     for (const Footprint& footprint : board.footprints) {
         words(footprint.reference);
         for (const Pad& pad : footprint.pads) {
@@ -4271,8 +4279,7 @@ std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const
         for (const FootprintGraphic& graphic : footprint.graphics) {
             if (graphic.kind != FootprintGraphic::Kind::Text) continue;
             words(graphicText(footprint, graphic));
-            mix(static_cast<double>(graphic.size));
-            mix(graphic.rotation);
+            lettering(graphic);
         }
     }
     for (const Net& net : board.nets) words(net.name);
@@ -4280,8 +4287,7 @@ std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const
     for (const FootprintGraphic& graphic : board.drawings) {
         if (graphic.kind == FootprintGraphic::Kind::Text) {
             words(graphic.text);
-            mix(static_cast<double>(graphic.size));
-            mix(graphic.rotation);
+            lettering(graphic);
         }
         mix(static_cast<double>(graphic.kind));
         mix(static_cast<double>(graphic.layer));
@@ -4528,11 +4534,26 @@ std::vector<BoardView::Label> BoardView::boardLabels(const Board& board, const s
         if (g.kind != FootprintGraphic::Kind::Text || placed.text.empty() || !graphicVisible(placed) || (only && !wanted(placed.footprint))) continue;
         Label label;
         label.at = mm(placed.points[0]);
-        label.words = QString::fromStdString(placed.text);
         label.height = toMm(g.size);
-        label.angle = placed.rotation;
+        // As it will be made: its lettering, where it begins and ends, mirrored on the back, with its pen.
+        for (const auto& [from, to] : placedTextStrokes(placed)) {
+            const QLineF stroke(mm(from), mm(to));
+            label.strokes << stroke;
+            const QRectF box = QRectF(stroke.p1(), stroke.p2()).normalized().adjusted(-0.01, -0.01, 0.01, 0.01);
+            label.room = label.room.isNull() ? box : label.room.united(box);
+        }
+        if (label.strokes.isEmpty()) continue;
+        label.pen = toMm(textPenWidth(g));
+        // Notes that are not printed on the board (values on the fabrication layer, comments) stay behind what is made:
+        // a fine pen, and those of the back in a quieter colour.
+        const bool made = g.layer == DrawLayer::Silkscreen || g.layer == DrawLayer::Mask || g.layer == DrawLayer::Paste || g.layer == DrawLayer::Adhesive;
+        if (!made && g.font.empty()) label.pen = std::min(label.pen, label.height * 0.07);
         label.colour = Appearance::colour(g.layer == DrawLayer::Silkscreen ? (placed.back ? style.silkBack : style.silk)
                                           : g.layer == DrawLayer::Fabrication ? style.fab : style.drawing);
+        if (!made && placed.back) {
+            const QColor ground = Appearance::colour(style.canvas);
+            label.colour = QColor((label.colour.red() + ground.red()) / 2, (label.colour.green() + ground.green()) / 2, (label.colour.blue() + ground.blue()) / 2);
+        }
         labels.push_back(std::move(label));
     }
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
@@ -4577,29 +4598,15 @@ void BoardView::drawLabels(QPainter& painter, const std::vector<Label>& labels, 
             }
             painter.restore();
         } else if (label.kind == Label::Kind::Text) {
-            const double pixels = label.height * scale;
-            if (pixels < 5) continue;  // too small to read
-            const double reach = pixels * (0.5 * static_cast<double>(label.words.size()) + 1.5);
-            if (!seen.intersects(QRectF(at.x() - reach, at.y() - reach, 2 * reach, 2 * reach))) continue;
-            painter.save();
-            painter.setPen(label.colour);
-            painter.translate(at);
-            painter.rotate(-label.angle);
-            // Large letters are filled outlines: a font of every size the zoom passes through is dear to make.
-            if (pixels > 48) {
-                const QFont font = Appearance::font(48);
-                QPainterPath path;
-                path.addText(QPointF(0, 0), font, label.words);
-                const QFontMetricsF metrics(font);
-                const double k = std::floor(pixels) / 48;
-                painter.scale(k, k);
-                painter.translate(-metrics.horizontalAdvance(label.words) / 2, (metrics.ascent() - metrics.descent()) / 2);
-                painter.fillPath(path, label.colour);
-            } else {
-                painter.setFont(Appearance::font(static_cast<int>(pixels)));
-                painter.drawText(QRectF(-500, -pixels, 1000, 2 * pixels), Qt::AlignCenter, label.words);
-            }
-            painter.restore();
+            if (label.height * scale < 4) continue;  // too small to read
+            const double pen = std::max(1.0, label.pen * scale);
+            const QRectF room = QRectF(place(label.room.topLeft()), place(label.room.bottomRight())).normalized().adjusted(-pen, -pen, pen, pen);
+            if (!seen.intersects(room)) continue;
+            QVector<QLineF> strokes;
+            strokes.reserve(label.strokes.size());
+            for (const QLineF& stroke : label.strokes) strokes << QLineF(place(stroke.p1()), place(stroke.p2()));
+            painter.setPen(QPen(label.colour, pen, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.drawLines(strokes);
         } else if (scale > 6) {
             const QFont font = Appearance::font(static_cast<int>(std::clamp(scale * 0.9, 9.0, 16.0)));
             const QRectF room(at.x() - 100, at.y() - font.pixelSize() - 6, 200, font.pixelSize() + 4);
