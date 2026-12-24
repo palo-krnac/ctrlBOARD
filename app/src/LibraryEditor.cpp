@@ -249,6 +249,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
             box->setRange(row == 0 ? -500 : row == 1 ? -360 : 0.001, row == 0 ? 500 : row == 1 ? 360 : 1000);
             box->setSingleStep(row == 0 ? 0.1 : row == 1 ? 90 : 0.1);
             box->setValue(row == 2 ? 1 : 0);
+            box->setMinimumWidth(76);
             box->setKeyboardTracking(false);   // the model is moved when a number is finished, not at every key
             placementGrid->addWidget(box, row + 1, axis + 1);
             m_placement[row * 3 + axis] = box;
@@ -271,14 +272,15 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     auto* add = new QPushButton(tr("Add"), right);
     auto* drop = new QPushButton(tr("Remove"), right);
     m_pattern = new QPushButton(right);
-    auto* rowButtons = new QHBoxLayout;
-    rowButtons->addWidget(add);
-    rowButtons->addWidget(drop);
-    rowButtons->addWidget(m_pattern);
+    auto* rowButtons = new QGridLayout;   // two rows: four beside each other are wider than the column
+    rowButtons->setSpacing(4);
+    rowButtons->addWidget(add, 0, 0);
+    rowButtons->addWidget(drop, 0, 1);
+    rowButtons->addWidget(m_pattern, 1, 0);
     m_ipc = new QPushButton(tr("By IPC-7351..."), right);
     m_ipc->setObjectName(QStringLiteral("ipcButton"));
     m_ipc->setToolTip(tr("The whole footprint from the dimensions in the drawing of the package: the pads are worked out by IPC-7351B"));
-    rowButtons->addWidget(m_ipc);
+    rowButtons->addWidget(m_ipc, 1, 1);
     m_graphicsLabel = new QLabel(tr("Drawing"), right);
     m_graphics = new QTableWidget(right);
     m_graphics->setObjectName(QStringLiteral("graphicsTable"));
@@ -286,10 +288,10 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_graphics->verticalHeader()->hide();
     m_graphics->setMinimumHeight(110);
     m_graphicsButtons = new QWidget(right);
-    // The buttons stand four to a row, so the column of the part can be narrow.
+    // The buttons stand three to a row, so the column of the part can be narrow.
     struct ButtonGrid : QGridLayout {
         using QGridLayout::QGridLayout;
-        void addWidget(QWidget* widget) { QGridLayout::addWidget(widget, count() / 4, count() % 4); }
+        void addWidget(QWidget* widget) { QGridLayout::addWidget(widget, count() / 3, count() % 3); }
     };
     auto* graphicButtons = new ButtonGrid(m_graphicsButtons);
     graphicButtons->setContentsMargins(0, 0, 0, 0);
@@ -643,7 +645,8 @@ void LibraryEditor::labelColumns() {
         m_rows->horizontalHeaderItem(9)->setToolTip(tr("This pin's name moved from where the names of all pins are, as x y; empty = not moved"));
         m_rows->horizontalHeaderItem(10)->setToolTip(tr("This pin's number moved from where the numbers of all pins are, as x y; empty = not moved"));
         m_graphics->setHorizontalHeaderLabels({tr("Kind"), in(QStringLiteral("X1")), in(QStringLiteral("Y1")), in(QStringLiteral("X2")), in(QStringLiteral("Y2")),
-                                               in(tr("Radius / Bow")), tr("Filled"), tr("Unit")});
+                                               in(tr("Radius / Bow")), tr("Filled"), tr("Unit"), in(tr("Width"))});
+        m_graphics->horizontalHeaderItem(8)->setToolTip(tr("Width of its line; empty = as the outlines of all parts (Schematic > Line Widths)"));
         m_graphics->horizontalHeaderItem(5)->setToolTip(tr("Of a polygon: its corners, as x y; x y; x y"));
     } else {
         m_rows->setHorizontalHeaderLabels({tr("Pad"), tr("Type"), tr("Shape"), in(QStringLiteral("X")), in(QStringLiteral("Y")), in(tr("Width")), in(tr("Height")),
@@ -702,7 +705,7 @@ void LibraryEditor::setKind(Kind kind) {
         m_rows->setItemDelegateForColumn(2, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(4, new ChoiceDelegate(directions(), m_rows));
         m_rows->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_rows));
-        m_graphics->setColumnCount(8);
+        m_graphics->setColumnCount(9);
         m_graphics->setItemDelegateForColumn(0, new ChoiceDelegate(graphicKinds(), m_graphics));
         m_graphics->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_graphics));
         m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -1222,6 +1225,7 @@ void LibraryEditor::fillGraphics() {
                 m_graphics->setItem(row, column, new QTableWidgetItem(values[column]));
             }
             m_graphics->setItem(row, 7, new QTableWidgetItem(graphic.unit > 0 ? QString::number(graphic.unit) : QString()));
+            m_graphics->setItem(row, 8, new QTableWidgetItem(graphic.width > 0 ? mmText(graphic.width) : QString()));
         }
     } else {
         // What is drawn on the layers of the footprint. The corners of a polygon are kept as they are.
@@ -1415,6 +1419,7 @@ void LibraryEditor::readTables() {
         m_symbol.graphics.resize(static_cast<std::size_t>(m_graphics->rowCount()));
         for (int row = 0; row < m_graphics->rowCount(); ++row) {
             SymbolGraphic& graphic = m_symbol.graphics[row];
+            graphic.width = cell(m_graphics, row, 8).trimmed().isEmpty() ? 0 : std::clamp<Coord>(mmValue(m_graphics, row, 8), 0, fromMm(10));
             // A polygon stays a polygon; its corners are written where the radius of others is. Nothing else
             // becomes a polygon by its name alone either.
             bool polygon = graphic.kind == SymbolGraphic::Kind::Polygon && graphic.points.size() >= 3;
@@ -3032,7 +3037,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
     const double step = m_symbolMode ? toMm(kSchematicGrid) : (m_scale > 40 ? 0.5 : 1.0);
     if (step * m_scale >= 8) {
         QColor dots = Appearance::colour(m_symbolMode ? style.pinNumber : style.outline);
-        dots.setAlpha(80);
+        dots.setAlpha(140);
         painter.setPen(QPen(dots, 1.5));
         const Point low = toPart(QPointF(0, height())), high = toPart(QPointF(width(), 0));
         for (double x = std::floor(toMm(low.x) / step) * step; x <= toMm(high.x); x += step) {
@@ -3049,9 +3054,12 @@ void PartCanvas::paintEvent(QPaintEvent*) {
     if (m_symbolMode) {
         // Lines as thick as the schematic draws them, at this zoom; never thinner than a pixel.
         const double outline = std::max(1.0, style.symbolWidth * m_scale);
-        painter.setPen(QPen(Appearance::colour(style.symbol), outline, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        const double pinLine = style.pinWidth > 0 ? std::max(1.0, style.pinWidth * m_scale) : outline;
         for (const SymbolGraphic& graphic : m_symbol.graphics) {
             if (!shown(graphic.unit)) continue;
+            QPen pen(Appearance::colour(graphic.colour.empty() ? style.symbol : graphic.colour), graphic.width > 0 ? std::max(1.0, toMm(graphic.width) * m_scale) : outline,
+                     graphic.stroke == SymbolGraphic::Stroke::Dashed ? Qt::DashLine : graphic.stroke == SymbolGraphic::Stroke::Dotted ? Qt::DotLine : Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
+            painter.setPen(pen);
             const QPointF a = toScreen(graphic.a), b = toScreen(graphic.b);
             painter.setBrush(graphic.filled ? QBrush(Appearance::colour(style.symbol))
                              : graphic.kind == SymbolGraphic::Kind::Rect ? QBrush(Appearance::colour(style.symbolFill)) : QBrush(Qt::NoBrush));
@@ -3104,7 +3112,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             if (pin.hidden) {
                 colour.setAlpha(110);
             }
-            painter.setPen(QPen(colour, selected ? outline + 1.5 : outline, Qt::SolidLine, Qt::FlatCap));
+            painter.setPen(QPen(colour, selected ? pinLine + 1.5 : pinLine, Qt::SolidLine, Qt::FlatCap));
             painter.drawLine(from, to);
             // An unseen pin is a faint line only (its number and name come with it when it is picked): those
             // stacked on a drawn pin (extra grounds, a thermal pad) would write their numbers over its own.

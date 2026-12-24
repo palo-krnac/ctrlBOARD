@@ -4,6 +4,80 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Klávesy ako v KiCade
+- **Predvolené klávesy sú z KiCadu**: F preklopí súčiastku (doteraz B), Home ukáže celú dosku alebo list (doteraz F), Alt+3 prepne 3D (3 funguje ďalej), B v schéme kreslí zbernicu. Počas kreslenia spoja F stále dokončí jeho zvyšok.
+- Pôvodné klávesy vráti Nastavenia → Klávesové skratky → Skratky ako v… → ctrlBOARD do 0.7. Klávesy, ktoré ste si zmenili sami, ostávajú.
+
+### Od schémy po výrobu bez zaseknutia
+Prešli sme celú cestu nového používateľa myšou – schéma, doska, spoje, meď, obrys, diery, knižnica, výrobné súbory – a opravili, čo na nej zlyhalo:
+- **Odpor, kondenzátor, cievka, dióda a LED** z knižnice majú hneď puzdro 0603. Predtým nemali žiadne a po F8 ostala doska prázdna.
+- **Súčiastky bez puzdra** program pred aktualizáciou dosky vymenuje a ponúkne puzdro 0603 alebo pokračovanie bez nich.
+- **Kreslenie myšou** ukazuje tvar aj jeho rozmer počas ťahania – obrys, výrez, čiary a kóty na doske aj kresby v schéme. Predtým bolo vidno až výsledok.
+- **Nálezy kontroly** dosky a schémy sú v jazyku programu; doteraz boli len po anglicky.
+- **Rozliata meď** sa položí na vrstvu, kde jej sieť má plôšky. Ak ostane prázdna, program povie prečo.
+- **Vložiť puzdro** na dosku: hľadanie podľa mena, kategórie, náhľad, voľné označenie a puzdro visí na kurzore.
+- V lište svieti nástroj, s ktorým práve pracujete, nie šípka.
+- Mriežka je lepšie viditeľná a pri každom priblížení rozumne hustá. **Znova** je Ctrl+Y aj Ctrl+Shift+Z.
+- Strom projektu ukáže nové súbory v priečinku hneď po ich zapísaní.
+
+### Schéma: hrúbky čiar a poznámky
+- **Hrúbky čiar** (Schéma → Hrúbky čiar…): vodiče, zbernice, obrysy súčiastok, vývody, značky napájania a bodky spojov, každé zvlášť; tri sady na jeden klik (Tenké, Bežné, Hrubé). Zmena sa ukáže hneď na liste a platí aj pre tlač a PDF.
+- **Jeden vodič inak ako ostatné**: vyberte ho (alebo viac naraz) a stlačte E – hrúbka, farba a druh čiary. MCP: `sch_wire_line`, `sch_wire` s `width`, `colour`, `stroke`.
+- **Čiary súčiastok** majú v editore knižnice vlastnú hrúbku (stĺpec Šírka).
+- Hrúbky, farby a druh čiar prídu aj z KiCadu, hrúbky a farby z Altia a hrúbky z EasyEDA; doteraz sa stratili.
+- Čiary schémy sú na obrazovke ostré: vodorovné a zvislé ležia presne na bodoch a ani pri oddialení nie sú tenšie než jeden bod.
+- **Poznámky na viac riadkov**: doteraz sa všetky riadky písali do jedného. Poznámky a rámiky s textom z KiCadu stoja tam, kde v KiCade.
+- Kresby z KiCadu sú plné čiary, nie čiarkované, ak ich KiCad nemá čiarkované.
+
+### Rýchlosť na veľkých doskách
+- Prvé zobrazenie dosky s kvapkami pri plôškach: 31 s → 2 s (18 000 spojov, 24 plôch medi); každá ďalšia úprava 1,6 s → 0,1 s.
+- Rozliata meď sa počíta na všetkých jadrách procesora naraz (na dvoch jadrách dvakrát rýchlejšie), kontrola pravidiel je dva- až trikrát rýchlejšia. Výsledky sú do bodky rovnaké.
+
+### Opravené
+- **Tlačidlá OK, Zrušiť, Zavrieť** a ponuky textových polí boli v nainštalovanom programe po anglicky; teraz sú v jazyku programu.
+- Tlačidlá už nie sú užšie než ich text (okno Rozliata meď, List a rám, Rozmer a tvar dosky).
+- Panel Vlastnosti ukáže počty celé a nedá sa posúvať do strany; panel Siete ukáže celé čísla a koniec mena siete.
+- Okná Výpočty, Nastavenie dosky, List a rám, Varianty a Cena súčiastok sa zmestia na obrazovku notebooku a neorezávajú stĺpce.
+- Import z EasyEDA Pro: texty v medi; čínske texty písmom, ktoré je v počítači (na doske aj v schéme).
+
+### Kreslenie na doske
+- **Lišta kreslenia** vpravo od dosky: obrys, výrez, čiara, obdĺžnik, kruh, oblúk, mnohouholník, text, kóta, diery na skrutky a hranový konektor. Pri kreslení na vrstvu sa hore vyberá vrstva a hrúbka čiary.
+- **Obrys dosky** sa kreslí myšou ako obdĺžnik, kruh alebo vlastný tvar. Rohy sa dajú ťahať a obdĺžnik pritom ostáva obdĺžnikom (s Shift ide roh sám).
+- **Rozmer** je pri kreslení napísaný pri myši. Číslo z klávesnice otvorí presné zadanie.
+- **Šírka a výška dosky** sú napísané pri jej okrajoch (Zobrazenie → Rozmer dosky pri jej okrajoch).
+- **Rozmer a tvar dosky** (Doska → Obrys dosky, dvojklik na obrys alebo E): šírka, výška, priemer, polomer rohov alebo tabuľka rohov. Rovnako sa upravuje výrez.
+- **Čiary na vrstve Edge.Cuts**, ktoré sa uzavrú, sa stanú obrysom dosky alebo výrezom.
+- **Výrezy** môžu byť obdĺžnikové a kruhové a dajú sa myšou posúvať.
+
+### Diery a konektory na hrane
+- **Diery na skrutky** M1,6 až M10 aj s vlastným priemerom: holé, s medeným krúžkom alebo s prekovmi v ňom, pripojené na sieť. Do rohov dosky naraz alebo jedna myšou.
+- **Hranový konektor PCI Express** x1, x4, x8 a x16: kontakty s názvami signálov, jazýček s kľúčom vložený do obrysu, odkrytá maska a bez rozliatej medi okolo kontaktov. Značka pre schému je v knižnici.
+- **Vlastný hranový konektor**: počet kontaktov, jedna alebo obe strany, rozteč, rozmery kontaktov a jazýčka, kľúč, názvy signálov. Uloží sa medzi vaše súčiastky.
+- **Presunúť k okraju dosky** otočí konektor von a prisadí ho k najbližšiemu okraju.
+- Hranové konektory a diery na skrutky nie sú v kusovníku ani v súboroch na osadenie.
+
+### Prúdy v medi a teplota
+- **Prúdy a teplo** (Doska → Prúdy a teplo): zadáte napájania a odber súčiastok a program vypočíta, koľko napätia sa stratí v spojoch, prekovoch a rozliatej medi, kade tečie najväčší prúd a ako sa doska zohreje.
+- Úbytok napätia, prúdová hustota alebo teplota sa zobrazí ako farebná mapa priamo na doske. Pri myši je hodnota v tom mieste.
+- **Nálezy** hovoria, čo je tenké a aká šírka alebo koľko prekovov by stačilo; kliknutie ukáže miesto na doske.
+- Napájania sa dajú nájsť podľa názvov sietí. Teplo súčiastok vychádza z ich odberu a dá sa prepísať. Počíta sa s teplotou okolia aj s prúdiacim vzduchom.
+- Výsledok sa uloží ako obrázok alebo tabuľka. MCP: `power_rail_set`, `power_rail_list`, `part_heat_set`, `power_analyse`.
+
+### Logo z obrázka
+- **Logo z obrázka** (Doska) položí PNG, JPEG, BMP, GIF alebo SVG na potlač, do nespájkovacej masky alebo na inú vrstvu; na zadnej strane zrkadlene.
+- Upozorní na čiary tenšie, než výrobca vytlačí. MCP: `logo_add`.
+
+### Piny pre firmvér
+- **Piny pre firmvér (board.h)** (Súbor → Export) zapíše zo schémy, ktorý signál je na ktorom pine mikrokontroléra: pre Arduino, ESP-IDF, STM32 HAL, Pico SDK, AVR alebo ako JSON. MCP: `export_pins`.
+
+### Import z EasyEDA
+- **EasyEDA Standard**: schéma a doska z JSON súborov (`SCH_x.json` a `PCB_x.json` vedľa seba patria k sebe) alebo zo zálohy v ZIP.
+- **EasyEDA Pro**: projekty `.epro`, `.zip` aj novšie `.epro2`. Pri viacerých doskách v projekte sa program spýta, ktorú chcete.
+- Prídu všetky listy schémy, súčiastky s jednotkami, puzdrami a číslami LCSC, siete, obrys s výrezmi, vrstvy a ich skladba, spoje s oblúkmi, prekovy, rozliata meď, pravidlá aj pre jednotlivé siete a oblasti, skupiny rovnakej dĺžky, texty a obrázky na potlači.
+- Súbor sa dá aj pretiahnuť do okna alebo otvoriť zo stromu projektu. MCP: `easyeda_project_import`, príkaz `ctrlboard-cli import-project`.
+
+## 0.7.0 – 2026-12-23
+
 ### Schéma a doska (docs/AUDIT-2026-12-23-C.md)
 - **Aktualizovať zo schémy (F8)** vymení puzdro súčiastky, ktorej sa v schéme zmenilo; miesto, otočenie a strana ostanú.
 - **Spoje, prekovy a rozliata meď** idú s plôškami, keď sa sieť v schéme premenuje alebo prečísluje. Predtým ostali na starej sieti ako skraty.

@@ -1,5 +1,9 @@
 #pragma once
 
+#include <memory>
+#include <QImage>
+#include "ctrlboard/io/PowerMap.h"
+
 #include <array>
 #include <map>
 #include <set>
@@ -114,8 +118,38 @@ public:
         m_drawLayer = layer;
         m_drawBack = back;
         m_drawWidth = width;
+        m_drawTarget = DrawTarget::Layer;
         m_drawPoints.clear();
     }
+    // Where a frame, a circle or a polygon goes: on the drawing layer, or it becomes the outline of the board or an
+    // opening cut out of it.
+    enum class DrawTarget { Layer, Outline, Cutout };
+    void setDrawTarget(DrawTarget target) { m_drawTarget = target; }
+    DrawTarget drawTarget() const { return m_drawTarget; }
+    DrawKind drawKind() const { return m_drawKind; }
+    ctrlboard::core::DrawLayer drawingLayer() const { return m_drawLayer; }
+    bool drawingBack() const { return m_drawBack; }
+    ctrlboard::core::Coord drawingWidth() const { return m_drawWidth; }
+    // The layer and the line width of what is drawn from now on, also in the middle of it.
+    void setDrawingLayer(ctrlboard::core::DrawLayer layer, bool back) { m_drawLayer = layer, m_drawBack = back; }
+    void setDrawingWidth(ctrlboard::core::Coord width) { m_drawWidth = width; }
+    const std::vector<ctrlboard::core::Point>& drawnPoints() const { return m_drawPoints; }
+    // The next point of what is drawn, at an exact place.
+    void drawTo(ctrlboard::core::Point point) { drawClick(point); }
+    // The size of what is being drawn, as it is written beside the mouse: "50 × 30 mm", "⌀ 20 mm". Empty: nothing drawn.
+    QString drawMeasure() const;
+    // Where the next point would go now, with the mouse where it is.
+    ctrlboard::core::Point drawingTo() const { return drawPoint(m_cursor, false); }
+    // The width and the height of the board, written along its edges.
+    // The currents or the heat of the board in colours, laid over it with their scale; null takes them off.
+    void setPowerMap(std::shared_ptr<const ctrlboard::io::PowerMap> map);
+    const ctrlboard::io::PowerMap* powerMap() const { return m_powerMap.get(); }
+    // What the map says under a place, "12.4 mV"; empty where it says nothing.
+    QString powerText(ctrlboard::core::Point place) const;
+    bool showBoardSize() const { return m_showBoardSize; }
+    void setShowBoardSize(bool on) { m_showBoardSize = on, update(); }
+    // The corners of the selected area or outline that can be dragged; none when it has too many (a circle).
+    bool hasCorners() { return selectedCorners() != nullptr; }
     // Closes the polygon being drawn, when it has three corners at least.
     void drawFinish();
     // What the corners clicked with the Keepout tool become: a keepout area, a hole cut out of the
@@ -125,7 +159,7 @@ public:
     AreaKind areaKind() const { return m_areaKind; }
 
     struct Selection {
-        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout, Drawing, Cutout, RuleArea, Zone };
+        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout, Drawing, Cutout, RuleArea, Zone, Outline };
         Kind kind = Kind::None;
         int index = -1;
     };
@@ -215,6 +249,8 @@ public:
     bool finishDrawing();
 
     Selection selection() const { return m_selection; }
+    // The connections still missing: worked out once for each state of the copper, for the drawing and for the list of nets.
+    const std::vector<ctrlboard::core::Airwire>& airwires() const;
     void select(Selection selection);
     // All the footprints selected: the one of selection() and those added with Shift or with a frame.
     std::vector<int> selectedFootprints() const { return m_group; }
@@ -279,8 +315,11 @@ signals:
     void itemActivated();
     // A copper pour was just drawn with the mouse (its index): its window is to open.
     void pourDrawn(int index);
+    // A digit was typed while something is drawn: its exact size is to be asked for, starting with that digit.
+    void exactSizeWanted(const QString& typed);
 
 protected:
+    bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
@@ -665,6 +704,16 @@ private:
     ctrlboard::core::Coord m_drawWidth = 150'000;
     std::vector<ctrlboard::core::Point> m_drawPoints;  // the points clicked so far with the Draw tool
     void drawClick(ctrlboard::core::Point point);
+    DrawTarget m_drawTarget = DrawTarget::Layer;
+    bool m_showBoardSize = true;
+    std::shared_ptr<const ctrlboard::io::PowerMap> m_powerMap;
+    std::vector<QImage> m_powerImages;   // of its grids
+    void paintPowerMap(QPainter& painter);
+    void paintPowerScale(QPainter& painter);
+    void shapeDrawn(const std::vector<ctrlboard::core::Point>& ring);   // with a target that is no layer
+    void dragCornerTo(ctrlboard::core::Point point, bool alone);
+    void paintBoardSize(QPainter& painter);
+    std::vector<ctrlboard::core::Point> m_dragRing;   // the cutout being dragged, as it was
     AreaKind m_areaKind = AreaKind::Keepout;
     bool m_routing = false;
     // What the board was before each piece of the track being drawn: Backspace (or Ctrl+Z) takes one back.

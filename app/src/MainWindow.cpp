@@ -1,5 +1,6 @@
 #include "Folders.h"
 #include "MainWindow.h"
+#include "Findings.h"
 
 #include "BomCost.h"
 #include <QScrollBar>
@@ -13,11 +14,17 @@
 #include <QProgressBar>
 #include <QStandardItemModel>
 #include <QToolButton>
+#include <QFrame>
 #include <QGridLayout>
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
+#include "PowerWindow.h"
+#include "LineWidths.h"
+#include "LogoDialog.h"
+#include "PinDialog.h"
 #include "TransistorLoss.h"
 #include "ctrlboard/io/EagleImport.h"
+#include "ctrlboard/io/EasyEdaImport.h"
 #include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/route/PairRoute.h"
 #include "ctrlboard/route/Fanout.h"
@@ -116,6 +123,7 @@
 #include "FrameEditor.h"
 #include "PartPreview.h"
 #include "Properties.h"
+#include "Shapes.h"
 #include "SettingsDialog.h"
 #include "LibraryEditor.h"
 #include "Icons.h"
@@ -218,6 +226,13 @@ MainWindow::MainWindow() {
     m_boardBar->setObjectName(QStringLiteral("boardTools"));
     boardRow->addWidget(m_boardBar);
     boardRow->addWidget(m_view, 1);
+    // Down its right side what is drawn and cut: the outline, cutouts, lines and shapes, holes, the edge.
+    m_drawBar = new QToolBar(m_boardPage);
+    m_drawBar->setOrientation(Qt::Vertical);
+    m_drawBar->setIconSize(QSize(22, 22));
+    m_drawBar->setMovable(false);
+    m_drawBar->setObjectName(QStringLiteral("drawTools"));
+    boardRow->addWidget(m_drawBar);
     m_tabs->addTab(m_boardPage, tr("Board"));
     // The schematic has its tools down its left side, as schematic editors do.
     m_schematicPage = new QWidget(this);
@@ -324,16 +339,22 @@ MainWindow::MainWindow() {
     });
     connect(m_view, &BoardView::dimensionActivated, this, &MainWindow::editDimension);
     connect(m_view, &BoardView::itemActivated, this, &MainWindow::editProperties);
+    connect(m_view, &BoardView::exactSizeWanted, this, [this](const QString& typed) {
+        shapes::askSize(this, *m_view, typed);
+        m_view->setFocus();
+    });
+    connect(m_view, &BoardView::toolChanged, this, [this] { showDrawStrip(); });
     connect(m_view, &BoardView::pourDrawn, this, [this](int index) { properties::editZone(this, m_session, index, true); });
     const auto showTool = [this] {
         if (onSchematic()) {
             const SchematicView::Tool tool = m_schematic->tool();
-            (tool == SchematicView::Tool::Wire ? m_routeTool : SchematicView::isLabelTool(tool) ? m_labelTool : m_selectTool)->setChecked(true);
+            lightTool(tool == SchematicView::Tool::Wire ? m_routeTool : SchematicView::isLabelTool(tool) ? m_labelTool
+                      : tool == SchematicView::Tool::Select ? m_selectTool : nullptr);
             for (const auto& [which, action] : m_schematicTools) {
                 action->setChecked(which == static_cast<int>(tool));
             }
         } else {
-            (m_view->tool() == BoardView::Tool::Route ? m_routeTool : m_selectTool)->setChecked(true);
+            markBoardTool();
         }
         m_labelTool->setEnabled(onSchematic());
         m_routeTool->setEnabled(onSchematic() || !m_view->is3d());
@@ -345,6 +366,9 @@ MainWindow::MainWindow() {
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] { showPageItems(); });
     // Another window of the program is worked in: the tools and the properties are those of its page.
     connect(qApp, &QGuiApplication::focusWindowChanged, this, [this, showTool] {
+        // Files that came to the folder of the project, or went, while something else was in front: a window of the
+        // program that wrote them, or another program.
+        if (!m_path.isEmpty() && m_gitRoot.isEmpty() && QFileInfo(QFileInfo(m_path).absolutePath()).lastModified() != m_folderStamp) refreshSheets();
         showPageItems();
         showTool();
         refreshProperties();
@@ -414,6 +438,13 @@ MainWindow::~MainWindow() {
     // The copy for recovery goes with the window (see Recovery).
 }
 
+// F finishes the track being drawn, as in KiCad and Allegro, whichever command has that key otherwise.
+bool MainWindow::finishesOnF(const char* name) {
+    if (onSchematic() || onLibrary()) return false;
+    const QAction* action = findChild<QAction*>(QStringLiteral("cmd:") + QString::fromLatin1(name));
+    return action && action->shortcuts().contains(QKeySequence(Qt::Key_F)) && activeView()->completeRoute();
+}
+
 void MainWindow::applySettings() {
     const Settings settings = Settings::load();
     if (settings.autosaveMinutes > 0) {
@@ -470,10 +501,26 @@ void MainWindow::editSettings(int chapter) {
     }
 }
 
+void MainWindow::editLineWidths() {
+    Settings settings = Settings::load();
+    LineWidthsDialog dialog(Appearance::style(), io::drawingStyle(settings.drawingColours.toStdString()), this);
+    const auto look = [&](const QString& changes) {
+        Appearance::apply(settings.drawingColours, settings.drawingFont, changes);
+        m_schematic->refresh();
+    };
+    connect(&dialog, &LineWidthsDialog::changed, this, look);
+    if (dialog.exec() == QDialog::Accepted) {
+        settings.drawingChanges = dialog.changes();
+        settings.save();
+    }
+    look(settings.drawingChanges);
+}
+
 void MainWindow::setUnits(const QString& units) {
     m_units = units == QLatin1String("mil") || units == QLatin1String("in") ? units : QStringLiteral("mm");
     QSettings().setValue(QStringLiteral("units"), m_units);
     LengthBox::setUnits(m_units);
+    m_view->update();   // the size of the board is written on it
     if (m_library) m_library->unitsChanged();  // its tables show lengths in the chosen units
     if (auto* menu = findChild<QMenu*>(QStringLiteral("unitsMenu"))) {
         for (QAction* action : menu->actions()) action->setChecked(action->data().toString() == m_units);
@@ -515,7 +562,8 @@ void MainWindow::readLibraries() {
     for (const QString& folder : folders) {
         if (QDir(folder).exists()) {
             found.push_back(folder.toStdString());
-        } else if (folder != QStringLiteral("none")) {
+        } else if (folder != QStringLiteral("none") && folder != QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath()) {
+            // (The user's own folder is made with the first part kept in it: a new user has none, and that is in order.)
             missing << QDir::toNativeSeparators(folder);
         }
     }
@@ -793,6 +841,16 @@ void MainWindow::buildActions() {
             importKicadProject(path);   // the file's ending says whose project it is
         }
     });
+    QMenu* fromEasyEda = import->addMenu(QStringLiteral("EasyEDA"));
+    add(fromEasyEda, nullptr, "import", QT_TR_NOOP("Import EasyEDA Project..."), {}, [this] {
+        if (!confirmDiscard()) {
+            return;
+        }
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import EasyEDA Project"), startFolder(), tr("EasyEDA projects, schematics and boards (*.epro *.epro2 *.json *.zip)"));
+        if (!path.isEmpty()) {
+            importKicadProject(path);
+        }
+    });
     QMenu* fromAltium = import->addMenu(QStringLiteral("Altium Designer"));
     add(fromAltium, nullptr, "import", QT_TR_NOOP("Import Altium Project..."), {}, [this] {
         if (!confirmDiscard()) {
@@ -1031,6 +1089,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Import Outline from DXF"), QString::fromUtf8(error.what()));
         }
     });
+    add(exportMenu, nullptr, "sch-part", QT_TR_NOOP("Pins for the Firmware (board.h)..."), {}, [this] { showPinHeader(this, m_session.board); });
     add(exportMenu, nullptr, "export", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), startFolder() + QLatin1Char('/') + suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
@@ -1090,6 +1149,15 @@ void MainWindow::buildActions() {
             m_session.notify();
         }
     });
+    // Both keys people are used to, on every system: Ctrl+Y as well as Ctrl+Shift+Z.
+    {
+        QList<QKeySequence> keys = {QKeySequence(QKeySequence::Redo)};
+        for (const QKeySequence& key : {QKeySequence(Qt::CTRL | Qt::Key_Y), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z)}) {
+            if (!keys.contains(key)) keys << key;
+        }
+        m_redo->setShortcuts(keys);
+        m_redo->setProperty("defaultShortcuts", QVariant::fromValue(keys));
+    }
     edit->addSeparator();
     // The same keys work on the board and in the schematic.
     add(edit, nullptr, "search", QT_TR_NOOP("Find..."), QKeySequence::Find, [this] {
@@ -1103,8 +1171,9 @@ void MainWindow::buildActions() {
             onSchematic() ? m_schematic->rotateSelected() : activeView()->rotateSelected();
         }
     });
-    add(edit, nullptr, "flip-vertical", QT_TR_NOOP("Flip / Mirror"), QKeySequence(Qt::Key_B), [this] {
+    add(edit, nullptr, "flip-vertical", QT_TR_NOOP("Flip / Mirror"), QKeySequence(Qt::Key_F), [this] {
         if (!onLibrary()) {
+            if (finishesOnF("Flip / Mirror")) return;
             if (!onSchematic() && activeView()->changeBundleSpacing(1)) return;
             onSchematic() ? m_schematic->mirrorSelected() : activeView()->flipSelected();
         }
@@ -1181,7 +1250,7 @@ void MainWindow::buildActions() {
              {QT_TR_NOOP("Footprints"), BoardView::Selection::Kind::Footprint}, {QT_TR_NOOP("Tracks"), BoardView::Selection::Kind::Track},
              {QT_TR_NOOP("Vias"), BoardView::Selection::Kind::Via}, {QT_TR_NOOP("Drawings and Texts"), BoardView::Selection::Kind::Drawing},
              {QT_TR_NOOP("Keepout Areas"), BoardView::Selection::Kind::Keepout}, {QT_TR_NOOP("Rule Areas"), BoardView::Selection::Kind::RuleArea},
-             {QT_TR_NOOP("Cutouts"), BoardView::Selection::Kind::Cutout}, {QT_TR_NOOP("Copper Pours"), BoardView::Selection::Kind::Zone}}) {
+             {QT_TR_NOOP("Cutouts"), BoardView::Selection::Kind::Cutout}, {QT_TR_NOOP("Outline of the Board"), BoardView::Selection::Kind::Outline}, {QT_TR_NOOP("Copper Pours"), BoardView::Selection::Kind::Zone}}) {
         QAction* toggle = filter->addAction(tr(name));
         toggle->setObjectName(QStringLiteral("filter:") + QLatin1String(name));
         toggle->setCheckable(true);
@@ -1794,12 +1863,64 @@ void MainWindow::buildActions() {
         m_view->setTool(BoardView::Tool::Keepout);
         m_view->setFocus();
     });
-    add(board, nullptr, "brd-cutout", QT_TR_NOOP("Draw a Cutout in the Board"), {}, [this] {
+    // Drawing with the mouse: the outline of the board, openings in it, lines and shapes on a layer.
+    using Kind = BoardView::DrawKind;
+    using Target = BoardView::DrawTarget;
+    {
+        QMenu* shape = board->addMenu(Icons::get(QStringLiteral("brd-outline")), tr("Board Outline"));
+        shape->setObjectName(QStringLiteral("outlineMenu"));
+        add(shape, nullptr, "sch-rect", QT_TR_NOOP("Rectangular Outline"), {}, [this] { startDrawing(Kind::Rect, Target::Outline); });
+        add(shape, nullptr, "sch-circle", QT_TR_NOOP("Round Outline"), {}, [this] { startDrawing(Kind::Circle, Target::Outline); });
+        add(shape, nullptr, "sch-polygon", QT_TR_NOOP("Outline of an Own Shape"), {}, [this] { startDrawing(Kind::Polygon, Target::Outline); });
+        shape->addSeparator();
+        add(shape, nullptr, "brd-outline", QT_TR_NOOP("Size and Shape of the Board..."), {}, [this] { editOutline(-1); });
+        QMenu* cut = board->addMenu(Icons::get(QStringLiteral("brd-cutout")), tr("Cutout in the Board"));
+        cut->setObjectName(QStringLiteral("cutoutMenu"));
+        add(cut, nullptr, "sch-rect", QT_TR_NOOP("Rectangular Cutout"), {}, [this] { startDrawing(Kind::Rect, Target::Cutout); });
+        add(cut, nullptr, "sch-circle", QT_TR_NOOP("Round Cutout"), {}, [this] { startDrawing(Kind::Circle, Target::Cutout); });
+        add(cut, nullptr, "sch-polygon", QT_TR_NOOP("Cutout of an Own Shape"), {}, [this] { startDrawing(Kind::Polygon, Target::Cutout); });
+        QMenu* draw = board->addMenu(Icons::get(QStringLiteral("sch-line")), tr("Draw"));
+        draw->setObjectName(QStringLiteral("drawMenu"));
+        add(draw, nullptr, "sch-line", QT_TR_NOOP("Draw a Line"), {}, [this] { startDrawing(Kind::Line, Target::Layer); });
+        add(draw, nullptr, "sch-rect", QT_TR_NOOP("Draw a Rectangle"), {}, [this] { startDrawing(Kind::Rect, Target::Layer); });
+        add(draw, nullptr, "sch-circle", QT_TR_NOOP("Draw a Circle"), {}, [this] { startDrawing(Kind::Circle, Target::Layer); });
+        add(draw, nullptr, "sch-arc", QT_TR_NOOP("Draw an Arc"), {}, [this] { startDrawing(Kind::Arc, Target::Layer); });
+        add(draw, nullptr, "sch-polygon", QT_TR_NOOP("Draw a Polygon"), {}, [this] { startDrawing(Kind::Polygon, Target::Layer); });
+        add(draw, nullptr, "ruler-measure", QT_TR_NOOP("Draw a Dimension"), {}, [this] { startDrawing(Kind::Dimension, Target::Layer); });
+    }
+    add(board, nullptr, "sch-image", QT_TR_NOOP("Logo from a Picture..."), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
-        m_view->setAreaKind(BoardView::AreaKind::Cutout);
-        m_view->setTool(BoardView::Tool::Keepout);
+        LogoDialog dialog(m_session, this);
+        if (dialog.exec() != QDialog::Accepted) return;
+        m_view->setTool(BoardView::Tool::Select);
+        m_view->select({BoardView::Selection::Kind::Drawing, dialog.placed()});
         m_view->setFocus();
+        statusBar()->showMessage(tr("The logo is on the board, one group: drag it where it belongs."), 10000);
+    });
+    add(board, nullptr, "brd-hole", QT_TR_NOOP("Screw Holes..."), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        std::vector<int> atMouse;
+        if (shapes::addScrewHoles(this, m_session, atMouse) && !atMouse.empty()) m_view->pickUpAtCursor(atMouse);
+        m_view->setFocus();
+    });
+    add(board, nullptr, "brd-edge", QT_TR_NOOP("Edge Connector (PCI Express)..."), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        const QString reference = shapes::addEdgeConnector(this, m_session);
+        if (reference.isEmpty()) return;
+        m_view->select({BoardView::Selection::Kind::Footprint, m_session.board.findFootprint(reference.toStdString())});
+        m_view->fit();
+        statusBar()->showMessage(tr("%1 is on the edge of the board, its tab is part of the outline.").arg(reference), 10000);
+    });
+    add(board, nullptr, "brd-to-edge", QT_TR_NOOP("Move to the Board Edge..."), {}, [this] {
+        const std::vector<int> parts = m_view->selection().kind == BoardView::Selection::Kind::Footprint ? m_view->selectedFootprints() : std::vector<int>{};
+        if (parts.empty()) {
+            statusBar()->showMessage(tr("Select a connector first, then move it to the edge."), 8000);
+            return;
+        }
+        if (shapes::moveToEdge(this, m_session, parts) == 0) statusBar()->showMessage(tr("Nothing moved: the part is locked or the board has no outline."), 8000);
     });
     add(board, nullptr, "brd-pour", QT_TR_NOOP("Draw a Copper Pour"), {}, [this] {
         showPage(m_boardPage);
@@ -2026,6 +2147,15 @@ void MainWindow::buildActions() {
         statusBar()->showMessage(message, 15000);
     });
     add(board, nullptr, "versions", QT_TR_NOOP("Assembly Variants..."), {}, [this] { editVariants(); });
+    add(board, nullptr, "brd-power", QT_TR_NOOP("Currents and Heat..."), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        auto* window = findChild<PowerWindow*>(QStringLiteral("powerWindow"));
+        if (!window) window = new PowerWindow(m_session, *m_view, this);
+        window->boardChanged();
+        window->show();
+        window->raise();
+    });
     add(board, nullptr, "calculator", QT_TR_NOOP("Calculators..."), {}, [this] {
         if (auto* open = findChild<QDialog*>(QStringLiteral("calculators"))) {
             open->raise();
@@ -2195,8 +2325,18 @@ void MainWindow::buildActions() {
         vias();
         tabs->addTab(viaPage, tr("Via"));
         // The losses of a transistor in a half bridge, from the datasheet values of a part of the schematic.
-        tabs->addTab(transistorLossPage(m_session.board.schematic, dialog), tr("Transistor Losses"));
-        tabs->addTab(inverterLossPage(m_session.board.schematic, dialog), tr("Inverter Losses (IGBT, IPM)"));
+        // These two are long: they scroll, so that the window fits the screen of a laptop.
+        const auto scrolled = [tabs](QWidget* page) {
+            auto* scroll = new QScrollArea(tabs);
+            scroll->setWidget(page);
+            scroll->setWidgetResizable(true);
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setMinimumWidth(page->minimumSizeHint().width() + 24);
+            return scroll;
+        };
+        tabs->addTab(scrolled(transistorLossPage(m_session.board.schematic, dialog)), tr("Transistor Losses"));
+        tabs->addTab(scrolled(inverterLossPage(m_session.board.schematic, dialog)), tr("Inverter Losses (IGBT, IPM)"));
+        dialog->resize(760, 620);
         dialog->show();
     });
     add(board, nullptr, "", QT_TR_NOOP("Placement Rotations..."), {}, [this] {
@@ -2398,13 +2538,13 @@ void MainWindow::buildActions() {
     bar->addSeparator();
 
     QMenu* view = menuBar()->addMenu(tr("View"));
-    add(view, bar, "view-fit", QT_TR_NOOP("Fit"), QKeySequence(Qt::Key_F), [this] {
+    add(view, bar, "view-fit", QT_TR_NOOP("Fit"), QKeySequence(Qt::Key_Home), [this] {
         if (onLibrary()) {
             m_library->fit();
         } else if (onSchematic()) {
             m_schematic->fit();
         } else {
-            if (activeView()->completeRoute()) return;   // while drawing: the rest of the track, as in KiCad and Allegro
+            if (finishesOnF("Fit")) return;
             activeView()->fit();
         }
     });
@@ -2418,15 +2558,27 @@ void MainWindow::buildActions() {
         flip->setCheckable(true);
     }
     // One button turns the board into a solid thing and back.
-    m_view3d = add(view, bar, "cube", QT_TR_NOOP("3D"), QKeySequence(Qt::Key_3), [this] {
+    m_view3d = add(view, bar, "cube", QT_TR_NOOP("3D"), QKeySequence(Qt::ALT | Qt::Key_3), [this] {
         showPage(m_boardPage);
         m_view->set3d(m_view3d->isChecked());
     });
+    // As in KiCad, and 3 alone beside 2 for the way back.
+    m_view3d->setShortcuts({QKeySequence(Qt::ALT | Qt::Key_3), QKeySequence(Qt::Key_3)});
+    m_view3d->setProperty("defaultShortcuts", QVariant::fromValue(m_view3d->shortcuts()));
     m_view3d->setCheckable(true);
     add(view, nullptr, "view-2d", QT_TR_NOOP("2D"), QKeySequence(Qt::Key_2), [this] {
         showPage(m_boardPage);
         m_view->set3d(false);
     });
+    {
+        QAction* sizes = add(view, nullptr, "ruler-measure", QT_TR_NOOP("Size of the Board at Its Edges"), {}, [this](bool on) {
+            QSettings().setValue(QStringLiteral("board/showSize"), on);
+            m_view->setShowBoardSize(on);
+        });
+        sizes->setCheckable(true);
+        sizes->setChecked(QSettings().value(QStringLiteral("board/showSize"), true).toBool());
+        m_view->setShowBoardSize(sizes->isChecked());
+    }
     // The unit of the lengths shown at the cursor.
     {
         m_units = QSettings().value(QStringLiteral("units"), QStringLiteral("mm")).toString();
@@ -2621,6 +2773,7 @@ void MainWindow::buildActions() {
     for (const char* name : {"Update from Schematic", "Update the Schematic from the Board"}) schematicMenu->addAction(command(name));
     schematicMenu->addSeparator();
     add(schematicMenu, nullptr, "sch-frame", QT_TR_NOOP("Sheet and Frame..."), {}, [this] { editSheet(); });
+    add(schematicMenu, nullptr, "", QT_TR_NOOP("Line Widths..."), {}, [this] { editLineWidths(); });
     for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Number Parts...", "Bus Aliases..."}) schematicMenu->addAction(command(name));
     // As KiCad's Align Items to Grid: what came in off the grid (from another program) gets onto it.
     add(schematicMenu, nullptr, "", QT_TR_NOOP("Align Items to Grid"), {}, [this] {
@@ -2702,6 +2855,7 @@ void MainWindow::buildActions() {
     only(command("Grid Origin Here"), B);
     only(command("Grid Origin Back to the Corner"), B);
     only(command("Sheet and Frame..."), S);
+    only(command("Line Widths..."), S);
     only(command("Simulate..."), S);
     only(command("SPICE Model from the Library..."), S);
     // File: what is made for the maker of the board, or from the schematic.
@@ -2711,6 +2865,7 @@ void MainWindow::buildActions() {
     }
     only(command("Export PDF..."), both);
     only(command("Export SPICE Netlist..."), S);
+    only(command("Pins for the Firmware (board.h)..."), both);
     only(command("Print the Schematic..."), S);
     only(exportMenu->menuAction(), both);
     only(fromRouter->menuAction(), B);
@@ -2729,7 +2884,7 @@ void MainWindow::buildActions() {
     only(command("Route Around Obstacles"), B);
     only(command("Push Other Tracks Aside"), B);
     // View: the 3D picture is of the board.
-    for (const char* name : {"3D", "2D", "3D in Its Own Window", "Flip Board View"}) only(command(name), B);
+    for (const char* name : {"3D", "2D", "3D in Its Own Window", "Flip Board View", "Size of the Board at Its Edges"}) only(command(name), B);
     for (const char* name : {"Cut", "Copy", "Paste", "Duplicate"}) only(command(name), both);
 
     applySettings();
@@ -2748,7 +2903,155 @@ void MainWindow::buildActions() {
     };
     put({tr("Select"), tr("Track / Wire"), tr("Tune Length with the Mouse"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Draw Keepout Area"), tr("Add Teardrops"), tr("Dimension")});
     put({tr("Properties..."), tr("Rotate"), tr("Flip / Mirror"), tr("Lock / Unlock"), tr("Create Array..."), tr("Delete")});
-    put({tr("Update from Schematic"), tr("Autoroute"), tr("Check Rules"), tr("Board Setup..."), tr("3D")});
+    put({tr("Update from Schematic"), tr("Autoroute"), tr("Check Rules"), tr("Currents and Heat..."), tr("Board Setup..."), tr("3D")});
+
+    // Down the right side: drawing. A button with several shapes opens its menu.
+    const auto choices = [this](const char* menu, const char* icon, const QString& name) {
+        auto* button = new QToolButton(m_drawBar);
+        button->setObjectName(QString::fromLatin1(menu) + QStringLiteral("Button"));
+        button->setIcon(Icons::get(QString::fromLatin1(icon)));
+        button->setToolTip(name);
+        button->setMenu(findChild<QMenu*>(QString::fromLatin1(menu)));
+        button->setPopupMode(QToolButton::InstantPopup);
+        m_drawBar->addWidget(button);
+    };
+    choices("outlineMenu", "brd-outline", tr("Board Outline"));
+    choices("cutoutMenu", "brd-cutout", tr("Cutout in the Board"));
+    m_drawBar->addSeparator();
+    for (const char* name : {"Draw a Line", "Draw a Rectangle", "Draw a Circle", "Draw an Arc", "Draw a Polygon", "Add Text or Drawing...", "Logo from a Picture...", "Draw a Dimension"}) m_drawBar->addAction(command(name));
+    m_drawBar->addSeparator();
+    for (const char* name : {"Screw Holes...", "Edge Connector (PCI Express)...", "Move to the Board Edge..."}) m_drawBar->addAction(command(name));
+}
+
+// Which of the three - select, track or wire, name - is lit; null: none of them, another tool is at work.
+void MainWindow::lightTool(QAction* action) {
+    if (action) {
+        action->setChecked(true);
+    } else if (QActionGroup* group = m_selectTool->actionGroup()) {
+        group->setExclusionPolicy(QActionGroup::ExclusionPolicy::None);
+        for (QAction* one : group->actions()) one->setChecked(false);
+        group->setExclusionPolicy(QActionGroup::ExclusionPolicy::Exclusive);
+    }
+}
+
+// The button of the tool that is worked with is lit, and only that one: also while something is drawn, measured or tuned.
+void MainWindow::markBoardTool() {
+    using Tool = BoardView::Tool;
+    using Kind = BoardView::DrawKind;
+    const Tool tool = m_view->tool();
+    const char* name = nullptr;
+    QString menuButton;
+    if (tool == Tool::Dimension) name = "Dimension";
+    else if (tool == Tool::Tune) name = "Tune Length with the Mouse";
+    else if (tool == Tool::Keepout) {
+        if (m_view->areaKind() == BoardView::AreaKind::Keepout) name = "Draw Keepout Area";
+        else if (m_view->areaKind() == BoardView::AreaKind::Pour) name = "Add Copper Pour...";
+    } else if (tool == Tool::Draw) {
+        if (m_view->drawTarget() == BoardView::DrawTarget::Outline) menuButton = QStringLiteral("outlineMenuButton");
+        else if (m_view->drawTarget() == BoardView::DrawTarget::Cutout) menuButton = QStringLiteral("cutoutMenuButton");
+        else name = m_view->drawKind() == Kind::Line ? "Draw a Line" : m_view->drawKind() == Kind::Rect ? "Draw a Rectangle"
+                  : m_view->drawKind() == Kind::Circle ? "Draw a Circle" : m_view->drawKind() == Kind::Arc ? "Draw an Arc"
+                  : m_view->drawKind() == Kind::Polygon ? "Draw a Polygon" : "Draw a Dimension";
+    }
+    QAction* action = tool == Tool::Select ? m_selectTool : tool == Tool::Route || tool == Tool::Pair || tool == Tool::Bundle ? m_routeTool : nullptr;
+    lightTool(action);
+    QAction* lit = name ? findChild<QAction*>(QStringLiteral("cmd:") + QString::fromLatin1(name)) : nullptr;
+    for (QToolBar* bar : findChildren<QToolBar*>()) {
+        for (QToolButton* button : bar->findChildren<QToolButton*>()) {
+            const bool on = (lit && button->defaultAction() == lit) || (!menuButton.isEmpty() && button->objectName() == menuButton);
+            if (button->property("atWork").toBool() == on) continue;
+            button->setProperty("atWork", on);
+            button->style()->unpolish(button);
+            button->style()->polish(button);
+            button->update();
+        }
+    }
+}
+
+// What is drawn next with the mouse: a line, a frame, a circle... on a layer, as the outline of the board or as an
+// opening in it.
+void MainWindow::startDrawing(BoardView::DrawKind kind, BoardView::DrawTarget target) {
+    showPage(m_boardPage);
+    if (m_view->is3d()) m_view->set3d(false);
+    m_view->setTool(BoardView::Tool::Select);
+    core::DrawLayer layer = core::DrawLayer::Silkscreen;
+    bool back = false;
+    const QSettings settings;
+    core::parseDrawLayer(settings.value(QStringLiteral("board/drawLayer"), QStringLiteral("F.SilkS")).toString().toStdString(), layer, back);
+    m_view->setDrawing(kind, layer, back, fromMm(settings.value(QStringLiteral("board/drawWidth"), 0.15).toDouble()));
+    m_view->setDrawTarget(target);
+    m_view->setTool(BoardView::Tool::Draw);
+    m_view->setFocus();
+}
+
+// While something is drawn on a layer: which layer and how wide a line, in a strip at the top of the board.
+void MainWindow::showDrawStrip() {
+    const bool on = m_view->tool() == BoardView::Tool::Draw && m_view->drawTarget() == BoardView::DrawTarget::Layer;
+    if (!on) {
+        if (m_drawStrip) m_drawStrip->hide();
+        return;
+    }
+    if (!m_drawStrip) {
+        m_drawStrip = new QFrame(m_view);
+        m_drawStrip->setObjectName(QStringLiteral("drawStrip"));
+        m_drawStrip->setFrameShape(QFrame::StyledPanel);
+        m_drawStrip->setAutoFillBackground(true);
+        m_drawStrip->setCursor(Qt::ArrowCursor);
+        auto* row = new QHBoxLayout(m_drawStrip);
+        row->setContentsMargins(8, 4, 8, 4);
+        auto* layer = new QComboBox(m_drawStrip);
+        layer->setObjectName(QStringLiteral("drawLayer"));
+        layer->setFocusPolicy(Qt::ClickFocus);
+        for (const BoardView::DrawRow& one : BoardView::drawRows()) {
+            QPixmap patch(12, 12);
+            patch.fill(BoardView::drawRowColour(one));
+            layer->addItem(QIcon(patch), BoardView::drawRowName(one));
+        }
+        auto* wide = lengthBox(0.15, 0.01, 20);
+        wide->setParent(m_drawStrip);
+        wide->setObjectName(QStringLiteral("drawWidth"));
+        wide->setFocusPolicy(Qt::ClickFocus);
+        row->addWidget(new QLabel(tr("Layer"), m_drawStrip));
+        row->addWidget(layer);
+        row->addWidget(new QLabel(tr("Line width"), m_drawStrip));
+        row->addWidget(wide);
+        connect(layer, &QComboBox::activated, this, [this](int index) {
+            const BoardView::DrawRow& one = BoardView::drawRows()[static_cast<std::size_t>(index)];
+            m_view->setDrawingLayer(one.layer, one.back);
+            m_view->setDrawRowVisible(index, true);   // what is drawn is to be seen
+            QSettings().setValue(QStringLiteral("board/drawLayer"), BoardView::drawRowName(one));
+            m_view->setFocus();
+        });
+        connect(wide, &QDoubleSpinBox::valueChanged, this, [this](double value) {
+            m_view->setDrawingWidth(fromMm(value));
+            QSettings().setValue(QStringLiteral("board/drawWidth"), value);
+        });
+        connect(wide, &QDoubleSpinBox::editingFinished, m_view, [this] { m_view->setFocus(); });
+        m_drawStrip->move(8, 8);
+    }
+    auto* layer = m_drawStrip->findChild<QComboBox*>(QStringLiteral("drawLayer"));
+    for (std::size_t i = 0; i < BoardView::drawRows().size(); ++i) {
+        const BoardView::DrawRow& one = BoardView::drawRows()[i];
+        if (one.layer == m_view->drawingLayer() && one.back == m_view->drawingBack()) {
+            layer->setCurrentIndex(static_cast<int>(i));
+            m_view->setDrawRowVisible(static_cast<int>(i), true);
+        }
+    }
+    auto* wide = m_drawStrip->findChild<QDoubleSpinBox*>(QStringLiteral("drawWidth"));
+    const QSignalBlocker quiet(wide);
+    wide->setValue(toMm(m_view->drawingWidth()));
+    m_drawStrip->adjustSize();
+    m_drawStrip->show();
+    m_drawStrip->raise();
+}
+
+void MainWindow::editOutline(int cutout) {
+    showPage(m_boardPage);
+    if (m_view->is3d()) m_view->set3d(false);
+    QString note;
+    if (!shapes::editShape(this, m_session, cutout, &note)) return;
+    if (cutout < 0) m_view->fit();
+    if (!note.isEmpty()) QMessageBox::information(this, tr("Size and Shape of the Board"), note + QLatin1Char('\n') + tr("The connector is no longer on the edge. Put it there again with Edge Connector."));
 }
 
 void MainWindow::buildPanels() {
@@ -2896,7 +3199,7 @@ void MainWindow::buildPanels() {
             }
             if (confirmDiscard()) openFile(path);
         } else if (!foreignProject(path).isEmpty()) {
-            openForeign(path);     // KiCad, EAGLE, Altium: as a board of ctrlBOARD
+            openForeign(path);     // KiCad, EAGLE, Altium, EasyEDA: as a board of ctrlBOARD
         } else {
             openDocument(path);    // everything else on a tab of its own
         }
@@ -2950,14 +3253,14 @@ void MainWindow::buildPanels() {
     m_nets = new QTreeWidget(this);
     m_nets->setColumnCount(4);
     m_nets->setHeaderLabels({tr("Net"), tr("Pads"), tr("To route"), tr("Length")});
+    m_nets->headerItem()->setToolTip(3, tr("Length of the tracks in millimetres"));
+    m_nets->setTextElideMode(Qt::ElideMiddle);   // "/IMU/SPI0.MISO" is told by its end as well as by its start
     m_nets->setRootIsDecorated(false);
-    // The columns are as wide as the user drags them; the last takes what is left.
-    m_nets->header()->setSectionResizeMode(QHeaderView::Interactive);
-    m_nets->header()->setStretchLastSection(true);
-    m_nets->header()->setMinimumSectionSize(36);
-    m_nets->setColumnWidth(0, 110);
-    m_nets->setColumnWidth(1, 48);
-    m_nets->setColumnWidth(2, 64);
+    // The numbers are seen whole; the name takes what is left and is told in full by its tip.
+    m_nets->header()->setStretchLastSection(false);
+    m_nets->header()->setMinimumSectionSize(30);
+    m_nets->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_nets->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_nets->setMinimumSize(120, 40);
     m_pagePanels.push_back({dock(tr("Nets"), m_nets, Qt::LeftDockWidgetArea), OnBoard});
     connect(m_nets, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
@@ -3018,6 +3321,7 @@ void MainWindow::buildPanels() {
         m_statusBars[row] = new QProgressBar(m_status);
         m_statusBars[row]->setTextVisible(false);
         m_statusBars[row]->setMaximumHeight(12);
+        m_statusBars[row]->setMinimumWidth(24);   // the numbers beside it go first
         status->addWidget(m_statusBars[row], row + 1, 1);
         m_statusCounts[row] = new QLabel(m_status);
         m_statusCounts[row]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -3053,6 +3357,8 @@ void MainWindow::buildPanels() {
             chip->setCheckable(true);
             chip->setChecked(toggle->isChecked());
             chip->setProperty("chip", true);
+            chip->setToolTip(toggle->text());
+            chip->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);   // two of equal width in a row, however narrow the panel
             connect(chip, &QPushButton::toggled, toggle, &QAction::setChecked);
             connect(toggle, &QAction::toggled, chip, [chip](bool on) {
                 const QSignalBlocker quiet(chip);
@@ -3099,7 +3405,7 @@ void MainWindow::buildPanels() {
     form->addRow(tr("Rotation"), m_rotation);
     form->addRow(tr("3D model"), m_model);
     m_modelButtonsRow = new QWidget(properties);
-    auto* modelButtons = new QHBoxLayout(m_modelButtonsRow);
+    auto* modelButtons = new QVBoxLayout(m_modelButtonsRow);   // one under the other: side by side they are wider than the panel
     modelButtons->setContentsMargins(0, 0, 0, 0);
     modelButtons->addWidget(m_modelPick);
     modelButtons->addWidget(m_modelDrop);
@@ -3184,6 +3490,7 @@ void MainWindow::buildPanels() {
 // ---- keeping the window in step with the board ---------------------------------
 
 void MainWindow::sessionChanged() {
+    if (auto* power = findChild<PowerWindow*>(QStringLiteral("powerWindow"))) power->boardChanged();
     m_view->boardChanged();
     if (m_view3dWindow && m_view3dWindow->isVisible()) {
         m_view3dWindow->boardChanged();
@@ -3324,7 +3631,7 @@ void MainWindow::refreshSheets() {
             entry->setData(0, Qt::UserRole, path);
             QString note = path.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive) ? tr("Double click opens it") : foreignProject(path).isEmpty() ? tr("A click shows it on a tab of its own") : tr("Double click opens it as a board of ctrlBOARD, kept beside it");
             if (GerberViewer::isManufacturingFile(path)) {
-                entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
+                entry->setIcon(0, Icons::forTree(QStringLiteral("stack-2")));
                 note = tr("A click shows it with the other manufacturing files of its folder in the Gerber viewer");
             }
             if (kind == QStringLiteral("M")) { entry->setForeground(0, changedColour); note = tr("Changed since the last commit"); }
@@ -3349,6 +3656,7 @@ void MainWindow::refreshSheets() {
     // The files beside the project in its folder, as Altium lists the files of a project.
     if (!m_path.isEmpty() && m_gitRoot.isEmpty()) {
         const QDir folder = QFileInfo(m_path).absoluteDir();
+        m_folderStamp = QFileInfo(folder.absolutePath()).lastModified();
         QTreeWidgetItem* group = item(nullptr, tr("Files in %1").arg(folder.dirName()), QStringLiteral("folder-open"), ProjectItem::Group, QStringLiteral("files"));
         group->setToolTip(0, QDir::toNativeSeparators(folder.absolutePath()));
         // Folders first, then files, as a file manager; a few levels deep, so the Gerbers in gerber/ are there too.
@@ -3372,7 +3680,7 @@ void MainWindow::refreshSheets() {
                 entry->setData(0, Qt::UserRole, file.absoluteFilePath());
                 entry->setToolTip(0, file.suffix().compare(QStringLiteral("ctrlboard"), Qt::CaseInsensitive) == 0 ? tr("Double click opens it") : tr("A click shows it on a tab of its own"));
                 if (GerberViewer::isManufacturingFile(file.fileName())) {
-                    entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
+                    entry->setIcon(0, Icons::forTree(QStringLiteral("stack-2")));
                     entry->setToolTip(0, tr("A click shows it with the other manufacturing files of its folder in the Gerber viewer"));
                 }
                 ++listed;
@@ -3485,7 +3793,7 @@ void MainWindow::refreshNets() {
     }
     std::map<int, int> open;
     int total = 0;
-    for (const core::Airwire& wire : core::findAirwires(board)) {
+    for (const core::Airwire& wire : m_view->airwires()) {
         ++open[wire.net];
         ++total;
     }
@@ -3500,13 +3808,14 @@ void MainWindow::refreshNets() {
     for (std::size_t net = 1; net < board.nets.size(); ++net) {
         auto* item = new QTreeWidgetItem(m_nets);
         item->setText(0, QString::fromStdString(board.nets[net].name));
+        item->setToolTip(0, item->text(0));
         item->setText(1, QString::number(pads[static_cast<int>(net)]));
         item->setText(2, open[static_cast<int>(net)] ? QString::number(open[static_cast<int>(net)]) : QString());
         const double length = core::netLength(board, static_cast<int>(net));
-        item->setText(3, length > 0 ? QStringLiteral("%1 mm").arg(length / 1e6, 0, 'f', 2) : QString());
+        item->setText(3, length > 0 ? QString::number(length / 1e6, 'f', 2) : QString());
         const auto pair = pairOf.find(static_cast<int>(net));
         if (pair != pairOf.end()) {
-            item->setToolTip(0, tr("Differential pair with %1").arg(QString::fromStdString(board.nets[static_cast<std::size_t>(pair->second)].name)));
+            item->setToolTip(0, item->text(0) + QStringLiteral("\n") + tr("Differential pair with %1").arg(QString::fromStdString(board.nets[static_cast<std::size_t>(pair->second)].name)));
             item->setToolTip(3, item->toolTip(0));
         }
         item->setData(0, Qt::UserRole, static_cast<int>(net));
@@ -4092,6 +4401,7 @@ void MainWindow::newBoard() {
     dialog.setWindowTitle(tr("New Board"));
     auto* form = new QFormLayout(&dialog);
     auto* name = new QLineEdit(tr("Untitled"), &dialog);
+    name->selectAll();  // typed over at once
     QDoubleSpinBox* width = lengthBox(100, 1, 2000, 1);
     QDoubleSpinBox* height = lengthBox(80, 1, 2000, 1);
     auto* layers = new QSpinBox(&dialog);
@@ -4281,18 +4591,46 @@ QString MainWindow::foreignProject(const QString& path) {
         const QString project = ofFolder(QStringLiteral("*.PrjPcb"));
         return project.isEmpty() ? path : project;
     }
+    if (ending == QStringLiteral("epro") || ending == QStringLiteral("epro2") || ending == QStringLiteral("json") || ending == QStringLiteral("zip")) {
+        return QString::fromStdString(io::easyEdaProject(path.toStdString()));
+    }
     return {};
 }
 
-QString MainWindow::convertedPath(const QString& project) {
+QString MainWindow::convertedPath(const QString& project, const QString& which) {
     const QFileInfo file(project);
-    return file.absolutePath() + QLatin1Char('/') + file.completeBaseName() + QStringLiteral(".ctrlboard");
+    QString name = file.completeBaseName();
+    if (!which.isEmpty()) name += QStringLiteral(" - ") + QString(which).replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
+    return file.absolutePath() + QLatin1Char('/') + name + QStringLiteral(".ctrlboard");
+}
+
+QStringList MainWindow::boardsOf(const QString& project) {
+    const QString ending = QFileInfo(project).suffix().toLower();
+    if (ending != QStringLiteral("epro") && ending != QStringLiteral("epro2") && ending != QStringLiteral("zip") && ending != QStringLiteral("json")) return {};
+    QStringList names;
+    try {
+        for (const std::string& name : io::easyEdaBoards(project.toStdString())) names << QString::fromStdString(name);
+    } catch (const std::exception&) {
+        return {};   // what is wrong is said when it is read
+    }
+    return names.size() > 1 ? names : QStringList();
+}
+
+bool MainWindow::chooseBoard(const QString& project, QString& which) {
+    const QStringList boards = boardsOf(project);
+    if (boards.isEmpty()) return true;
+    bool ok = false;
+    which = QInputDialog::getItem(this, tr("Import EasyEDA Project"), tr("The project holds several boards. Which one?"), boards, 0, false, &ok);
+    return ok;
 }
 
 // Whose project a file is, and the board read from it. Throws std::runtime_error.
-static core::Board readForeign(const QString& path, io::KicadProjectReport* report, bool* fromKicad = nullptr) {
+static core::Board readForeign(const QString& path, io::KicadProjectReport* report, bool* fromKicad = nullptr, const QString& which = {}) {
     const QString ending = QFileInfo(path).suffix().toLower();
     if (fromKicad) *fromKicad = false;
+    if (ending == QStringLiteral("epro") || ending == QStringLiteral("epro2") || ending == QStringLiteral("json") || ending == QStringLiteral("zip")) {
+        return io::importEasyEdaProject(path.toStdString(), report, which.toStdString());
+    }
     if (ending == QStringLiteral("prjpcb") || ending == QStringLiteral("schdoc") || ending == QStringLiteral("pcbdoc")) return io::importAltiumProject(path.toStdString(), report);
     if (ending == QStringLiteral("sch") || ending == QStringLiteral("brd")) {
         // KiCad 5 and EAGLE both call a schematic .sch.
@@ -4304,11 +4642,11 @@ static core::Board readForeign(const QString& path, io::KicadProjectReport* repo
     return io::importKicadProject(path.toStdString(), report);
 }
 
-QString MainWindow::convertProject(const QString& project, QString* problem) {
-    const QString target = convertedPath(project);
+QString MainWindow::convertProject(const QString& project, QString* problem, const QString& which) {
+    const QString target = convertedPath(project, which);
     if (QFileInfo::exists(target)) return target;   // made before: what was changed in it stays
     try {
-        io::saveBoard(readForeign(project, nullptr), target.toStdString());
+        io::saveBoard(readForeign(project, nullptr, nullptr, which), target.toStdString());
         return target;
     } catch (const std::exception& error) {
         if (problem) *problem = QString::fromUtf8(error.what());
@@ -4319,7 +4657,9 @@ QString MainWindow::convertProject(const QString& project, QString* problem) {
 bool MainWindow::openForeign(const QString& path) {
     const QString project = foreignProject(path);
     if (project.isEmpty()) return false;
-    const QString board = convertedPath(project);
+    QString which;
+    if (!chooseBoard(project, which)) return false;
+    const QString board = convertedPath(project, which);
     if (!m_path.isEmpty() && QFileInfo(board) == QFileInfo(m_path)) {
         showWork();
         return true;
@@ -4328,7 +4668,7 @@ bool MainWindow::openForeign(const QString& path) {
     const bool before = QFileInfo::exists(board);
     QString problem;
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const QString made = convertProject(project, &problem);
+    const QString made = convertProject(project, &problem, which);
     QApplication::restoreOverrideCursor();
     if (made.isEmpty()) {
         // Nothing can be written there (or it cannot be read, which the import says): as an unsaved board.
@@ -4628,10 +4968,15 @@ bool MainWindow::openRepository(const QString& folder) {
         // The newest first, so that it is there even when the rest is stopped.
         for (qsizetype i = projects.size(); i-- > 0 && !progress.wasCanceled();) {
             progress.setLabelText(tr("Converting %1").arg(QFileInfo(projects[i]).completeBaseName()));
-            QString problem;
-            const QString board = convertProject(projects[i], &problem);
-            if (board.isEmpty()) failed << QFileInfo(projects[i]).fileName() + QStringLiteral(": ") + problem;
-            else if (++made == 1) wanted = board;
+            // A project of EasyEDA Pro may hold several boards: each becomes a file of its own.
+            QStringList names = boardsOf(projects[i]);
+            if (names.isEmpty()) names << QString();
+            for (const QString& which : names) {
+                QString problem;
+                const QString board = convertProject(projects[i], &problem, which);
+                if (board.isEmpty()) failed << QFileInfo(projects[i]).fileName() + QStringLiteral(": ") + problem;
+                else if (++made == 1) wanted = board;
+            }
             progress.setValue(static_cast<int>(projects.size() - i));
         }
         progress.reset();
@@ -5132,7 +5477,7 @@ void MainWindow::showWelcome() {
     QPushButton* fresh = button(QStringLiteral("file-plus"), tr("New Board"), QStringLiteral("welcomeNew"));
     QPushButton* openOne = button(QStringLiteral("folder-open"), tr("Open a Board..."), QStringLiteral("welcomeOpen"));
     QPushButton* importOne = button(QStringLiteral("import"), tr("Import a Board..."), QStringLiteral("welcomeImport"));
-    importOne->setToolTip(tr("A project of KiCad, EAGLE or Altium: it becomes a board of ctrlBOARD, kept beside it"));
+    importOne->setToolTip(tr("A project of KiCad, EAGLE, Altium or EasyEDA: it becomes a board of ctrlBOARD, kept beside it"));
     // The boards last worked on from the disk.
     start->addSpacing(14);
     start->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Recent Boards")), page));
@@ -5283,7 +5628,7 @@ void MainWindow::showWelcome() {
 
 void MainWindow::importBoard() {
     const QString path = QFileDialog::getOpenFileName(this, tr("Import a Board"), startFolder(),
-                                                      tr("Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)"));
+                                                      tr("Projects of KiCad, EAGLE, Altium and EasyEDA (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc *.epro *.epro2 *.json *.zip)"));
     if (path.isEmpty()) return;
     keepFolder(path);
     if (foreignProject(path).isEmpty()) {
@@ -5316,7 +5661,7 @@ void MainWindow::defaultPanelSizes() {
     }
     if (!left.isEmpty()) {
         resizeDocks(left, leftHeights, Qt::Vertical);
-        resizeDocks({left.first()}, {250}, Qt::Horizontal);
+        resizeDocks({left.first()}, {280}, Qt::Horizontal);
     }
 }
 
@@ -5327,8 +5672,11 @@ static QString droppedFile(const QMimeData* data) {
     const QString ending = QFileInfo(path).suffix().toLower();
     static const QStringList known = {QStringLiteral("ctrlboard"), QStringLiteral("kicad_pro"), QStringLiteral("kicad_sch"), QStringLiteral("kicad_pcb"),
                                       QStringLiteral("pro"),       QStringLiteral("sch"),       QStringLiteral("brd"),       QStringLiteral("prjpcb"),
-                                      QStringLiteral("schdoc"),    QStringLiteral("pcbdoc")};
-    return known.contains(ending) ? path : QString();
+                                      QStringLiteral("schdoc"),    QStringLiteral("pcbdoc"),    QStringLiteral("epro"),      QStringLiteral("epro2")};
+    if (known.contains(ending)) return path;
+    // JSON and ZIP are of anything: only those of EasyEDA are boards.
+    const bool maybe = ending == QStringLiteral("json") || ending == QStringLiteral("zip");
+    return maybe && !io::easyEdaProject(path.toStdString()).empty() ? path : QString();
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
@@ -5829,15 +6177,18 @@ void MainWindow::tuneSelectedTrack() {
 bool MainWindow::importKicadProject(const QString& path) {
     io::KicadProjectReport report;
     core::Board board;
-    // An EAGLE schematic or board (.sch, .brd), an Altium one, or a KiCad project.
+    // An EAGLE schematic or board (.sch, .brd), an Altium or EasyEDA one, or a KiCad project.
     const QString ending = QFileInfo(path).suffix().toLower();
     const bool altium = ending == QStringLiteral("prjpcb") || ending == QStringLiteral("schdoc") || ending == QStringLiteral("pcbdoc");
+    const bool easyEda = ending == QStringLiteral("epro") || ending == QStringLiteral("epro2") || ending == QStringLiteral("json") || ending == QStringLiteral("zip");
     bool kicad = false;
-    QString title = altium ? tr("Import Altium Project") : tr("Import KiCad Project");
+    QString title = altium ? tr("Import Altium Project") : easyEda ? tr("Import EasyEDA Project") : tr("Import KiCad Project");
+    QString which;
+    if (easyEda && !chooseBoard(path, which)) return false;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     try {
-        board = readForeign(path, &report, &kicad);
-        if (!kicad && !altium) title = tr("Import EAGLE Project");
+        board = readForeign(path, &report, &kicad, which);
+        if (!kicad && !altium && !easyEda) title = tr("Import EAGLE Project");
     } catch (const std::exception& error) {
         QApplication::restoreOverrideCursor();
         QMessageBox::warning(this, title, QString::fromUtf8(error.what()));
@@ -5894,7 +6245,7 @@ void MainWindow::importNetlist() {
     m_view->fit();
     QStringList lines;
     for (const std::string& line : report.missing) {
-        lines << QString::fromStdString(line);
+        lines << findings::inLanguage(line);
     }
     for (const std::string& pin : report.unknownPins) {
         lines << tr("%1: the footprint has no such pad").arg(QString::fromStdString(pin));
@@ -5922,6 +6273,47 @@ void MainWindow::importSymbols() {
 
 // ---- board --------------------------------------------------------------------
 
+// Parts without a footprint cannot come to the board: said before, not left to be found out from an empty board.
+// Resistors, capacitors, coils and diodes can be given the usual one here. False: the user goes back.
+bool MainWindow::askAboutFootprints(core::Board& board) {
+    std::vector<core::SchSymbol*> without;
+    int fillable = 0;
+    const std::function<void(core::Schematic&)> look = [&](core::Schematic& sheet) {
+        for (core::SchSymbol& symbol : sheet.symbols) {
+            if (!symbol.footprint.empty() || symbol.symbol.power || symbol.reference.empty() || symbol.reference.front() == '#') continue;
+            if (board.findFootprint(symbol.reference) >= 0) continue;
+            without.push_back(&symbol);
+            if (m_session.library.count(core::usualFootprint(symbol.symbol))) ++fillable;
+        }
+        for (core::Schematic& child : sheet.children) look(child);
+    };
+    look(board.schematic);
+    if (without.empty()) return true;
+    QStringList names;
+    for (const core::SchSymbol* symbol : without) {
+        const QString name = QString::fromStdString(symbol->reference);
+        if (!names.contains(name)) names << name;
+    }
+    const int all = static_cast<int>(names.size());
+    if (all > 12) names = names.mid(0, 12) << QStringLiteral("…");
+    QMessageBox box(QMessageBox::Warning, tr("Update from Schematic"),
+                    tr("Parts without a footprint: %1. They will not come to the board.").arg(all) + QStringLiteral("\n\n") + names.join(QStringLiteral(", ")),
+                    QMessageBox::Cancel, this);
+    box.setObjectName(QStringLiteral("withoutFootprint"));
+    box.setInformativeText(tr("A footprint is chosen in the properties of the part (double click)."));
+    QPushButton* fill = fillable > 0 ? box.addButton(tr("Give %1 parts the 0603 size").arg(fillable), QMessageBox::AcceptRole) : nullptr;
+    QPushButton* leave = box.addButton(tr("Go on without them"), fill ? QMessageBox::ActionRole : QMessageBox::AcceptRole);
+    box.setDefaultButton(fill ? fill : leave);
+    box.exec();
+    if (box.clickedButton() == fill && fill) {
+        for (core::SchSymbol* symbol : without) {
+            if (const std::string usual = core::usualFootprint(symbol->symbol); m_session.library.count(usual)) symbol->footprint = usual;
+        }
+        return true;
+    }
+    return box.clickedButton() == leave;
+}
+
 void MainWindow::updateBoardFromSchematic() {
     if (m_session.board.schematic.empty()) {
         QMessageBox::information(this, tr("Update from Schematic"), tr("The schematic is empty."));
@@ -5948,6 +6340,7 @@ void MainWindow::updateBoardFromSchematic() {
         }
     }
     core::Board board = m_session.board;
+    if (!askAboutFootprints(board)) return;
     const io::NetlistReport report = io::applyNetlist(board, io::schematicNetlist(board.schematic), m_session.library);
     m_session.checkpoint();
     m_session.board = board;
@@ -5965,13 +6358,14 @@ void MainWindow::updateBoardFromSchematic() {
         lines << tr("%1 tracks and vias went with their pads to another net").arg(report.copper);
     }
     for (const std::string& line : report.missing) {
-        lines << QString::fromStdString(line);
+        lines << findings::inLanguage(line);
     }
     for (const std::string& pin : report.unknownPins) {
         lines << tr("%1: the footprint has no such pad").arg(QString::fromStdString(pin));
     }
     for (const core::SchProblem& problem : core::findSchematicNets(board.schematic).problems) {
-        lines << QString::fromStdString(problem.message);
+        if (problem.type == "no_footprint") continue;  // told above: it did not get to the board
+        lines << findings::inLanguage(problem.message);
     }
     showProblems(lines, {});
     statusBar()->showMessage(tr("Schematic: %1 parts added below the board, %2 updated, %3 nets.")
@@ -6014,42 +6408,154 @@ void MainWindow::updateSchematicFromBoard() {
                                  .arg(report.references.size()).arg(report.values.size()).arg(report.footprints.size()), 8000);
 }
 
+// One part in a list to choose from: by what it is found, under which category it stands.
+struct MainWindow::PickRow {
+    QString name, value;
+    std::string category;
+    QString text;
+};
+
+// The parts that hold every word typed, under their categories; the one that fits best is picked, Enter takes it.
+void MainWindow::fillPicker(QTreeWidget* list, QLabel* note, const QString& typedText, const std::vector<PickRow>& rows) {
+    const int limit = 300;   // thousands of parts: a category shows its first matches only
+    const QStringList words = typedText.toLower().split(' ', Qt::SkipEmptyParts);
+    const QString typed = words.join(' ');
+    list->clear();
+    int matches = 0;
+    bool cut = false;
+    std::map<std::string, QTreeWidgetItem*> groups;
+    std::map<std::string, int> counts;
+    QTreeWidgetItem* best = nullptr;
+    int bestRank = 99;
+    QString bestName;
+    for (const PickRow& row : rows) {
+        const QString haystack = row.text.toLower();
+        if (!std::all_of(words.begin(), words.end(), [&](const QString& word) { return haystack.contains(word); })) continue;
+        ++matches;
+        QTreeWidgetItem*& group = groups[row.category];
+        if (!group) {
+            group = new QTreeWidgetItem(list);
+            group->setFlags(Qt::ItemIsEnabled);
+        }
+        if (++counts[row.category] > limit) {
+            cut = true;
+            continue;
+        }
+        auto* item = new QTreeWidgetItem(group);
+        item->setText(0, row.name);
+        if (words.isEmpty()) continue;
+        // How well it matches what was typed, as KiCad ranks it: the name itself, the name starting with it, the
+        // value, then anything else.
+        const QString lowName = row.name.toLower(), lowValue = row.value.toLower();
+        const int rank = lowName == typed ? 0 : lowValue == typed ? 1 : lowName.startsWith(typed) ? 2 : lowValue.startsWith(typed) ? 3 : lowName.contains(typed) ? 4 : 5;
+        if (!best || rank < bestRank || (rank == bestRank && lowName.size() < bestName.size())) {
+            best = item;
+            bestRank = rank;
+            bestName = lowName;
+        }
+    }
+    QTreeWidgetItem* first = nullptr;
+    for (const auto& [category, group] : groups) {
+        group->setText(0, QStringLiteral("%1  (%2)").arg(tr(category.c_str())).arg(counts[category]));
+        // With something typed, or little to show, the categories stand open.
+        group->setExpanded(!words.isEmpty() || matches <= 40 || groups.size() == 1);
+        if (!first && group->isExpanded()) first = group->child(0);
+    }
+    list->sortItems(0, Qt::AscendingOrder);
+    note->setText(cut ? tr("%1 parts match; a category shows its first %2. Type more to narrow it down.").arg(matches).arg(limit)
+                      : tr("%1 parts match.").arg(matches));
+    if (best) list->setCurrentItem(best);
+    else if (first) list->setCurrentItem(first);
+}
+
 void MainWindow::placeFootprint() {
     if (m_session.library.empty()) {
         QMessageBox::information(this, tr("Place Footprint"), tr("The library is empty. Import KiCad footprints first (File menu)."));
         return;
     }
     QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("placeFootprint"));
     dialog.setWindowTitle(tr("Place Footprint"));
+    dialog.resize(760, 780);
     auto* form = new QFormLayout(&dialog);
-    auto* footprint = new QComboBox(&dialog);
-    for (const auto& [name, entry] : m_session.library) {
-        footprint->addItem(QString::fromStdString(name));
-    }
-    footprint->setEditable(true);
-    footprint->setInsertPolicy(QComboBox::NoInsert);
+    auto* filter = new QLineEdit(&dialog);
+    filter->setPlaceholderText(tr("Search: name, value, manufacturer, parameters"));
+    auto* list = new QTreeWidget(&dialog);
+    list->setObjectName(QStringLiteral("partTree"));
+    list->setHeaderHidden(true);
+    auto* preview = new PartPreview(&dialog);
     auto* reference = new QLineEdit(&dialog);
+    reference->setObjectName(QStringLiteral("reference"));
     auto* value = new QLineEdit(&dialog);
-    form->addRow(tr("Footprint"), footprint);
+    auto* note = new QLabel(&dialog);
+    form->addRow(filter);
+    form->addRow(list);
+    form->addRow(preview);
     form->addRow(tr("Reference"), reference);
     form->addRow(tr("Value"), value);
+    form->addRow(note);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    const auto chosen = [&]() -> const core::Footprint* {
+        const QTreeWidgetItem* item = list->currentItem();
+        if (!item || !item->parent()) return nullptr;
+        const auto found = m_session.library.find(item->text(0).toStdString());
+        return found == m_session.library.end() ? nullptr : &found->second;
+    };
+    const auto fill = [&] {
+        std::vector<PickRow> rows;
+        rows.reserve(m_session.library.size());
+        for (const auto& [name, footprint] : m_session.library) {
+            PickRow row{QString::fromStdString(name), QString::fromStdString(footprint.value), core::footprintCategory(footprint),
+                        QString::fromStdString(name + " " + footprint.value)};
+            for (const auto& [key, content] : footprint.fields) row.text += ' ' + QString::fromStdString(content);
+            rows.push_back(std::move(row));
+        }
+        fillPicker(list, note, filter->text(), rows);
+    };
+    // The next free reference of its kind stands ready until one is typed.
+    const auto freeReference = [&](const core::Footprint& footprint) {
+        static const std::map<std::string, std::string> letters = {{"Resistors", "R"}, {"Capacitors", "C"}, {"Inductors", "L"}, {"Diodes", "D"},
+            {"Connectors", "J"}, {"Crystals", "Y"}, {"Fuses", "F"}, {"Switches and relays", "SW"}, {"Test points and marks", "TP"},
+            {"Transformers", "T"}, {"Transistor packages", "Q"}};
+        const auto known = letters.find(core::footprintCategory(footprint));
+        const std::string letter = known == letters.end() ? "U" : known->second;
+        const core::Schematic all = core::flattenSchematic(m_session.board.schematic);
+        for (int n = 1;; ++n) {
+            const std::string name = letter + std::to_string(n);
+            if (m_session.board.findFootprint(name) < 0 &&
+                std::none_of(all.symbols.begin(), all.symbols.end(), [&](const core::SchSymbol& symbol) { return symbol.reference == name; })) return name;
+        }
+    };
+    connect(list, &QTreeWidget::currentItemChanged, &dialog, [&] {
+        const core::Footprint* footprint = chosen();
+        std::shared_ptr<const core::Mesh3> model;
+        if (footprint && !footprint->model && !footprint->modelName.empty()) model = m_session.findModel(footprint->modelName, footprint->name);
+        preview->show(nullptr, footprint, model);
+        if (footprint && !reference->isModified()) reference->setText(QString::fromStdString(freeReference(*footprint)));
+    });
+    const auto finish = [&] {
+        const std::string name = reference->text().trimmed().toStdString();
+        if (!chosen() || name.empty() || m_session.board.findFootprint(name) >= 0) {
+            QMessageBox::warning(&dialog, tr("Place Footprint"), tr("Choose a footprint from the library and a reference that is not used yet."));
+            return;   // the window stays, with what was chosen
+        }
+        dialog.accept();
+    };
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, finish);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
-    const auto found = m_session.library.find(footprint->currentText().toStdString());
-    const std::string name = reference->text().trimmed().toStdString();
-    if (found == m_session.library.end() || name.empty() || m_session.board.findFootprint(name) >= 0) {
-        QMessageBox::warning(this, tr("Place Footprint"), tr("Choose a footprint from the library and a reference that is not used yet."));
-        return;
-    }
-    core::Footprint part = found->second;
-    part.reference = name;
+    connect(list, &QTreeWidget::itemDoubleClicked, &dialog, [&](QTreeWidgetItem* item) {
+        if (item->parent()) finish();
+    });
+    connect(filter, &QLineEdit::textChanged, &dialog, fill);
+    fill();
+    filter->installEventFilter(new ListKeys(list, &dialog));
+    filter->setFocus();
+    if (dialog.exec() != QDialog::Accepted) return;
+    core::Footprint part = *chosen();
+    part.reference = reference->text().trimmed().toStdString();
     part.value = value->text().toStdString();
-    // In the middle of the board; it is selected, ready to be dragged into place.
+    // In the middle of the board, and from there on the cursor: a click puts it down.
     core::Coord x = 0, y = 0;
     for (core::Point p : m_session.board.outline) {
         x += p.x / static_cast<core::Coord>(m_session.board.outline.size());
@@ -6058,11 +6564,13 @@ void MainWindow::placeFootprint() {
     part.position = {x, y};
     m_session.checkpoint();
     m_session.board.footprints.push_back(part);
-    m_view->select({BoardView::Selection::Kind::Footprint, static_cast<int>(m_session.board.footprints.size()) - 1});
+    const int index = static_cast<int>(m_session.board.footprints.size()) - 1;
+    m_view->select({BoardView::Selection::Kind::Footprint, index});
     if (!m_session.board.zones.empty()) {
         core::fillZones(m_session.board);
     }
     m_session.notify();
+    if (m_view->pickUpAtCursor({index})) m_view->setFocus();
 }
 
 void MainWindow::addPour() {
@@ -6071,14 +6579,22 @@ void MainWindow::addPour() {
         QMessageBox::information(this, tr("Add Copper Pour"), tr("The board needs an outline and at least one net."));
         return;
     }
-    // Over the whole board, GND on the back to start with; everything is set in its window.
+    // Over the whole board, GND to start with; everything is set in its window.
     m_session.checkpoint();
     core::Zone zone;
     zone.net = 1;
     for (std::size_t n = 1; n < board.nets.size(); ++n) {
         if (board.nets[n].name == "GND") zone.net = static_cast<int>(n);
     }
+    // On the back, when the net has something there to pour to; with all its parts on the front, on the front.
+    const auto reaches = [&](int layer) {
+        for (const core::CopperItem& item : core::collectCopper(board)) {
+            if (item.net == zone.net && (item.layer < 0 || item.layer == layer)) return true;
+        }
+        return false;
+    };
     zone.layer = board.copperLayers - 1;
+    if (!reaches(zone.layer) && reaches(0)) zone.layer = 0;
     board.zones.push_back(zone);
     properties::editZone(this, m_session, static_cast<int>(board.zones.size()) - 1, true);
 }
@@ -6593,7 +7109,7 @@ void MainWindow::checkRules() {
     QStringList lines;
     std::vector<core::Point> places;
     for (const drc::Violation& violation : report.violations) {
-        lines << (violation.severity == core::Severity::Warning ? tr("Warning: %1") : tr("Error: %1")).arg(QString::fromStdString(violation.message));
+        lines << (violation.severity == core::Severity::Warning ? tr("Warning: %1") : tr("Error: %1")).arg(findings::inLanguage(violation.message));
         places.push_back(violation.at);
     }
     showProblems(lines, places);
@@ -6737,7 +7253,7 @@ void MainWindow::editVariants() {
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("variants"));
     dialog.setWindowTitle(tr("Assembly Variants"));
-    dialog.resize(720, 560);
+    dialog.resize(980, 560);
     auto* outer = new QVBoxLayout(&dialog);
     auto* top = new QHBoxLayout;
     auto* choice = new QComboBox(&dialog);
@@ -6756,7 +7272,9 @@ void MainWindow::editVariants() {
     table->setColumnCount(6);
     table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant"), tr("Part number in this variant"),
                                       tr("Other fields (name=content; ...)")});
-    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    table->horizontalHeader()->setStretchLastSection(true);
     table->verticalHeader()->setVisible(false);
     outer->addWidget(table, 1);
     outer->addWidget(new QLabel(tr("Fabrication Files writes a bill of materials and placement files for each variant."), &dialog));
@@ -6936,6 +7454,7 @@ void MainWindow::exportFabrication() {
         QMessageBox::warning(this, tr("Fabrication Files"), QString::fromUtf8(error.what()));
         return;
     }
+    refreshSheets();   // they are in the project tree at once
     const drc::Report report = drc::check(board);
     if (report.clean()) {
         statusBar()->showMessage(tr("Files written: %1.").arg(files.size()), 10000);
@@ -7394,7 +7913,7 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     group->addAction(part);
     m_schematicTools.emplace_back(static_cast<int>(SchematicView::Tool::Place), part);
     tool("sch-wire", tr("Wire (W)"), SchematicView::Tool::Wire);
-    tool("sch-bus", tr("Bus (B)"), SchematicView::Tool::Bus)->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_B));
+    tool("sch-bus", tr("Bus (B)"), SchematicView::Tool::Bus)->setShortcuts({QKeySequence(Qt::Key_B), QKeySequence(Qt::SHIFT | Qt::Key_B)});
     tool("sch-busentry", tr("Bus Entry (slanted wire from a bus; R turns it)"), SchematicView::Tool::BusEntry);
     tool("sch-label", tr("Net Name (L)"), SchematicView::Tool::Label);
     tool("sch-global", tr("Global Net Name (Ctrl+L): the same net on every sheet"), SchematicView::Tool::GlobalLabel)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_L));
@@ -7597,7 +8116,7 @@ void MainWindow::askSheetPin(int box, core::Point at) {
 
 void MainWindow::askText(core::Point at) {
     bool ok = false;
-    const QString text = QInputDialog::getText(this, tr("Text"), tr("Note on the sheet:"), QLineEdit::Normal, QString(), &ok).trimmed();
+    const QString text = QInputDialog::getMultiLineText(this, tr("Text"), tr("Note on the sheet:"), QString(), &ok).trimmed();
     if (ok && !text.isEmpty()) {
         m_schematic->addText(at, text.toStdString());
     }
@@ -7633,72 +8152,16 @@ void MainWindow::placeSymbol() {
         }
     });
 
-    // Thousands of parts: a category shows its first matches only.
-    const int limit = 300;
     const auto fill = [&] {
-        const QStringList words = filter->text().toLower().split(' ', Qt::SkipEmptyParts);
-        list->clear();
-        int matches = 0;
-        bool cut = false;
-        std::map<std::string, QTreeWidgetItem*> groups;
-        std::map<std::string, int> counts;
-        QTreeWidgetItem* best = nullptr;
-        int bestRank = 99;
-        QString bestName;
+        std::vector<PickRow> rows;
+        rows.reserve(m_session.symbols.size());
         for (const auto& [name, symbol] : m_session.symbols) {
-            QString haystack = QString::fromStdString(name + " " + symbol.value + " " + symbol.footprint);
-            for (const auto& [key, content] : symbol.fields) {
-                haystack += ' ' + QString::fromStdString(content);
-            }
-            haystack = haystack.toLower();
-            if (!std::all_of(words.begin(), words.end(), [&](const QString& word) { return haystack.contains(word); })) {
-                continue;
-            }
-            ++matches;
-            const std::string category = core::symbolCategory(symbol);
-            QTreeWidgetItem*& group = groups[category];
-            if (!group) {
-                group = new QTreeWidgetItem(list);
-                group->setFlags(Qt::ItemIsEnabled);
-            }
-            if (++counts[category] <= limit) {
-                auto* item = new QTreeWidgetItem(group);
-                item->setText(0, QString::fromStdString(name));
-                // How well it matches what was typed, as KiCad ranks it: the name itself, the name starting
-                // with it, the value, then anything else. Enter takes the best.
-                if (!words.isEmpty()) {
-                    const QString typed = words.join(' ');
-                    const QString lowName = QString::fromStdString(name).toLower();
-                    const QString lowValue = QString::fromStdString(symbol.value).toLower();
-                    const int rank = lowName == typed ? 0 : lowValue == typed ? 1 : lowName.startsWith(typed) ? 2
-                                   : lowValue.startsWith(typed) ? 3 : lowName.contains(typed) ? 4 : 5;
-                    if (!best || rank < bestRank || (rank == bestRank && lowName.size() < bestName.size())) {
-                        best = item;
-                        bestRank = rank;
-                        bestName = lowName;
-                    }
-                }
-            } else {
-                cut = true;
-            }
+            PickRow row{QString::fromStdString(name), QString::fromStdString(symbol.value), core::symbolCategory(symbol),
+                        QString::fromStdString(name + " " + symbol.value + " " + symbol.footprint)};
+            for (const auto& [key, content] : symbol.fields) row.text += ' ' + QString::fromStdString(content);
+            rows.push_back(std::move(row));
         }
-        QTreeWidgetItem* first = nullptr;
-        for (const auto& [category, group] : groups) {
-            group->setText(0, QStringLiteral("%1  (%2)").arg(tr(category.c_str())).arg(counts[category]));
-            // With something typed, or little to show, the categories stand open.
-            group->setExpanded(!words.isEmpty() || matches <= 40 || groups.size() == 1);
-            if (!first && group->isExpanded()) {
-                first = group->child(0);
-            }
-        }
-        list->sortItems(0, Qt::AscendingOrder);
-        note->setText(cut ? tr("%1 parts match; a category shows its first %2. Type more to narrow it down.").arg(matches).arg(limit)
-                          : tr("%1 parts match.").arg(matches));
-        if (best) {
-            list->setCurrentItem(best);
-        } else if (first) {
-            list->setCurrentItem(first);
-        }
+        fillPicker(list, note, filter->text(), rows);
     };
     connect(filter, &QLineEdit::textChanged, &dialog, fill);
     connect(list, &QTreeWidget::currentItemChanged, &dialog, [&](QTreeWidgetItem* item) {
@@ -8104,15 +8567,26 @@ void MainWindow::findOnBoard() {
 
 void MainWindow::editProperties() {
     if (onSchematic()) {
-        const SchematicView::Selection picked = m_schematic->selection();
+        SchematicView::Selection picked = m_schematic->selection();
         core::Schematic& sheet = m_schematic->sheet();
+        // Of several things only wires have properties they share: how their lines are drawn.
+        if (picked.kind == SchematicView::Selection::Kind::None) {
+            for (const SchematicView::Selection& item : m_schematic->selected()) {
+                if (item.kind == SchematicView::Selection::Kind::Wire) { picked = item; break; }
+            }
+        }
         switch (picked.kind) {
             case SchematicView::Selection::Kind::Symbol: properties::editSymbol(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Reference:
             case SchematicView::Selection::Kind::Value: properties::editSymbol(this, m_session, sheet, picked.index, properties::Texts); break;
             case SchematicView::Selection::Kind::Label: properties::editLabel(this, m_session, sheet, picked.index, netNamesOffered()); break;
             case SchematicView::Selection::Kind::Text: properties::editText(this, m_session, sheet, picked.index); break;
-            case SchematicView::Selection::Kind::Wire: properties::editWire(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Wire: {
+                std::vector<int> wires;
+                for (const SchematicView::Selection& item : m_schematic->selected()) if (item.kind == SchematicView::Selection::Kind::Wire) wires.push_back(item.index);
+                properties::editWire(this, m_session, sheet, picked.index, wires);
+                break;
+            }
             case SchematicView::Selection::Kind::Drawing: properties::editSheetDrawing(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Image: properties::editImage(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Table: properties::editTable(this, m_session, sheet, picked.index); break;
@@ -8205,6 +8679,8 @@ void MainWindow::editProperties() {
         case BoardView::Selection::Kind::RuleArea: properties::editRuleArea(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Zone: properties::editZone(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Drawing: editBoardDrawing(picked.index); break;
+        case BoardView::Selection::Kind::Outline: editOutline(-1); break;
+        case BoardView::Selection::Kind::Cutout: editOutline(picked.index); break;
         default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
     }
 }
@@ -8224,7 +8700,7 @@ void MainWindow::checkSchematicQuietly() {
     for (const core::SchProblem& problem : result.problems) {
         // With the sheet it is on, when that is not the top one.
         lines << (problem.sheet.empty() ? QString() : QStringLiteral("[%1] ").arg(QString::fromStdString(problem.sheet))) +
-                     QString::fromStdString(problem.message);
+                     findings::inLanguage(problem.message);
     }
     const QSignalBlocker quiet(m_problems);  // filling the list is not a choice of a row
     showProblems(lines, {});

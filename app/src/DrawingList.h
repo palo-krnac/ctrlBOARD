@@ -20,7 +20,7 @@ public:
 
     // Draws what touches `seen` (the list's coordinates; null: all). Things much smaller than a pixel are left out:
     // `pixel` is the size of one in those coordinates.
-    void play(QPainter& painter, const QRectF& seen, double pixel) const;
+    void play(QPainter& painter, const QRectF& seen, double pixel, bool crisp = false) const;
 
     QRectF bounds() const { return m_bounds; }
     bool isEmpty() const { return m_items.empty(); }

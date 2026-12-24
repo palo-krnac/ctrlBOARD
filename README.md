@@ -2,7 +2,7 @@
 
 Bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Dve veci má od prvého dňa v jadre: **autorouter** a **server MCP**, cez ktorý dosku kompletne ovláda AI agent (rozmiestnenie, siete, routing, kontrola pravidiel, výstupy).
 
-Stav: **použiteľný program pred verziou 1.0**. Schéma aj s hierarchickými listami a simuláciou, doska s ručným ťahaním spojov, zväzkami, diferenciálnymi pármi a dorovnaním dĺžok, autorouter, rozliata meď, kontrola pravidiel, 3D pohľad, knižnice, import z KiCadu, Altia a EAGLE, výstupy pre výrobu a server MCP. Formát súborov sa môže medzi verziami 0.x ešte zmeniť; staršie súbory program otvorí.
+Stav: **použiteľný program pred verziou 1.0**. Schéma aj s hierarchickými listami a simuláciou, doska s ručným ťahaním spojov, zväzkami, diferenciálnymi pármi a dorovnaním dĺžok, autorouter, rozliata meď, kontrola pravidiel, 3D pohľad, knižnice, výpočet prúdov a teploty dosky, import z KiCadu, Altia, EAGLE a EasyEDA, výstupy pre výrobu a server MCP. Formát súborov sa môže medzi verziami 0.x ešte zmeniť; staršie súbory program otvorí.
 
 Špecifikácia a plán: [docs/SPECIFIKACIA.md](docs/SPECIFIKACIA.md)
 
@@ -16,7 +16,7 @@ Príklady skutočných projektov: [examples/](examples/README.md) – sú aj v p
 | --- | --- | --- |
 | `libraries/` | Knižnice pribalené k programu: základná s 3D modelmi, ctrlLIBRARY a Espressif. Würth Elektronik je samostatný balík knižníc. | – |
 | `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť; telesá, mechanické diely, kóty a kolízie; model schémy a výpočet jej sietí. Čisté C++20. | nič |
-| `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import projektov z KiCadu, Altia a EAGLE, DXF, SVG, 3D obraz a PNG, STL, Gerber a Excellon (zápis aj čítanie), ODB++, IPC-2581, Specctra, BOM, osadzovacie súbory, simulácia cez ngspice. | `core` |
+| `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import projektov z KiCadu, Altia, EAGLE a EasyEDA, DXF, SVG, 3D obraz a PNG, STL, Gerber a Excellon (zápis aj čítanie), ODB++, IPC-2581, Specctra, BOM, osadzovacie súbory, simulácia cez ngspice. | `core` |
 | `step/` | Čítanie a zápis STEP (Open CASCADE), čítanie VRML, hľadanie 3D modelov. | `core`, Open CASCADE |
 | `drc/` | Kontrola návrhových pravidiel. | `core` |
 | `route/` | Autorouter. | `core` |
@@ -61,23 +61,25 @@ Hotové balíky vyrába CI pri ručnom spustení (Actions → CI → Run workflo
 | --- | --- |
 | Posun | pravé alebo stredné tlačidlo myši |
 | Zoom | koliesko, bod pod kurzorom ostáva na mieste |
-| Celá doska | F |
+| Celá doska | Home |
 | Výber | klik; S prepne na nástroj Výber |
 | Presun súčiastky | ťahanie ľavým tlačidlom (mriežka 0,05 mm) |
 | Otočiť o 90° | R |
-| Preklopiť na druhú stranu | B |
+| Preklopiť na druhú stranu | F |
 | Zmazať | Delete |
-| Kresliť cestu | X, potom klik na vývod, prekov alebo koniec cesty; V vloží prekov a prepne vrstvu; Esc alebo pravé tlačidlo ukončí |
+| Kresliť cestu | X, potom klik na vývod, prekov alebo koniec cesty; V vloží prekov a prepne vrstvu; F dokončí zvyšok; Esc alebo pravé tlačidlo ukončí |
 | Vložiť puzdro z knižnice | A |
 | Polia súčiastky | tabuľka v paneli Vlastnosti; posledný prázdny riadok pridá pole, prázdny obsah ho zmaže |
 | Autorouter | F9 |
 | Kontrola pravidiel | F10 |
-| Späť, znova | Ctrl+Z, Ctrl+Y |
-| 3D a späť do 2D | 3 a 2, alebo tlačidlo 3D |
+| Späť, znova | Ctrl+Z, Ctrl+Y alebo Ctrl+Shift+Z |
+| 3D a späť do 2D | Alt+3 (alebo 3) a 2, alebo tlačidlo 3D |
 | 3D: otáčanie pohľadu | ťahanie ľavým tlačidlom mimo súčiastok |
 | 3D: presun súčiastky alebo dielu | ťahanie ľavým tlačidlom |
 | Kóta | D, potom klik na prvú a na druhú vec (súčiastka, krabička, doska) pri hrane, od ktorej sa meria; so Shiftom výška. Dvojklik na kótu jej dá hodnotu a presunie súčiastku |
 | Kontrola kolízií | F11 |
+
+Klávesy sú predvolene ako v KiCade. Zmeniť sa dajú v nastaveniach; je tam aj predvoľba Altium Designer, EAGLE a pôvodné klávesy ctrlBOARD.
 
 **3D** je tá istá doska, nie zvláštny prehliadač: tlačidlo prepne plátno, pohľad ostane na mieste. V ponuke 3D sa vkladá krabička na mieru doske alebo model STL (v 2D sa nezobrazujú a do výroby nejdú), pridávajú sa kóty medzi doskou, súčiastkami a dielmi a spúšťa sa kontrola kolízií. Súčiastka je v 3D jej model zo súboru STEP; priradíš ho vo Vlastnostiach alebo v editore knižníc. Súčiastka bez modelu sa v 3D nekreslí. „3D modely z knižnice“ doplní modely súčiastkam na starších doskách.
 
@@ -87,9 +89,10 @@ Záložka **Schéma** je editor schémy. Platia v nej tie isté klávesy ako na 
 | --- | --- |
 | Vložiť súčiastku | A, vyhľadanie v knižnici, potom klik pre každý kus; R otočí, Esc ukončí |
 | Vodič | W alebo X; klik začne, ďalší klik urobí roh; skončí na vývode alebo vodiči, dvojklikom alebo Esc |
+| Zbernica | B |
 | Meno siete | L, potom klik na vodič alebo vývod |
 | Presun | ťahanie; vodiče na vývodoch idú so súčiastkou |
-| Otočiť, zrkadliť, zmazať | R, B, Delete |
+| Otočiť, zrkadliť, zmazať | R, F, Delete |
 | Upraviť súčiastku | dvojklik: označenie, hodnota, puzdro |
 | Kontrola schémy | F10 |
 | Preniesť na dosku | F8 |
@@ -129,6 +132,11 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | Nástroj | Čo robí |
 | --- | --- |
 | `board_new`, `board_open`, `board_save`, `board_info` | Nová doska, otvorenie, uloženie, prehľad dosky a sietí. |
+| `board_outline_set`, `screw_holes_add`, `edge_connector_add`, `footprint_to_edge` | Obrys dosky alebo výrez (obdĺžnik, kruh, mnohouholník, polomer rohov), diery na skrutky, hranový konektor (PCI Express x1 až x16 alebo vlastný) s jazýčkom v obryse, súčiastka k okraju dosky. |
+| `kicad_project_import`, `altium_project_import`, `eagle_project_import`, `easyeda_project_import` | Celý projekt z iného programu, schéma aj doska; z EasyEDA Standard (.json, .zip) aj Pro (.epro, .epro2). |
+| `power_rail_set`, `power_rail_list`, `part_heat_set`, `power_analyse` | Napájania a odber súčiastok; úbytok napätia, prúdová hustota a teplota dosky ako čísla, nálezy a obrázok. |
+| `logo_add` | Logo z obrázka (PNG, JPEG, BMP, GIF, SVG) na potlač, masku alebo inú vrstvu. |
+| `export_pins` | Piny mikrokontroléra zo schémy ako hlavičkový súbor `board.h` (Arduino, ESP-IDF, STM32 HAL, Pico SDK, AVR) alebo JSON. |
 | `rules_set` | Pravidlá dosky: izolačné vzdialenosti, šírky, prekovy, limity výrobcu a váhy nálezov kontroly. |
 | `net_class_set`, `net_class_remove` | Triedy sietí s vlastnou izolačnou vzdialenosťou, šírkou cesty a prekovom. |
 | `library_import_kicad`, `library_open`, `library_save`, `library_list` | Knižnica puzdier: import z KiCadu, vlastný formát `.ctrllib`. |
@@ -141,7 +149,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `footprint_align`, `footprint_distribute`, `footprint_array` | Zarovnanie súčiastok podľa okraja alebo stredu, rovnomerné rozmiestnenie a pole kópií. |
 | `symbol_list`, `symbol_define`, `symbol_import_kicad` | Symboly schémy: zabudované (R, C, L, D, LED, GND, PWR), obdĺžnikový symbol zo zoznamu vývodov, import z KiCadu. |
 | `sch_place`, `sch_update`, `sch_remove` | Súčiastky v schéme. |
-| `sch_wire`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče a zbernice (`bus`), návestia, spojenie vývodov menom siete, mazanie. |
+| `sch_wire`, `sch_wire_line`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče a zbernice (`bus`), ich hrúbka, farba a druh čiary, návestia, spojenie vývodov menom siete, mazanie. |
 | `sch_bus_alias` | Alias zbernice: meno pre skupinu signálov (`CTRL` = `EN PG`), platí pre celú schému. |
 | `sch_text`, `sch_no_connect` | Poznámka na liste, značka nezapojeného vývodu. |
 | `sch_sheet` | Pečiatka listu (názov, číslo, revízia, dátum, autor, firma), papier a rámik. |

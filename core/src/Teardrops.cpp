@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "BoxGrid.h"
 #include "ctrlboard/core/Copper.h"
 
 namespace ctrlboard::core {
@@ -18,6 +19,10 @@ int addTeardrops(Board& board) {
     removeTeardrops(board);
     const std::vector<CopperItem> copper = collectCopper(board);
     const std::vector<Shape> holes = mechanicalHoles(board);
+    // Only the copper around an end is looked at: a large board has tens of thousands of pieces.
+    BoxGrid grid(1e6, copper.size());
+    for (std::size_t i = 0; i < copper.size(); ++i) grid.add(static_cast<int>(i), copper[i].shape.min(), copper[i].shape.max());
+    const double widest = static_cast<double>(board.widestClearance());
     std::vector<Track> added;
     int ends = 0;
     const std::size_t count = board.tracks.size();
@@ -33,7 +38,8 @@ int addTeardrops(Board& board) {
             // The pad or via of the net this end sits in, and half its narrower side.
             double half = 0;
             Vec2 middle{};
-            for (const CopperItem& item : copper) {
+            for (const int i : grid.around(toVec(at), toVec(at))) {
+                const CopperItem& item = copper[static_cast<std::size_t>(i)];
                 if (item.net != track.net || !item.onLayer(track.layer) ||
                     (item.kind != CopperItem::Kind::Pad && item.kind != CopperItem::Kind::Via)) {
                     continue;
@@ -75,7 +81,9 @@ int addTeardrops(Board& board) {
                 strand.a = from;
                 strand.b = {static_cast<Coord>(std::llround(middle.x - uy * off)), static_cast<Coord>(std::llround(middle.y + ux * off))};
                 const Shape shape = Shape::capsule(toVec(strand.a), toVec(strand.b), width / 2);
-                for (const CopperItem& item : copper) {
+                const Vec2 low = shape.min(), high = shape.max();
+                for (const int i : grid.around({low.x - widest, low.y - widest}, {high.x + widest, high.y + widest})) {
+                    const CopperItem& item = copper[static_cast<std::size_t>(i)];
                     if (item.net != track.net && item.onLayer(track.layer) &&
                         distance(shape, item.shape) < static_cast<double>(board.clearanceBetween(track.net, item.net))) {
                         clear = false;

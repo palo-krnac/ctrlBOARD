@@ -12,6 +12,7 @@
 #include <memory>
 #include <utility>
 #include <vector>
+#include <QDateTime>
 #include <QMainWindow>
 #include <QString>
 
@@ -20,8 +21,9 @@
 #include "Recovery.h"
 
 class QPrinter;
+class QFrame;
 class QToolBar;
-class BoardView;
+#include "BoardView.h"
 class SchematicView;
 class LibraryEditor;
 class QTabWidget;
@@ -119,6 +121,9 @@ public:
     bool gitSwitch(const QString& branch, bool create);
     // Size, build and contents of a board, as the rows of a small table.
     static QString boardInfoText(const ctrlboard::core::Board& board);
+    // Opens a file of another program's project (KiCad, EAGLE, Altium, EasyEDA) as the board made from it; false when it
+    // is no such file, or the user thought better of it.
+    bool openForeign(const QString& path);
     void showSchematic();
     void showBoard();
     // Opens the library tab on a footprint (or, failing that, a symbol) of this name.
@@ -161,11 +166,18 @@ private:
     void importNetlist();
     void importSymbols();
     void updateBoardFromSchematic();
+    struct PickRow;
+    void fillPicker(QTreeWidget* list, QLabel* note, const QString& typed, const std::vector<PickRow>& rows);
+    bool finishesOnF(const char* name);
+    void markBoardTool();
+    void lightTool(QAction* action);
+    bool askAboutFootprints(ctrlboard::core::Board& board);
     void placeFootprint();
     void addPour();
     void listPours();   // Board -> Copper Pours: every pour in a list
     void editRules();
     void editAppearance();
+    void editLineWidths();
     void autoroute();
     void unrouteAll();
     void exportFabrication();
@@ -206,13 +218,16 @@ private:
     // Asks, takes the project off the list, closes it when it is the one open, and - when asked to - moves its
     // folder to the trash. False when the user thought better of it.
     bool removeRepository(const QString& folder);
-    // Projects of other programs (KiCad, EAGLE, Altium): the file that stands for the project `path` belongs
+    // Projects of other programs (KiCad, EAGLE, Altium, EasyEDA): the file that stands for the project `path` belongs
     // to, or empty when it is no such file. The board made from it is kept beside it as .ctrlboard.
     static QString foreignProject(const QString& path);
-    static QString convertedPath(const QString& project);
+    // `which` names one of several boards in a project of EasyEDA; empty when it has one.
+    static QString convertedPath(const QString& project, const QString& which = {});
+    static QStringList boardsOf(const QString& project);
+    // Which of them the user wants; false when none.
+    bool chooseBoard(const QString& project, QString& which);
     // Makes the .ctrlboard file of a project unless it is there already; returns its path, or empty with the problem.
-    QString convertProject(const QString& project, QString* problem);
-    bool openForeign(const QString& path);
+    QString convertProject(const QString& project, QString* problem, const QString& which = {});
     void importBoard();   // asks for the file
     // Reads the 3D models the KiCad project beside a freshly converted board names, and keeps them in it.
     void modelsOfConverted();
@@ -277,6 +292,11 @@ private:
     bool m_3dHasKeys = false;  // the 3D window is the active one
     QWidget* m_boardPage = nullptr;
     QToolBar* m_boardBar = nullptr;
+    QToolBar* m_drawBar = nullptr;    // down the right side of the board: outline, cutouts, drawing, holes, edge
+    QFrame* m_drawStrip = nullptr;    // the layer and the line width while something is drawn on a layer
+    void startDrawing(BoardView::DrawKind kind, BoardView::DrawTarget target);
+    void showDrawStrip();
+    void editOutline(int cutout);     // the window for the exact shape; -1: the board itself
     QStringList netNamesOffered() const;
     std::string m_lastLabel;  // the name given last; the next one offered is the one after it (D0, D1, ...)
     void checkSchematic();
@@ -325,6 +345,7 @@ private:
     QPushButton* m_modelDrop = nullptr;
 
     QTreeWidget* m_layers = nullptr;
+    QDateTime m_folderStamp;   // the folder of the project as the tree last listed it
     QTreeWidget* m_sheets = nullptr;
     QTreeWidget* m_nets = nullptr;
     class LayerBar* m_layerBar = nullptr;

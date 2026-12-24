@@ -1,4 +1,5 @@
 #include "ctrlboard/core/Schematic.h"
+#include "ctrlboard/core/StrokeFont.h"
 
 #include <sstream>
 #include <cmath>
@@ -185,6 +186,27 @@ SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol, int
         part.value = groundNetOf(symbol);
     }
     return part;
+}
+
+std::string usualFootprint(const SymbolDef& symbol) {
+    if (symbol.power || symbol.units > 1 || symbol.pins.size() != 2) return {};
+    const auto numbered = [&](const char* number) { return symbol.pins[0].number == number || symbol.pins[1].number == number; };
+    if (!numbered("1") || !numbered("2")) return {};
+    // "Device:R_Small_US" is an R; "R_Potentiometer" or "C_Polarized" is something else.
+    std::string name = symbol.name.substr(symbol.name.rfind(':') == std::string::npos ? 0 : symbol.name.rfind(':') + 1);
+    std::string kind;
+    for (std::size_t from = 0; from <= name.size();) {
+        const std::size_t to = std::min(name.find('_', from), name.size());
+        const std::string word = name.substr(from, to - from);
+        if (from == 0) {
+            if (word != "R" && word != "C" && word != "L" && word != "D" && word != "LED") return {};
+            kind = word;
+        } else if (word != "Small" && word != "US" && word != "Filled" && word != "ALT" && word != "Schottky" && word != "Zener") {
+            return {};
+        }
+        from = to + 1;
+    }
+    return kind + "_0603";
 }
 
 Point pinPosition(const SchSymbol& symbol, const SymbolPin& pin) { return symbolPoint(symbol, pin.at); }
@@ -1705,6 +1727,27 @@ std::string nextName(const std::string& name) {
     if (at < 0) digits.insert(digits.begin(), '1');
     else ++digits[at];
     return name.substr(0, start) + digits + name.substr(end);
+}
+
+std::vector<std::string> linesOf(const std::string& text) {
+    std::vector<std::string> lines(1);
+    for (char c : text) {
+        if (c == '\n') lines.emplace_back();
+        else if (c != '\r') lines.back() += c;
+    }
+    while (lines.size() > 1 && lines.back().empty()) lines.pop_back();
+    return lines;
+}
+
+std::pair<Point, Point> noteRoom(const SchText& note) {
+    const std::vector<std::string> lines = linesOf(note.text);
+    const double size = static_cast<double>(note.size);
+    double wide = 0.6 * size;
+    for (const std::string& line : lines) wide = std::max(wide, emText(line, strokeFace()).width * size);
+    const Coord right = static_cast<Coord>(wide), up = static_cast<Coord>(0.8 * size),
+                down = static_cast<Coord>(size * (0.2 + kLineSpacing * static_cast<double>(lines.size() - 1)));
+    if (note.rotation == 90) return {{note.at.x - up, note.at.y}, {note.at.x + down, note.at.y + right}};
+    return {{note.at.x, note.at.y - down}, {note.at.x + right, note.at.y + up}};
 }
 
 bool breakWire(Schematic& sheet, Point at) {

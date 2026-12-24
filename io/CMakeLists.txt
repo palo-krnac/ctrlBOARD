@@ -6,6 +6,7 @@ add_library(ctrlboard_io STATIC
   src/KicadImport.cpp
   src/KicadLegacy.cpp
   src/EagleImport.cpp
+  src/EasyEdaImport.cpp
   src/AltiumImport.cpp
   src/Outputs.cpp
   src/Simulation.cpp
@@ -16,6 +17,7 @@ add_library(ctrlboard_io STATIC
   src/Stl.cpp
   src/ModelFile.cpp
   src/View3d.cpp
+  src/PowerMap.cpp
 )
 add_library(ctrlboard::io ALIAS ctrlboard_io)
 

@@ -159,7 +159,10 @@ const ColourName kColourNames[] = {
     {"text", QT_TRANSLATE_NOOP("SettingsDialog", "Other texts"), 0},
     {"wireWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the wires"), 0},
     {"busWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the buses"), 0},
-    {"symbolWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the outlines and pins"), 0},
+    {"symbolWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the outlines"), 0},
+    {"pinWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the pins"), 0},
+    {"powerWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the power symbols"), 0},
+    {"junctionSize", QT_TRANSLATE_NOOP("SettingsDialog", "Dot where wires join"), 0},
     {"referenceSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the references"), 0},
     {"valueSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the values"), 0},
     {"pinNameSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the pin names"), 0},
@@ -304,6 +307,10 @@ QWidget* SettingsDialog::coloursPage() {
             auto* box = new QDoubleSpinBox(inside);
             box->setObjectName(QStringLiteral("size:") + QString::fromStdString(key));
             box->setRange(0.05, 10);
+            if (key == "pinWidth" || key == "powerWidth") {   // 0: as thick as what they belong to
+                box->setRange(0, 10);
+                box->setSpecialValueText(key == "pinWidth" ? tr("as the outlines") : tr("as the wires"));
+            }
             box->setDecimals(3);
             box->setSingleStep(key.find("Width") != std::string::npos ? 0.05 : 0.1);
             box->setSuffix(QStringLiteral(" mm"));
@@ -689,6 +696,7 @@ QWidget* SettingsDialog::keyboardPage() {
     preset->addItem(QStringLiteral("KiCad"), QStringLiteral("kicad"));
     preset->addItem(QStringLiteral("Altium Designer"), QStringLiteral("altium"));
     preset->addItem(QStringLiteral("EAGLE"), QStringLiteral("eagle"));
+    preset->addItem(tr("ctrlBOARD up to 0.7"), QStringLiteral("before"));
     connect(preset, &QComboBox::activated, this, [this, preset](int index) {
         const QString program = preset->itemData(index).toString();
         if (program.isEmpty()) return;
@@ -720,6 +728,15 @@ QWidget* SettingsDialog::keyboardPage() {
                 {QStringLiteral("Check Collisions"), QKeySequence(Qt::SHIFT | Qt::Key_F11)},
                 // * takes the track being drawn to the next signal layer, with a via.
                 {QStringLiteral("Next Copper Layer"), QKeySequence(Qt::Key_Asterisk)},
+                {QStringLiteral("3D"), QKeySequence(Qt::Key_3)},
+            };
+        } else if (program == QLatin1String("before")) {
+            // The keys ctrlBOARD came with before it took those of KiCad.
+            keys = {
+                {QStringLiteral("Flip / Mirror"), QKeySequence(Qt::Key_B)},
+                {QStringLiteral("Fit"), QKeySequence(Qt::Key_F)},
+                {QStringLiteral("3D"), QKeySequence(Qt::Key_3)},
+                {QStringLiteral("Schematic tool: sch-bus"), QKeySequence(Qt::SHIFT | Qt::Key_B)},
             };
         } else {
             // EAGLE: Alt+F2 fits the window, F9 and F10 undo and redo; the checks move to Shift.

@@ -24,6 +24,9 @@ namespace ctrlboard::core {
 bool outlineFontAvailable(const std::string& name);
 // The name of the font that writes a text asked for in `name`: itself, or "Sans" when it is not here.
 std::string outlineFontUsed(const std::string& name);
+// A font of the system that has every sign of `text`, for signs the letterings here lack (Chinese, Japanese, Korean);
+// empty when there is none on this machine.
+std::string outlineFontWith(const std::string& text);
 // The fonts that come with ctrlBOARD and those of the system, by name, sorted; for a list to choose from.
 std::vector<std::string> outlineFontNames();
 

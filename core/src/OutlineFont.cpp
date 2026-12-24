@@ -95,7 +95,7 @@ const std::map<std::string, fs::path>& systemFonts() {
             for (fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, error), end; it != end; it.increment(error)) {
                 if (error) break;
                 const std::string extension = squeezed(it->path().extension().string());
-                if (extension != "ttf" && extension != "otf") continue;
+                if (extension != "ttf" && extension != "otf" && extension != "ttc") continue;   // of a collection the first font
                 std::string stem = squeezed(it->path().stem().string());
                 files.emplace(stem, it->path());
                 // "Arial" names arial.ttf; "Liberation Sans" names LiberationSans-Regular.ttf.
@@ -330,6 +330,26 @@ std::string outlineFontUsed(const std::string& name) {
     bool bold = false;
     if (bundled(name, bold)) return bold ? "Sans Bold" : "Sans";
     return faceNamed(name) ? name : std::string("Sans");
+}
+
+std::string outlineFontWith(const std::string& text) {
+    std::vector<int> signs;
+    for (std::size_t i = 0; i < text.size();) {
+        const auto lead = static_cast<unsigned char>(text[i]);
+        const std::size_t length = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+        int code = length == 1 ? lead : lead & (0xFF >> (length + 1));
+        for (std::size_t k = 1; k < length && i + k < text.size(); ++k) code = (code << 6) | (static_cast<unsigned char>(text[i + k]) & 0x3F);
+        i += length;
+        if (code > ' ') signs.push_back(code);
+    }
+    // The fonts Windows, macOS and Linux have for those languages, the plain ones first; a search through every font
+    // of the machine would read hundreds of files.
+    for (const char* name : {"msyh", "simhei", "deng", "simsun", "malgun", "meiryo", "msgothic", "yugothr", "hiraginosansgb", "stheitilight", "stheitimedium", "applesdgothicneo",
+                             "notosanscjkregular", "notosanscjkscregular", "notosanssc", "notosansscregular", "sourcehansanscnregular", "wqymicrohei", "wqyzenhei", "droidsansfallbackfull", "droidsansfallback"}) {
+        const Face* face = faceNamed(name);
+        if (face && std::all_of(signs.begin(), signs.end(), [&](int code) { return stbtt_FindGlyphIndex(&face->info, code) != 0; })) return name;
+    }
+    return {};
 }
 
 std::vector<std::string> outlineFontNames() {

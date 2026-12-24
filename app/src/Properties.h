@@ -36,7 +36,8 @@ struct LabelForm {
 LabelForm labelForm(QFormLayout* form, QWidget* parent, const ctrlboard::core::SchLabel& label, const QStringList& names);
 bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index, const QStringList& names);
 bool editText(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
-bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
+// `also`: the other wires picked with it; they take the width, the colour and the kind of line.
+bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index, const std::vector<int>& also = {});
 bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
 // A picture on the sheet: its place and width (the height keeps the proportion) and another file for it.

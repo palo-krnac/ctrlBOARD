@@ -24,6 +24,11 @@
 
 #include <nlohmann/json.hpp>
 
+#include "ctrlboard/core/BoardShape.h"
+#include "ctrlboard/core/PowerFlow.h"
+#include "ctrlboard/core/Logo.h"
+#include "ctrlboard/core/PinMap.h"
+#include "ctrlboard/io/PowerMap.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/SchEdit.h"
 #include "ctrlboard/core/StrokeFont.h"
@@ -49,6 +54,7 @@
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Simulation.h"
 #include "ctrlboard/io/EagleImport.h"
+#include "ctrlboard/io/EasyEdaImport.h"
 #include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Specctra.h"
@@ -100,6 +106,9 @@ struct Tool {
 };
 
 json num(const std::string& description) { return {{"type", "number"}, {"description", description}}; }
+json choice(const std::string& description, const std::vector<std::string>& values) {
+    return {{"type", "string"}, {"description", description}, {"enum", values}};
+}
 json str(const std::string& description) { return {{"type", "string"}, {"description", description}}; }
 // A text that is often a number - the name of a pin, a value such as 1m: written as either.
 json either(const std::string& description) { return {{"type", {"string", "number"}}, {"description", description}}; }
@@ -252,6 +261,27 @@ std::string text(const json& args, const char* key) {
 std::string text(const json& args, const char* key, const std::string& fallback) {
     return args.contains(key) ? text(args, key) : fallback;
 }
+// How a wire is drawn: what `args` say of it, over what it was.
+SchLine lineFrom(const json& args, SchLine line) {
+    if (args.contains("width")) {
+        const double mm = number(args, "width");
+        if (mm < 0 || mm > 20) throw ParamError("'width' must be from 0 to 20 mm");
+        line.width = fromMm(mm);
+    }
+    if (args.contains("colour")) {
+        line.colour = text(args, "colour");
+        const bool hex = line.colour.size() == 7 && line.colour[0] == '#' && line.colour.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos;
+        if (!line.colour.empty() && !hex) throw ParamError("'colour' must be like #1e90ff");
+    }
+    if (args.contains("stroke")) {
+        const std::string stroke = text(args, "stroke");
+        if (stroke != "solid" && stroke != "dashed" && stroke != "dotted") throw ParamError("'stroke' must be solid, dashed or dotted");
+        line.stroke = stroke == "dashed" ? SymbolGraphic::Stroke::Dashed : stroke == "dotted" ? SymbolGraphic::Stroke::Dotted : SymbolGraphic::Stroke::Default;
+    }
+    return line;
+}
+// A place or a distance that may be negative.
+Coord position(const json& args, const char* key) { return fromMm(number(args, key)); }
 Coord length(const json& args, const char* key) {
     const double mm = number(args, key);
     if (!(mm > 0)) {
@@ -479,7 +509,7 @@ void Session::refreshTeardrops() {
     const auto mix = [&](std::int64_t value) { seen = (seen ^ static_cast<std::size_t>(value)) * 1099511628211ull; };
     for (const Track& track : board.tracks) {
         if (track.teardrop) continue;
-        for (std::int64_t value : {track.a.x, track.a.y, track.b.x, track.b.y, track.width, static_cast<Coord>(track.layer), static_cast<Coord>(track.net)}) mix(value);
+        for (std::int64_t value : {track.a.x, track.a.y, track.b.x, track.b.y, track.width, track.bow, static_cast<Coord>(track.layer), static_cast<Coord>(track.net)}) mix(value);
     }
     for (const Via& via : board.vias) {
         for (std::int64_t value : {via.position.x, via.position.y, via.diameter, static_cast<Coord>(via.net)}) mix(value);
@@ -1181,6 +1211,134 @@ struct Server::Impl {
                 return summary();
             }});
 
+        add("board_outline_set", {"Give the board another outline: a rectangle (corners rounded if asked), a circle, or any polygon. Parts and "
+                                  "tracks stay where they are. With cutout=true the shape is an opening cut out of the board instead.",
+            {{"shape", choice("What it is", {"rectangle", "circle", "polygon"})},
+             {"x", num("Rectangle: its left edge, mm. Circle: its centre. Default 0, for a circle its radius.")},
+             {"y", num("Rectangle: its lower edge, mm. Circle: its centre. Default 0, for a circle its radius.")},
+             {"width", num("Rectangle: width in mm")}, {"height", num("Rectangle: height in mm")},
+             {"diameter", num("Circle: diameter in mm")}, {"corner_radius", num("Rectangle and polygon: radius of the corners in mm. Default 0.")},
+             {"points", {{"type", "array"}, {"description", "Polygon: its corners [x, y] in mm"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+             {"cutout", boolean("An opening in the board instead of its outline. Default false.")}},
+            {"shape"}, true, [this](const json& args) {
+                const std::string shape = text(args, "shape");
+                std::vector<Point> ring;
+                if (shape == "circle") {
+                    const Coord radius = length(args, "diameter") / 2;
+                    ring = circleOutline({args.contains("x") ? position(args, "x") : radius, args.contains("y") ? position(args, "y") : radius}, radius);
+                } else if (shape == "rectangle") {
+                    const Point low{args.contains("x") ? position(args, "x") : 0, args.contains("y") ? position(args, "y") : 0};
+                    ring = rectangleOutline(low, {low.x + length(args, "width"), low.y + length(args, "height")}, args.contains("corner_radius") ? fromMm(number(args, "corner_radius")) : 0);
+                } else {
+                    if (!args.contains("points")) throw ParamError("'points' is required for a polygon");
+                    for (const json& point : args["points"]) {
+                        if (point.size() != 2) throw ParamError("Each of 'points' must be [x, y]");
+                        ring.push_back({fromMm(point[0].get<double>()), fromMm(point[1].get<double>())});
+                    }
+                    ring = roundedOutline(ring, args.contains("corner_radius") ? fromMm(number(args, "corner_radius")) : 0);
+                }
+                if (ring.size() < 3) throw ToolError("The shape has no area");
+                if (args.value("cutout", false)) board.cutouts.push_back(ring);
+                const std::string trouble = args.value("cutout", false) ? std::string() : replaceOutline(board, ring);
+                if (!board.zones.empty()) fillZones(board);
+                json result = summary();
+                if (!trouble.empty()) result["note"] = trouble;
+                return result;
+            }});
+
+        add("screw_holes_add", {"Add holes for screws: at the places given, or in the corners of the board. Bare, with a copper ring on both sides, "
+                                "or with a ring and eight small vias in it.",
+            {{"screw", choice("Size of the screw; its hole has room to spare", {"M1.6", "M2", "M2.5", "M3", "M3.5", "M4", "M5", "M6", "M8", "M10"})},
+             {"diameter", num("Another hole than for a screw size: its diameter in mm")},
+             {"kind", choice("Default bare", {"bare", "ring", "ring_with_vias"})}, {"net", str("Net of the ring, for example GND")},
+             {"points", {{"type", "array"}, {"description", "Places [x, y] in mm. Left out: the corners of the board."}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+             {"from_edge", num("In the corners: distance of the middle of the hole from the edges in mm. Default 4.")}},
+            {}, true, [this](const json& args) {
+                double hole = 3.2, head = 6.4;
+                std::string screw = args.contains("diameter") ? "" : text(args, "screw", "M3");
+                for (const ScrewSize& size : screwSizes()) if (size.name == screw) hole = size.hole, head = size.head;
+                if (args.contains("diameter")) hole = toMm(length(args, "diameter")), head = 2 * hole;
+                const std::string kind = text(args, "kind", "bare");
+                std::vector<Point> places;
+                if (args.contains("points")) {
+                    for (const json& point : args["points"]) {
+                        if (point.size() != 2) throw ParamError("Each of 'points' must be [x, y]");
+                        places.push_back({fromMm(point[0].get<double>()), fromMm(point[1].get<double>())});
+                    }
+                } else {
+                    places = cornerPlaces(board, args.contains("from_edge") ? length(args, "from_edge") : fromMm(4));
+                }
+                if (places.empty()) throw ToolError("No corner of the board has room for a hole that far from its edges");
+                json references = json::array();
+                for (Point at : places) {
+                    Footprint made = screwHole(screw, hole, head, kind == "ring" ? ScrewHole::Ring : kind == "ring_with_vias" ? ScrewHole::RingWithVias : ScrewHole::Bare);
+                    made.reference = freeReference(board, "H");
+                    made.position = at;
+                    if (args.contains("net")) {
+                        const int net = board.addNet(text(args, "net"));
+                        for (Pad& pad : made.pads) if (pad.type != PadType::Mechanical) pad.net = net;
+                    }
+                    references.push_back(made.reference);
+                    board.footprints.push_back(made);
+                }
+                if (!board.zones.empty()) fillZones(board);
+                return json{{"added", references}};
+            }});
+
+        add("edge_connector_add", {"Make a card-edge connector on the board: gold fingers on both sides and their tab in the outline, for PCI Express with "
+                                   "its key. Side B is on the front. The connector is locked to the edge. For PCI Express the board should be 1.57 mm thick.",
+            {{"type", choice("What it plugs into", {"pcie_x1", "pcie_x4", "pcie_x8", "pcie_x16", "fingers"})},
+             {"positions", num("fingers: contacts on each side")}, {"pitch", num("fingers: distance of the contacts in mm. Default 2.54.")},
+             {"finger_width", num("fingers: in mm. Default 0.6 of the pitch.")}, {"finger_length", num("fingers: in mm")},
+             {"depth", num("fingers: how far the tab stands out of the board, mm")},
+             {"to_tip", num("fingers: from their end to the end of the board, mm. Default 1.")}, {"both_sides", boolean("fingers: on both sides of the board. Default true; else on the front only, named 1, 2, 3...")},
+             {"key_after", num("fingers: a slot cut into the tab after this contact")}, {"key_width", num("fingers: width of that slot in mm")},
+             {"key_extra", num("fingers: how much further apart than the pitch the contacts beside the slot stand, mm. Default 0.")},
+             {"name", str("fingers: name of the footprint and the symbol of an own connector")},
+             {"signals", {{"type", "array"}, {"description", "fingers: names of the signals for the symbol, in the order A1, B1, A2, B2... or 1, 2, 3..."}, {"items", {{"type", "string"}}}}},
+             {"side", choice("Side of the board. Default bottom", {"bottom", "top", "left", "right"})},
+             {"shift", num("Along the side from its middle, mm. Default 0.")},
+             {"reference", str("Its reference; a part of this footprint already on the board goes to the edge with its nets. Default the next free J.")}},
+            {"type"}, true, [this](const json& args) {
+                const std::string type = text(args, "type"), side = text(args, "side", "bottom");
+                EdgeConnector connector = type == "fingers" ? edgeFingers(whole(args, "positions", 10), args.contains("pitch") ? length(args, "pitch") : fromMm(2.54))
+                                                            : pciExpress(std::atoi(type.c_str() + 6));
+                if (type == "fingers") {
+                    const std::string plain = edgeFootprint(connector).fields.at("edge_connector");
+                    if (args.contains("finger_width")) connector.fingerWidth = length(args, "finger_width"), connector.sideMargin = std::max(connector.sideMargin, connector.fingerWidth / 2 + fromMm(0.5));
+                    if (args.contains("finger_length")) connector.fingerLength = length(args, "finger_length");
+                    if (args.contains("to_tip")) connector.toTip = position(args, "to_tip");
+                    connector.depth = args.contains("depth") ? length(args, "depth") : connector.fingerLength + connector.toTip + fromMm(1);
+                    connector.bothSides = args.value("both_sides", true);
+                    connector.keyAfter = whole(args, "key_after", 0);
+                    if (args.contains("key_width")) connector.keyWidth = length(args, "key_width");
+                    if (args.contains("key_extra")) connector.keyExtra = position(args, "key_extra");
+                    if (args.contains("signals")) for (const json& signal : args["signals"]) connector.names.push_back(signal.get<std::string>());
+                    if (args.contains("name")) connector.name = text(args, "name");
+                    else if (edgeFootprint(connector).fields.at("edge_connector") != plain) connector.name += "_Own";
+                    if (const std::string wrong = edgeConnectorTrouble(connector); !wrong.empty()) throw ToolError(wrong);
+                    session.library[connector.name] = edgeFootprint(connector);
+                    session.symbols[connector.name] = edgeSymbol(connector);
+                }
+                const std::string reference = args.contains("reference") ? text(args, "reference") : freeReference(board, "J");
+                const std::string trouble = addEdgeConnector(board, connector, side == "top" ? BoardSide::Top : side == "left" ? BoardSide::Left : side == "right" ? BoardSide::Right : BoardSide::Bottom,
+                                                             args.contains("shift") ? position(args, "shift") : 0, reference);
+                if (!trouble.empty()) throw ToolError(trouble);
+                if (!board.zones.empty()) fillZones(board);
+                return json{{"reference", reference}, {"footprint", connector.name}, {"board", summary()}};
+            }});
+
+        add("footprint_to_edge", {"Put a part against the nearest edge of the board, the side a plug goes into looking out: USB, terminals, jacks.",
+            {{"reference", str("Reference of the part")}, {"over", num("How far its body stands over the edge in mm; negative stays inside. Default 0.")}},
+            {"reference"}, true, [this](const json& args) {
+                const int index = board.findFootprint(text(args, "reference"));
+                if (index < 0) throw ToolError("No such part: " + text(args, "reference"));
+                if (!putAtEdge(board, index, args.contains("over") ? position(args, "over") : 0)) throw ToolError("The part is locked or the board has no outline");
+                if (!board.zones.empty()) fillZones(board);
+                const Footprint& part = board.footprints[static_cast<std::size_t>(index)];
+                return json{{"reference", part.reference}, {"at", mmPoint(part.position)}, {"rotation", part.rotation}};
+            }});
+
         add("board_open", {"Open a .ctrlboard file. Replaces the current board.",
             {{"path", str("Path of the file")}}, {"path"}, true, [this](const json& args) {
                 try {
@@ -1224,6 +1382,30 @@ struct Server::Impl {
                 result["imported"] = {{"sheets", report.sheets}, {"parts", report.symbols}, {"wires", report.wires}, {"net_names", report.labels},
                                       {"footprints", report.footprints}, {"tracks", report.tracks}, {"vias", report.vias}, {"zones", report.zones}};
                 result["notes"] = report.notes;
+                return result;
+            }});
+
+        add("easyeda_project_import", {"Bring an EasyEDA (LCEDA) project over: of EasyEDA Standard the JSON files of its schematic "
+                                       "and its board (SCH_x.json beside PCB_x.json is found by itself) or the ZIP of a backup, of EasyEDA Pro an "
+                                       ".epro, .epro2 or .zip. Replaces the current board. Returns what came over, notes on what was left "
+                                       "behind, and the names of the boards when the project holds several.",
+            {{"path", str("Path of the .json, .epro, .epro2 or .zip file")},
+             {"board", str("Which board of a project that holds several, by its name. Default: the first one.")}}, {"path"}, true, [this](const json& args) {
+                io::KicadProjectReport report;
+                std::vector<std::string> boards;
+                try {
+                    const std::string path = text(args, "path");
+                    boards = io::easyEdaBoards(path);
+                    board = io::importEasyEdaProject(path, &report, text(args, "board", ""));
+                    sheetPath.clear();
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                json result = summary();
+                result["imported"] = {{"sheets", report.sheets}, {"parts", report.symbols}, {"wires", report.wires}, {"net_names", report.labels},
+                                      {"footprints", report.footprints}, {"tracks", report.tracks}, {"vias", report.vias}, {"zones", report.zones}};
+                result["notes"] = report.notes;
+                if (boards.size() > 1) result["boards"] = boards;
                 return result;
             }});
 
@@ -3668,6 +3850,218 @@ struct Server::Impl {
                             {"per_board", cost.perBoard}, {"priced", cost.priced}, {"unpriced", cost.unpriced}, {"short_of_stock", cost.shortOfStock}};
             }});
 
+        const auto railJson = [](const PowerRail& rail) {
+            json loads = json::array();
+            for (const PowerRail::Load& load : rail.loads) loads.push_back({{"at", load.at}, {"amperes", load.amperes}});
+            return json{{"net", rail.net}, {"voltage", rail.voltage}, {"return", rail.returnNet}, {"sources", rail.sources}, {"loads", loads}};
+        };
+        add("power_rail_set", {"Say what a supply of the board carries, for power_analyse: its voltage, where the current comes from, which part draws "
+                               "how much, and the net it goes back by. A place is a part (U3: all its pads on the net) or one pad (J1.2). "
+                               "Replaces the rail of that net. A regulator is a load of its input rail and the source of its output rail.",
+            {{"net", str("The supply net, for example +3V3")}, {"voltage", num("In volts")},
+             {"return", str("The net back. Default GND; empty text: not worked out.")},
+             {"sources", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Where the current comes from: J1, U2"}}},
+             {"loads", {{"type", "array"}, {"description", "Who draws how much: {\"at\": \"U3\", \"amperes\": 0.25}"},
+                        {"items", {{"type", "object"}, {"properties", {{"at", str("Part or pad")}, {"amperes", num("Current")}}}, {"required", {"at", "amperes"}}}}}},
+             {"remove", boolean("Take the rail away instead")}},
+            {"net"}, true, [this, railJson](const json& args) {
+                const std::string net = text(args, "net");
+                const auto known = std::find_if(board.rails.begin(), board.rails.end(), [&](const PowerRail& rail) { return rail.net == net; });
+                if (args.value("remove", false)) {
+                    if (known == board.rails.end()) throw ToolError("No rail for " + net);
+                    board.rails.erase(known);
+                    return json{{"removed", net}};
+                }
+                if (board.findNet(net) <= 0) throw ToolError("No such net: " + net);
+                PowerRail rail = known != board.rails.end() ? *known : PowerRail{net, voltageOfName(net) > 0 ? voltageOfName(net) : 3.3, "GND", {}, {}};
+                if (args.contains("voltage")) rail.voltage = number(args, "voltage");
+                if (args.contains("return")) rail.returnNet = text(args, "return");
+                if (!rail.returnNet.empty() && board.findNet(rail.returnNet) <= 0) throw ToolError("No such net: " + rail.returnNet);
+                if (args.contains("sources")) {
+                    rail.sources.clear();
+                    for (const json& source : args["sources"]) rail.sources.push_back(source.get<std::string>());
+                }
+                if (args.contains("loads")) {
+                    rail.loads.clear();
+                    for (const json& load : args["loads"]) {
+                        const double amperes = number(load, "amperes");
+                        if (amperes < 0) throw ParamError("'amperes' must not be negative");
+                        rail.loads.push_back({text(load, "at"), amperes});
+                    }
+                }
+                if (known != board.rails.end()) *known = rail;
+                else board.rails.push_back(rail);
+                return railJson(rail);
+            }});
+
+        add("power_rail_list", {"The supplies told with power_rail_set, the heat of the parts and the air around, and the supplies the board seems to have "
+                                "by the names of its nets (`guessed`: their currents are not known).", json::object(), {}, false, [this, railJson](const json&) {
+                json rails = json::array(), guessed = json::array(), heat = json::object();
+                for (const PowerRail& rail : board.rails) rails.push_back(railJson(rail));
+                for (const PowerRail& rail : guessRails(board)) guessed.push_back(railJson(rail));
+                for (const auto& [reference, part] : board.partHeat) heat[reference] = {{"watts", part.watts}, {"theta_jb", part.thetaJB}, {"limit", part.limit}};
+                return json{{"rails", rails}, {"guessed", guessed}, {"part_heat", heat}, {"ambient", board.cooling.ambient}, {"air_speed", board.cooling.airSpeed}};
+            }});
+
+        add("part_heat_set", {"What a part gives off as heat, for power_analyse. Without it a part gives off what the rails say it draws. Also the air around the board.",
+            {{"reference", str("Reference of the part")}, {"watts", num("Heat in watts")}, {"theta_jb", num("From the junction to the board, K/W (datasheet: RthJB or psiJB)")},
+             {"limit", num("Highest temperature allowed, degrees Celsius. Default 125 for a junction, 105 for the board under a part.")},
+             {"remove", boolean("Forget what was said of the part")},
+             {"ambient", num("Temperature of the air, degrees Celsius; in a closed box that inside it. Default 25.")}, {"air_speed", num("Air moving over the board, m/s. Default 0: still air.")}},
+            {}, true, [this](const json& args) {
+                if (args.contains("ambient")) board.cooling.ambient = std::clamp(number(args, "ambient"), -60.0, 200.0);
+                if (args.contains("air_speed")) board.cooling.airSpeed = std::clamp(number(args, "air_speed"), 0.0, 50.0);
+                if (!args.contains("reference")) {
+                    if (!args.contains("ambient") && !args.contains("air_speed")) throw ParamError("Give a 'reference', or 'ambient' or 'air_speed'");
+                    return json{{"ambient", board.cooling.ambient}, {"air_speed", board.cooling.airSpeed}};
+                }
+                const std::string reference = text(args, "reference");
+                if (args.value("remove", false)) {
+                    board.partHeat.erase(reference);
+                    return json{{"removed", reference}};
+                }
+                if (board.findFootprint(reference) < 0) throw ToolError("No such part: " + reference);
+                PartHeat heat = board.partHeat.count(reference) ? board.partHeat[reference] : PartHeat{};
+                if (!args.contains("watts") && !board.partHeat.count(reference)) {
+                    const auto drawn = wattsByRails(board);
+                    if (const auto at = drawn.find(reference); at != drawn.end()) heat.watts = at->second;
+                }
+                if (args.contains("watts")) heat.watts = std::max(0.0, number(args, "watts"));
+                if (args.contains("theta_jb")) heat.thetaJB = std::max(0.0, number(args, "theta_jb"));
+                if (args.contains("limit")) heat.limit = number(args, "limit");
+                board.partHeat[reference] = heat;
+                return json{{"reference", reference}, {"watts", heat.watts}, {"theta_jb", heat.thetaJB}, {"limit", heat.limit}};
+            }});
+
+        add("power_analyse", {"Work out the currents in the copper of the supplies (power_rail_set) and the way back, and the temperature of the board: the voltage that "
+                              "arrives at every load, tracks and vias that carry too much, how warm the parts get. The copper is taken as drawn (tracks, pours, "
+                              "vias, thickness from the stackup); direct current, a steady state. With `picture` a map of the board in colours.",
+            {{"max_drop_percent", num("Report loads that lose more than this of their voltage, there and back. Default 3.")},
+             {"max_rise", num("Report tracks and vias that warm up more than this by IPC-2221, K. Default 20.")},
+             {"plating", num("Copper on the walls of the holes in mm. Default 0.02.")},
+             {"picture", choice("Draw a map", {"drop", "density", "temperature"})}, {"net", str("Of the map: only this net")},
+             {"layer", str("Of the map: only this copper layer")}, {"width", num("Of the map, in points. Default 1000.")}, {"path", str("Write the map (PNG) to this file")},
+             {"csv", str("Write all figures as a table to this file")}},
+            {}, false, [this](const json& args) {
+                if (board.rails.empty() && board.partHeat.empty()) throw ToolError("Nothing to work out: tell the supplies with power_rail_set or the heat of parts with part_heat_set");
+                PowerLimits limits;
+                limits.dropPercent = number(args, "max_drop_percent", 3);
+                limits.trackRise = limits.viaRise = number(args, "max_rise", 20);
+                FlowOptions options;
+                if (args.contains("plating")) options.platingMm = toMm(length(args, "plating"));
+                const PowerReport report = analysePower(board, limits, options);
+                const auto rounded = [](double value, double step) { return std::round(value / step) * step; };
+                json loads = json::array(), parts = json::array(), findings = json::array(), nets = json::array();
+                for (const PowerReport::Load& load : report.loads) {
+                    loads.push_back({{"at", load.at}, {"net", load.net}, {"amperes", load.amperes}, {"volts", rounded(load.volts, 1e-4)},
+                                     {"lost_supply_mv", rounded(load.dropSupply * 1000, 1e-2)}, {"lost_return_mv", rounded(load.dropReturn * 1000, 1e-2)}});
+                }
+                for (const PowerReport::Part& part : report.parts) {
+                    json entry = {{"reference", part.reference}, {"watts", rounded(part.watts, 1e-4)}, {"board_c", rounded(part.board, 0.1)}};
+                    if (part.junction > part.board) entry["junction_c"] = rounded(part.junction, 0.1);
+                    parts.push_back(entry);
+                }
+                for (const NetFlow& flow : report.flows) {
+                    double densest = 0;
+                    for (const NetFlow::Piece& piece : flow.pieces) densest = std::max(densest, piece.density);
+                    json sources = json::array();
+                    for (const NetFlow::Port& port : flow.ports) if (port.amperes < 0) sources.push_back({{"at", port.at}, {"amperes", rounded(-port.amperes, 1e-6)}});
+                    nets.push_back({{"net", flow.net}, {"lost_watts", rounded(flow.watts, 1e-6)}, {"most_a_mm2_in_a_track", rounded(densest, 0.01)}, {"into_it_at", sources}});
+                }
+                for (const PowerFinding& finding : report.findings) {
+                    if (findings.size() >= 200) break;
+                    json entry = {{"what", finding.message}, {"where", finding.where}, {"net", finding.net}, {"at", mmPoint(finding.at)}};
+                    if (finding.kind == PowerFinding::Kind::Track) entry["width_that_would_do"] = rounded(finding.wantedWidth, 0.01);
+                    findings.push_back(entry);
+                }
+                json result = {{"loads", loads}, {"parts", parts}, {"nets", nets}, {"findings", findings}, {"findings_total", report.findings.size()}, {"copper_watts", rounded(report.copperWatts, 1e-5)}};
+                if (!report.heat.celsius.empty()) {
+                    result["hottest_c"] = rounded(report.heat.hottest, 0.1);
+                    result["hottest_at"] = mmPoint(report.heat.hottestAt);
+                }
+                if (args.contains("csv")) {
+                    io::writeTextFile(text(args, "csv"), io::powerCsv(board, report));
+                    result["csv"] = text(args, "csv");
+                }
+                if (args.contains("picture")) {
+                    const std::string what = text(args, "picture");
+                    int layer = -1;
+                    if (args.contains("layer")) {
+                        for (int l = 0; l < board.copperLayers; ++l) if (board.layerName(l) == text(args, "layer")) layer = l;
+                        if (layer < 0) throw ToolError("No such copper layer: " + text(args, "layer"));
+                    }
+                    const io::PowerMap map = io::powerMap(board, report, what == "density" ? io::PowerView::Density : what == "temperature" ? io::PowerView::Temperature : io::PowerView::Drop, text(args, "net", ""), layer);
+                    const std::string png = io::encodePng(io::powerPicture(board, map, whole(args, "width", 1000), layer));
+                    result["scale"] = {{"blue", rounded(map.low, 0.01)}, {"red", rounded(map.high, 0.01)}, {"unit", what == "density" ? "A/mm2" : what == "temperature" ? "C" : "mV lost"}};
+                    if (args.contains("path")) {
+                        io::writeTextFile(text(args, "path"), png);
+                        result["path"] = text(args, "path");
+                    } else {
+                        result["_png"] = io::toBase64(png);
+                    }
+                }
+                return result;
+            }});
+
+        add("logo_add", {"Put a picture (PNG, JPEG, BMP, GIF, SVG) on the board as filled shapes: a logo on the silkscreen, or on the solder mask to bare the "
+                         "copper under it. Letters of an SVG must be curves. It is one group: moved and removed whole.",
+            {{"path", str("The picture")}, {"data", str("Or the picture itself, base64")}, {"width", num("Width of the logo in mm; the height follows")},
+             {"x", num("Its middle in mm. Default the middle of the board.")}, {"y", num("Its middle in mm")}, {"rotation", num("Degrees, counter-clockwise. Default 0.")},
+             {"layer", str("F.SilkS (default), B.SilkS, F.Mask, B.Mask, F.Fab, Dwgs.User...; on the back it is mirrored so that it reads from there")},
+             {"draw", choice("What of the picture is printed. auto: the whole shape when its ground is transparent, else what is dark", {"auto", "dark", "light", "opaque"})},
+             {"threshold", num("0 to 1: higher takes less of the greys. Default 0.5.")}},
+            {"width"}, true, [this](const json& args) {
+                if (args.contains("path") == args.contains("data")) throw ParamError("Give either 'path' or 'data'");
+                LogoOptions options;
+                options.width = length(args, "width");
+                const std::string ink = text(args, "draw", "auto");
+                options.ink = ink == "dark" ? LogoOptions::Ink::Dark : ink == "light" ? LogoOptions::Ink::Light : ink == "opaque" ? LogoOptions::Ink::Opaque : LogoOptions::Ink::Auto;
+                options.threshold = number(args, "threshold", 0.5);
+                DrawLayer layer = DrawLayer::Silkscreen;
+                bool back = false;
+                if (!parseDrawLayer(text(args, "layer", "F.SilkS"), layer, back)) throw ToolError("No such drawing layer: " + text(args, "layer"));
+                if (layer == DrawLayer::Edge) throw ToolError("A logo cannot be the edge of the board");
+                const Logo logo = traceLogo(args.contains("path") ? io::readTextFile(text(args, "path")) : io::fromBase64(text(args, "data")), options);
+                if (!logo.error.empty()) throw ToolError(logo.error);
+                const OutlineSize size = outlineSize(board.outline);
+                const Point centre{args.contains("x") ? position(args, "x") : (size.low.x + size.high.x) / 2, args.contains("y") ? position(args, "y") : (size.low.y + size.high.y) / 2};
+                const int first = addLogo(board, logo, layer, back, centre, number(args, "rotation", 0));
+                json result = {{"index", first}, {"shapes", logo.shapes.size()}, {"width", toMm(logo.width)}, {"height", toMm(logo.height)}};
+                if (logo.tooThin > 0) result["too_thin_percent"] = std::round(logo.tooThin * 1000) / 10;
+                if (logo.hasText) result["note"] = "Letters in the SVG were left out: they must be turned into curves first";
+                return result;
+            }});
+
+        add("export_pins", {"What is on which pin of the microcontroller, from the schematic: a header for its firmware (board.h) or a table (json). Pins "
+                            "take the names of their nets; the comments say what is on them. Without 'path' the text comes back.",
+            {{"reference", str("The microcontroller. Default the one with the most pins a program can use.")},
+             {"format", choice("Default by the chip: ESP32 esp-idf, STM32 stm32-hal, RP2040 pico-sdk, AVR avr, else arduino", {"arduino", "esp-idf", "stm32-hal", "pico-sdk", "avr", "json"})},
+             {"path", str("Write it to this file")}},
+            {}, false, [this](const json& args) {
+                const std::vector<Chip> chips = findChips(board.schematic);
+                if (chips.empty()) throw ToolError("The schematic has no microcontroller: no part with pins named GPIO4, IO4, PA5 or P0.13");
+                const Chip* chip = &chips.front();
+                if (args.contains("reference")) {
+                    const auto known = std::find_if(chips.begin(), chips.end(), [&](const Chip& c) { return c.reference == text(args, "reference"); });
+                    if (known == chips.end()) throw ToolError(text(args, "reference") + " has no pins a program can use");
+                    chip = &*known;
+                }
+                PinFormat format = usualFormat(chip->family);
+                if (args.contains("format")) parsePinFormat(text(args, "format"), format);
+                const std::string made = pinHeader(*chip, format, board.name, board.schematic.sheet.revision);
+                std::size_t named = 0;
+                for (const ChipPin& pin : chip->pins) named += !pin.macro.empty();
+                json result = {{"reference", chip->reference}, {"chip", chip->part}, {"pins", chip->pins.size()}, {"named", named}};
+                if (chips.size() > 1) for (const Chip& other : chips) result["microcontrollers"].push_back(other.reference);
+                if (args.contains("path")) {
+                    io::writeTextFile(text(args, "path"), made);
+                    result["path"] = text(args, "path");
+                } else {
+                    result["text"] = made;
+                }
+                return result;
+            }});
+
         add("placement_rotation", {"The table that turns parts in the placement file: an assembler's reel holds a part "
                                    "differently than its footprint is drawn. Give 'footprint' and 'degrees' to set a row, "
                                    "'remove' to drop it; without arguments the table is returned. A part's own field "
@@ -4017,13 +4411,13 @@ struct Server::Impl {
                             "(a power symbol whose value names its net) are built in. Libraries can hold "
                             "thousands: give a filter; it is looked for in the name and in the fields, so a "
                             "series, a value or a manufacturer finds parts too. At most `limit` are returned; "
-                            "`total` says how many match.",
+                            "`total` says how many match. Without a filter a symbol of more than 40 pins has only its `pin_count`.",
             {{"filter", str("Only symbols whose name or fields contain this text, upper and lower case alike")},
              {"category", str("Only symbols of this category, for example Integrated circuits; library_categories lists them")},
-             {"limit", num("Most symbols to return. Default 50.")}},
+             {"limit", num("Most symbols to return. Default 100.")}},
             {}, false, [this](const json& args) {
                 const std::string filter = lowerCase(text(args, "filter", ""));
-                const std::size_t limit = static_cast<std::size_t>(std::max(1.0, number(args, "limit", 50)));
+                const std::size_t limit = static_cast<std::size_t>(std::max(1.0, number(args, "limit", 100)));
                 json result = json::array();
                 std::size_t total = 0;
                 for (const auto& [name, symbol] : symbols) {
@@ -4045,7 +4439,9 @@ struct Server::Impl {
                     }
                     json entry = {{"name", name}, {"prefix", symbol.prefix}, {"footprint", symbol.footprint},
                                   {"category", symbolCategory(symbol)}, {"library", session.libraryOfSymbol(name)},
-                                  {"power", symbol.power}, {"pins", pins}};
+                                  {"power", symbol.power}};
+                    if (filter.empty() && symbol.pins.size() > 40) entry["pin_count"] = symbol.pins.size();
+                    else entry["pins"] = pins;
                     if (!symbol.fields.empty()) {
                         entry["fields"] = symbol.fields;
                     }
@@ -4191,7 +4587,7 @@ struct Server::Impl {
             {{"symbol", str("Name of the symbol in the library")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
              {"reference", str("Reference, for example R1. Left out: the next free one for the symbol's prefix.")},
              {"value", str("Value, for example 10k")},
-             {"footprint", str("Footprint of the part. Left out: the footprint of the symbol.")},
+             {"footprint", str("Footprint of the part. Left out: the footprint of the symbol, and for a plain R, C, L, D or LED without one the 0603 chip.")},
              {"rotation", num("0, 90, 180 or 270 degrees counter-clockwise. Default 0.")},
              {"mirror", boolean("Mirror left to right")},
              {"fields", {{"type", "object"}, {"description", "Fields of the part, added to those of the symbol: mpn, manufacturer, "
@@ -4227,6 +4623,9 @@ struct Server::Impl {
                     throw ToolError("The reference '" + symbol.reference + "' is empty or already used");
                 }
                 symbol.footprint = symbol.symbol.footprint;
+                if (symbol.footprint.empty()) {
+                    if (const std::string usual = core::usualFootprint(found->second); library.count(usual)) symbol.footprint = usual;
+                }
                 symbol.value = symbol.symbol.value;
                 symbol.fields = symbol.symbol.fields;  // manufacturer, datasheet, parameters: the part starts with them
                 symbol.position = schPoint(number(args, "x"), number(args, "y"));
@@ -4278,9 +4677,13 @@ struct Server::Impl {
                          "label joins them; wires that only cross do not join.",
             {{"points", {{"type", "array"}, {"description", "Points [x, y] in mm, at least two"},
                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
-             {"bus", boolean("Draw a bus: a thick line for a group of wires. It joins no pins; the signals are named with labels.")}},
+             {"bus", boolean("Draw a bus: a thick line for a group of wires. It joins no pins; the signals are named with labels.")},
+             {"width", num("Width of its line in mm. Leave out for the width all wires (or buses) have.")},
+             {"colour", str("Colour as #rrggbb. Leave out for the colour all wires (or buses) have.")},
+             {"stroke", {{"type", "string"}, {"enum", {"solid", "dashed", "dotted"}}, {"description", "Default solid."}}}},
             {"points"}, true, [this](const json& args) {
                 const bool bus = args.value("bus", false);
+                const SchLine line = lineFrom(args, {});
                 const json& points = args["points"];
                 if (!points.is_array() || points.size() < 2) {
                     throw ParamError("'points' must hold at least two points");
@@ -4295,11 +4698,44 @@ struct Server::Impl {
                 int added = 0;
                 for (std::size_t i = 1; i < path.size(); ++i) {
                     if (!(path[i - 1] == path[i])) {
-                        sch().wires.push_back({path[i - 1], path[i], bus});
+                        sch().wires.push_back({path[i - 1], path[i], bus, line});
                         ++added;
                     }
                 }
                 return json{{"wires_added", added}};
+            }});
+
+        add("sch_wire_line", {"How wires already drawn look: their width, colour and kind of line. Give the wires by their index in sch_info, or a "
+                              "net to change all its wires on this sheet. What is left out stays; width 0 and an empty colour go back to what all wires have.",
+            {{"wires", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Indices of wires"}}},
+             {"net", str("Name of a net: all its wires on this sheet")},
+             {"width", num("Width in mm; 0 = as the other wires")},
+             {"colour", str("Colour as #rrggbb; empty = as the other wires")},
+             {"stroke", {{"type", "string"}, {"enum", {"solid", "dashed", "dotted"}}}}},
+            {}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                std::set<int> chosen;
+                if (args.contains("wires")) {
+                    if (!args["wires"].is_array()) throw ParamError("'wires' must be a list of numbers");
+                    for (const json& w : args["wires"]) {
+                        if (!w.is_number_integer() || w.get<int>() < 0 || w.get<int>() >= static_cast<int>(schematic.wires.size())) throw ParamError("There is no such wire; see sch_info");
+                        chosen.insert(w.get<int>());
+                    }
+                }
+                if (args.contains("net")) {
+                    const std::string name = text(args, "net");
+                    const std::size_t before = chosen.size();
+                    for (const SchNetOnSheet& net : netsOnSheet(board.schematic, sheetPath)) {
+                        if (net.name == name) chosen.insert(net.wires.begin(), net.wires.end());
+                    }
+                    if (chosen.size() == before) throw ToolError("No wire of the net '" + name + "' is on this sheet");
+                }
+                if (chosen.empty()) throw ParamError("Give 'wires' or 'net'");
+                for (int w : chosen) {
+                    SchLine& line = schematic.wires[static_cast<std::size_t>(w)].line;
+                    line = lineFrom(args, line);
+                }
+                return json{{"changed", chosen.size()}};
             }});
 
         add("sch_label", {"Put a net name on a wire or a pin, or change one (index). Everything with the same name is one "
@@ -5334,6 +5770,11 @@ struct Server::Impl {
                 json wires = json::array();
                 for (const SchWire& wire : schematic.wires) {
                     wires.push_back({{"from", mmPoint(wire.a)}, {"to", mmPoint(wire.b)}});
+                    if (wire.bus) wires.back()["bus"] = true;
+                    if (wire.line.width > 0) wires.back()["width"] = toMm(wire.line.width);
+                    if (!wire.line.colour.empty()) wires.back()["colour"] = wire.line.colour;
+                    if (wire.line.stroke == SymbolGraphic::Stroke::Dashed) wires.back()["stroke"] = "dashed";
+                    if (wire.line.stroke == SymbolGraphic::Stroke::Dotted) wires.back()["stroke"] = "dotted";
                 }
                 json labels = json::array();
                 for (const SchLabel& label : schematic.labels) {
