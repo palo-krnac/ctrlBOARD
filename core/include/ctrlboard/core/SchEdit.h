@@ -38,6 +38,14 @@ struct SymbolTexts {
 };
 SymbolTexts symbolTexts(const SchSymbol& symbol);
 
+// Turns a part a quarter to the left, or mirrors it left to right, about its place. A reference or a value that was
+// put somewhere goes round with it and stays readable; the others find their usual place.
+void turnPart(SchSymbol& symbol, bool mirror);
+
+// The part `symbol` was turned or mirrored: its pins stood at `before`. The wires, net names and marks on them follow,
+// by a way that joins and parts nothing; where there is none the wires stay as they are, as in KiCad.
+void followTurnedPins(Schematic& sheet, int symbol, const std::vector<Point>& before);
+
 // The way a net name runs from its place: 0 right, 90 up, 180 left, 270 down. Its own rotation when it
 // has one; else on the end of a pin away from the part, on the end of a wire along it when it is long enough for a plain name and away from it otherwise, on a
 // standing wire upwards and on any other place to the right.

@@ -1102,6 +1102,23 @@ void readLook(const Node& item, Coord& width, std::string& colour, SymbolGraphic
     }
 }
 
+// KiCad gives the height of the capital letters; here the size is that of the font, whose capitals are three quarters of it.
+constexpr double kKicadLetters = 4.0 / 3.0;
+
+// The size and the weight of a note.
+void noteFont(core::SchText& note, const Node* effects) {
+    const Node* font = effects ? effects->child("font") : nullptr;
+    if (!font) return;
+    if (const Node* size = font->child("size")) note.size = fromMm(size->number(0) * kKicadLetters);
+    // Older files write a bare "bold", newer ones "(bold yes)".
+    const auto said = [&](const char* word) {
+        if (const Node* node = font->child(word)) return node->items.size() < 2 || node->value(0) != "no";
+        return std::any_of(font->items.begin(), font->items.end(), [&](const Node& n) { return !n.isList && n.text == word; });
+    };
+    note.bold = said("bold");
+    note.italic = said("italic");
+}
+
 // KiCad's place of a note is its middle, or the side it is justified to; here it is the start of its first line.
 Point noteStart(const SchText& note, const Node* effects) {
     bool left = false, right = false, top = false, bottom = false;
@@ -1187,6 +1204,17 @@ void readSymbolBody(const Node& node, SymbolDef& symbol, int unit = 0) {
             const Point from = xy(*item.child("start")), to = xy(*item.child("end"));
             const Coord bow = arcBow(from, to, xy(*item.child("mid")));
             if (!(from == to) && bow != 0) symbol.graphics.push_back({SymbolGraphic::Kind::Arc, from, to, bow, false});
+        } else if (kind == "text" && item.child("at") && static_cast<int>(std::lround(std::abs(item.child("at")->number(2)))) % 1800 == 0 && !item.value(0).empty() && !isHidden(item)) {
+            // Words inside the body. (Those written upwards are left out: here such a text is always level.)
+            SymbolGraphic words;
+            words.kind = SymbolGraphic::Kind::Text;
+            words.a = xy(*item.child("at"));
+            words.text = item.value(0);
+            words.radius = fromMm(1.27 * 4 / 3);
+            if (const Node* font = item.child("effects") ? item.child("effects")->child("font") : nullptr; font && font->child("size")) {
+                words.radius = fromMm(std::clamp(font->child("size")->number(0), 0.1, 50.0) * 4 / 3);
+            }
+            symbol.graphics.push_back(std::move(words));
         } else if (kind == "pin") {
             SymbolPin pin;
             pin.type = pinTypeFromName(item.value(0));   // (pin input line ...): the first word is the electrical type
@@ -1446,6 +1474,7 @@ struct SchReader {
             for (const std::string& name : missing) note("The cache library does not hold the symbol " + name + "; parts of it are left out.");
         }
         const Node root = Parser(text).parse("schematic");
+        const bool oldPictures = root.child("version") && root.child("version")->number(0) <= 20230121;
         if (root.head() != "kicad_sch") {
             throw std::runtime_error(path.string() + " is not a KiCad schematic");
         }
@@ -1553,11 +1582,7 @@ struct SchReader {
                 note.text = item.value(0);
                 note.at = schPoint(*item.child("at"));
                 note.rotation = static_cast<int>(item.child("at")->number(2)) % 180 == 90 ? 90 : 0;
-                if (const Node* effects = item.child("effects")) {
-                    if (const Node* font = effects->child("font")) {
-                        if (const Node* size = font->child("size")) note.size = fromMm(size->number(0));
-                    }
-                }
+                noteFont(note, item.child("effects"));
                 note.at = noteStart(note, item.child("effects"));
                 if (!note.text.empty()) schematic.texts.push_back(note);
             } else if (kind == "symbol" && item.child("lib_id")) {
@@ -1595,9 +1620,7 @@ struct SchReader {
                 const Point corner = schPoint(*item.child("at"));
                 const Node* room = item.child("size");
                 const Node* effects = item.child("effects");
-                if (effects) {
-                    if (const Node* font = effects->child("font"); font && font->child("size")) words.size = fromMm(font->child("size")->number(0));
-                }
+                noteFont(words, effects);
                 const double wide = room ? std::abs(room->number(0)) : 0, high = room ? std::abs(room->number(1)) : 0;
                 const double margin = item.child("margins") ? item.child("margins")->number(0) : toMm(words.size) * 0.75;
                 words.text = brokenAt(words.text, toMm(words.size), wide - 2 * margin);
@@ -1621,7 +1644,8 @@ struct SchReader {
                     if (!part.isList && part.text != "data") text += part.text;
                 }
                 const double scale = item.child("scale") ? item.child("scale")->number(0) : 1.0;
-                SchImage image = makeImage(fromBase64(text), {}, scale > 0 ? scale : 1.0);
+                // Up to KiCad 7 the file counts every picture as one of 300 dots per inch, whatever the picture says.
+                SchImage image = makeImage(fromBase64(text), {}, scale > 0 ? scale : 1.0, oldPictures ? 300 : 0);
                 if (image.data.empty()) {
                     note("A picture on the sheet that is no PNG or JPEG is left out.");
                 } else {
@@ -1807,28 +1831,19 @@ struct SchReader {
             part.rotation = angle;
         }
         if (const Node* dnp = item.child("dnp")) part.doNotPlace = dnp->value(0) == "yes";
-        Point referenceAt, valueAt;
-        bool referencePlaced = false, valuePlaced = false;
-        double referenceSize = 1.27, valueSize = 1.27;
+        const Node *referenceField = nullptr, *valueField = nullptr;
         for (const Node& property : item.items) {
             if (property.head() != "property") continue;
             const std::string& key = property.value(0);
             const std::string& content = property.value(1);
-            const bool level = property.child("at") && static_cast<int>(property.child("at")->number(2)) % 180 == 0;
-            double size = 1.27;
-            if (const Node* effects = property.child("effects")) {
-                if (const Node* font = effects->child("font")) {
-                    if (const Node* s = font->child("size")) size = s->number(0);
-                }
-            }
             if (key == "Reference") {
                 part.reference = content;
                 part.hideReference = isHidden(property);
-                if (level) referenceAt = schPoint(*property.child("at")), referencePlaced = true, referenceSize = size;
+                referenceField = &property;
             } else if (key == "Value") {
                 part.value = content;
                 part.hideValue = isHidden(property);
-                if (level) valueAt = schPoint(*property.child("at")), valuePlaced = true, valueSize = size;
+                valueField = &property;
             } else if (key == "Footprint") {
                 part.footprint = afterColon(content);
             } else if (key == "ki_fp_filters" || key == "ki_locked" || key == "ki_keywords" || content.empty() || content == "~" || content == "-") {
@@ -1857,15 +1872,43 @@ struct SchReader {
             if (part.reference.empty() || part.reference.front() != '#') part.reference = "#" + part.reference;
         }
         if (part.symbol.power && part.value.empty()) part.value = part.symbol.name;
-        // The reference and the value stand where KiCad wrote them, as near as the two ways of
-        // placing a text allow: KiCad's place is the middle of the text, here it is its start.
+        // The reference and the value stand where KiCad writes them, as large and turned as there. KiCad keeps such a
+        // text turned with the part: its way and the side it is justified to go through the turn and the mirror of the
+        // part, then it is written level or upwards around the middle that comes out.
         const SymbolTexts usual = symbolTexts(part);
-        const auto shift = [](Point wanted, const std::string& text, double size, Point usualPlace, bool centred) {
-            const Coord width = centred ? 0 : fromMm(0.6 * size * static_cast<double>(text.size()));
-            return Point{wanted.x - width / 2 - usualPlace.x, wanted.y - fromMm(size) / 2 - usualPlace.y};
+        const auto place = [&](const Node* field, const std::string& text, Point usualPlace, double usualSize, bool& upright, Coord& size, Point& shift) {
+            if (!field || !field->child("at") || text.empty()) return;
+            double height = 1.27;
+            double along = 0, over = 0;   // where the middle lies from the place, in halves of the text
+            if (const Node* effects = field->child("effects")) {
+                if (const Node* font = effects->child("font"); font && font->child("size")) height = std::clamp(font->child("size")->number(0), 0.1, 50.0);
+                if (const Node* justify = effects->child("justify")) {
+                    for (std::size_t n = 0; n + 1 < justify->items.size(); ++n) {
+                        const std::string& side = justify->value(n);
+                        if (side == "left") along = 1;
+                        else if (side == "right") along = -1;
+                        else if (side == "bottom") over = 1;
+                        else if (side == "top") over = -1;
+                    }
+                }
+            }
+            if (std::abs(height - 1.27) > 0.01) size = fromMm(height * kKicadLetters);
+            const double font = size > 0 ? static_cast<double>(size) : usualSize * 1e6;
+            const double wide = core::emText(text, core::strokeFace()).width * font / 2, tall = 0.75 * font / 2;
+            const bool up = static_cast<int>(std::lround(field->child("at")->number(2))) % 180 != 0;
+            const Point local = up ? Point{static_cast<Coord>(-over * tall), static_cast<Coord>(along * wide)}
+                                   : Point{static_cast<Coord>(along * wide), static_cast<Coord>(over * tall)};
+            const Point turned = symbolPoint(part, local), origin = symbolPoint(part, {0, 0});
+            const Point at = schPoint(*field->child("at"));
+            const Point middle{at.x + turned.x - origin.x, at.y + turned.y - origin.y};
+            upright = up != (part.rotation % 180 != 0);
+            const double back = usual.centred ? 0 : wide;
+            const Point start = upright ? Point{middle.x + static_cast<Coord>(tall), middle.y - static_cast<Coord>(back)}
+                                        : Point{middle.x - static_cast<Coord>(back), middle.y - static_cast<Coord>(tall)};
+            shift = {start.x - usualPlace.x, start.y - usualPlace.y};
         };
-        if (referencePlaced && usual.hasReference) part.referenceShift = shift(referenceAt, referenceText(part), referenceSize, usual.reference, usual.centred);
-        if (valuePlaced) part.valueShift = shift(valueAt, part.value, valueSize, usual.value, usual.centred);
+        if (usual.hasReference) place(referenceField, referenceText(part), usual.reference, 1.8, part.referenceUpright, part.referenceSize, part.referenceShift);
+        place(valueField, part.value, usual.value, 1.5, part.valueUpright, part.valueSize, part.valueShift);
         schematic.symbols.push_back(part);
         if (report) ++report->symbols;
         // KiCad joins a hidden supply pin to the net of the pin's name without a wire (the VCC
