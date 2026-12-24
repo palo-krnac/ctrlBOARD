@@ -348,7 +348,8 @@ MainWindow::MainWindow() {
     const auto showTool = [this] {
         if (onSchematic()) {
             const SchematicView::Tool tool = m_schematic->tool();
-            (tool == SchematicView::Tool::Wire ? m_routeTool : SchematicView::isLabelTool(tool) ? m_labelTool : m_selectTool)->setChecked(true);
+            lightTool(tool == SchematicView::Tool::Wire ? m_routeTool : SchematicView::isLabelTool(tool) ? m_labelTool
+                      : tool == SchematicView::Tool::Select ? m_selectTool : nullptr);
             for (const auto& [which, action] : m_schematicTools) {
                 action->setChecked(which == static_cast<int>(tool));
             }
@@ -365,6 +366,9 @@ MainWindow::MainWindow() {
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] { showPageItems(); });
     // Another window of the program is worked in: the tools and the properties are those of its page.
     connect(qApp, &QGuiApplication::focusWindowChanged, this, [this, showTool] {
+        // Files that came to the folder of the project, or went, while something else was in front: a window of the
+        // program that wrote them, or another program.
+        if (!m_path.isEmpty() && m_gitRoot.isEmpty() && QFileInfo(QFileInfo(m_path).absolutePath()).lastModified() != m_folderStamp) refreshSheets();
         showPageItems();
         showTool();
         refreshProperties();
@@ -2908,6 +2912,17 @@ void MainWindow::buildActions() {
     for (const char* name : {"Screw Holes...", "Edge Connector (PCI Express)...", "Move to the Board Edge..."}) m_drawBar->addAction(command(name));
 }
 
+// Which of the three - select, track or wire, name - is lit; null: none of them, another tool is at work.
+void MainWindow::lightTool(QAction* action) {
+    if (action) {
+        action->setChecked(true);
+    } else if (QActionGroup* group = m_selectTool->actionGroup()) {
+        group->setExclusionPolicy(QActionGroup::ExclusionPolicy::None);
+        for (QAction* one : group->actions()) one->setChecked(false);
+        group->setExclusionPolicy(QActionGroup::ExclusionPolicy::Exclusive);
+    }
+}
+
 // The button of the tool that is worked with is lit, and only that one: also while something is drawn, measured or tuned.
 void MainWindow::markBoardTool() {
     using Tool = BoardView::Tool;
@@ -2928,13 +2943,7 @@ void MainWindow::markBoardTool() {
                   : m_view->drawKind() == Kind::Polygon ? "Draw a Polygon" : "Draw a Dimension";
     }
     QAction* action = tool == Tool::Select ? m_selectTool : tool == Tool::Route || tool == Tool::Pair || tool == Tool::Bundle ? m_routeTool : nullptr;
-    if (action) {
-        action->setChecked(true);
-    } else if (QActionGroup* group = m_selectTool->actionGroup()) {
-        group->setExclusionPolicy(QActionGroup::ExclusionPolicy::None);   // for once none of the three
-        for (QAction* one : group->actions()) one->setChecked(false);
-        group->setExclusionPolicy(QActionGroup::ExclusionPolicy::Exclusive);
-    }
+    lightTool(action);
     QAction* lit = name ? findChild<QAction*>(QStringLiteral("cmd:") + QString::fromLatin1(name)) : nullptr;
     for (QToolBar* bar : findChildren<QToolBar*>()) {
         for (QToolButton* button : bar->findChildren<QToolButton*>()) {
@@ -3636,6 +3645,7 @@ void MainWindow::refreshSheets() {
     // The files beside the project in its folder, as Altium lists the files of a project.
     if (!m_path.isEmpty() && m_gitRoot.isEmpty()) {
         const QDir folder = QFileInfo(m_path).absoluteDir();
+        m_folderStamp = QFileInfo(folder.absolutePath()).lastModified();
         QTreeWidgetItem* group = item(nullptr, tr("Files in %1").arg(folder.dirName()), QStringLiteral("folder-open"), ProjectItem::Group, QStringLiteral("files"));
         group->setToolTip(0, QDir::toNativeSeparators(folder.absolutePath()));
         // Folders first, then files, as a file manager; a few levels deep, so the Gerbers in gerber/ are there too.
@@ -6387,42 +6397,154 @@ void MainWindow::updateSchematicFromBoard() {
                                  .arg(report.references.size()).arg(report.values.size()).arg(report.footprints.size()), 8000);
 }
 
+// One part in a list to choose from: by what it is found, under which category it stands.
+struct MainWindow::PickRow {
+    QString name, value;
+    std::string category;
+    QString text;
+};
+
+// The parts that hold every word typed, under their categories; the one that fits best is picked, Enter takes it.
+void MainWindow::fillPicker(QTreeWidget* list, QLabel* note, const QString& typedText, const std::vector<PickRow>& rows) {
+    const int limit = 300;   // thousands of parts: a category shows its first matches only
+    const QStringList words = typedText.toLower().split(' ', Qt::SkipEmptyParts);
+    const QString typed = words.join(' ');
+    list->clear();
+    int matches = 0;
+    bool cut = false;
+    std::map<std::string, QTreeWidgetItem*> groups;
+    std::map<std::string, int> counts;
+    QTreeWidgetItem* best = nullptr;
+    int bestRank = 99;
+    QString bestName;
+    for (const PickRow& row : rows) {
+        const QString haystack = row.text.toLower();
+        if (!std::all_of(words.begin(), words.end(), [&](const QString& word) { return haystack.contains(word); })) continue;
+        ++matches;
+        QTreeWidgetItem*& group = groups[row.category];
+        if (!group) {
+            group = new QTreeWidgetItem(list);
+            group->setFlags(Qt::ItemIsEnabled);
+        }
+        if (++counts[row.category] > limit) {
+            cut = true;
+            continue;
+        }
+        auto* item = new QTreeWidgetItem(group);
+        item->setText(0, row.name);
+        if (words.isEmpty()) continue;
+        // How well it matches what was typed, as KiCad ranks it: the name itself, the name starting with it, the
+        // value, then anything else.
+        const QString lowName = row.name.toLower(), lowValue = row.value.toLower();
+        const int rank = lowName == typed ? 0 : lowValue == typed ? 1 : lowName.startsWith(typed) ? 2 : lowValue.startsWith(typed) ? 3 : lowName.contains(typed) ? 4 : 5;
+        if (!best || rank < bestRank || (rank == bestRank && lowName.size() < bestName.size())) {
+            best = item;
+            bestRank = rank;
+            bestName = lowName;
+        }
+    }
+    QTreeWidgetItem* first = nullptr;
+    for (const auto& [category, group] : groups) {
+        group->setText(0, QStringLiteral("%1  (%2)").arg(tr(category.c_str())).arg(counts[category]));
+        // With something typed, or little to show, the categories stand open.
+        group->setExpanded(!words.isEmpty() || matches <= 40 || groups.size() == 1);
+        if (!first && group->isExpanded()) first = group->child(0);
+    }
+    list->sortItems(0, Qt::AscendingOrder);
+    note->setText(cut ? tr("%1 parts match; a category shows its first %2. Type more to narrow it down.").arg(matches).arg(limit)
+                      : tr("%1 parts match.").arg(matches));
+    if (best) list->setCurrentItem(best);
+    else if (first) list->setCurrentItem(first);
+}
+
 void MainWindow::placeFootprint() {
     if (m_session.library.empty()) {
         QMessageBox::information(this, tr("Place Footprint"), tr("The library is empty. Import KiCad footprints first (File menu)."));
         return;
     }
     QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("placeFootprint"));
     dialog.setWindowTitle(tr("Place Footprint"));
+    dialog.resize(760, 780);
     auto* form = new QFormLayout(&dialog);
-    auto* footprint = new QComboBox(&dialog);
-    for (const auto& [name, entry] : m_session.library) {
-        footprint->addItem(QString::fromStdString(name));
-    }
-    footprint->setEditable(true);
-    footprint->setInsertPolicy(QComboBox::NoInsert);
+    auto* filter = new QLineEdit(&dialog);
+    filter->setPlaceholderText(tr("Search: name, value, manufacturer, parameters"));
+    auto* list = new QTreeWidget(&dialog);
+    list->setObjectName(QStringLiteral("partTree"));
+    list->setHeaderHidden(true);
+    auto* preview = new PartPreview(&dialog);
     auto* reference = new QLineEdit(&dialog);
+    reference->setObjectName(QStringLiteral("reference"));
     auto* value = new QLineEdit(&dialog);
-    form->addRow(tr("Footprint"), footprint);
+    auto* note = new QLabel(&dialog);
+    form->addRow(filter);
+    form->addRow(list);
+    form->addRow(preview);
     form->addRow(tr("Reference"), reference);
     form->addRow(tr("Value"), value);
+    form->addRow(note);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    const auto chosen = [&]() -> const core::Footprint* {
+        const QTreeWidgetItem* item = list->currentItem();
+        if (!item || !item->parent()) return nullptr;
+        const auto found = m_session.library.find(item->text(0).toStdString());
+        return found == m_session.library.end() ? nullptr : &found->second;
+    };
+    const auto fill = [&] {
+        std::vector<PickRow> rows;
+        rows.reserve(m_session.library.size());
+        for (const auto& [name, footprint] : m_session.library) {
+            PickRow row{QString::fromStdString(name), QString::fromStdString(footprint.value), core::footprintCategory(footprint),
+                        QString::fromStdString(name + " " + footprint.value)};
+            for (const auto& [key, content] : footprint.fields) row.text += ' ' + QString::fromStdString(content);
+            rows.push_back(std::move(row));
+        }
+        fillPicker(list, note, filter->text(), rows);
+    };
+    // The next free reference of its kind stands ready until one is typed.
+    const auto freeReference = [&](const core::Footprint& footprint) {
+        static const std::map<std::string, std::string> letters = {{"Resistors", "R"}, {"Capacitors", "C"}, {"Inductors", "L"}, {"Diodes", "D"},
+            {"Connectors", "J"}, {"Crystals", "Y"}, {"Fuses", "F"}, {"Switches and relays", "SW"}, {"Test points and marks", "TP"},
+            {"Transformers", "T"}, {"Transistor packages", "Q"}};
+        const auto known = letters.find(core::footprintCategory(footprint));
+        const std::string letter = known == letters.end() ? "U" : known->second;
+        const core::Schematic all = core::flattenSchematic(m_session.board.schematic);
+        for (int n = 1;; ++n) {
+            const std::string name = letter + std::to_string(n);
+            if (m_session.board.findFootprint(name) < 0 &&
+                std::none_of(all.symbols.begin(), all.symbols.end(), [&](const core::SchSymbol& symbol) { return symbol.reference == name; })) return name;
+        }
+    };
+    connect(list, &QTreeWidget::currentItemChanged, &dialog, [&] {
+        const core::Footprint* footprint = chosen();
+        std::shared_ptr<const core::Mesh3> model;
+        if (footprint && !footprint->model && !footprint->modelName.empty()) model = m_session.findModel(footprint->modelName, footprint->name);
+        preview->show(nullptr, footprint, model);
+        if (footprint && !reference->isModified()) reference->setText(QString::fromStdString(freeReference(*footprint)));
+    });
+    const auto finish = [&] {
+        const std::string name = reference->text().trimmed().toStdString();
+        if (!chosen() || name.empty() || m_session.board.findFootprint(name) >= 0) {
+            QMessageBox::warning(&dialog, tr("Place Footprint"), tr("Choose a footprint from the library and a reference that is not used yet."));
+            return;   // the window stays, with what was chosen
+        }
+        dialog.accept();
+    };
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, finish);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
-    const auto found = m_session.library.find(footprint->currentText().toStdString());
-    const std::string name = reference->text().trimmed().toStdString();
-    if (found == m_session.library.end() || name.empty() || m_session.board.findFootprint(name) >= 0) {
-        QMessageBox::warning(this, tr("Place Footprint"), tr("Choose a footprint from the library and a reference that is not used yet."));
-        return;
-    }
-    core::Footprint part = found->second;
-    part.reference = name;
+    connect(list, &QTreeWidget::itemDoubleClicked, &dialog, [&](QTreeWidgetItem* item) {
+        if (item->parent()) finish();
+    });
+    connect(filter, &QLineEdit::textChanged, &dialog, fill);
+    fill();
+    filter->installEventFilter(new ListKeys(list, &dialog));
+    filter->setFocus();
+    if (dialog.exec() != QDialog::Accepted) return;
+    core::Footprint part = *chosen();
+    part.reference = reference->text().trimmed().toStdString();
     part.value = value->text().toStdString();
-    // In the middle of the board; it is selected, ready to be dragged into place.
+    // In the middle of the board, and from there on the cursor: a click puts it down.
     core::Coord x = 0, y = 0;
     for (core::Point p : m_session.board.outline) {
         x += p.x / static_cast<core::Coord>(m_session.board.outline.size());
@@ -6431,11 +6553,13 @@ void MainWindow::placeFootprint() {
     part.position = {x, y};
     m_session.checkpoint();
     m_session.board.footprints.push_back(part);
-    m_view->select({BoardView::Selection::Kind::Footprint, static_cast<int>(m_session.board.footprints.size()) - 1});
+    const int index = static_cast<int>(m_session.board.footprints.size()) - 1;
+    m_view->select({BoardView::Selection::Kind::Footprint, index});
     if (!m_session.board.zones.empty()) {
         core::fillZones(m_session.board);
     }
     m_session.notify();
+    if (m_view->pickUpAtCursor({index})) m_view->setFocus();
 }
 
 void MainWindow::addPour() {
@@ -7319,6 +7443,7 @@ void MainWindow::exportFabrication() {
         QMessageBox::warning(this, tr("Fabrication Files"), QString::fromUtf8(error.what()));
         return;
     }
+    refreshSheets();   // they are in the project tree at once
     const drc::Report report = drc::check(board);
     if (report.clean()) {
         statusBar()->showMessage(tr("Files written: %1.").arg(files.size()), 10000);
@@ -8016,72 +8141,16 @@ void MainWindow::placeSymbol() {
         }
     });
 
-    // Thousands of parts: a category shows its first matches only.
-    const int limit = 300;
     const auto fill = [&] {
-        const QStringList words = filter->text().toLower().split(' ', Qt::SkipEmptyParts);
-        list->clear();
-        int matches = 0;
-        bool cut = false;
-        std::map<std::string, QTreeWidgetItem*> groups;
-        std::map<std::string, int> counts;
-        QTreeWidgetItem* best = nullptr;
-        int bestRank = 99;
-        QString bestName;
+        std::vector<PickRow> rows;
+        rows.reserve(m_session.symbols.size());
         for (const auto& [name, symbol] : m_session.symbols) {
-            QString haystack = QString::fromStdString(name + " " + symbol.value + " " + symbol.footprint);
-            for (const auto& [key, content] : symbol.fields) {
-                haystack += ' ' + QString::fromStdString(content);
-            }
-            haystack = haystack.toLower();
-            if (!std::all_of(words.begin(), words.end(), [&](const QString& word) { return haystack.contains(word); })) {
-                continue;
-            }
-            ++matches;
-            const std::string category = core::symbolCategory(symbol);
-            QTreeWidgetItem*& group = groups[category];
-            if (!group) {
-                group = new QTreeWidgetItem(list);
-                group->setFlags(Qt::ItemIsEnabled);
-            }
-            if (++counts[category] <= limit) {
-                auto* item = new QTreeWidgetItem(group);
-                item->setText(0, QString::fromStdString(name));
-                // How well it matches what was typed, as KiCad ranks it: the name itself, the name starting
-                // with it, the value, then anything else. Enter takes the best.
-                if (!words.isEmpty()) {
-                    const QString typed = words.join(' ');
-                    const QString lowName = QString::fromStdString(name).toLower();
-                    const QString lowValue = QString::fromStdString(symbol.value).toLower();
-                    const int rank = lowName == typed ? 0 : lowValue == typed ? 1 : lowName.startsWith(typed) ? 2
-                                   : lowValue.startsWith(typed) ? 3 : lowName.contains(typed) ? 4 : 5;
-                    if (!best || rank < bestRank || (rank == bestRank && lowName.size() < bestName.size())) {
-                        best = item;
-                        bestRank = rank;
-                        bestName = lowName;
-                    }
-                }
-            } else {
-                cut = true;
-            }
+            PickRow row{QString::fromStdString(name), QString::fromStdString(symbol.value), core::symbolCategory(symbol),
+                        QString::fromStdString(name + " " + symbol.value + " " + symbol.footprint)};
+            for (const auto& [key, content] : symbol.fields) row.text += ' ' + QString::fromStdString(content);
+            rows.push_back(std::move(row));
         }
-        QTreeWidgetItem* first = nullptr;
-        for (const auto& [category, group] : groups) {
-            group->setText(0, QStringLiteral("%1  (%2)").arg(tr(category.c_str())).arg(counts[category]));
-            // With something typed, or little to show, the categories stand open.
-            group->setExpanded(!words.isEmpty() || matches <= 40 || groups.size() == 1);
-            if (!first && group->isExpanded()) {
-                first = group->child(0);
-            }
-        }
-        list->sortItems(0, Qt::AscendingOrder);
-        note->setText(cut ? tr("%1 parts match; a category shows its first %2. Type more to narrow it down.").arg(matches).arg(limit)
-                          : tr("%1 parts match.").arg(matches));
-        if (best) {
-            list->setCurrentItem(best);
-        } else if (first) {
-            list->setCurrentItem(first);
-        }
+        fillPicker(list, note, filter->text(), rows);
     };
     connect(filter, &QLineEdit::textChanged, &dialog, fill);
     connect(list, &QTreeWidget::currentItemChanged, &dialog, [&](QTreeWidgetItem* item) {

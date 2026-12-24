@@ -6430,6 +6430,62 @@ private slots:
         QTest::keyClick(view, Qt::Key_Escape);
         QVERIFY(command("Select")->isChecked());
         QVERIFY(!lit(command("Draw a Rectangle")));
+        // The same on the schematic.
+        SchematicView* sheet = window.findChild<SchematicView*>();
+        window.findChild<QTabWidget*>()->setCurrentWidget(sheet->parentWidget());
+        QTRY_VERIFY(sheet->isVisible());
+        sheet->setTool(SchematicView::Tool::Rect);
+        QVERIFY(!command("Select")->isChecked());
+        const QPoint corner = sheet->rect().center() - QPoint(100, 80);
+        QTest::mouseMove(sheet, corner);
+        QTest::mouseClick(sheet, Qt::LeftButton, {}, corner);
+        sheet->grab();
+        QTest::qWait(100);
+        paints.count = 0;
+        sheet->installEventFilter(&paints);
+        QTest::mouseMove(sheet, corner + QPoint(90, 60));
+        QTRY_VERIFY(paints.count > 0);
+        sheet->removeEventFilter(&paints);
+        sheet->setTool(SchematicView::Tool::Select);
+        QVERIFY(command("Select")->isChecked());
+    }
+
+    // A footprint is found by typing, comes with a free reference and hangs on the cursor until it is put down.
+    void aFootprintIsChosenByTypingAndPutDownWithAClick() {
+        MainWindow window;
+        window.session().board.setRectangularOutline(fromMm(60), fromMm(40));
+        Footprint there = basicFootprints().at("R_0603");
+        there.reference = "R1";
+        there.position = {fromMm(5), fromMm(5)};
+        window.session().board.footprints = {there};
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QString offered;
+        bool pictured = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>(QStringLiteral("placeFootprint"));
+            if (!dialog) return;
+            QTest::keyClicks(dialog->findChildren<QLineEdit*>().front(), QStringLiteral("r_0805"));
+            offered = dialog->findChild<QLineEdit*>(QStringLiteral("reference"))->text();
+            pictured = dialog->findChild<PartPreview*>()->hasFootprint();
+            dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        window.findChild<QAction*>(QStringLiteral("cmd:Place Part..."))->trigger();
+        QCOMPARE(offered, QStringLiteral("R2"));
+        QVERIFY(pictured);
+        const Board& board = window.session().board;
+        QCOMPARE(board.footprints.size(), std::size_t(2));
+        QCOMPARE(board.footprints[1].name, std::string("R_0805"));
+        BoardView* view = window.findChild<BoardView*>();
+        const QPoint at = view->rect().center() + QPoint(120, 60);
+        QTest::mouseMove(view, at);
+        const Point hanging = board.footprints[1].position;
+        QTest::mouseClick(view, Qt::LeftButton, {}, at);
+        QTest::mouseMove(view, view->rect().center());
+        QCOMPARE(board.footprints[1].position.x, hanging.x);
+        QVERIFY(hanging.x != fromMm(30) || hanging.y != fromMm(20));
     }
 
     // The pour of the button lies where its net has copper; one that stays empty says why.

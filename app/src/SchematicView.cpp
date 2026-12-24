@@ -2112,7 +2112,8 @@ void SchematicView::mouseMoveEvent(QMouseEvent* event) {
     } else if (m_wiring && m_cursor == m_wireLast) {
         m_postureSet = false;
     }
-    if (Appearance::cursor() != Appearance::Cursor::Pointer) update();  // the drawn cross follows the mouse
+    // What a tool is drawing and the drawn cross follow the mouse.
+    if (m_tool != Tool::Select || Appearance::cursor() != Appearance::Cursor::Pointer) update();
     if (m_panning) {
         const QPoint delta = event->pos() - m_panFrom;
         m_panFrom = event->pos();
