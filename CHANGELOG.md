@@ -6,7 +6,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Schéma: siete a import z KiCadu
 - **Závažná chyba opravená: úprava schémy mohla rozpojiť sieť.** Kde sa v jednom bode stretávali štyri vodiče, prvá úprava ich spojila do dvoch čiar, ktoré sa už len križovali. Týkalo sa to najmä schém z KiCadu. Schémy upravované staršou verziou skontrolujte (Kontrola schémy, F10).
-- **Otočenie a zrkadlenie zapojenej súčiastky** už nespojí jej vodiče nakrátko. Vodiče idú s vývodmi len cestou, ktorá zapojenie nezmení; ak taká nie je, ostanú na mieste a konce sú vyznačené.
+- **Otočenie a zrkadlenie zapojenej súčiastky** už nespojí jej vodiče nakrátko. Vodiče idú s vývodmi, aj pri obvodoch s desiatkami vývodov: program ich nakreslí nanovo okolo značiek a cudzích vodičov, takže zapojenie ostane rovnaké. Len keď otočený vývod dopadne na cudzí vodič, ostanú vodiče na mieste a konce sú vyznačené.
 - **Označenia a hodnoty z KiCadu** majú pôvodnú veľkosť, natočenie a miesto, takže sa neprekrývajú. Pri otočení idú so súčiastkou. Výška písma sa dá nastaviť vo vlastnostiach súčiastky.
 - **Poznámky** majú veľkosť ako v KiCade a môžu byť tučné a kurzívou.
 - **Obrázky** zo schém KiCadu do verzie 7 majú správnu veľkosť; texty vo vnútri značiek sa už nestratia.
