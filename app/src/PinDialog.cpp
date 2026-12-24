@@ -1,4 +1,5 @@
 #include "PinDialog.h"
+#include "Findings.h"
 
 #include <QClipboard>
 #include <QComboBox>
@@ -77,7 +78,7 @@ void showPinHeader(QWidget* parent, const Board& board) {
             ctrlboard::io::writeTextFile(path.toStdString(), shown->toPlainText().toStdString());
             QSettings().setValue(QStringLiteral("folders/last"), QFileInfo(path).absolutePath());
         } catch (const std::exception& error) {
-            QMessageBox::warning(&dialog, dialog.windowTitle(), QString::fromUtf8(error.what()));
+            QMessageBox::warning(&dialog, dialog.windowTitle(), findings::inLanguage(error.what()));
         }
     });
     choose();

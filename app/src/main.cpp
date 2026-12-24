@@ -72,8 +72,14 @@ int main(int argc, char* argv[]) {
     if (!parser.isSet(screenshot) && !parser.isSet(pdf)) {
         window.restoreWindow();
     }
+    QString foreign;
     if (!parser.positionalArguments().isEmpty()) {
-        window.openFile(parser.positionalArguments().first());
+        // A project of KiCad, EAGLE, Altium or EasyEDA is brought in once the window is up, after the question about
+        // unsaved work: it tells what came with it.
+        const QString file = parser.positionalArguments().first();
+        const bool own = QFileInfo(file).suffix().compare(QStringLiteral("ctrlboard"), Qt::CaseInsensitive) == 0 || !QFileInfo::exists(file);
+        if (own || parser.isSet(screenshot) || parser.isSet(pdf)) window.openFile(file);
+        else foreign = file;
     }
     if (parser.isSet(schematic)) {
         window.showSchematic();
@@ -91,8 +97,9 @@ int main(int argc, char* argv[]) {
     // own as they were left, and - when no file was given to open - the start page.
     if (!parser.isSet(screenshot) && !parser.isSet(pdf)) {
         const bool fileGiven = !parser.positionalArguments().isEmpty();
-        QTimer::singleShot(0, &window, [&window, fileGiven] {
+        QTimer::singleShot(0, &window, [&window, fileGiven, foreign] {
             window.offerRecovery();
+            if (!foreign.isEmpty()) window.openInPlace(foreign);
             window.restoreSeparateWindows();
             // Not over work just recovered.
             const auto& board = window.session().board;

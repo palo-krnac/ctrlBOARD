@@ -5238,7 +5238,7 @@ struct Server::Impl {
         add("sch_text", {"Write a note on the sheet: a title of a block, a remark. It has no part in the nets.",
             {{"text", str("The note")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
              {"size", num("Height of the letters in mm. Default 1.8.")},
-             {"rotation", num("0 or 90 degrees. Default 0.")}},
+             {"rotation", num("0 or 90 degrees. Default 0.")}, {"bold", boolean("Bold letters")}, {"italic", boolean("Slanted letters")}},
             {"text", "x", "y"}, true, [this](const json& args) {
                 SchText note;
                 note.text = text(args, "text");
@@ -5248,6 +5248,8 @@ struct Server::Impl {
                 note.at = schPoint(number(args, "x"), number(args, "y"));
                 note.size = fromMm(std::clamp(number(args, "size", 1.8), 0.5, 20.0));
                 note.rotation = whole(args, "rotation", 0) == 90 ? 90 : 0;
+                note.bold = args.value("bold", false);
+                note.italic = args.value("italic", false);
                 sch().texts.push_back(note);
                 return json{{"texts", sch().texts.size()}};
             }});

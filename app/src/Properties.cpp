@@ -341,6 +341,12 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     showValue->setChecked(!part.hideValue);
     auto* valueX = length(&window.dialog, "valueX", part.valueShift.x);
     auto* valueY = length(&window.dialog, "valueY", part.valueShift.y);
+    auto* referenceSize = length(&window.dialog, "referenceSize", part.referenceSize, 0, 50);
+    auto* valueSize = length(&window.dialog, "valueSize", part.valueSize, 0, 50);
+    for (QDoubleSpinBox* box : {referenceSize, valueSize}) {
+        box->setSingleStep(0.1);
+        box->setSpecialValueText(tr("as on all parts"));
+    }
     auto* reset = new QPushButton(tr("Back to Their Places"), &window.dialog);
     QObject::connect(reset, &QPushButton::clicked, &window.dialog, [=] {
         for (QDoubleSpinBox* box : {referenceX, referenceY, valueX, valueY}) box->setValue(0);
@@ -348,13 +354,15 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     if (!power) {
         textPage->addRow(showReference);
         textPage->addRow(referenceUp);
+        textPage->addRow(tr("Height of the reference"), referenceSize);
         textPage->addRow(tr("Reference moved by X"), referenceX);
         textPage->addRow(tr("Reference moved by Y"), referenceY);
     } else {
-        for (QWidget* widget : std::initializer_list<QWidget*>{showReference, referenceUp, referenceX, referenceY}) widget->hide();
+        for (QWidget* widget : std::initializer_list<QWidget*>{showReference, referenceUp, referenceSize, referenceX, referenceY}) widget->hide();
     }
     textPage->addRow(showValue);
     textPage->addRow(valueUp);
+    textPage->addRow(tr("Height of the value"), valueSize);
     textPage->addRow(tr("Value moved by X"), valueX);
     textPage->addRow(tr("Value moved by Y"), valueY);
     textPage->addRow(reset);
@@ -413,6 +421,7 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
         changed.doNotPlace = skip->isChecked();
         changed.hideReference = !showReference->isChecked();
         changed.referenceUpright = referenceUp->isChecked();
+        changed.referenceSize = fromMm(referenceSize->value());
         changed.referenceShift = {fromMm(referenceX->value()), fromMm(referenceY->value())};
     }
     changed.hideValue = !showValue->isChecked();
@@ -420,6 +429,7 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     changed.symbol.hidePinNumbers = !pinNumbers->isChecked();
     changed.symbol.pinNameOffset = fromMm(nameOffset->value());
     changed.valueUpright = valueUp->isChecked();
+    changed.valueSize = fromMm(valueSize->value());
     changed.valueShift = {fromMm(valueX->value()), fromMm(valueY->value())};
     changed.fields = fieldsOf(fields);
     for (int row = 0; row < pins->rowCount() && wantedUnit == part.unit; ++row) {
@@ -547,6 +557,14 @@ bool editText(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     general->addRow(tr("Text"), content);
     general->addRow(tr("Height of the letters"), size);
     general->addRow(tr("Upright"), upright);
+    auto* bold = new QCheckBox(tr("Bold"), &window.dialog);
+    bold->setObjectName(QStringLiteral("bold"));
+    bold->setChecked(note.bold);
+    auto* italic = new QCheckBox(tr("Italic"), &window.dialog);
+    italic->setObjectName(QStringLiteral("italic"));
+    italic->setChecked(note.italic);
+    general->addRow(bold);
+    general->addRow(italic);
     general->addRow(tr("X"), x);
     general->addRow(tr("Y"), y);
     if (!window.run() || content->toPlainText().trimmed().isEmpty()) {
@@ -556,6 +574,8 @@ bool editText(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     SchText& changed = sheet.texts[static_cast<std::size_t>(index)];
     changed.text = content->toPlainText().trimmed().toStdString();
     changed.size = fromMm(size->value());
+    changed.bold = bold->isChecked();
+    changed.italic = italic->isChecked();
     changed.rotation = upright->isChecked() ? 90 : 0;
     changed.at = {fromMm(x->value()), fromMm(y->value())};
     session.notify();

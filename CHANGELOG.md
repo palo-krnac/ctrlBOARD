@@ -4,6 +4,26 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Schéma: siete a import z KiCadu
+- **Závažná chyba opravená: úprava schémy mohla rozpojiť sieť.** Kde sa v jednom bode stretávali štyri vodiče, prvá úprava ich spojila do dvoch čiar, ktoré sa už len križovali. Týkalo sa to najmä schém z KiCadu. Schémy upravované staršou verziou skontrolujte (Kontrola schémy, F10).
+- **Otočenie a zrkadlenie zapojenej súčiastky** už nespojí jej vodiče nakrátko. Vodiče idú s vývodmi len cestou, ktorá zapojenie nezmení; ak taká nie je, ostanú na mieste a konce sú vyznačené.
+- **Označenia a hodnoty z KiCadu** majú pôvodnú veľkosť, natočenie a miesto, takže sa neprekrývajú. Pri otočení idú so súčiastkou. Výška písma sa dá nastaviť vo vlastnostiach súčiastky.
+- **Poznámky** majú veľkosť ako v KiCade a môžu byť tučné a kurzívou.
+- **Obrázky** zo schém KiCadu do verzie 7 majú správnu veľkosť; texty vo vnútri značiek sa už nestratia.
+- Na napájacích značkách z KiCadu sa už neukazuje štvorček voľného konca.
+
+### Práca na skutočnom projekte
+- **Projekty KiCadu, EAGLE, Altia a EasyEDA** sa otvoria aj dvojklikom („Otvoriť v programe“) a cez Súbor → Otvoriť. Predtým len cez Import alebo pretiahnutím.
+- **Ponuka obnovenia práce** po páde príde pred otvorením projektu a neprepíše ho.
+- **Panel Vlastnosti** ukáže vybranú súčiastku hneď navrchu; stav dosky a filter výberu sú tam, keď nie je vybraná.
+- **Pri presune súčiastky** vidno čiary k miestam, kam patria jej spoje, aj na hotovej doske s malými plochami medi.
+- **Texty na doske vyzerajú tak, ako sa vyrobia**: písmo, šírka a hrúbka písmen, zarovnanie aj zrkadlenie na zadnej strane. Predtým sa na obrazovke kreslili iným, užším písmom a vždy na stred. Poznámky, ktoré sa netlačia, sú kreslené tenko.
+- **Text na dosku**: kliknete na miesto a píšete. Rámik vybraného textu sedí s písmenami.
+- **Kóta a oblúk** sa pri kreslení ukazujú tak, ako budú vyzerať; kóta pri myši hovorí meranú dĺžku.
+- **3D**: označenia súčiastok skrytých pod konektorom alebo na odvrátenej strane už nepresvitajú.
+- **Celá doska** (Home) nezmenší dosku pre dlhý text vedľa nej.
+- **Chyby pri otváraní a zápise súborov** sú v jazyku programu.
+
 ### Klávesy ako v KiCade
 - **Predvolené klávesy sú z KiCadu**: F preklopí súčiastku (doteraz B), Home ukáže celú dosku alebo list (doteraz F), Alt+3 prepne 3D (3 funguje ďalej), B v schéme kreslí zbernicu. Počas kreslenia spoja F stále dokončí jeho zvyšok.
 - Pôvodné klávesy vráti Nastavenia → Klávesové skratky → Skratky ako v… → ctrlBOARD do 0.7. Klávesy, ktoré ste si zmenili sami, ostávajú.

@@ -65,7 +65,7 @@ public:
     bool m_panelsRestored = false;
     bool m_probing = false;  // a selection is being passed on: the views it reaches do not pass it back
     // The window of a drawing or a text of the board itself: a new one, or the one with this index.
-    void editBoardDrawing(int index = -1);
+    void editBoardDrawing(int index = -1, ctrlboard::core::Point at = {5'000'000, 5'000'000});
     // The finding in this row of the Problems list is in order: the rule check leaves it out from now on.
     void excludeFinding(int row);
     void checkRules();
@@ -91,6 +91,9 @@ public:
     bool recoverCopy(const Recovery::Entry& entry);
 
     bool openFile(const QString& path);
+    // The same for a file of any program known here: a board of ctrlBOARD is opened, a project of another one brought in.
+    bool openAny(const QString& path);
+    bool openInPlace(const QString& path);   // asks first about what is not saved
 
     // Git: a repository cloned from its address into a folder; its files in the project tree; pull, and a
     // commit of everything changed pushed back. The repositories used are kept in a list.
@@ -154,6 +157,7 @@ private:
     void refreshLayers(bool rebuild = false);
     void refreshNets();
     void refreshProperties();
+    void showBoardStatus();
     void refreshTitle();
     void applyProperties();
 

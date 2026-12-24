@@ -648,6 +648,8 @@ json schematicJson(const Schematic& schematic) {
         if (symbol.hideValue) entry["hide_value"] = true;
         if (symbol.referenceUpright) entry["reference_upright"] = true;
         if (symbol.valueUpright) entry["value_upright"] = true;
+        if (symbol.referenceSize > 0) entry["reference_size"] = symbol.referenceSize;
+        if (symbol.valueSize > 0) entry["value_size"] = symbol.valueSize;
         if (symbol.unit != 1) entry["unit"] = symbol.unit;
         if (symbol.id != 0) entry["id"] = symbol.id;
         symbols.push_back(entry);
@@ -674,6 +676,8 @@ json schematicJson(const Schematic& schematic) {
     for (const SchText& text : schematic.texts) {
         json entry = {{"text", text.text}, {"at", point(text.at)}, {"size", text.size}};
         if (text.rotation != 0) entry["rotation"] = text.rotation;
+        if (text.bold) entry["bold"] = true;
+        if (text.italic) entry["italic"] = true;
         texts.push_back(entry);
     }
     json noConnects = json::array();
@@ -773,6 +777,8 @@ Schematic schematicFrom(const json& j) {
         symbol.hideValue = entry.value("hide_value", false);
         symbol.referenceUpright = entry.value("reference_upright", false);
         symbol.valueUpright = entry.value("value_upright", false);
+        symbol.referenceSize = std::clamp<Coord>(entry.value("reference_size", Coord{0}), 0, 50'000'000);
+        symbol.valueSize = std::clamp<Coord>(entry.value("value_size", Coord{0}), 0, 50'000'000);
         symbol.unit = std::max(1, entry.value("unit", 1));
         symbol.id = entry.value("id", 0);
         if (entry.contains("fields")) symbol.fields = entry["fields"].get<std::map<std::string, std::string>>();
@@ -851,6 +857,7 @@ Schematic schematicFrom(const json& j) {
         note.at = toPoint(text.at("at"));
         note.size = text.value("size", note.size);
         note.rotation = text.value("rotation", 0);
+        note.bold = text.value("bold", false), note.italic = text.value("italic", false);
         schematic.texts.push_back(note);
     }
     if (j.contains("bus_aliases") && j["bus_aliases"].is_object()) {

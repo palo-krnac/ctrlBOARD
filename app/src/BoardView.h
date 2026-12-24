@@ -112,7 +112,7 @@ public:
     // (two clicks), or a dimension (two points, then where its line goes).
     // An arc is three clicks - its start, its end, a point it passes; a polygon is a click for each
     // corner, closed by a click on the first one, by Enter or by a double-click.
-    enum class DrawKind { Line, Rect, Circle, Dimension, Arc, Polygon };
+    enum class DrawKind { Line, Rect, Circle, Dimension, Arc, Polygon, Text };
     void setDrawing(DrawKind kind, ctrlboard::core::DrawLayer layer, bool back, ctrlboard::core::Coord width = 150'000) {
         m_drawKind = kind;
         m_drawLayer = layer;
@@ -315,6 +315,7 @@ signals:
     void itemActivated();
     // A copper pour was just drawn with the mouse (its index): its window is to open.
     void pourDrawn(int index);
+    void textWanted(ctrlboard::core::Point at);   // the place of a new text was clicked
     // A digit was typed while something is drawn: its exact size is to be asked for, starting with that digit.
     void exactSizeWanted(const QString& typed);
 
@@ -367,8 +368,11 @@ private:
         QPointF at;            // millimetres: the middle; of a reference the middle of the upper edge of its part
         QString words, net;    // of a pad: its number and its net
         double width = 0, height = 0;   // of the pad, of the text its height (millimetres)
-        double angle = 0;
         QColor colour;
+        // Of a text: the strokes it is made with - on the board as here - in millimetres, and the width of their pen.
+        QVector<QLineF> strokes;
+        double pen = 0;
+        QRectF room;
     };
     std::vector<Label> boardLabels(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::PlacedGraphic>& drawings, const std::vector<char>* only = nullptr) const;
     // `place`: millimetres of the board to pixels of the widget; `seen`: the pixels wanted.

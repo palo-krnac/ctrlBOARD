@@ -1,4 +1,5 @@
 #include "DocumentPage.h"
+#include "Findings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -195,7 +196,7 @@ DocumentPage::DocumentPage(const QString& path, QWidget* parent) : QWidget(paren
     try {
         shown = contents();
     } catch (const std::exception& error) {
-        shown = notShown(QString::fromUtf8(error.what()));
+        shown = notShown(findings::inLanguage(error.what()));
     }
     column->addWidget(shown, 1);
 }
