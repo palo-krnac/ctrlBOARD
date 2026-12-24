@@ -1485,6 +1485,7 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
             bundleFinish();
             return;
         }
+        m_menuFrom = event->button() == Qt::RightButton && m_tool == Tool::Select && !busy() ? event->pos() : QPoint(-1, -1);
         m_panning = true;
         m_panFrom = event->pos();
         return;
@@ -1903,6 +1904,20 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
 void BoardView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
         m_panning = false;
+    }
+    if (event->button() == Qt::RightButton && m_menuFrom.x() >= 0) {
+        const bool click = (event->pos() - m_menuFrom).manhattanLength() < 4;
+        m_menuFrom = {-1, -1};
+        if (!click || m_3d) return;
+        // What is selected already stays so, with everything that is selected along with it.
+        const Selection found = hit(toBoard(event->position()));
+        const auto among = [&](const std::vector<int>& set) { return std::find(set.begin(), set.end(), found.index) != set.end(); };
+        const bool there = found.kind != Selection::Kind::None &&
+                           ((found.kind == m_selection.kind && found.index == m_selection.index) || (found.kind == Selection::Kind::Footprint && among(m_group)) ||
+                            (found.kind == Selection::Kind::Track && among(selectedTracks())) || (found.kind == Selection::Kind::Via && among(selectedVias())));
+        if (!there) select(found);
+        emit menuWanted(event->globalPosition().toPoint());
+        return;
     }
     if (event->button() == Qt::LeftButton) {
         m_orbiting = false;

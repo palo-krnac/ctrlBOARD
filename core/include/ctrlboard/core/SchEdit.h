@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <vector>
 
 #include "ctrlboard/core/Board.h"
@@ -45,6 +46,15 @@ void turnPart(SchSymbol& symbol, bool mirror);
 // The part `symbol` was turned or mirrored: its pins stood at `before`. The wires, net names and marks on them follow,
 // by a way that joins and parts nothing; where there is none the wires stay as they are, as in KiCad.
 void followTurnedPins(Schematic& sheet, int symbol, const std::vector<Point>& before);
+
+// Parts, sheet boxes and wires (`whole`) were moved or turned, each point of them to go(point), and the wires on them
+// stretched: `was` is the sheet before that. When the stretched wires came to touch and so joined, or parted, what was not before, they are drawn anew round
+// everything else and true is returned. Left as they are when a pin was put right on another wire or pin: that joins.
+// `anew` draws them anew in any case.
+bool keepJoined(Schematic& sheet, const Schematic& was, const std::vector<int>& symbols, const std::vector<int>& boxes, std::vector<char> whole,
+                const std::function<Point(Point)>& go, bool anew = false);
+// The same after a sheet box got another size and some of its pins another place.
+bool keepJoined(Schematic& sheet, const Schematic& was, int box);
 
 // The way a net name runs from its place: 0 right, 90 up, 180 left, 270 down. Its own rotation when it
 // has one; else on the end of a pin away from the part, on the end of a wire along it when it is long enough for a plain name and away from it otherwise, on a

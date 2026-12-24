@@ -2333,5 +2333,9 @@
  "Italic": "Kursiv",
  "Height of the reference": "Höhe der Bezeichnung",
  "Height of the value": "Höhe des Werts",
- "as on all parts": "wie bei allen Bauteilen"
+ "as on all parts": "wie bei allen Bauteilen",
+ "Open the Sheet": "Blatt öffnen",
+ "Show on the Board": "Auf der Platine zeigen",
+ "Show in the Schematic": "Im Schaltplan zeigen",
+ "Sheet <b>%1</b>, %2 pins. A double-click opens it, E changes its name and pins.": "Blatt <b>%1</b>, Pins: %2. Ein Doppelklick öffnet es, E ändert Namen und Pins."
 }

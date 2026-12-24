@@ -2,6 +2,7 @@
 
 #include "ctrlboard/core/StrokeFont.h"
 
+#include <functional>
 #include <limits>
 #include <map>
 #include <numeric>
@@ -260,10 +261,27 @@ void turnPart(SchSymbol& symbol, bool mirror) {
 
 namespace {
 
+// The boxes of other sheets as parts with their pins, so that one sheet alone tells what is joined to them.
+void boxesToParts(Schematic& sheet) {
+    sheet.children.clear();
+    for (const SchSheetBox& box : sheet.boxes) {
+        SchSymbol part;
+        part.symbol.name = "BOX";
+        for (const SheetPin& at : box.pins) {
+            SymbolPin pin;
+            pin.number = pin.name = std::to_string(part.symbol.pins.size() + 1);
+            pin.at = at.at;
+            part.symbol.pins.push_back(pin);
+        }
+        part.reference = "S" + std::to_string(sheet.symbols.size());
+        sheet.symbols.push_back(std::move(part));
+    }
+    sheet.boxes.clear();
+}
+
 // What is joined to what on one sheet: the pins of every net, by the number of their part, and the names given to it.
 std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>> joinedPins(Schematic sheet) {
-    sheet.children.clear();
-    sheet.boxes.clear();
+    boxesToParts(sheet);
     for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
         if (!sheet.symbols[i].symbol.power) sheet.symbols[i].reference = "S" + std::to_string(i);
         sheet.symbols[i].unit = 1;
@@ -476,15 +494,22 @@ private:
     int m_search = 0;
 };
 
-// The last way for followTurnedPins(): the wires of the part are taken off and drawn anew by the finder. False when
-// one of them finds no way, or when what is joined would not be the same.
-bool drawTurnedWires(Schematic& sheet, int index, const Schematic& was, const std::vector<Point>& before, const std::vector<Point>& now,
+// What went to another place, and what goes along with it.
+struct Gone {
+    std::vector<int> symbols, boxes;
+    std::vector<char> whole;   // the wires that go as they are, and where a point of them goes
+    std::function<Point(Point)> go;
+};
+
+// The wires of what was turned or moved are taken off and drawn anew by the finder. The parts stand at their new places
+// already, the wires are still the old ones. False when one of them finds no way, or when what is joined would not be
+// the same.
+bool drawTurnedWires(Schematic& sheet, const Gone& moved, const Schematic& was, const std::vector<Point>& before, const std::vector<Point>& now,
                      const std::vector<std::pair<std::size_t, std::size_t>>& labels, const std::vector<std::pair<std::size_t, std::size_t>>& marks,
                      const std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>>& joined) {
     // The nets as they were; what lies on none of them has one of its own.
     Schematic flat = was;
-    flat.children.clear();
-    flat.boxes.clear();
+    boxesToParts(flat);
     const SchConnectivity known = findSchematicNets(flat);
     std::vector<int> wireNet(sheet.wires.size(), -1);
     std::map<std::pair<Coord, Coord>, int> pointNet;
@@ -514,17 +539,18 @@ bool drawTurnedWires(Schematic& sheet, int index, const Schematic& was, const st
         staying.insert({p.x, p.y});
     };
     for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
-        if (static_cast<int>(i) == index) continue;
+        if (std::find(moved.symbols.begin(), moved.symbols.end(), static_cast<int>(i)) != moved.symbols.end()) continue;
         for (const SymbolPin& pin : sheet.symbols[i].symbol.pins) stay(pinPosition(sheet.symbols[i], pin));
     }
     for (std::size_t l = 0; l < sheet.labels.size(); ++l) {
-        if (std::none_of(labels.begin(), labels.end(), [&](const auto& moved) { return moved.first == l; })) stay(sheet.labels[l].at);
+        if (std::none_of(labels.begin(), labels.end(), [&](const auto& gone) { return gone.first == l; })) stay(sheet.labels[l].at);
     }
     for (std::size_t n = 0; n < sheet.noConnects.size(); ++n) {
-        if (std::none_of(marks.begin(), marks.end(), [&](const auto& moved) { return moved.first == n; })) stay(sheet.noConnects[n]);
+        if (std::none_of(marks.begin(), marks.end(), [&](const auto& gone) { return gone.first == n; })) stay(sheet.noConnects[n]);
     }
-    for (const SchSheetBox& box : sheet.boxes) {
-        for (const SheetPin& pin : box.pins) stay(pin.at);
+    for (std::size_t i = 0; i < sheet.boxes.size(); ++i) {
+        if (std::find(moved.boxes.begin(), moved.boxes.end(), static_cast<int>(i)) != moved.boxes.end()) continue;
+        for (const SheetPin& pin : sheet.boxes[i].pins) stay(pin.at);
     }
     for (std::size_t p = 0; p < before.size() && p < now.size(); ++p) {
         if (before[p] == now[p]) stay(before[p]);
@@ -532,16 +558,19 @@ bool drawTurnedWires(Schematic& sheet, int index, const Schematic& was, const st
     // The wires in pieces, cut wherever something joins them, so that a line can be followed from place to place.
     std::vector<SchWire> wires;
     std::vector<int> pieceNet;
+    const auto isWhole = [&](std::size_t w) { return w < moved.whole.size() && moved.whole[w]; };
     {
         std::set<std::pair<Coord, Coord>> cuts = staying;
         for (Point p : before) cuts.insert({p.x, p.y});
         for (const SchWire& wire : sheet.wires) {
             if (wire.bus) continue;
+            if (isWhole(static_cast<std::size_t>(&wire - sheet.wires.data()))) continue;
             cuts.insert({wire.a.x, wire.a.y});
             cuts.insert({wire.b.x, wire.b.y});
         }
         for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
             const SchWire& wire = sheet.wires[w];
+            if (isWhole(w)) continue;
             std::vector<Point> along;
             if (!wire.bus) {
                 for (const auto& [x, y] : cuts) {
@@ -608,6 +637,14 @@ bool drawTurnedWires(Schematic& sheet, int index, const Schematic& was, const st
         left.push_back(wires[w]);
         leftNet.push_back(pieceNet[w]);
     }
+    for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+        if (!isWhole(w)) continue;
+        SchWire wire = sheet.wires[w];
+        wire.a = moved.go(wire.a);
+        wire.b = moved.go(wire.b);
+        left.push_back(wire);
+        leftNet.push_back(wireNet[w]);
+    }
     for (std::size_t p = 0; p < now.size() && p < before.size(); ++p) points.push_back({now[p], netAt(before[p])});
     Point low = jobs.front().from, high = low;
     for (const WireFinder::Job& job : jobs) {
@@ -638,6 +675,10 @@ bool drawTurnedWires(Schematic& sheet, int index, const Schematic& was, const st
             }
         }
         bodies.push_back({from, to});
+    }
+    for (const SchSheetBox& box : sheet.boxes) {
+        // The edges too: a wire leaves a pin straight and does not run along the box.
+        bodies.push_back({box.position, {box.position.x + box.width, box.position.y + box.height}});
     }
     const auto length = [](const WireFinder::Job& job) { return std::abs(job.from.x - job.to.x) + std::abs(job.from.y - job.to.y); };
     std::stable_sort(jobs.begin(), jobs.end(), [&](const auto& a, const auto& b) { return length(a) < length(b); });
@@ -722,7 +763,8 @@ void followTurnedPins(Schematic& sheet, int index, const std::vector<Point>& bef
     const auto joined = joinedPins(was);
     // Many wires seldom fit the plain ways below, and trying them on a big sheet takes long.
     const bool many = ends.size() > 3;
-    if (many && drawTurnedWires(sheet, index, was, before, now, labels, marks, joined)) return;
+    const Gone turned{{index}, {}, {}, {}};
+    if (many && drawTurnedWires(sheet, turned, was, before, now, labels, marks, joined)) return;
     // Each wire end goes to its pin round a corner: one of the two there are, or out from the part first and round
     // it. The ways are tried from the plainest on, all ends the same first, then mixed.
     constexpr int kWays = 4;
@@ -812,7 +854,98 @@ void followTurnedPins(Schematic& sheet, int index, const std::vector<Point>& bef
         sheet.noConnects = std::move(tried.noConnects);
         return;
     }
-    if (!many) drawTurnedWires(sheet, index, was, before, now, labels, marks, joined);
+    if (!many) drawTurnedWires(sheet, turned, was, before, now, labels, marks, joined);
+}
+
+bool keepJoined(Schematic& sheet, const Schematic& was, const std::vector<int>& symbols, const std::vector<int>& boxes, std::vector<char> whole,
+                const std::function<Point(Point)>& go, bool anew) {
+    if (sheet.symbols.size() != was.symbols.size() || sheet.boxes.size() != was.boxes.size() || sheet.labels.size() != was.labels.size() ||
+        sheet.noConnects.size() != was.noConnects.size()) {
+        return false;
+    }
+    const auto joined = joinedPins(was);
+    if (!anew && joinedPins(sheet) == joined) return false;
+    whole.resize(was.wires.size(), 0);
+    // What moves and holds wires: the pins, then the places where something meets a wire that goes as it is.
+    std::vector<Point> before;
+    const auto add = [&](Point p) {
+        if (!has(before, p)) before.push_back(p);
+    };
+    for (int i : symbols) {
+        for (const SymbolPin& pin : was.symbols[static_cast<std::size_t>(i)].symbol.pins) add(pinPosition(was.symbols[static_cast<std::size_t>(i)], pin));
+    }
+    for (int i : boxes) {
+        for (const SheetPin& pin : was.boxes[static_cast<std::size_t>(i)].pins) add(pin.at);
+    }
+    const auto onWhole = [&](Point p) {
+        for (std::size_t w = 0; w < was.wires.size(); ++w) {
+            if (whole[w] && !was.wires[w].bus && on(p, was.wires[w].a, was.wires[w].b)) return true;
+        }
+        return false;
+    };
+    for (std::size_t w = 0; w < was.wires.size(); ++w) {
+        for (Point end : {was.wires[w].a, was.wires[w].b}) {
+            if (was.wires[w].bus) {
+                if (has(before, end)) return false;   // a bus on a pin is left to who draws it
+            } else if (whole[w] || onWhole(end)) {
+                add(end);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < was.symbols.size(); ++i) {
+        if (std::find(symbols.begin(), symbols.end(), static_cast<int>(i)) != symbols.end()) continue;
+        for (const SymbolPin& pin : was.symbols[i].symbol.pins) {
+            if (const Point p = pinPosition(was.symbols[i], pin); onWhole(p)) add(p);
+        }
+    }
+    std::vector<std::pair<std::size_t, std::size_t>> labels, marks;
+    for (std::size_t l = 0; l < was.labels.size(); ++l) {
+        const Point at = was.labels[l].at;
+        if (sheet.labels[l].at == at) {
+            if (onWhole(at)) add(at);   // it stays while its wire goes: a new wire joins them
+            continue;
+        }
+        if (!has(before, at) && !onWhole(at)) return false;   // a name taken to another place on purpose
+        add(at);
+        labels.push_back({l, static_cast<std::size_t>(std::find(before.begin(), before.end(), at) - before.begin())});
+    }
+    for (std::size_t n = 0; n < was.noConnects.size(); ++n) {
+        const Point at = was.noConnects[n];
+        if (sheet.noConnects[n] == at) continue;
+        add(at);
+        marks.push_back({n, static_cast<std::size_t>(std::find(before.begin(), before.end(), at) - before.begin())});
+    }
+    // From one thing that moves to another: as it is.
+    for (std::size_t w = 0; w < was.wires.size(); ++w) {
+        if (!was.wires[w].bus && has(before, was.wires[w].a) && has(before, was.wires[w].b)) whole[w] = 1;
+    }
+    std::vector<Point> now;
+    for (Point p : before) now.push_back(go(p));
+    Schematic tried = sheet;
+    tried.wires = was.wires;
+    if (!drawTurnedWires(tried, Gone{symbols, boxes, whole, go}, was, before, now, labels, marks, joined)) return false;
+    sheet = std::move(tried);
+    return true;
+}
+
+bool keepJoined(Schematic& sheet, const Schematic& was, int box) {
+    const std::size_t at = static_cast<std::size_t>(box);
+    if (box < 0 || at >= sheet.boxes.size() || at >= was.boxes.size() || sheet.boxes[at].pins.size() != was.boxes[at].pins.size()) return false;
+    const auto joined = joinedPins(was);
+    if (joinedPins(sheet) == joined) return false;
+    std::vector<Point> before, now;
+    for (std::size_t p = 0; p < was.boxes[at].pins.size(); ++p) {
+        before.push_back(was.boxes[at].pins[p].at);
+        now.push_back(sheet.boxes[at].pins[p].at);
+    }
+    for (const SchWire& wire : was.wires) {
+        if (wire.bus && (has(before, wire.a) || has(before, wire.b))) return false;
+    }
+    Schematic tried = sheet;
+    tried.wires = was.wires;
+    if (!drawTurnedWires(tried, Gone{{}, {box}, {}, {}}, was, before, now, {}, {}, joined)) return false;
+    sheet = std::move(tried);
+    return true;
 }
 
 int labelDirection(const Schematic& schematic, const SchLabel& label) {

@@ -2333,5 +2333,9 @@
  "Italic": "Kurzíva",
  "Height of the reference": "Výška označení",
  "Height of the value": "Výška hodnoty",
- "as on all parts": "jako na všech součástkách"
+ "as on all parts": "jako na všech součástkách",
+ "Open the Sheet": "Otevřít list",
+ "Show on the Board": "Ukázat na desce",
+ "Show in the Schematic": "Ukázat ve schématu",
+ "Sheet <b>%1</b>, %2 pins. A double-click opens it, E changes its name and pins.": "List <b>%1</b>, vývodů: %2. Dvojklik ho otevře, E změní jméno a vývody."
 }
