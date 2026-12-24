@@ -1,5 +1,7 @@
 #include "ctrlboard/core/BasicLibrary.h"
 
+#include "ctrlboard/core/BoardShape.h"
+
 #include <set>
 
 #include <cctype>
@@ -65,6 +67,15 @@ Footprint dualRow(const std::string& name, int pins, double pitch, double rowX, 
         footprint.pads.push_back(smd(std::to_string(perSide + i + 1), rowX, y, padLength, padWidth));
     }
     return footprint;
+}
+
+// The card-edge connectors of the library; others are made when they are asked for.
+std::vector<EdgeConnector> edgeConnectors() {
+    std::vector<EdgeConnector> all;
+    for (int lanes : {1, 4, 8, 16}) all.push_back(pciExpress(lanes));
+    for (int positions : {5, 10, 22}) all.push_back(edgeFingers(positions, fromMm(2.54)));
+    for (int positions : {10, 25}) all.push_back(edgeFingers(positions, fromMm(1.27)));
+    return all;
 }
 
 }  // namespace
@@ -435,20 +446,10 @@ std::map<std::string, Footprint> basicFootprints() {
         add(dual);
     }
 
-    struct Hole {
-        const char* name;
-        double drill;
-    };
-    for (const Hole& entry : {Hole{"MountingHole_2.2mm_M2", 2.2}, Hole{"MountingHole_2.7mm_M2.5", 2.7},
-                              Hole{"MountingHole_3.2mm_M3", 3.2}, Hole{"MountingHole_4.3mm_M4", 4.3}}) {
-        Footprint footprint = named(entry.name);
-        Pad pad;
-        pad.type = PadType::Mechanical;
-        pad.shape = PadShape::Circle;
-        pad.width = pad.height = pad.drill = fromMm(entry.drill);
-        footprint.pads.push_back(pad);
-        add(footprint);
+    for (const ScrewSize& screw : screwSizes()) {
+        for (const ScrewHole kind : {ScrewHole::Bare, ScrewHole::Ring, ScrewHole::RingWithVias}) add(screwHole(screw.name, screw.hole, screw.head, kind));
     }
+    for (const EdgeConnector& connector : edgeConnectors()) add(edgeFootprint(connector));
 
     Footprint testPoint = named("TestPoint_Pad_D1.0mm");
     Pad pad = smd("1", 0, 0, 1.0, 1.0);
@@ -489,6 +490,9 @@ std::map<std::string, SymbolDef> basicSymbols() {
         add(makeBoxSymbol("Conn_01x" + two(pins), "J", single), "PinHeader_1x" + two(pins) + "_P2.54mm");
         add(makeBoxSymbol("Conn_02x" + two(pins), "J", dual), "PinHeader_2x" + two(pins) + "_P2.54mm");
     }
+    for (const EdgeConnector& connector : edgeConnectors()) symbols[connector.name] = edgeSymbol(connector);
+    // A screw hole with copper around it, for the net the screw is to touch (the ground, the case).
+    add(makeBoxSymbol("MountingHole_Pad", "H", {{"1", "", "right"}}), "MountingHole_3.2mm_M3_Pad");
     add(makeBoxSymbol("TestPoint", "TP", {{"1", "", "right"}}), "TestPoint_Pad_D1.0mm");
     return symbols;
 }

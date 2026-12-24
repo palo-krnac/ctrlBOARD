@@ -1,5 +1,6 @@
 #include "ctrlboard/drc/Drc.h"
 
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Length.h"
 
 #include <algorithm>
@@ -48,9 +49,15 @@ bool boxesNear(const Shape& a, const Shape& b, double gap) {
 
 // The pairs i < j whose boxes (`low` to `high` across x, `lowY` to `highY` up) come within `reach` of each other, in the order two
 // nested loops over i and j would give them. On a large board - a panel of several - most pairs lie far apart;
-// sorted by x only the near ones are looked at, and the findings come out as before.
+// sorted by x only the near ones are looked at, and the findings come out as before. `wanted` leaves out pairs nothing is
+// asked of (two pieces of one net, of which a pour has very many) before they are kept and sorted.
+template <typename Wanted>
 std::vector<std::pair<std::size_t, std::size_t>> pairsNearInX(const std::vector<double>& low, const std::vector<double>& high, double reach,
-                                                              const std::vector<double>& lowY, const std::vector<double>& highY) {
+                                                              const std::vector<double>& lowY, const std::vector<double>& highY, const Wanted& wanted, bool turned = false) {
+    // Along the way in which the boxes are short fewer of them lie beside each other: the rows of a pour are long across.
+    double wide = 0, tall = 0;
+    for (std::size_t i = 0; !turned && i < low.size(); ++i) wide += std::max(0.0, high[i] - low[i]), tall += std::max(0.0, highY[i] - lowY[i]);
+    if (wide > tall) return pairsNearInX(lowY, highY, reach, low, high, wanted, true);
     std::vector<std::size_t> order(low.size());
     for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
     std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return low[a] < low[b] || (low[a] == low[b] && a < b); });
@@ -60,7 +67,7 @@ std::vector<std::pair<std::size_t, std::size_t>> pairsNearInX(const std::vector<
         for (std::size_t m = k + 1; m < order.size() && low[order[m]] <= high[a] + reach; ++m) {
             const std::size_t b = order[m];
             if (lowY[b] - reach > highY[a] || lowY[a] - reach > highY[b]) continue;  // apart up and down
-            pairs.emplace_back(std::min(a, b), std::max(a, b));
+            if (wanted(a, b)) pairs.emplace_back(std::min(a, b), std::max(a, b));
         }
     }
     std::sort(pairs.begin(), pairs.end());
@@ -391,7 +398,9 @@ Report check(const core::Board& board) {
         itemLow[i] = items[i].shape.min().x, itemHigh[i] = items[i].shape.max().x;
         itemLowY[i] = items[i].shape.min().y, itemHighY[i] = items[i].shape.max().y;
     }
-    for (const auto& [i, j] : pairsNearInX(itemLow, itemHigh, widest, itemLowY, itemHighY)) {
+    for (const auto& [i, j] : pairsNearInX(itemLow, itemHigh, widest, itemLowY, itemHighY, [&](std::size_t i, std::size_t j) {
+             return (items[i].net != items[j].net || items[i].net == 0) && items[i].sharesLayer(items[j]);
+         })) {
         {
             const CopperItem& a = items[i];
             const CopperItem& b = items[j];
@@ -506,7 +515,9 @@ Report check(const core::Board& board) {
                 add("outside_board", core::describe(board, item) + " is where the board is cut out", centre, item.layer, 0, 0);
                 continue;
             }
-            if (gap + kTolerance < edge) {
+            // The fingers of an edge connector stand at the edge by design; only over it they must not be.
+            const bool finger = item.kind == CopperItem::Kind::Pad && core::isEdgeConnector(board.footprints[static_cast<std::size_t>(item.index)]);
+            if (gap + kTolerance < (finger ? 50'000 : edge)) {
                 add("edge_clearance",
                     core::describe(board, item) + " is " + mm(gap) + " from the board edge, rule is " + mm(edge),
                     centre, item.layer, gap / 1e6, edge / 1e6);
@@ -621,7 +632,7 @@ Report check(const core::Board& board) {
         holeLowY[i] = static_cast<double>(std::min(holes[i].at.y, holes[i].to.y)) - holes[i].radius;
         holeHighY[i] = static_cast<double>(std::max(holes[i].at.y, holes[i].to.y)) + holes[i].radius;
     }
-    for (const auto& [i, j] : pairsNearInX(holeLow, holeHigh, std::max(0.0, wall) + kTolerance, holeLowY, holeHighY)) {
+    for (const auto& [i, j] : pairsNearInX(holeLow, holeHigh, std::max(0.0, wall) + kTolerance, holeLowY, holeHighY, [](std::size_t, std::size_t) { return true; })) {
         {
             const Hole& a = holes[i];
             const Hole& b = holes[j];
@@ -1170,7 +1181,7 @@ Report check(const core::Board& board) {
             padLow[i] = pad ? items[i].shape.min().x : 1e300, padHigh[i] = pad ? items[i].shape.max().x : -1e300;
             padLowY[i] = pad ? items[i].shape.min().y : 1e300, padHighY[i] = pad ? items[i].shape.max().y : -1e300;
         }
-        for (const auto& [i, j] : pairsNearInX(padLow, padHigh, grown + least, padLowY, padHighY)) {
+        for (const auto& [i, j] : pairsNearInX(padLow, padHigh, grown + least, padLowY, padHighY, [](std::size_t, std::size_t) { return true; })) {
             if (items[i].kind != CopperItem::Kind::Pad) continue;
             const Vec2 lowA = items[i].shape.min(), highA = items[i].shape.max();
             {

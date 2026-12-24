@@ -223,13 +223,50 @@ DrawingList DrawingList::record(const std::function<void(QPainter&)>& paint) {
     return list;
 }
 
-void DrawingList::play(QPainter& painter, const QRectF& seen, double pixel) const {
+namespace {
+// Whether the item is made of level and upright lines only: a wire, a pin, a box.
+bool square(const QPolygonF& points, bool closed) {
+    const qsizetype count = points.size();
+    if (count < 2 || count > 5) return false;
+    for (qsizetype i = closed ? 0 : 1; i < count; ++i) {
+        const QPointF a = points[i == 0 ? count - 1 : i - 1], b = points[i];
+        if (std::abs(a.x() - b.x()) > 1e-6 && std::abs(a.y() - b.y()) > 1e-6) return false;
+    }
+    return true;
+}
+}  // namespace
+
+void DrawingList::play(QPainter& painter, const QRectF& seen, double pixel, bool crisp) const {
     const bool all = seen.isNull();
+    crisp = crisp && pixel > 0;
     const Item* before = nullptr;
     for (const Item& item : m_items) {
         if (!all && !seen.intersects(item.box)) continue;
         if (item.box.width() < 0.3 * pixel && item.box.height() < 0.3 * pixel) continue;
         if (!before || before->opacity != item.opacity) painter.setOpacity(item.opacity);
+        // Thin lines: never thinner than a pixel, and level or upright ones laid on whole pixels, not over two halves.
+        const bool shape = item.kind == Item::Kind::Line || item.kind == Item::Kind::Convex || item.kind == Item::Kind::Polygon;
+        const double wide = shape && crisp && item.pen.style() != Qt::NoPen && !item.pen.isCosmetic() ? item.pen.widthF() / pixel : 0;
+        if (wide > 0 && wide < 3.5) {
+            const bool onPixels = square(item.points, item.kind != Item::Kind::Line);
+            QPen pen = item.pen;
+            pen.setWidthF((onPixels ? std::max(1.0, std::round(wide)) : std::max(1.1, wide)) * pixel);
+            if (pen.style() == Qt::CustomDashLine) {   // dashes are told in widths of the pen
+                QList<qreal> dashes = pen.dashPattern();
+                for (qreal& dash : dashes) dash *= item.pen.widthF() / pen.widthF();
+                pen.setDashPattern(dashes);
+            }
+            painter.setPen(pen);
+            painter.setBrush(item.brush);
+            painter.setRenderHint(QPainter::Antialiasing, !onPixels);
+            painter.setOpacity(item.opacity);
+            if (item.kind == Item::Kind::Polygon) painter.drawPolygon(item.points, item.rule);
+            else if (item.kind == Item::Kind::Convex) painter.drawConvexPolygon(item.points);
+            else painter.drawPolyline(item.points);
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            before = nullptr;
+            continue;
+        }
         if (item.kind != Item::Kind::Picture) {
             if (!before || before->kind == Item::Kind::Picture || before->pen != item.pen) painter.setPen(item.pen);
             if (!before || before->kind == Item::Kind::Picture || before->brush != item.brush) painter.setBrush(item.brush);

@@ -235,6 +235,7 @@ private:
     // anew by other threads beside it, from a recording of the sheet (m_sheetPicture).
     void drawSheet(QPainter& painter);
     void sharpenSheet();
+    void recordSheet();
     QImage m_sheetImage;
     QColor m_sheetPaper;   // the colour of the paper in it
     int m_svgSerial = 0, m_sheetSerial = -1;

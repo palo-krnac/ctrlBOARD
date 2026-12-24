@@ -137,7 +137,7 @@ Potlač ide do Gerberu tiež (`F_SilkS`, `B_SilkS`). Ďalej: netlist IPC-D-356 n
 
 ### 3D
 
-Doska je v 3D tá istá doska ako v 2D, nie zvláštny prehliadač: jedno tlačidlo (klávesy 3 a 2) prepne plátno, pohľad ostane na tom istom mieste a v tej istej mierke. Pri pohľade presne zhora sa 3D obraz kryje s 2D.
+Doska je v 3D tá istá doska ako v 2D, nie zvláštny prehliadač: jedno tlačidlo (klávesy Alt+3 alebo 3 a 2) prepne plátno, pohľad ostane na tom istom mieste a v tej istej mierke. Pri pohľade presne zhora sa 3D obraz kryje s 2D.
 
 Teraz:
 
@@ -252,7 +252,7 @@ testu funkciu po funkcii.
 | Výstupy | IPC-2581, ODB++, DXF | chýba |
 | Import | puzdrá, značky a netlist z KiCadu | má |
 | Import | celé projekty KiCadu (.kicad_sch, .kicad_pcb) | má (od 8. 12. 2026; všetky vrstvy; bez 3D modelov a vyplnených tvarov v medi, výrezy v doske len nakreslené) |
-| Import | Eagle, Altium | chýba |
+| Import | Eagle, Altium, EasyEDA (Standard a Pro) | má (EasyEDA od 24. 12. 2026) |
 | Nástroje | prehliadač Gerberov, kalkulačky, správca doplnkov | chýba |
 | Automatizácia | skripty v Pythone | namiesto nich MCP |
 

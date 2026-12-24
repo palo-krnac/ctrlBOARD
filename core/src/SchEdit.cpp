@@ -32,26 +32,29 @@ bool tidyWires(Schematic& schematic) {
     const auto before = wires.size();
     wires.erase(std::remove_if(wires.begin(), wires.end(), [](const SchWire& w) { return w.a == w.b; }), wires.end());
     changed = wires.size() != before;
-    for (bool again = true; again;) {
-        again = false;
-        for (std::size_t i = 0; i < wires.size() && !again; ++i) {
-            for (std::size_t j = i + 1; j < wires.size() && !again; ++j) {
-                SchWire& first = wires[i];
-                const SchWire& second = wires[j];
-                if (first.bus != second.bus) continue;
-                const bool level = first.a.y == first.b.y && second.a.y == second.b.y && first.a.y == second.a.y;
-                const bool upright = first.a.x == first.b.x && second.a.x == second.b.x && first.a.x == second.a.x;
-                if (!level && !upright) continue;
-                const auto along = [&](Point p) { return level ? p.x : p.y; };
-                const Coord lowA = std::min(along(first.a), along(first.b)), highA = std::max(along(first.a), along(first.b));
-                const Coord lowB = std::min(along(second.a), along(second.b)), highB = std::max(along(second.a), along(second.b));
-                if (lowB > highA || lowA > highB) continue;  // apart
-                const Coord low = std::min(lowA, lowB), high = std::max(highA, highB);
-                first.a = level ? Point{low, first.a.y} : Point{first.a.x, low};
-                first.b = level ? Point{high, first.a.y} : Point{first.a.x, high};
-                wires.erase(wires.begin() + static_cast<std::ptrdiff_t>(j));
-                again = changed = true;
-            }
+    // A wire that grew is held against the later ones again; those before it met neither of its halves and meet
+    // none of the whole.
+    for (std::size_t i = 0; i < wires.size(); ++i) {
+        for (std::size_t j = i + 1; j < wires.size(); ++j) {
+            SchWire& first = wires[i];
+            const SchWire& second = wires[j];
+            if (first.bus != second.bus) continue;
+            const bool level = first.a.y == first.b.y && second.a.y == second.b.y && first.a.y == second.a.y;
+            const bool upright = first.a.x == first.b.x && second.a.x == second.b.x && first.a.x == second.a.x;
+            if (!level && !upright) continue;
+            const auto along = [&](Point p) { return level ? p.x : p.y; };
+            const Coord lowA = std::min(along(first.a), along(first.b)), highA = std::max(along(first.a), along(first.b));
+            const Coord lowB = std::min(along(second.a), along(second.b)), highB = std::max(along(second.a), along(second.b));
+            if (lowB > highA || lowA > highB) continue;  // apart
+            // End to end and drawn differently: the user made them so. On top of each other they are one.
+            if (first.line != second.line && (lowB == highA || lowA == highB)) continue;
+            if (!first.line.own()) first.line = second.line;
+            const Coord low = std::min(lowA, lowB), high = std::max(highA, highB);
+            first.a = level ? Point{low, first.a.y} : Point{first.a.x, low};
+            first.b = level ? Point{high, first.a.y} : Point{first.a.x, high};
+            wires.erase(wires.begin() + static_cast<std::ptrdiff_t>(j));
+            changed = true;
+            j = i;
         }
     }
     return changed;
@@ -82,10 +85,10 @@ std::vector<SchWire> stretchWires(const std::vector<SchWire>& wires, const std::
             endB[i] = moves(i, wires[i].b);
         }
     }
-    const auto join = [&](Point from, Point to, bool bus) {  // a level and an upright piece from a point that stays
+    const auto join = [&](Point from, Point to, const SchWire& like) {  // a level and an upright piece from a point that stays
         const Point corner = {to.x, from.y};
-        if (!(from == corner)) result.push_back({from, corner, bus});
-        if (!(corner == to)) result.push_back({corner, to, bus});
+        if (!(from == corner)) result.push_back({from, corner, like.bus, like.line});
+        if (!(corner == to)) result.push_back({corner, to, like.bus, like.line});
     };
     for (std::size_t i = 0; i < count; ++i) {
         const SchWire& wire = wires[i];
@@ -93,7 +96,7 @@ std::vector<SchWire> stretchWires(const std::vector<SchWire>& wires, const std::
             result[i].a = shifted(wire.a);
             result[i].b = shifted(wire.b);
             for (Point end : {wire.a, wire.b}) {
-                if (has(fixed, end) && !has(anchors, end)) join(end, shifted(end), wire.bus);
+                if (has(fixed, end) && !has(anchors, end)) join(end, shifted(end), wire);
             }
             continue;
         }
@@ -145,13 +148,13 @@ std::vector<SchWire> stretchWires(const std::vector<SchWire>& wires, const std::
         if (level) {
             const Coord x = toGrid((moved.x + stays.x) / 2);
             otherEnd = {x, moved.y};
-            result.push_back({{x, moved.y}, {x, stays.y}, wire.bus});
-            if (x != stays.x) result.push_back({{x, stays.y}, stays, wire.bus});
+            result.push_back({{x, moved.y}, {x, stays.y}, wire.bus, wire.line});
+            if (x != stays.x) result.push_back({{x, stays.y}, stays, wire.bus, wire.line});
         } else {
             const Coord y = toGrid((moved.y + stays.y) / 2);
             otherEnd = {moved.x, y};
-            result.push_back({{moved.x, y}, {stays.x, y}, wire.bus});
-            if (y != stays.y) result.push_back({{stays.x, y}, stays, wire.bus});
+            result.push_back({{moved.x, y}, {stays.x, y}, wire.bus, wire.line});
+            if (y != stays.y) result.push_back({{stays.x, y}, stays, wire.bus, wire.line});
         }
     }
     return result;

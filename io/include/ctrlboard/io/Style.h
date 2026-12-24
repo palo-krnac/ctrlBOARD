@@ -70,7 +70,10 @@ struct DrawingStyle {
     // Lines and letters of the schematic, in millimetres.
     double wireWidth = 0.3;
     double busWidth = 0.9;
-    double symbolWidth = 0.254;   // outlines of the bodies and the pins
+    double symbolWidth = 0.254;   // outlines of the bodies
+    double pinWidth = 0;          // lines of the pins; 0 = as the outlines
+    double powerWidth = 0;        // power symbols; 0 = as the wires, so that both are one line
+    double junctionSize = 1.1;    // across the dot where wires join
     double referenceSize = 1.8;
     double valueSize = 1.8;       // as large as the references
     double pinNameSize = 1.2;

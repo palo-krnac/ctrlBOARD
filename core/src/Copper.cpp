@@ -1,5 +1,7 @@
 #include "ctrlboard/core/Copper.h"
 
+#include "BoxGrid.h"
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -197,29 +199,29 @@ Connectivity findConnectivity(const Board& board, int onlyNet) {
         high[i] = result.items[i].shape.max();
     }
     for (const auto& [net, members] : byNet) {
-        // Pairs whose boxes meet, found by a sweep along x (a large pour has thousands of pieces: comparing every
-        // pair took seconds). They are joined in the order every pair used to be tried in, so that each group
-        // keeps the same root as before and what is built on the groups (airwires) stays the same.
-        std::vector<std::size_t> byLeft(members.size());
-        std::iota(byLeft.begin(), byLeft.end(), std::size_t{0});
-        std::sort(byLeft.begin(), byLeft.end(), [&](std::size_t a, std::size_t b) { return low[members[a]].x < low[members[b]].x; });
-        std::vector<std::pair<std::size_t, std::size_t>> touching;   // positions in members, the smaller first
-        for (std::size_t s = 0; s < byLeft.size(); ++s) {
-            const int i = members[byLeft[s]];
-            for (std::size_t u = s + 1; u < byLeft.size(); ++u) {
-                const int j = members[byLeft[u]];
-                if (low[j].x > high[i].x + 1) break;   // sorted by left edge: none further on reaches back
-                if (low[i].y > high[j].y + 1 || low[j].y > high[i].y + 1) continue;
-                const CopperItem& first = result.items[i];
+        // Pairs whose boxes meet. They are joined in the order every pair used to be tried in, so that each group keeps
+        // the same root whatever finds the pairs, and what is built on the groups (airwires) stays the same. Two that
+        // are in one group already are not measured again: of a pour nearly all are.
+        if (members.size() < 2) continue;
+        double extent = 0;
+        for (int i : members) extent += std::max(high[i].x - low[i].x, high[i].y - low[i].y);
+        BoxGrid grid(std::clamp(extent / static_cast<double>(members.size()), 0.2e6, 5e6), members.size());
+        for (std::size_t m = 0; m < members.size(); ++m) grid.add(static_cast<int>(m), low[members[m]], high[members[m]]);
+        for (std::size_t a = 0; a < members.size(); ++a) {
+            const int i = members[a];
+            const CopperItem& first = result.items[i];
+            const auto wanted = [&](int b) {
+                if (static_cast<std::size_t>(b) <= a) return false;
+                const int j = members[static_cast<std::size_t>(b)];
+                return low[j].x <= high[i].x + 1 && low[i].x <= high[j].x + 1 && low[i].y <= high[j].y + 1 && low[j].y <= high[i].y + 1 &&
+                       first.sharesLayer(result.items[j]) && findRoot(parent, i) != findRoot(parent, j);
+            };
+            for (const int b : grid.around({low[i].x - 1, low[i].y - 1}, {high[i].x + 1, high[i].y + 1}, wanted)) {
+                const int j = members[static_cast<std::size_t>(b)];
                 const CopperItem& second = result.items[j];
-                if (first.sharesLayer(second) && distance(first.shape, second.shape) <= 1.0) {
-                    touching.emplace_back(std::min(byLeft[s], byLeft[u]), std::max(byLeft[s], byLeft[u]));
-                }
+                const int from = findRoot(parent, i), to = findRoot(parent, j);
+                if (from != to && distance(first.shape, second.shape) <= 1.0) parent[from] = to;
             }
-        }
-        std::sort(touching.begin(), touching.end());
-        for (const auto& [a, b] : touching) {
-            parent[findRoot(parent, members[a])] = findRoot(parent, members[b]);
         }
     }
     result.group.resize(count);

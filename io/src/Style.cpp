@@ -292,6 +292,7 @@ const std::vector<StyleSetting>& styleSettings() {
         {"reference", &S::reference}, {"value", &S::value}, {"power", &S::power}, {"label", &S::label}, {"labelText", &S::labelText},
         {"netName", &S::netName}, {"hierLabel", &S::hierLabel}, {"noConnect", &S::noConnect}, {"sheet", &S::sheet}, {"text", &S::text}, {"notes", &S::notes},
         {"wireWidth", nullptr, &S::wireWidth}, {"busWidth", nullptr, &S::busWidth}, {"symbolWidth", nullptr, &S::symbolWidth},
+        {"pinWidth", nullptr, &S::pinWidth}, {"powerWidth", nullptr, &S::powerWidth}, {"junctionSize", nullptr, &S::junctionSize},
         {"referenceSize", nullptr, &S::referenceSize}, {"valueSize", nullptr, &S::valueSize}, {"pinNameSize", nullptr, &S::pinNameSize},
         {"pinNumberSize", nullptr, &S::pinNumberSize}, {"labelSize", nullptr, &S::labelSize},
         // Board.
@@ -335,7 +336,9 @@ DrawingStyle styleWithChanges(const DrawingStyle& base, const std::string& chang
         if (!read.contains(setting.key)) continue;
         const json& value = read[setting.key];
         if (setting.number) {
-            if (value.is_number() && value.get<double>() > 0 && value.get<double>() < 20) style.*setting.number = value.get<double>();
+            // 0 stands for "as another one" where a style has it so.
+            const bool zero = setting.number == &DrawingStyle::pinWidth || setting.number == &DrawingStyle::powerWidth;
+            if (value.is_number() && (value.get<double>() > 0 || (zero && value.get<double>() == 0)) && value.get<double>() < 20) style.*setting.number = value.get<double>();
         } else if (value.is_string() && isColour(value.get<std::string>())) {
             if (setting.colour) style.*setting.colour = value.get<std::string>();
             else if (std::string* own = innerOf(style, setting.key)) *own = value.get<std::string>();

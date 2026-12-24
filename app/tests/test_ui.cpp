@@ -4,11 +4,14 @@
 
 #include <cmath>
 
+#include <QFrame>
+#include <QRadioButton>
 #include <QScrollBar>
 #include <QAbstractButton>
 #include <QGraphicsView>
 #include <QPdfWriter>
 #include <QTextBrowser>
+#include <QHBoxLayout>
 #include <QPlainTextEdit>
 #include <QClipboard>
 #include <QMimeData>
@@ -78,7 +81,11 @@
 #include "ctrlboard/core/Length.h"
 #include "BoardSetup.h"
 #include "BoardView.h"
+#include "PowerWindow.h"
+#include "LogoDialog.h"
+#include "ctrlboard/core/BoardShape.h"
 #include "DrawingList.h"
+#include "Findings.h"
 #include "FrameEditor.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/GerberView.h"
@@ -6342,6 +6349,331 @@ private slots:
         QFile::remove(path);
     }
 
+    // What the checks find is told in the language of the window: every sentence of the checks is known to it.
+    void whatTheChecksFindIsToldInTheLanguage() {
+        QStringList unknown;
+        int seen = 0;
+        const auto look = [&](const std::string& message) {
+            ++seen;
+            if (!findings::known(message)) unknown << QString::fromStdString(message);
+        };
+        for (const char* file : {CTRLBOARD_EXAMPLES "/ctrl32-eval/ctrl32-eval-s3.ctrlboard", CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard"}) {
+            Board board = ctrlboard::io::loadBoard(QString::fromUtf8(file).toStdString());
+            for (const SchProblem& problem : findSchematicNets(board.schematic).problems) look(problem.message);
+            for (const SchProblem& problem : offGridPins(board.schematic)) look(problem.message);
+            // Rules nothing can keep: the checks have much to say.
+            auto& rules = board.rules;
+            rules.minTrackWidth = fromMm(3);
+            rules.minViaDrill = fromMm(3);
+            rules.minHole = fromMm(5);
+            rules.holeToHole = fromMm(2);
+            rules.minAnnularRing = fromMm(2);
+            rules.edgeClearance = fromMm(5);
+            rules.holeClearance = fromMm(5);
+            rules.clearance = fromMm(0.3);
+            for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) look(violation.message);
+        }
+        unknown.removeDuplicates();
+        QVERIFY2(unknown.isEmpty(), qPrintable(unknown.mid(0, 20).join(QLatin1Char('\n'))));
+        QVERIFY(seen > 20);
+        // The names and the measures come to their places, also those of a thing within the sentence.
+        TableTranslator slovak;
+        QVERIFY(slovak.loadLanguage(QStringLiteral("sk")));
+        qApp->installTranslator(&slovak);
+        const QString apart = findings::inLanguage("pad R1.2 (GND) and track 5 (+5V) are 0.100 mm apart, rule is 0.200 mm");
+        const QString missing = findings::inLanguage("R1 has no footprint");
+        qApp->removeTranslator(&slovak);
+        QCOMPARE(apart, QStringLiteral("plôška R1.2 (GND) a spoj 5 (+5V) sú od seba 0.100 mm, pravidlo je 0.200 mm"));
+        QCOMPARE(missing, QStringLiteral("R1 nemá puzdro"));
+        QCOMPARE(findings::inLanguage("something of another kind"), QStringLiteral("something of another kind"));
+    }
+
+    // What is drawn follows the mouse, and the button of the tool is lit instead of the arrow.
+    void theShapeBeingDrawnFollowsTheMouseAndItsToolIsLit() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        BoardView* view = window.findChild<BoardView*>();
+        const auto command = [&](const char* name) { return window.findChild<QAction*>(QStringLiteral("cmd:") + QString::fromUtf8(name)); };
+        const auto lit = [&](QAction* action) {
+            for (QToolButton* button : window.findChildren<QToolButton*>()) {
+                if (button->defaultAction() == action && button->property("atWork").toBool()) return true;
+            }
+            return false;
+        };
+        QVERIFY(command("Select")->isChecked());
+        command("Draw a Rectangle")->trigger();
+        QVERIFY(!command("Select")->isChecked());
+        QVERIFY(lit(command("Draw a Rectangle")) && !lit(command("Draw a Line")));
+        const QPoint from = view->rect().center() - QPoint(100, 80);
+        QTest::mouseMove(view, from);
+        QTest::mouseClick(view, Qt::LeftButton, {}, from);
+        const QImage before = view->grab().toImage();
+        // Only what the move itself asks for is painted: a grab() would paint anyway.
+        struct Paints : QObject {
+            int count = 0;
+            bool eventFilter(QObject*, QEvent* event) override {
+                if (event->type() == QEvent::Paint) ++count;
+                return false;
+            }
+        } paints;
+        QTest::qWait(100);
+        view->installEventFilter(&paints);
+        QTest::mouseMove(view, from + QPoint(90, 60));
+        QTRY_VERIFY(paints.count > 0);
+        view->removeEventFilter(&paints);
+        QVERIFY(view->grab().toImage() != before);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QVERIFY(command("Select")->isChecked());
+        QVERIFY(!lit(command("Draw a Rectangle")));
+        // The same on the schematic.
+        SchematicView* sheet = window.findChild<SchematicView*>();
+        window.findChild<QTabWidget*>()->setCurrentWidget(sheet->parentWidget());
+        QTRY_VERIFY(sheet->isVisible());
+        sheet->setTool(SchematicView::Tool::Rect);
+        QVERIFY(!command("Select")->isChecked());
+        const QPoint corner = sheet->rect().center() - QPoint(100, 80);
+        QTest::mouseMove(sheet, corner);
+        QTest::mouseClick(sheet, Qt::LeftButton, {}, corner);
+        sheet->grab();
+        QTest::qWait(100);
+        paints.count = 0;
+        sheet->installEventFilter(&paints);
+        QTest::mouseMove(sheet, corner + QPoint(90, 60));
+        QTRY_VERIFY(paints.count > 0);
+        sheet->removeEventFilter(&paints);
+        sheet->setTool(SchematicView::Tool::Select);
+        QVERIFY(command("Select")->isChecked());
+    }
+
+    // A footprint is found by typing, comes with a free reference and hangs on the cursor until it is put down.
+    void aFootprintIsChosenByTypingAndPutDownWithAClick() {
+        MainWindow window;
+        window.session().board.setRectangularOutline(fromMm(60), fromMm(40));
+        Footprint there = basicFootprints().at("R_0603");
+        there.reference = "R1";
+        there.position = {fromMm(5), fromMm(5)};
+        window.session().board.footprints = {there};
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QString offered;
+        bool pictured = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>(QStringLiteral("placeFootprint"));
+            if (!dialog) return;
+            QTest::keyClicks(dialog->findChildren<QLineEdit*>().front(), QStringLiteral("r_0805"));
+            offered = dialog->findChild<QLineEdit*>(QStringLiteral("reference"))->text();
+            pictured = dialog->findChild<PartPreview*>()->hasFootprint();
+            dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        window.findChild<QAction*>(QStringLiteral("cmd:Place Part..."))->trigger();
+        QCOMPARE(offered, QStringLiteral("R2"));
+        QVERIFY(pictured);
+        const Board& board = window.session().board;
+        QCOMPARE(board.footprints.size(), std::size_t(2));
+        QCOMPARE(board.footprints[1].name, std::string("R_0805"));
+        BoardView* view = window.findChild<BoardView*>();
+        const QPoint at = view->rect().center() + QPoint(120, 60);
+        QTest::mouseMove(view, at);
+        const Point hanging = board.footprints[1].position;
+        QTest::mouseClick(view, Qt::LeftButton, {}, at);
+        QTest::mouseMove(view, view->rect().center());
+        QCOMPARE(board.footprints[1].position.x, hanging.x);
+        QVERIFY(hanging.x != fromMm(30) || hanging.y != fromMm(20));
+    }
+
+    // The pour of the button lies where its net has copper; one that stays empty says why.
+    void aPourLiesWhereItsNetIsOrSaysWhyItIsEmpty() {
+        for (const bool wired : {true, false}) {
+            MainWindow window;
+            Board& board = window.session().board;
+            board = Board{};
+            board.setRectangularOutline(fromMm(30), fromMm(20));
+            Footprint part = basicFootprints().at("R_0603");
+            part.reference = "R1";
+            part.position = {fromMm(15), fromMm(10)};
+            const int ground = board.addNet("GND");
+            if (wired) part.pads[0].net = ground;
+            board.footprints.push_back(part);
+            window.session().notify();
+            QTimer::singleShot(0, &window, [] {
+                if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+            });
+            window.findChild<QAction*>(QStringLiteral("cmd:Add Copper Pour..."))->trigger();
+            QCOMPARE(board.zones.size(), std::size_t(1));
+            QCOMPARE(board.zones[0].layer, wired ? 0 : 1);
+            QCOMPARE(board.zones[0].fill.empty(), !wired);
+            QCOMPARE(window.findChild<QMessageBox*>(QStringLiteral("emptyPour")) == nullptr, wired);
+        }
+    }
+
+    // A part without a footprint does not come to the board: the window says so before, and gives plain parts the usual one.
+    void partsWithoutAFootprintAreToldBeforeTheBoardIsUpdated() {
+        MainWindow window;
+        Schematic& sheet = window.session().board.schematic;
+        SymbolDef r = builtinSymbols().at("R");
+        r.footprint.clear();
+        sheet.symbols.push_back(makeSchSymbol(sheet, r));
+        SymbolDef chip = r;
+        chip.name = "Chip";
+        chip.prefix = "U";
+        sheet.symbols.push_back(makeSchSymbol(sheet, chip));
+        const std::size_t before = window.session().board.footprints.size();
+        const auto answer = [&](int which) {
+            QString said;
+            QTimer::singleShot(0, &window, [&said, which] {
+                auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                if (!box) return;
+                said = box->text();
+                for (QAbstractButton* button : box->buttons()) {
+                    const QMessageBox::ButtonRole role = box->buttonRole(button);
+                    if ((which == 0 && role == QMessageBox::RejectRole) || (which == 1 && role == QMessageBox::AcceptRole)) {
+                        button->click();
+                        return;
+                    }
+                }
+            });
+            window.findChild<QAction*>(QStringLiteral("cmd:Update from Schematic"))->trigger();
+            return said;
+        };
+        QVERIFY(answer(0).contains(QStringLiteral("R1, U1")));
+        QCOMPARE(window.session().board.footprints.size(), before);
+        answer(1);
+        QCOMPARE(window.session().board.footprints.size(), before + 1);
+        QCOMPARE(window.session().board.footprints.back().name, std::string("R_0603"));
+        QCOMPARE(window.session().board.schematic.symbols[0].footprint, std::string("R_0603"));
+        QVERIFY(window.session().board.schematic.symbols[1].footprint.empty());
+    }
+
+    // Schematic > Line Widths: seen at once, kept by OK, put back by Cancel; and one wire of its own.
+    void theLinesOfTheSchematicAreAsWideAsWanted() {
+        const Settings kept = Settings::load();
+        const ctrlboard::io::DrawingStyle before = Appearance::style();
+        const auto back = qScopeGuard([&] {
+            kept.save();
+            Appearance::apply(QString::fromStdString(before.id), QString::fromStdString(before.font));
+        });
+        Appearance::apply(kept.drawingColours, kept.drawingFont, kept.drawingChanges);
+        MainWindow window;
+        window.resize(1200, 800);
+        window.show();
+        window.findChild<QAction*>("cmd:Go to the Schematic")->trigger();
+        auto* view = window.findChild<SchematicView*>();
+        view->sheet().wires = {{{0, 0}, {fromMm(25.4), 0}}, {{0, fromMm(12.7)}, {fromMm(25.4), fromMm(12.7)}}};
+        window.session().notify();
+        const auto within = [&](const std::function<void(QDialog&)>& work, bool keep) {
+            QTimer::singleShot(0, &window, [&window, work, keep] {
+                auto* dialog = window.findChild<QDialog*>("lineWidths");
+                QVERIFY(dialog);
+                work(*dialog);
+                keep ? dialog->accept() : dialog->reject();
+            });
+            window.findChild<QAction*>("cmd:Line Widths...")->trigger();
+        };
+        const double usual = Appearance::style().wireWidth;
+        within([&](QDialog& dialog) {
+            dialog.findChild<QPushButton*>("thick")->click();
+            QCOMPARE(Appearance::style().wireWidth, 0.4);
+        }, false);
+        QCOMPARE(Appearance::style().wireWidth, usual);
+        within([&](QDialog& dialog) { dialog.findChild<QDoubleSpinBox*>("width:pinWidth")->setValue(0.35); dialog.findChild<QDoubleSpinBox*>("width:wireWidth")->setValue(0.5); }, true);
+        QCOMPARE(Appearance::style().wireWidth, 0.5);
+        QCOMPARE(Appearance::style().pinWidth, 0.35);
+        QVERIFY(Settings::load().drawingChanges.contains("wireWidth"));
+        within([&](QDialog& dialog) { dialog.findChild<QPushButton*>("usual")->click(); }, true);
+        QCOMPARE(Appearance::style().wireWidth, usual);
+        QCOMPARE(Appearance::style().pinWidth, 0.0);
+
+        // Both wires picked: the width goes to both.
+        view->selectAll();
+        QTimer::singleShot(0, &window, [&window] {
+            auto* dialog = window.findChild<QDialog*>("properties");
+            QVERIFY(dialog);
+            dialog->findChild<QDoubleSpinBox*>("width")->setValue(0.6);
+            dialog->findChild<QLineEdit*>("colour")->setText("#cc0000");
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Properties...")->trigger();
+        for (const auto& wire : view->sheet().wires) {
+            QCOMPARE(wire.line.width, fromMm(0.6));
+            QCOMPARE(wire.line.colour, std::string("#cc0000"));
+        }
+    }
+
+    // No button of a window is narrower than its own text, whatever the language.
+    void noButtonIsNarrowerThanItsText() {
+        QDialog dialog;
+        auto* row = new QHBoxLayout(&dialog);
+        for (const char* text : {"OK", "A rather long text of a button", "Another long text of a button"}) row->addWidget(new QPushButton(QString::fromLatin1(text), &dialog));
+        dialog.resize(120, 40);
+        dialog.show();
+        QApplication::processEvents();
+        for (const auto* button : dialog.findChildren<QPushButton*>()) QVERIFY2(button->width() >= button->sizeHint().width(), qPrintable(button->text()));
+    }
+
+    void aProjectOfEasyEdaIsOpened() {
+        QTemporaryDir place;
+        // Two boards in one project of EasyEDA Pro: which one is asked.
+        const auto board = [](const char* reference) {
+            return std::string("[\"POLY\",\"o1\",0,\"\",11,10,[\"R\",0,1000,2000,1000,0,0],0]\n[\"COMPONENT\",\"k1\",0,1,500,500,0,{},0]\n") +
+                   "[\"ATTR\",\"n1\",0,\"k1\",3,500,600,\"Designator\",\"" + reference + "\",0,1,\"default\",45,6,0,0,3,0,0,0,0,0]\n[\"ATTR\",\"n2\",0,\"k1\",3,null,null,\"Footprint\",\"fr\",0,0,\"default\",45,6,0,0,3,0,0,0,0,0]\n";
+        };
+        const std::string archive = ctrlboard::io::zipArchive({
+            {"project.json", "{\"footprints\":{\"fr\":{\"title\":\"PAD\"}},\"pcbs\":{\"b1\":\"First\",\"b2\":\"Second\"}}"},
+            {"FOOTPRINT/fr.efoo", "[\"PAD\",\"e1\",0,\"\",1,\"1\",0,0,0,null,[\"RECT\",30,40,0],[],0,0,0,1,0,2,2,0,0,0]\n"},
+            {"PCB/b1.epcb", board("R1")},
+            {"PCB/b2.epcb", board("R2")}});
+        const auto write = [&](const QString& name, const QByteArray& bytes) {
+            QFile file(place.filePath(name));
+            if (file.open(QIODevice::WriteOnly)) file.write(bytes);
+            return place.filePath(name);
+        };
+        const QString project = write(QStringLiteral("two.epro"), QByteArray::fromStdString(archive));
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto answer = [&](int row) {
+            QTimer::singleShot(0, &window, [&window, row] {
+                auto* ask = window.findChild<QInputDialog*>();
+                QVERIFY(ask);
+                QCOMPARE(ask->comboBoxItems(), (QStringList{QStringLiteral("First"), QStringLiteral("Second")}));
+                ask->setTextValue(ask->comboBoxItems().at(row));
+                ask->accept();
+            });
+        };
+        // From the tree or the start page: a file of its own beside the project.
+        answer(1);
+        QVERIFY(window.openForeign(project));
+        QVERIFY(QFileInfo::exists(place.filePath(QStringLiteral("two - Second.ctrlboard"))));
+        QCOMPARE(window.session().board.footprints[0].reference, std::string("R2"));
+        // Dropped on the window; and a JSON file that is something else is not taken.
+        const auto drop = [&](const QString& path) {
+            QMimeData data;
+            data.setUrls({QUrl::fromLocalFile(path)});
+            QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+            enter.setAccepted(false);
+            QApplication::sendEvent(&window, &enter);
+            if (!enter.isAccepted()) return false;
+            QDropEvent event(QPointF(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(&window, &event);
+            return true;
+        };
+        QVERIFY(!drop(write(QStringLiteral("package.json"), "{\"name\": \"x\"}")));
+        const QString standard = write(QStringLiteral("PCB_x.json"), "{\"head\":{\"docType\":\"3\",\"editorVersion\":\"6.5\",\"x\":\"0\",\"y\":\"0\"},\"shape\":[\"TRACK~1~10~~0 0 100 0 100 50 0 50 0 0~a~0\",\"VIA~50~25~2.4~A~0.6~v~0\"]}");
+        QTimer::singleShot(0, &window, [&window] {
+            if (auto* box = window.findChild<QMessageBox*>()) box->accept();
+        });
+        QVERIFY(drop(standard));
+        QCOMPARE(window.session().board.vias.size(), std::size_t(1));
+        QCOMPARE(window.session().board.outline.size(), std::size_t(4));
+    }
+
     void drawingSnapsToThingsAndToEighthsAndArrowsNudge() {
         ctrlboard::mcp::Session session;
         Board& board = session.board;
@@ -7464,7 +7796,7 @@ private slots:
         QCOMPARE(schematic.labels[0].rotation, 90);
 
         fill([](QDialog* dialog) {
-            dialog->findChild<QLineEdit*>(QStringLiteral("text"))->setText(QStringLiteral("changed"));
+            dialog->findChild<QPlainTextEdit*>(QStringLiteral("text"))->setPlainText(QStringLiteral("changed"));
             dialog->findChild<QDoubleSpinBox*>(QStringLiteral("size"))->setValue(3);
             dialog->findChild<QAbstractButton*>(QStringLiteral("upright"))->setChecked(true);
         });
@@ -7598,7 +7930,7 @@ private slots:
             QVERIFY(!chosen.shortcuts.count("Rotate"));
             QVERIFY(other.findChild<QLabel*>("clash")->text().isEmpty());
             // Altium: keys pressed one after another; EAGLE: undo and redo on F9 and F10, no clash with the checks.
-            QCOMPARE(preset->count(), 4);
+            QCOMPARE(preset->count(), 5);
             emit preset->activated(2);
             const Settings altium = other.settings();
             QCOMPARE(altium.shortcuts.at("Rotate"), QKeySequence(Qt::Key_Space));
@@ -8214,12 +8546,62 @@ private slots:
         window.setUnits("mm");
     }
 
+    // The keys are those of KiCad from the start: F to the other side, Home the whole board, F the rest of a track.
+    void theKeysAreThoseOfKicadFromTheStart() {
+        const Settings before = Settings::load();
+        Settings plain = before;
+        plain.shortcuts.clear();
+        plain.save();
+        const auto restore = qScopeGuard([&] { before.save(); });
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        const int net = board.addNet("A");
+        for (int i = 0; i < 2; ++i) {
+            Footprint part = basicFootprints().at("R_0603");
+            part.reference = "R" + std::to_string(i + 1);
+            part.position = {fromMm(10 + 15 * i), fromMm(15)};
+            part.pads[static_cast<std::size_t>(1 - i)].net = net;
+            board.footprints.push_back(part);
+        }
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.activateWindow();
+        BoardView* view = window.findChild<BoardView*>();
+        view->setFocus();
+        QTRY_VERIFY(view->hasFocus());
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        QTest::keyClick(view, Qt::Key_F);
+        QCOMPARE(board.footprints[0].side, Side::Back);
+        QTest::keyClick(view, Qt::Key_F);
+        QCOMPARE(board.footprints[0].side, Side::Front);
+        const auto key = [&](const char* name) { return window.findChild<QAction*>(QStringLiteral("cmd:") + QString::fromUtf8(name))->shortcut(); };
+        QCOMPARE(key("Fit"), QKeySequence(Qt::Key_Home));
+        QCOMPARE(key("3D"), QKeySequence(Qt::ALT | Qt::Key_3));
+        // While a track is drawn F lays the rest of it and turns nothing over.
+        view->select({});
+        view->setTool(BoardView::Tool::Route);
+        const Point from = padPosition(board.footprints[0], board.footprints[0].pads[1]);
+        const QPoint at = view->toScreen(from).toPoint();
+        QTest::mouseClick(view, Qt::LeftButton, {}, at);
+        QVERIFY(view->isRouting());
+        QTest::mouseMove(view, at + QPoint(30, 0));
+        QTest::keyClick(view, Qt::Key_F);
+        QVERIFY(!view->isRouting());
+        QVERIFY(!board.tracks.empty());
+        QVERIFY(findAirwires(board).empty());
+        QCOMPARE(board.footprints[0].side, Side::Front);
+    }
+
     void theKeysOfTheSchematicToolsCanBeChanged() {
         MainWindow window;
         QAction* bus = window.findChild<QAction*>("cmd:Schematic tool: sch-bus");
         QVERIFY(bus);
-        QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
-        QCOMPARE(bus->property("defaultShortcuts").value<QList<QKeySequence>>().value(0), QKeySequence(Qt::SHIFT | Qt::Key_B));
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::Key_B));
+        QCOMPARE(bus->property("defaultShortcuts").value<QList<QKeySequence>>().value(0), QKeySequence(Qt::Key_B));
         Settings settings = Settings::load();
         const Settings before = settings;
         settings.shortcuts[QStringLiteral("Schematic tool: sch-bus")] = QKeySequence(Qt::Key_U);
@@ -8228,7 +8610,7 @@ private slots:
         QCOMPARE(bus->shortcut(), QKeySequence(Qt::Key_U));
         before.save();
         window.applySettings();
-        QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::Key_B));
     }
 
     void theAutorouterRunsBesideTheWindow() {
@@ -8294,7 +8676,7 @@ private slots:
         QCOMPARE(bar->orientation(), Qt::Vertical);
         int tools = 0;
         for (QAction* action : bar->actions()) tools += action->isSeparator() ? 0 : 1;
-        QCOMPARE(tools, 19);  // the keepout tool took the place of the keepout dialog; tuning length with the mouse
+        QCOMPARE(tools, 20);  // the keepout tool took the place of the keepout dialog; tuning length with the mouse; currents and heat
     }
 
     void everyColourAndSizeOfTheDrawingsIsSetAndKeptInProfiles() {
@@ -10940,6 +11322,514 @@ private slots:
         session.checkpoint();
         session.board.name = "three";
         QVERIFY(!session.redo());
+    }
+
+    // ---- the shape of the board, screw holes, the edge ----
+
+    void theOutlineIsDrawnWithTheMouseAndShowsItsSize() {
+        MainWindow window;
+        window.resize(1500, 950);
+        window.show();
+        window.activateWindow();
+        auto* view = window.findChild<BoardView*>();
+        Board& board = window.session().board;
+        // The drawing tools are on the bar right of the board.
+        auto* bar = window.findChild<QToolBar*>("drawTools");
+        QVERIFY(bar && bar->isVisible());
+        QVERIFY(bar->findChild<QToolButton*>("outlineMenuButton"));
+        for (const char* name : {"cmd:Draw a Line", "cmd:Draw a Circle", "cmd:Screw Holes...", "cmd:Edge Connector (PCI Express)..."}) QVERIFY(bar->actions().contains(window.findChild<QAction*>(name)));
+        view->setGrid(fromMm(1));
+        const auto start = [&](const char* command) { window.findChild<QAction*>(QString::fromLatin1("cmd:") + QString::fromLatin1(command))->trigger(); };
+
+        const auto hover = [&](double x, double y) {
+            const QPoint to = at(*view, x, y);
+            QMouseEvent move(QEvent::MouseMove, QPointF(to), QPointF(view->mapToGlobal(to)), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(view, &move);
+        };
+
+        start("Rectangular Outline");
+        QCOMPARE(view->tool(), BoardView::Tool::Draw);
+        QVERIFY(view->drawMeasure().isEmpty());
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 10, 10));
+        hover(60, 40);
+        QCOMPARE(view->drawMeasure(), QStringLiteral("50 \u00d7 30 mm"));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 60, 40));
+        OutlineSize size = outlineSize(board.outline);
+        QVERIFY(size.rectangle);
+        QCOMPARE(size.width(), fromMm(50));
+        QCOMPARE(size.height(), fromMm(30));
+        // Drawn once: the mouse selects again, and the outline is selected with its corners.
+        QCOMPARE(view->tool(), BoardView::Tool::Select);
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Outline);
+        QVERIFY(view->hasCorners());
+
+        // A dragged corner takes its neighbours along; with Shift it goes alone.
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, at(*view, 60, 40));
+        QTest::mouseMove(view, at(*view, 65, 45));
+        QTest::mouseMove(view, at(*view, 70, 50));
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, at(*view, 70, 50));
+        size = outlineSize(board.outline);
+        QVERIFY(size.rectangle);
+        QCOMPARE(size.width(), fromMm(60));
+        QCOMPARE(size.height(), fromMm(40));
+        // It is not deleted: a board needs one.
+        window.findChild<QAction*>("cmd:Delete")->trigger();
+        QCOMPARE(board.outline.size(), std::size_t(4));
+        window.session().undo();
+        QCOMPARE(outlineSize(board.outline).width(), fromMm(50));
+
+        // A circle, its diameter typed: 2 is a key of the window (the 2D view) and now the start of the number.
+        start("Round Outline");
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 40, 30));
+        hover(50, 30);
+        QCOMPARE(view->drawMeasure(), QStringLiteral("\u2300 20 mm"));
+        bool asked = false;
+        QTimer::singleShot(200, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("exactSize");
+            if (!dialog) return;
+            asked = true;
+            auto* field = dialog->findChild<QDoubleSpinBox*>("diameter");
+            QTest::keyClick(field, Qt::Key_5);
+            QTest::keyClick(field, Qt::Key_Return);
+            if (dialog->isVisible()) dialog->accept();
+        });
+        QTest::keyClick(view, Qt::Key_2);
+        QVERIFY(asked);
+        QVERIFY(outlineSize(board.outline).circle);
+        QCOMPARE(outlineSize(board.outline).width(), fromMm(25));
+        QVERIFY(!view->hasCorners());   // a circle has none to drag
+
+        // An own shape, closed on its first corner.
+        start("Outline of an Own Shape");
+        for (const auto& [x, y] : std::vector<std::pair<int, int>>{{30, 20}, {60, 20}, {60, 30}, {45, 30}, {45, 45}, {30, 45}, {30, 20}}) {
+            hover(x, y);
+            QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, x, y));
+        }
+        QCOMPARE(board.outline.size(), std::size_t(6));
+        QCOMPARE(outlineSize(board.outline).height(), fromMm(25));
+
+        // Cutouts are drawn one after another, dragged, and deleted.
+        start("Round Cutout");
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 35, 25));
+        hover(37, 25);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 37, 25));
+        QCOMPARE(board.cutouts.size(), std::size_t(1));
+        QCOMPARE(view->tool(), BoardView::Tool::Draw);
+        QTest::keyClick(view, Qt::Key_Escape);
+        const Point before = outlineSize(board.cutouts[0]).low;
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, at(*view, 37, 25));
+        QTest::mouseMove(view, at(*view, 40, 25));
+        QTest::mouseMove(view, at(*view, 45, 25));
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, at(*view, 45, 25));
+        QCOMPARE(outlineSize(board.cutouts[0]).low.x - before.x, fromMm(8));
+        QCOMPARE(outlineSize(board.cutouts[0]).width(), fromMm(4));
+        window.findChild<QAction*>("cmd:Delete")->trigger();
+        QVERIFY(board.cutouts.empty());
+        QCOMPARE(board.outline.size(), std::size_t(6));
+    }
+
+    void linesOnTheEdgeLayerCloseIntoTheOutline() {
+        MainWindow window;
+        window.resize(1500, 950);
+        window.show();
+        auto* view = window.findChild<BoardView*>();
+        Board& board = window.session().board;
+        view->setGrid(fromMm(1));
+        window.findChild<QAction*>("cmd:Draw a Line")->trigger();
+        auto* strip = window.findChild<QFrame*>("drawStrip");
+        QVERIFY(strip && strip->isVisible());
+        auto* layer = strip->findChild<QComboBox*>("drawLayer");
+        layer->setCurrentIndex(layer->findText("Edge.Cuts"));
+        emit layer->activated(layer->currentIndex());
+        QCOMPARE(view->drawingLayer(), DrawLayer::Edge);
+        for (const auto& [x, y] : std::vector<std::pair<int, int>>{{20, 20}, {90, 20}, {90, 60}}) QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, x, y));
+        QCOMPARE(board.drawings.size(), std::size_t(2));
+        QCOMPARE(outlineSize(board.outline).width(), fromMm(100));
+        for (const auto& [x, y] : std::vector<std::pair<int, int>>{{20, 60}, {20, 20}}) QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, x, y));
+        // Inside the board there was: an opening. Around it, it would be the new outline.
+        QCOMPARE(board.cutouts.size(), std::size_t(1));
+        QVERIFY(board.drawings.empty());
+        QTest::keyClick(view, Qt::Key_Escape);
+        QVERIFY(!strip->isVisible());
+        QSettings().remove("board/drawLayer");
+    }
+
+    void theShapeWindowSetsTheExactSize() {
+        MainWindow window;
+        window.show();
+        Board& board = window.session().board;
+        const auto edit = [&](auto change) {
+            QTimer::singleShot(0, &window, [&window, change] {
+                auto* dialog = window.findChild<QDialog*>("boardShape");
+                if (!dialog) return;
+                change(*dialog);
+                dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled() ? dialog->accept() : dialog->reject();
+            });
+            window.findChild<QAction*>("cmd:Size and Shape of the Board...")->trigger();
+        };
+        const auto set = [](QDialog& dialog, const char* name, double value) { dialog.findChild<QDoubleSpinBox*>(name)->setValue(value); };
+        edit([&](QDialog& dialog) {
+            QCOMPARE(dialog.findChild<QComboBox*>("shape")->currentIndex(), 0);
+            QCOMPARE(dialog.findChild<QDoubleSpinBox*>("width")->value(), 100.0);
+            set(dialog, "width", 72.5), set(dialog, "height", 41), set(dialog, "radius", 3);
+        });
+        QCOMPARE(outlineSize(board.outline).width(), fromMm(72.5));
+        QCOMPARE(outlineSize(board.outline).height(), fromMm(41));
+        QVERIFY(board.outline.size() > 20);
+        // The round corners are recognised again.
+        edit([&](QDialog& dialog) {
+            QCOMPARE(dialog.findChild<QComboBox*>("shape")->currentIndex(), 0);
+            QCOMPARE(dialog.findChild<QDoubleSpinBox*>("radius")->value(), 3.0);
+            dialog.findChild<QComboBox*>("shape")->setCurrentIndex(1);
+            set(dialog, "diameter", 60);
+        });
+        QVERIFY(outlineSize(board.outline).circle);
+        QCOMPARE(outlineSize(board.outline).width(), fromMm(60));
+        // Own corners; sides that cross are not taken.
+        edit([&](QDialog& dialog) {
+            QCOMPARE(dialog.findChild<QComboBox*>("shape")->currentIndex(), 1);
+            dialog.findChild<QComboBox*>("shape")->setCurrentIndex(2);
+            auto* corners = dialog.findChild<QTableWidget*>("corners");
+            corners->setRowCount(4);
+            const double places[4][2] = {{0, 0}, {40, 30}, {40, 0}, {0, 30}};
+            for (int row = 0; row < 4; ++row) for (int column = 0; column < 2; ++column) corners->setItem(row, column, new QTableWidgetItem(QString::number(places[row][column])));
+            QVERIFY(!dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled());
+            corners->item(1, 1)->setText("0"), corners->item(2, 1)->setText("30");
+        });
+        QCOMPARE(board.outline.size(), std::size_t(4));
+        QCOMPARE(outlineSize(board.outline).width(), fromMm(40));
+    }
+
+    void screwHolesGoToTheCornersOrToTheMouse() {
+        MainWindow window;
+        window.resize(1500, 950);
+        window.show();
+        auto* view = window.findChild<BoardView*>();
+        Board& board = window.session().board;
+        board.addNet("GND");
+        const auto holes = [&](auto change) {
+            QTimer::singleShot(0, &window, [&window, change] {
+                auto* dialog = window.findChild<QDialog*>("screwHoles");
+                if (!dialog) return;
+                change(*dialog);
+                dialog->accept();
+            });
+            window.findChild<QAction*>("cmd:Screw Holes...")->trigger();
+        };
+        holes([](QDialog& dialog) {
+            auto* screw = dialog.findChild<QComboBox*>("screw");
+            screw->setCurrentIndex(screw->findText("M4"));
+            dialog.findChild<QComboBox*>("kind")->setCurrentIndex(2);
+            dialog.findChild<QRadioButton*>("inCorners")->setChecked(true);
+            dialog.findChild<QDoubleSpinBox*>("away")->setValue(5);
+        });
+        QCOMPARE(board.footprints.size(), std::size_t(4));
+        QCOMPARE(board.footprints[0].name, std::string("MountingHole_4.3mm_M4_Pad_Via"));
+        QCOMPARE(board.footprints[0].position, (Point{fromMm(5), fromMm(5)}));
+        QCOMPARE(board.footprints[3].reference, std::string("H4"));
+        QCOMPARE(board.nets[static_cast<std::size_t>(board.footprints[0].pads[0].net)].name, std::string("GND"));
+        // One of an own size, put down with a click.
+        holes([](QDialog& dialog) {
+            auto* screw = dialog.findChild<QComboBox*>("screw");
+            screw->setCurrentIndex(screw->count() - 1);
+            dialog.findChild<QDoubleSpinBox*>("hole")->setValue(7.5);
+            dialog.findChild<QDoubleSpinBox*>("head")->setValue(14);
+            dialog.findChild<QComboBox*>("kind")->setCurrentIndex(0);
+            dialog.findChild<QRadioButton*>("atMouse")->setChecked(true);
+        });
+        QCOMPARE(board.footprints.size(), std::size_t(5));
+        QTest::mouseMove(view, at(*view, 50, 60));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 50, 60));
+        QCOMPARE(board.footprints[4].name, std::string("MountingHole_7.5mm"));
+        QVERIFY(std::abs(board.footprints[4].position.x - fromMm(50)) < fromMm(2));
+        QVERIFY(std::abs(board.footprints[4].position.y - fromMm(60)) < fromMm(2));
+    }
+
+    void edgeConnectorsPciExpressAndOwn() {
+        MainWindow window;
+        window.resize(1500, 950);
+        window.show();
+        auto* view = window.findChild<BoardView*>();
+        Board& board = window.session().board;
+        const auto edge = [&](auto change) {
+            QTimer::singleShot(0, &window, [&window, change] {
+                auto* dialog = window.findChild<QDialog*>("edgeConnector");
+                if (!dialog) return;
+                change(*dialog);
+                dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled() ? dialog->accept() : dialog->reject();
+            });
+            window.findChild<QAction*>("cmd:Edge Connector (PCI Express)...")->trigger();
+        };
+        board.thickness = fromMm(1);
+        edge([](QDialog& dialog) { dialog.findChild<QComboBox*>("type")->setCurrentIndex(1); });
+        QCOMPARE(board.footprints.size(), std::size_t(1));
+        QCOMPARE(board.footprints[0].name, std::string("PCIe_x4_CardEdge"));
+        QCOMPARE(board.thickness, fromMm(1.57));
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Footprint);
+        QVERIFY(outlineSize(board.outline).height() > fromMm(80));
+
+        // A new size of the board: the tab stays on its edge, and the window shows the board without it.
+        QTimer::singleShot(0, &window, [&window] {
+            auto* dialog = window.findChild<QDialog*>("boardShape");
+            if (!dialog) return;
+            QCOMPARE(dialog->findChild<QDoubleSpinBox*>("height")->value(), 80.0);
+            dialog->findChild<QDoubleSpinBox*>("width")->setValue(150);
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Size and Shape of the Board...")->trigger();
+        QCOMPARE(outlineSize(outlineWithoutTabs(board)).width(), fromMm(150));
+        QVERIFY(board.footprints[0].locked);
+
+        // One's own: one side, a key, names of the signals. It is kept in the library with its symbol.
+        edge([](QDialog& dialog) {
+            dialog.findChild<QComboBox*>("type")->setCurrentIndex(4);
+            dialog.findChild<QLineEdit*>("name")->setText("TestBus");
+            dialog.findChild<QCheckBox*>("bothSides")->setChecked(false);
+            dialog.findChild<QSpinBox*>("positions")->setValue(6);
+            dialog.findChild<QDoubleSpinBox*>("pitch")->setValue(4);
+            dialog.findChild<QDoubleSpinBox*>("fingerWidth")->setValue(5);
+            QVERIFY(!dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled());   // they touch
+            QVERIFY(!dialog.findChild<QLabel*>("trouble")->text().isEmpty());
+            dialog.findChild<QDoubleSpinBox*>("fingerWidth")->setValue(2);
+            dialog.findChild<QDoubleSpinBox*>("margin")->setValue(2);
+            dialog.findChild<QSpinBox*>("keyAfter")->setValue(2);
+            dialog.findChild<QDoubleSpinBox*>("keyWidth")->setValue(1.2);
+            auto* signalTable = dialog.findChild<QTableWidget*>("signals");
+            QCOMPARE(signalTable->rowCount(), 6);
+            signalTable->item(0, 1)->setText("SDA");
+            dialog.findChild<QComboBox*>("side")->setCurrentIndex(1);
+        });
+        QCOMPARE(board.footprints.size(), std::size_t(2));
+        QCOMPARE(board.footprints[1].name, std::string("TestBus"));
+        QCOMPARE(board.footprints[1].pads.size(), std::size_t(6));
+        QVERIFY(window.session().library.count("TestBus"));
+        QCOMPARE(window.session().symbols.at("TestBus").pins[0].name, std::string("SDA"));
+
+        // Deleted, it takes its tab out of the outline.
+        view->select({BoardView::Selection::Kind::Footprint, 1});
+        window.findChild<QAction*>("cmd:Delete")->trigger();
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        window.findChild<QAction*>("cmd:Delete")->trigger();
+        QVERIFY(board.footprints.empty());
+        QVERIFY(outlineSize(board.outline).rectangle);
+        QVERIFY(board.keepouts.empty());
+    }
+
+    void aConnectorIsMovedToTheEdge() {
+        MainWindow window;
+        window.show();
+        auto* view = window.findChild<BoardView*>();
+        Board& board = window.session().board;
+        Footprint plug;
+        plug.reference = "J1";
+        plug.position = {fromMm(80), fromMm(40)};
+        Pad pad;
+        pad.name = "1";
+        pad.width = pad.height = fromMm(1);
+        pad.offset = {0, fromMm(3)};
+        plug.pads = {pad};
+        FootprintGraphic body;
+        body.kind = FootprintGraphic::Kind::Polygon;
+        body.layer = DrawLayer::Fabrication;
+        body.points = {{fromMm(-4), fromMm(-4)}, {fromMm(4), fromMm(-4)}, {fromMm(4), fromMm(3)}, {fromMm(-4), fromMm(3)}};
+        plug.graphics = {body};
+        board.footprints = {plug};
+        window.session().notify();
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        QTimer::singleShot(0, &window, [&window] {
+            auto* dialog = window.findChild<QDialog*>("toEdge");
+            if (!dialog) return;
+            dialog->findChild<QDoubleSpinBox*>("over")->setValue(1);
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Move to the Board Edge...")->trigger();
+        QCOMPARE(board.footprints[0].rotation, 90.0);
+        QCOMPARE(board.footprints[0].position.x, fromMm(97));
+        QSettings().remove("board/overEdge");
+    }
+
+    void currentsAndHeatAreWorkedOutAndLaidOverTheBoard() {
+        MainWindow window;
+        window.resize(1500, 950);
+        window.show();
+        auto* view = window.findChild<BoardView*>();
+        Board& board = window.session().board;
+        const int gnd = board.addNet("GND"), out = board.addNet("+3V3");
+        const auto part = [&](const char* reference, double x) {
+            Footprint footprint;
+            footprint.reference = reference;
+            footprint.position = {fromMm(x), fromMm(40)};
+            for (int k = 0; k < 2; ++k) {
+                Pad pad;
+                pad.name = std::to_string(k + 1), pad.width = pad.height = fromMm(1.5), pad.net = k == 0 ? out : gnd, pad.offset = {0, fromMm(5.0 * k)};
+                footprint.pads.push_back(pad);
+            }
+            return footprint;
+        };
+        board.footprints = {part("J1", 10), part("U1", 90), part("C1", 80)};
+        const auto track = [&](int net, double y, double width) {
+            Track t;
+            t.net = net, t.a = {fromMm(10), fromMm(y)}, t.b = {fromMm(90), fromMm(y)}, t.width = fromMm(width);
+            return t;
+        };
+        board.tracks = {track(out, 40, 0.2), track(gnd, 45, 2)};
+        window.session().notify();
+        window.findChild<QAction*>("cmd:Currents and Heat...")->trigger();
+        auto* power = window.findChild<PowerWindow*>("powerWindow");
+        QVERIFY(power && power->isVisible());
+        QVERIFY(!power->calculate());   // nothing told yet
+        QTest::mouseClick(power->findChild<QPushButton*>("findRails"), Qt::LeftButton);
+        QCOMPARE(board.rails.size(), std::size_t(1));
+        QCOMPARE(board.rails[0].net, std::string("+3V3"));
+        QCOMPARE(power->findChild<QLineEdit*>("railSources")->text(), QString("J1"));
+        auto* loads = power->findChild<QTableWidget*>("railLoads");
+        QCOMPARE(loads->rowCount(), 1);
+        QCOMPARE(loads->item(0, 0)->text(), QString("U1"));
+        loads->item(0, 1)->setText("1,5");   // with a comma, as it is typed here
+        QCOMPARE(board.rails[0].loads[0].amperes, 1.5);
+        // What it draws is its heat; what is typed over it stays.
+        auto* heat = power->findChild<QTableWidget*>("partHeat");
+        QCOMPARE(heat->rowCount(), 1);
+        QCOMPARE(heat->item(0, 1)->text(), QString("4.95"));
+        QVERIFY(board.partHeat.empty());
+        heat->item(0, 1)->setText("1");
+        heat->item(0, 2)->setText("20");
+        QCOMPARE(board.partHeat.at("U1").watts, 1.0);
+        QCOMPARE(board.partHeat.at("U1").thetaJB, 20.0);
+
+        QTest::mouseClick(power->findChild<QPushButton*>("calculate"), Qt::LeftButton);
+        QVERIFY(power->hasResult());
+        QVERIFY(view->powerMap());
+        QCOMPARE(view->powerMap()->view, ctrlboard::io::PowerView::Drop);
+        auto* findings = power->findChild<QTableWidget*>("powerFindings");
+        QVERIFY(findings->rowCount() >= 2);
+        QCOMPARE(power->findChild<QTableWidget*>("powerLoads")->rowCount(), 1);
+        // Along the thin track more and more is lost; what is under a place is told.
+        double atStart = 0, atEnd = 0;
+        QVERIFY(ctrlboard::io::powerValueAt(*view->powerMap(), {fromMm(20), fromMm(40)}, 0, atStart));
+        QVERIFY(ctrlboard::io::powerValueAt(*view->powerMap(), {fromMm(85), fromMm(40)}, 0, atEnd));
+        QVERIFY(atEnd > 5 * atStart);
+        QVERIFY(view->powerText({fromMm(85), fromMm(40)}).contains("mV"));
+        QVERIFY(view->powerText({fromMm(50), fromMm(10)}).isEmpty());
+        // Its colours are on the board.
+        const auto red = [&] {   // the picture may still be drawn beside, by another thread
+            const QImage seen = view->grab().toImage();
+            const QPoint at88 = view->toScreen({fromMm(88), fromMm(40)}).toPoint() * seen.devicePixelRatio();
+            for (int dy = -3; dy <= 3; ++dy) {
+                const QColor there = seen.pixelColor(at88 + QPoint(0, dy));
+                if (there.red() > 180 && there.blue() < 90) return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY(red());
+        power->findChild<QComboBox*>("mapKind")->setCurrentIndex(2);
+        QCOMPARE(view->powerMap()->view, ctrlboard::io::PowerView::Temperature);
+        QVERIFY(view->powerText({fromMm(50), fromMm(10)}).contains("C"));
+
+        // The board changes: the result is no longer true and comes off. Undone, it is calculated again.
+        window.session().checkpoint();
+        board.tracks[0].width = fromMm(1);
+        window.session().notify();
+        QVERIFY(!power->hasResult());
+        QVERIFY(!view->powerMap());
+        QVERIFY(power->calculate());
+        QVERIFY(power->report()->loads[0].dropSupply < 0.1);
+        power->close();
+        QVERIFY(!view->powerMap());
+        QSettings().remove("folders/last");
+    }
+
+    void aPictureBecomesALogoOnTheSilkscreen() {
+        MainWindow window;
+        window.show();
+        auto* view = window.findChild<BoardView*>();
+        Board& board = window.session().board;
+        QTemporaryDir folder;
+        QImage image(300, 150, QImage::Format_ARGB32);
+        image.fill(Qt::transparent);
+        {
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setBrush(QColor(20, 90, 200));
+            painter.setPen(Qt::NoPen);
+            painter.drawEllipse(10, 10, 130, 130);
+            painter.drawRect(160, 10, 130, 130);
+        }
+        const QString path = folder.filePath("logo.png");
+        QVERIFY(image.save(path));
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<LogoDialog*>("logo");
+            if (!dialog) return;
+            QVERIFY(!dialog->openPicture(folder.filePath("none.png")));
+            QVERIFY(dialog->openPicture(path));
+            dialog->findChild<QDoubleSpinBox*>("width")->setValue(28);
+            QTRY_COMPARE(dialog->logo().width, fromMm(28));
+            QVERIFY(std::abs(dialog->findChild<QDoubleSpinBox*>("height")->value() - 13) < 0.05);
+            // The height typed: the width follows.
+            dialog->findChild<QDoubleSpinBox*>("height")->setValue(26);
+            QVERIFY(std::abs(dialog->findChild<QDoubleSpinBox*>("width")->value() - 56) < 0.3);
+            dialog->findChild<QDoubleSpinBox*>("width")->setValue(28);
+            dialog->findChild<QDoubleSpinBox*>("x")->setValue(40);
+            static_cast<QDialog*>(dialog)->done(QDialog::Rejected);
+        });
+        window.findChild<QAction*>("cmd:Logo from a Picture...")->trigger();
+        QVERIFY(board.drawings.empty());
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<LogoDialog*>("logo");
+            if (!dialog) return;
+            dialog->openPicture(path);
+            dialog->findChild<QDoubleSpinBox*>("width")->setValue(28);
+            dialog->findChild<QDoubleSpinBox*>("x")->setValue(40);
+            QTest::mouseClick(dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok), Qt::LeftButton);
+        });
+        window.findChild<QAction*>("cmd:Logo from a Picture...")->trigger();
+        QCOMPARE(board.drawings.size(), std::size_t(2));
+        QCOMPARE(board.drawings[0].layer, DrawLayer::Silkscreen);
+        QVERIFY(board.drawings[0].group != 0 && board.drawings[0].group == board.drawings[1].group);
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Drawing);
+        // One step of undo, and it goes whole.
+        window.findChild<QAction*>("cmd:Delete")->trigger();
+        QVERIFY(board.drawings.empty());
+        window.session().undo();
+        window.session().undo();
+        QVERIFY(board.drawings.empty());
+        for (const char* key : {"logo/width", "logo/layer", "logo/folder"}) QSettings().remove(key);
+    }
+
+    void thePinsOfTheMicrocontrollerAreAHeader() {
+        MainWindow window;
+        window.show();
+        Board& board = window.session().board;
+        const auto open = [&](auto look) {
+            QTimer::singleShot(0, &window, [&window, look] {
+                if (auto* box = window.findChild<QMessageBox*>()) return box->accept();
+                auto* dialog = window.findChild<QDialog*>("pinHeader");
+                if (!dialog) return;
+                look(*dialog);
+                dialog->reject();
+            });
+            window.findChild<QAction*>("cmd:Pins for the Firmware (board.h)...")->trigger();
+        };
+        open([](QDialog&) { QFAIL("there is no microcontroller yet"); });
+        SchSymbol chip;
+        chip.symbol = makeBoxSymbol("ESP32-C3-MINI-1", "U", {{"1", "IO4", "left"}, {"2", "IO5", "left"}, {"3", "GND", "right"}});
+        chip.reference = "U1", chip.value = "ESP32-C3-MINI-1";
+        board.schematic.symbols = {chip};
+        SchLabel label;
+        label.net = "LED", label.at = pinPosition(chip, chip.symbol.pins[0]);
+        board.schematic.labels = {label};
+        window.session().notify();
+        bool seen = false;
+        open([&seen](QDialog& dialog) {
+            auto* text = dialog.findChild<QPlainTextEdit*>("header");
+            QVERIFY(text->toPlainText().contains("GPIO_NUM_4"));
+            dialog.findChild<QComboBox*>("format")->setCurrentIndex(0);
+            QVERIFY(!text->toPlainText().contains("GPIO_NUM_4"));
+            QVERIFY(text->toPlainText().contains("#define PIN_LED"));
+            QTest::mouseClick(dialog.findChild<QPushButton*>("copy"), Qt::LeftButton);
+            seen = true;
+        });
+        QVERIFY(seen);
     }
 
 };

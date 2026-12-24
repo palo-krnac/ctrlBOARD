@@ -44,7 +44,7 @@ Coord lengthIn(const QTableWidget* table, int row, int column) {
 BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     : QDialog(parent), m_before(board.rules), m_stackBefore(board.stackup), m_copperLayers(board.copperLayers), m_thickness(board.thickness) {
     setWindowTitle(tr("Board Setup"));
-    resize(980, 600);
+    resize(1020, 700);   // MainWindow keeps it on a smaller screen
     const Rules& rules = board.rules;
     auto* outer = new QVBoxLayout(this);
     auto* tabs = new QTabWidget(this);
@@ -60,10 +60,15 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
 
     // ---- rules ------------------------------------------------------------------
     auto* rulesPage = new QWidget(tabs);
+    // Two columns: what is drawn and its clearances, and what the manufacturer makes.
     auto* rulesRow = new QHBoxLayout(rulesPage);
+    auto* rulesLeft = new QVBoxLayout;
+    auto* rulesRight = new QVBoxLayout;
+    rulesRow->addLayout(rulesLeft, 1);
+    rulesRow->addLayout(rulesRight, 1);
     const auto group = [&](const QString& title) {
         auto* box = new QGroupBox(title, rulesPage);
-        rulesRow->addWidget(box, 1, Qt::AlignTop);
+        (rulesLeft->count() < 2 ? rulesLeft : rulesRight)->addWidget(box);
         return new QFormLayout(box);
     };
     const auto row = [&](QFormLayout* form, const QString& label, const char* name, Coord value, double low) {
@@ -154,6 +159,9 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
                             "The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any."));
     maker->addRow(tr("Blind and buried vias (layers)"), viaSpans);
     tabs->addTab(scrolled(rulesPage), tr("Rules"));
+
+    rulesLeft->addStretch(1);
+    rulesRight->addStretch(1);
 
     // ---- net classes ------------------------------------------------------------
     auto* classesPage = new QWidget(tabs);

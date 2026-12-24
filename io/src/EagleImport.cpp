@@ -14,6 +14,7 @@
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "IntoBoard.h"
+#include "Rings.h"
 
 namespace ctrlboard::io {
 
@@ -710,82 +711,7 @@ static void readEagleBoard(const std::string& text, Board& board, KicadProjectRe
     if (arcs) note("Arcs of tracks were laid as short straight pieces.");
 
     // The outline: the pieces joined end to end into rings; the largest is the board, the others cut-outs.
-    // Ends within 0.02 mm are one point. A piece with a loose end (a stub drawn past a corner, a line to
-    // nowhere) closes nothing: such pieces are taken off first, else a ring would run into one and be lost.
-    {
-        std::vector<Point> points;
-        std::map<std::pair<Coord, Coord>, std::vector<int>> grid;
-        const Coord cell = 20'000;
-        const auto pointOf = [&](Point p) {
-            const Coord gx = p.x / cell, gy = p.y / cell;
-            for (Coord dx = -1; dx <= 1; ++dx) {
-                for (Coord dy = -1; dy <= 1; ++dy) {
-                    const auto found = grid.find({gx + dx, gy + dy});
-                    if (found == grid.end()) continue;
-                    for (int index : found->second) {
-                        const Point q = points[static_cast<std::size_t>(index)];
-                        if (std::abs(p.x - q.x) < cell && std::abs(p.y - q.y) < cell) return index;
-                    }
-                }
-            }
-            points.push_back(p);
-            grid[{gx, gy}].push_back(static_cast<int>(points.size()) - 1);
-            return static_cast<int>(points.size()) - 1;
-        };
-        std::vector<std::pair<int, int>> edges;
-        for (const auto& [a, b] : pieces) {
-            const int from = pointOf(a), to = pointOf(b);
-            if (from != to) edges.emplace_back(from, to);
-        }
-        std::vector<std::vector<int>> at(points.size());
-        for (std::size_t e = 0; e < edges.size(); ++e) at[static_cast<std::size_t>(edges[e].first)].push_back(static_cast<int>(e)), at[static_cast<std::size_t>(edges[e].second)].push_back(static_cast<int>(e));
-        std::vector<char> gone(edges.size(), 0);
-        std::vector<int> degree(points.size());
-        for (std::size_t v = 0; v < points.size(); ++v) degree[v] = static_cast<int>(at[v].size());
-        bool loose = false;
-        for (bool pruned = true; pruned;) {
-            pruned = false;
-            for (std::size_t v = 0; v < points.size(); ++v) {
-                if (degree[v] != 1) continue;
-                for (int e : at[v]) {
-                    if (gone[static_cast<std::size_t>(e)]) continue;
-                    gone[static_cast<std::size_t>(e)] = 1;
-                    --degree[static_cast<std::size_t>(edges[static_cast<std::size_t>(e)].first)];
-                    --degree[static_cast<std::size_t>(edges[static_cast<std::size_t>(e)].second)];
-                    loose = pruned = true;
-                }
-            }
-        }
-        if (loose) note("A part of the board outline is not a closed line and was left out.");
-        // Walked ring by ring: from a piece, on along a piece not yet taken until the start comes back.
-        for (std::size_t first = 0; first < edges.size(); ++first) {
-            if (gone[first]) continue;
-            gone[first] = 1;
-            const int start = edges[first].first;
-            int here = edges[first].second;
-            std::vector<Point> ringPoints = {points[static_cast<std::size_t>(start)], points[static_cast<std::size_t>(here)]};
-            while (here != start) {
-                int next = -1;
-                for (int e : at[static_cast<std::size_t>(here)]) {
-                    if (!gone[static_cast<std::size_t>(e)]) {
-                        next = e;
-                        break;
-                    }
-                }
-                if (next < 0) break;
-                gone[static_cast<std::size_t>(next)] = 1;
-                const auto& edge = edges[static_cast<std::size_t>(next)];
-                here = edge.first == here ? edge.second : edge.first;
-                ringPoints.push_back(points[static_cast<std::size_t>(here)]);
-            }
-            if (here == start && ringPoints.size() >= 4) {
-                ringPoints.pop_back();
-                closed.push_back(ringPoints);
-            } else {
-                note("A part of the board outline is not a closed line and was left out.");
-            }
-        }
-    }
+    if (!ringsOf(pieces, 20'000, closed)) note("A part of the board outline is not a closed line and was left out.");
     const auto area = [](const std::vector<Point>& r) {
         double sum = 0;
         for (std::size_t i = 0; i < r.size(); ++i) {

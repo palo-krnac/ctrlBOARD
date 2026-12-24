@@ -52,7 +52,6 @@ std::string number(double value) {
     return text;
 }
 std::string mm(Coord value) { return number(toMm(value)); }
-std::string mm(double nanometres) { return number(nanometres / 1e6); }
 
 double angle(double degrees) {
     double a = std::fmod(degrees, 360.0);

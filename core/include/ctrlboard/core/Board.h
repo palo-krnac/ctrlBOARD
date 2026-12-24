@@ -425,9 +425,44 @@ bool matchesPattern(const std::string& name, const std::string& pattern);
 const char* severityName(Severity severity);
 Severity parseSeverity(const std::string& name);
 
+// A supply of the board, for working out the currents in its copper: where the current comes from, who draws how much,
+// and the net it goes back by. A place is a part ("U3": all its pads on the net) or one pad of it ("J1.2").
+struct PowerRail {
+    std::string net;
+    double voltage = 3.3;
+    std::string returnNet = "GND";          // empty: the way back is not worked out
+    std::vector<std::string> sources;
+    struct Load {
+        std::string at;
+        double amperes = 0;
+        bool operator==(const Load&) const = default;
+    };
+    std::vector<Load> loads;
+    bool operator==(const PowerRail&) const = default;
+};
+
+// What a part gives off as heat, and how much warmer than the board under it its chip is.
+struct PartHeat {
+    double watts = 0;
+    double thetaJB = 0;       // from the junction to the board, K/W; 0: not known, only the board under it is told
+    double limit = 0;         // the highest temperature it may have, degrees Celsius; 0: 125 for a junction, 105 for the board
+    bool operator==(const PartHeat&) const = default;
+};
+
+// The air around the board for working out its temperature.
+struct BoardCooling {
+    double ambient = 25;      // degrees Celsius; in a closed box that of the air in it
+    double airSpeed = 0;      // m/s; 0: still air
+    bool operator==(const BoardCooling&) const = default;
+};
+
 class Board {
 public:
     Board();
+
+    std::vector<PowerRail> rails;
+    std::map<std::string, PartHeat> partHeat;   // by reference; a part not named gives off what its rails say it draws
+    BoardCooling cooling;
 
     std::string name;
     int copperLayers = 2;

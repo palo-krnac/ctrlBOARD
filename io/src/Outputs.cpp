@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include "ctrlboard/io/Simulation.h"
 
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/SchEdit.h"
 
@@ -173,6 +174,11 @@ std::string strokedTexts(const std::string& svg, core::StrokeFace face) {
         const std::string content = unescape(raw);
         i = end + 7;
         const std::map<std::string, std::string> own = attributes(tag);
+        // Signs the strokes do not have (Chinese, Japanese, Korean: from U+2E80 on) stay letters, for a font of the machine.
+        if (std::any_of(content.begin(), content.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xE3; })) {
+            out += tag.substr(0, tag.size() - 1) + " font-family=\"sans-serif\">" + raw + "</text>";
+            continue;
+        }
         const double size = std::atof(inherited(own, "font-size", "16").c_str());
         const double x = std::atof(inherited(own, "x", "0").c_str()), y = std::atof(inherited(own, "y", "0").c_str());
         const std::string anchor = inherited(own, "text-anchor", "start");
@@ -515,10 +521,9 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         }
     }
     for (const SchText& text : schematic.texts) {
-        // Room for the note itself: about 0.6 of its height per letter.
-        const Coord length = static_cast<Coord>(static_cast<double>(text.size) * 0.62 * static_cast<double>(text.text.size()));
-        include(text.at);
-        include(text.rotation == 90 ? Point{text.at.x, text.at.y + length} : Point{text.at.x + length, text.at.y + text.size});
+        const auto [low, high] = core::noteRoom(text);
+        include(low);
+        include(high);
     }
     for (Point at : schematic.noConnects) include(at);
     for (const SchSheetBox& box : schematic.boxes) {
@@ -585,6 +590,17 @@ void centreSheet(Schematic& schematic) {
 namespace {
 
 // Tint of a symbol body by the kind of part its reference names.
+// The attributes of a line that is drawn otherwise than the ones around it; `usual` is their width in mm.
+std::string lookOf(Coord width, const std::string& colour, SymbolGraphic::Stroke stroke, double usual) {
+    std::string look;
+    const double pen = width > 0 ? static_cast<double>(width) / 1e6 : usual;
+    if (width > 0) look += " stroke-width=\"" + number(pen) + "\"";
+    if (!colour.empty()) look += " stroke=\"" + xml(colour) + "\"";
+    if (stroke == SymbolGraphic::Stroke::Dashed) look += " stroke-dasharray=\"" + number(std::max(1.0, 5 * pen)) + " " + number(std::max(0.8, 4 * pen)) + "\"";
+    if (stroke == SymbolGraphic::Stroke::Dotted) look += " stroke-dasharray=\"0.02 " + number(std::max(0.6, 2.5 * pen)) + "\"";
+    return look;
+}
+
 std::string bodyTint(const SchSymbol& symbol, const DrawingStyle& style) {
     if (!style.tintByKind) {
         return style.symbolFill;
@@ -865,13 +881,13 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"" << number(style.wireWidth) << "\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {
         if (wire.bus) continue;
-        svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
+        svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"" << lookOf(wire.line.width, wire.line.colour, wire.line.stroke, style.wireWidth) << "/>\n";
     }
     svg << "</g>\n";
     svg << "<g id=\"buses\" stroke=\"" << style.bus << "\" stroke-width=\"" << number(style.busWidth) << "\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {
         if (!wire.bus) continue;
-        svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
+        svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"" << lookOf(wire.line.width, wire.line.colour, wire.line.stroke, style.busWidth) << "/>\n";
     }
     svg << "</g>\n";
     // A dot where three or more wire ends or pins meet, as KiCad counts them: a wire end or a pin is one, a wire
@@ -905,7 +921,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "<g id=\"junctions\" fill=\"" << DrawingStyle::orElse(style.junction, style.wire) << "\">\n";
     for (const auto& [at, count] : ends) {
         if (count >= 3) {
-            svg << "<circle cx=\"" << X(at.first) << "\" cy=\"" << Y(at.second) << "\" r=\"0.55\"/>\n";
+            svg << "<circle cx=\"" << X(at.first) << "\" cy=\"" << Y(at.second) << "\" r=\"" << number(style.junctionSize / 2) << "\"/>\n";
         }
     }
     svg << "</g>\n";
@@ -914,22 +930,24 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "<g id=\"symbols\" stroke=\"" << style.symbol << "\" stroke-width=\"" << number(style.symbolWidth) << "\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";
     for (const SchSymbol& symbol : schematic.symbols) {
         const std::string tint = bodyTint(symbol, style);
+        const std::string pinPen = style.pinWidth > 0 && !symbol.symbol.power ? " stroke-width=\"" + number(style.pinWidth) + "\"" : std::string();
         // A power symbol goes on the wire it stands on: drawn as thick as that wire, so the two are one line.
         if (symbol.symbol.power) {
-            svg << "<g stroke=\"" << style.power << "\" stroke-width=\"" << number(style.wireWidth) << "\">\n";
+            svg << "<g stroke=\"" << style.power << "\" stroke-width=\"" << number(style.powerWidth > 0 ? style.powerWidth : style.wireWidth) << "\">\n";
         }
         for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
             const Point a = symbolPoint(symbol, graphic.a);
             const Point b = symbolPoint(symbol, graphic.b);
-            const std::string fill = graphic.filled ? " fill=\"" + (symbol.symbol.power ? style.power : style.symbol) + "\"" : std::string();
+            const std::string fill = graphic.filled ? " fill=\"" + (graphic.colour.empty() ? (symbol.symbol.power ? style.power : style.symbol) : xml(graphic.colour)) + "\"" : std::string();
+            const std::string own = lookOf(graphic.width, graphic.colour, graphic.stroke, style.symbolWidth);
             if (graphic.kind == SymbolGraphic::Kind::Line) {
-                svg << "<line x1=\"" << X(a.x) << "\" y1=\"" << Y(a.y) << "\" x2=\"" << X(b.x) << "\" y2=\"" << Y(b.y) << "\"/>\n";
+                svg << "<line x1=\"" << X(a.x) << "\" y1=\"" << Y(a.y) << "\" x2=\"" << X(b.x) << "\" y2=\"" << Y(b.y) << "\"" << own << "/>\n";
             } else if (graphic.kind == SymbolGraphic::Kind::Rect) {
                 svg << "<rect" << (graphic.filled ? fill : " fill=\"" + tint + "\"") << " stroke-linejoin=\"miter\" x=\"" << X(std::min(a.x, b.x)) << "\" y=\""
                     << Y(std::max(a.y, b.y)) << "\" width=\"" << number(toMm(std::abs(b.x - a.x))) << "\" height=\""
-                    << number(toMm(std::abs(b.y - a.y))) << "\"/>\n";
+                    << number(toMm(std::abs(b.y - a.y))) << "\"" << own << "/>\n";
             } else if (graphic.kind == SymbolGraphic::Kind::Arc) {
-                svg << "<path fill=\"none\" d=\"" << arcPath(a, symbolPoint(symbol, arcMiddle(graphic.a, graphic.b, graphic.radius)), b) << "\"/>\n";
+                svg << "<path fill=\"none\" d=\"" << arcPath(a, symbolPoint(symbol, arcMiddle(graphic.a, graphic.b, graphic.radius)), b) << "\"" << own << "/>\n";
             } else if (graphic.kind == SymbolGraphic::Kind::Polygon) {
                 // A filled polygon is solid (an arrow head, the bar of a diode); an open one shows the body's tint.
                 svg << "<polygon" << (graphic.filled ? fill : " fill=\"" + tint + "\"") << " points=\"";
@@ -937,7 +955,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                     const Point p = symbolPoint(symbol, corner);
                     svg << X(p.x) << "," << Y(p.y) << " ";
                 }
-                svg << "\"/>\n";
+                svg << "\"" << own << "/>\n";
             } else if (graphic.kind == SymbolGraphic::Kind::Text) {
                 // Upright whichever way the part is turned, its middle on the point (the baseline a third
                 // of the letters lower).
@@ -945,7 +963,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 svg << "<text stroke=\"none\" fill=\"" << (symbol.symbol.power ? style.power : style.symbol) << "\" font-size=\"" << number(size)
                     << "\" text-anchor=\"middle\" x=\"" << X(a.x) << "\" y=\"" << number((maxY - static_cast<double>(a.y)) / 1e6 + size * 0.35) << "\">" << xml(graphic.text) << "</text>\n";
             } else {
-                svg << "<circle" << fill << " cx=\"" << X(a.x) << "\" cy=\"" << Y(a.y) << "\" r=\"" << number(toMm(graphic.radius)) << "\"/>\n";
+                svg << "<circle" << fill << " cx=\"" << X(a.x) << "\" cy=\"" << Y(a.y) << "\" r=\"" << number(toMm(graphic.radius)) << "\"" << own << "/>\n";
             }
         }
         for (const SymbolPin& pin : symbol.symbol.pins) {
@@ -963,7 +981,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             }
             const Point to = symbolPoint(symbol, local);
             const std::string& colour = symbol.symbol.power ? style.power : style.pin;
-            svg << "<line stroke=\"" << colour << "\" x1=\"" << X(from.x) << "\" y1=\"" << Y(from.y) << "\" x2=\"" << X(to.x) << "\" y2=\"" << Y(to.y) << "\"/>\n";
+            svg << "<line stroke=\"" << colour << "\"" << pinPen << " x1=\"" << X(from.x) << "\" y1=\"" << Y(from.y) << "\" x2=\"" << X(to.x) << "\" y2=\"" << Y(to.y) << "\"/>\n";
         }
         if (symbol.symbol.power) {
             svg << "</g>\n";
@@ -1078,9 +1096,16 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "<g id=\"texts\" fill=\"" << DrawingStyle::orElse(style.notes, style.text) << "\">\n";
     for (const SchText& text : schematic.texts) {
         const double x = (static_cast<double>(text.at.x) - minX) / 1e6, y = (maxY - static_cast<double>(text.at.y)) / 1e6;
-        svg << "<text x=\"" << number(x) << "\" y=\"" << number(y) << "\" font-size=\"" << number(static_cast<double>(text.size) / 1e6) << "\"";
-        if (text.rotation == 90) svg << " transform=\"rotate(-90 " << number(x) << " " << number(y) << ")\"";
-        svg << ">" << xml(text.text) << "</text>\n";
+        const double size = static_cast<double>(text.size) / 1e6;
+        double below = 0;
+        for (const std::string& line : core::linesOf(text.text)) {
+            if (!line.empty()) {
+                svg << "<text x=\"" << number(x) << "\" y=\"" << number(y + below) << "\" font-size=\"" << number(size) << "\"";
+                if (text.rotation == 90) svg << " transform=\"rotate(-90 " << number(x) << " " << number(y) << ")\"";
+                svg << ">" << xml(line) << "</text>\n";
+            }
+            below += size * core::kLineSpacing;
+        }
     }
     svg << "</g>\n";
     // Net names: a plain one written on its wire, a global one on a flag, a hierarchical one after a sign of its
@@ -1125,8 +1150,10 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
 }
 
 namespace {
-// A footprint that is nothing but holes without copper and has no value: a mounting or tooling hole.
+// Nothing to buy and to place: the fingers of an edge connector, a screw hole, and any footprint that is nothing but
+// holes without copper and has no value.
 bool isBareHole(const Footprint& footprint) {
+    if (isEdgeConnector(footprint) || (footprint.value.empty() && footprint.name.rfind("MountingHole", 0) == 0)) return true;
     return !footprint.pads.empty() && footprint.value.empty() &&
            std::all_of(footprint.pads.begin(), footprint.pads.end(), [](const Pad& pad) { return pad.type == PadType::Mechanical; });
 }
@@ -1655,7 +1682,7 @@ std::vector<const Footprint*> placedParts(const Board& board) {
     for (const Footprint& footprint : board.footprints) {
         const bool surfaceMount = std::any_of(footprint.pads.begin(), footprint.pads.end(),
                                               [](const Pad& pad) { return pad.type == PadType::Smd; });
-        if (surfaceMount && !footprint.doNotPlace && !isFiducial(footprint)) {
+        if (surfaceMount && !footprint.doNotPlace && !isFiducial(footprint) && !isBareHole(footprint)) {
             parts.push_back(&footprint);
         }
     }

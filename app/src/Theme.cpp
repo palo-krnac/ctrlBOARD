@@ -3,13 +3,25 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
+#include <QEvent>
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPalette>
+#include <QPushButton>
+#include <QProxyStyle>
 #include <QStyleFactory>
 
 namespace {
+
+// The buttons of the dialogs carry words only, on every system: Linux would put its own coloured pictures on them.
+class PlainButtons : public QProxyStyle {
+public:
+    using QProxyStyle::QProxyStyle;
+    int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget, QStyleHintReturn* data) const override {
+        return hint == SH_DialogButtonBox_ButtonsHaveIcons ? 0 : QProxyStyle::styleHint(hint, option, widget, data);
+    }
+};
 
 // The arrows of the program, drawn as thin open chevrons rather than filled triangles: on drop-down
 // lists, number fields, sub-menus, trees and the headers of tables. Each is a small picture in the
@@ -158,6 +170,29 @@ QColor Theme::panel()      { return QColor(g_scheme->panel); }
 QColor Theme::foreground() { return QColor(g_scheme->foreground); }
 QColor Theme::border()     { return QColor(g_scheme->border); }
 QColor Theme::disabled()   { return QColor(g_scheme->disabled); }
+namespace {
+// Buttons are at least as wide as "Cancel" and never narrower than their own text. (A least width in the style
+// sheet would do the first and undo the second: with one, a layout may squeeze a button down to it.)
+class ButtonWidths : public QObject {
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject* object, QEvent* event) override {
+        if (event->type() == QEvent::Show) {
+            if (auto* button = qobject_cast<QPushButton*>(object); button && !button->property("chip").toBool() && button->minimumWidth() == 0 &&
+                button->text().size() > 1 && button->text() != QLatin1String("...") && button->sizeHint().width() < kLeast) {
+                button->setMinimumWidth(kLeast);
+            }
+        }
+        return false;
+    }
+
+private:
+    static constexpr int kLeast = 94;
+};
+}  // namespace
+
 QColor Theme::accent()     { return QColor(g_scheme->accent); }
 QColor Theme::accentText() { return QColor(g_scheme->accentText); }
 
@@ -170,7 +205,12 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
     }
     const QColor raised(g_scheme->raised);
 
-    app.setStyle(QStyleFactory::create("Fusion"));
+    app.setStyle(new PlainButtons(QStyleFactory::create("Fusion")));
+    if (!app.findChild<QObject*>(QStringLiteral("buttonWidths"))) {
+        auto* widths = new ButtonWidths(&app);
+        widths->setObjectName(QStringLiteral("buttonWidths"));
+        app.installEventFilter(widths);
+    }
 
     QPalette palette;
     palette.setColor(QPalette::Window, panel());
@@ -221,7 +261,7 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
         QToolBar::separator:vertical { background: %4; height: 1px; margin: 5px 6px; }
         QToolButton { color: %3; border: 1px solid transparent; border-radius: 0px; padding: 4px 7px; }
         QToolButton:hover { border-color: %4; background: %8; }
-        QToolButton:pressed, QToolButton:checked { background: %6; color: %7; border-color: %6; }
+        QToolButton:pressed, QToolButton:checked, QToolButton[atWork="true"] { background: %6; color: %7; border-color: %6; }
         QToolButton:disabled { color: %5; }
         QTreeWidget, QListWidget, QTableWidget { background: %1; color: %3; border: 0; outline: 0; }
         QTreeWidget::item, QListWidget::item { padding: 2px 0; }
@@ -243,7 +283,8 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
         QComboBox QAbstractItemView { background: %1; color: %3; border: 1px solid %4;
                                       selection-background-color: %6; selection-color: %7; }
         QPushButton { background: %8; color: %3; border: 1px solid %4; border-radius: 0px;
-                      padding: 5px 14px; min-width: 64px; }
+                      padding: 5px 14px; }
+        QPushButton[chip="true"] { padding: 3px 5px; font-size: 11px; }
         QPushButton:hover { border-color: %6; }
         QPushButton:default { border-color: %6; }
         QPushButton:pressed { background: %6; color: %7; }

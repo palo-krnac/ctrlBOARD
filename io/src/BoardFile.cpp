@@ -348,6 +348,22 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
     return footprint;
 }
 
+// How a line is drawn, where it is not drawn as the others are: "width" in nanometres, "colour", "stroke".
+void lookToJson(Coord width, const std::string& colour, SymbolGraphic::Stroke stroke, json& entry) {
+    if (stroke != SymbolGraphic::Stroke::Default) {
+        entry["stroke"] = stroke == SymbolGraphic::Stroke::Solid ? "solid" : stroke == SymbolGraphic::Stroke::Dotted ? "dotted" : "dashed";
+    }
+    if (width != 0) entry["width"] = width;
+    if (!colour.empty()) entry["colour"] = colour;
+}
+void lookFromJson(const json& entry, Coord& width, std::string& colour, SymbolGraphic::Stroke& stroke) {
+    const std::string name = entry.value("stroke", std::string());
+    stroke = name == "solid" ? SymbolGraphic::Stroke::Solid : name == "dotted" ? SymbolGraphic::Stroke::Dotted
+             : name == "dashed" ? SymbolGraphic::Stroke::Dashed : SymbolGraphic::Stroke::Default;
+    width = std::max<Coord>(0, entry.value("width", Coord{0}));
+    colour = entry.value("colour", std::string());
+}
+
 json symbolDefJson(const SymbolDef& symbol) {
     json pins = json::array();
     for (const SymbolPin& pin : symbol.pins) {
@@ -391,6 +407,7 @@ json symbolDefJson(const SymbolDef& symbol) {
                 break;
         }
         if (graphic.unit != 0) graphics.back()["unit"] = graphic.unit;
+        lookToJson(graphic.width, graphic.colour, graphic.stroke, graphics.back());
     }
     json result = {{"name", symbol.name}, {"prefix", symbol.prefix}, {"pins", pins}, {"graphics", graphics}};
     if (!symbol.footprint.empty()) result["footprint"] = symbol.footprint;
@@ -432,6 +449,7 @@ SymbolDef symbolDefFrom(const json& j) {
     }
     for (const json& entry : j.value("graphics", json::array())) {
         SymbolGraphic graphic;
+        lookFromJson(entry, graphic.width, graphic.colour, graphic.stroke);
         graphic.filled = entry.value("filled", false);
         graphic.unit = entry.value("unit", 0);
         if (entry.contains("line")) {
@@ -642,6 +660,16 @@ json schematicJson(const Schematic& schematic) {
     for (const SchWire& wire : schematic.wires) {
         if (wire.bus) buses.push_back(json::array({wire.a.x, wire.a.y, wire.b.x, wire.b.y}));
     }
+    // Wires and buses drawn otherwise than the rest, by their number in those lists: older programs pass them over.
+    json wireLines = json::array(), busLines = json::array();
+    int wireNumber = 0, busNumber = 0;
+    for (const SchWire& wire : schematic.wires) {
+        const int number = wire.bus ? busNumber++ : wireNumber++;
+        if (!wire.line.own()) continue;
+        json entry = {{"of", number}};
+        lookToJson(wire.line.width, wire.line.colour, wire.line.stroke, entry);
+        (wire.bus ? busLines : wireLines).push_back(entry);
+    }
     json texts = json::array();
     for (const SchText& text : schematic.texts) {
         json entry = {{"text", text.text}, {"at", point(text.at)}, {"size", text.size}};
@@ -659,6 +687,8 @@ json schematicJson(const Schematic& schematic) {
         if (label.rotation >= 0) labels.back()["rotation"] = label.rotation;
     }
     json result = {{"symbols", symbols}, {"wires", wires}, {"labels", labels}};
+    if (!wireLines.empty()) result["wire_lines"] = wireLines;
+    if (!busLines.empty()) result["bus_lines"] = busLines;
     if (!schematic.drawings.empty()) {
         json drawings = json::array();
         for (const SymbolGraphic& drawing : schematic.drawings) {
@@ -673,12 +703,8 @@ json schematicJson(const Schematic& schematic) {
                 entry["b"] = point(drawing.b);
             }
             if (drawing.kind == SymbolGraphic::Kind::Circle || drawing.kind == SymbolGraphic::Kind::Arc) entry["radius"] = drawing.radius;
-            if (drawing.stroke != SymbolGraphic::Stroke::Default) {
-                entry["stroke"] = drawing.stroke == SymbolGraphic::Stroke::Solid ? "solid" : drawing.stroke == SymbolGraphic::Stroke::Dotted ? "dotted" : "dashed";
-            }
-            if (drawing.width != 0) entry["width"] = drawing.width;
+            lookToJson(drawing.width, drawing.colour, drawing.stroke, entry);
             if (drawing.filled) entry["filled"] = true;
-            if (!drawing.colour.empty()) entry["colour"] = drawing.colour;
             drawings.push_back(entry);
         }
         result["drawings"] = drawings;
@@ -766,12 +792,8 @@ Schematic schematicFrom(const json& j) {
         if (drawing.kind == SymbolGraphic::Kind::Polygon && drawing.points.size() < 3) continue;  // no shape
         if (entry.contains("b")) drawing.b = toPoint(entry["b"]);
         drawing.radius = entry.value("radius", Coord{0});
-        const std::string stroke = entry.value("stroke", "");
-        drawing.stroke = stroke == "solid" ? SymbolGraphic::Stroke::Solid : stroke == "dotted" ? SymbolGraphic::Stroke::Dotted
-                         : stroke == "dashed" ? SymbolGraphic::Stroke::Dashed : SymbolGraphic::Stroke::Default;
-        drawing.width = entry.value("width", Coord{0});
+        lookFromJson(entry, drawing.width, drawing.colour, drawing.stroke);
         drawing.filled = entry.value("filled", false);
-        drawing.colour = entry.value("colour", std::string());
         schematic.drawings.push_back(drawing);
     }
     for (const json& label : j.value("labels", json::array())) {
@@ -812,6 +834,16 @@ Schematic schematicFrom(const json& j) {
     }
     for (const json& wire : j.value("buses", json::array())) {
         schematic.wires.push_back({{wire.at(0).get<Coord>(), wire.at(1).get<Coord>()}, {wire.at(2).get<Coord>(), wire.at(3).get<Coord>()}, true});
+    }
+    std::vector<std::size_t> numbers[2];
+    for (std::size_t w = 0; w < schematic.wires.size(); ++w) numbers[schematic.wires[w].bus ? 1 : 0].push_back(w);
+    for (const int bus : {0, 1}) {
+        for (const json& entry : j.value(bus ? "bus_lines" : "wire_lines", json::array())) {
+            const int of = entry.value("of", -1);
+            if (of < 0 || of >= static_cast<int>(numbers[bus].size())) continue;
+            SchLine& line = schematic.wires[numbers[bus][static_cast<std::size_t>(of)]].line;
+            lookFromJson(entry, line.width, line.colour, line.stroke);
+        }
     }
     for (const json& text : j.value("texts", json::array())) {
         SchText note;
@@ -1155,6 +1187,18 @@ std::string writeBoard(const Board& board) {
     if (!board.placementRotations.empty()) {
         j["placement_rotations"] = board.placementRotations;
     }
+    if (!board.rails.empty()) {
+        j["power_rails"] = json::array();
+        for (const PowerRail& rail : board.rails) {
+            json entry = {{"net", rail.net}, {"voltage", rail.voltage}, {"return", rail.returnNet}, {"sources", rail.sources}, {"loads", json::array()}};
+            for (const PowerRail::Load& load : rail.loads) entry["loads"].push_back({{"at", load.at}, {"amperes", load.amperes}});
+            j["power_rails"].push_back(entry);
+        }
+    }
+    for (const auto& [reference, heat] : board.partHeat) {
+        j["part_heat"][reference] = {{"watts", heat.watts}, {"theta_jb", heat.thetaJB}, {"limit", heat.limit}};
+    }
+    if (!(board.cooling == BoardCooling{})) j["cooling"] = {{"ambient", board.cooling.ambient}, {"air_speed", board.cooling.airSpeed}};
     if (!board.offers.empty()) {
         j["offers"] = json::array();
         for (const Offer& offer : board.offers) {
@@ -1492,6 +1536,22 @@ Board readBoard(const std::string& text) {
                 }
             }
         }
+        for (const json& entry : j.value("power_rails", json::array())) {
+            PowerRail rail;
+            rail.net = entry.value("net", "");
+            rail.voltage = entry.value("voltage", 3.3);
+            rail.returnNet = entry.value("return", "");
+            const json sources = entry.value("sources", json::array()), loads = entry.value("loads", json::array());
+            for (const json& source : sources) rail.sources.push_back(source.get<std::string>());
+            for (const json& load : loads) rail.loads.push_back({load.value("at", ""), load.value("amperes", 0.0)});
+            if (!rail.net.empty()) board.rails.push_back(rail);
+        }
+        if (j.contains("part_heat")) {
+            for (const auto& [reference, entry] : j["part_heat"].items()) {
+                board.partHeat[reference] = {entry.value("watts", 0.0), entry.value("theta_jb", 0.0), entry.value("limit", 0.0)};
+            }
+        }
+        if (j.contains("cooling")) board.cooling = {j["cooling"].value("ambient", 25.0), j["cooling"].value("air_speed", 0.0)};
         for (const json& entry : j.value("offers", json::array())) {
             Offer offer;
             offer.mpn = entry.value("mpn", "");

@@ -23,6 +23,7 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/ModelFile.h"
 #include "ctrlboard/io/EagleImport.h"
+#include "ctrlboard/io/EasyEdaImport.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/mcp/Session.h"
 
@@ -43,10 +44,11 @@ void printUsage(std::ostream& out) {
         << "                            --only-used-footprints    leave out footprints no symbol uses\n"
         << "                            --models <folder>         STEP files of the 3D models the footprints name; may be given more than once\n"
         << "                            --prefer-altium           an Altium part replaces a KiCad part of the same name\n"
-        << "  ctrlboard-cli import-project <project> -o <board.ctrlboard>\n"
+        << "  ctrlboard-cli import-project <project> -o <board.ctrlboard> [--board <name>]\n"
         << "                            Bring a whole project over, its schematic with all sheets and its board: KiCad\n"
         << "                            (.kicad_pro .pro .kicad_sch .sch .kicad_pcb), Altium Designer (.PrjPcb .PcbDoc\n"
-        << "                            .SchDoc) or EAGLE (.brd .sch). import-kicad is the same.\n"
+        << "                            .SchDoc), EAGLE (.brd .sch) or EasyEDA (.json .epro .epro2 .zip); --board names\n"
+        << "                            one of several boards in a project of EasyEDA Pro. import-kicad is the same.\n"
         << "  ctrlboard-cli footprint-graphics <folder or file>... --into <library.ctrllib>\n"
         << "                            Give the footprints of a library their silkscreen, fabrication outline,\n"
         << "                            courtyard and texts from KiCad footprints of the same name.\n"
@@ -55,11 +57,12 @@ void printUsage(std::ostream& out) {
         << "  ctrlboard-cli --version  Print the version\n";
 }
 
-// The board and schematic of a project of KiCad, Altium Designer or EAGLE, told apart by the file.
-ctrlboard::core::Board importProject(const std::string& path, ctrlboard::io::KicadProjectReport* report) {
+// The board and schematic of a project of KiCad, Altium Designer, EAGLE or EasyEDA, told apart by the file.
+ctrlboard::core::Board importProject(const std::string& path, ctrlboard::io::KicadProjectReport* report, const std::string& which) {
     std::string ending = std::filesystem::path(path).extension().string();
     std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (ending == ".prjpcb" || ending == ".schdoc" || ending == ".pcbdoc") return ctrlboard::io::importAltiumProject(path, report);
+    if (ending == ".json" || ending == ".zip" || ending == ".epro" || ending == ".epro2") return ctrlboard::io::importEasyEdaProject(path, report, which);
     // KiCad 5 and EAGLE both call a schematic .sch.
     if (ending == ".brd" || (ending == ".sch" && ctrlboard::io::readTextFile(path).substr(0, 200).find("EESchema") == std::string::npos)) {
         return ctrlboard::io::importEagleProject(path, report);
@@ -551,11 +554,13 @@ int main(int argc, char* argv[]) {
         return basicModels(folder, output, names);
     }
     if (command == "import-kicad" || command == "import-project") {
-        std::string input, output;
+        std::string input, output, which;
         for (int i = 2; i < argc; ++i) {
             const std::string_view argument = argv[i];
             if (argument == "-o" && i + 1 < argc) {
                 output = argv[++i];
+            } else if (argument == "--board" && i + 1 < argc) {
+                which = argv[++i];
             } else {
                 input = argument;
             }
@@ -566,7 +571,7 @@ int main(int argc, char* argv[]) {
         }
         try {
             ctrlboard::io::KicadProjectReport report;
-            ctrlboard::core::Board board = importProject(input, &report);
+            ctrlboard::core::Board board = importProject(input, &report, which);
             // The STEP files the footprints name, from the project's folder and KiCad's model folders.
             std::vector<std::string> folders{std::filesystem::path(input).parent_path().string()};
             for (const std::string& folder : ctrlboard::step::kicadModelFolders()) folders.push_back(folder);

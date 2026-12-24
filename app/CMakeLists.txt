@@ -38,6 +38,17 @@ add_library(ctrlboard_ui STATIC
   src/SettingsDialog.h
   src/SettingsDialog.cpp
   src/Properties.cpp
+  src/Shapes.h
+  src/Shapes.cpp
+  src/PowerWindow.h
+  src/PowerWindow.cpp
+  src/Findings.h
+  src/Findings.cpp
+  src/LineWidths.h
+  src/LineWidths.cpp
+  src/LogoDialog.h
+  src/LogoDialog.cpp
+  src/PinDialog.cpp
   src/AgentDialog.h
   src/AgentDialog.cpp
   src/McpHttpServer.h

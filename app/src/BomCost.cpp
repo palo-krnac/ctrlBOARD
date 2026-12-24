@@ -231,6 +231,11 @@ void BomCostDialog::recompute() {
         }
     }
     m_table->resizeColumnsToContents();
+    // A long list of references leaves room for the prices; the whole of it is in the tip of its cell.
+    m_table->setColumnWidth(0, std::min(m_table->columnWidth(0), 260));
+    for (int row = 0; row < m_table->rowCount(); ++row) {
+        if (QTableWidgetItem* item = m_table->item(row, 0)) item->setToolTip(item->text());
+    }
     const QString currency = QString::fromStdString(cost.currency);
     QString summary = tr("%1 boards: %2 %3, one board %4 %3.").arg(cost.boards).arg(money(cost.total), currency, money(cost.perBoard));
     if (cost.unpriced > 0) summary += QStringLiteral(" ") + tr("%1 lines have no price and are not counted.").arg(cost.unpriced);
