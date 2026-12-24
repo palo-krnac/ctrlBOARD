@@ -6351,6 +6351,12 @@ private slots:
     // Schematic > Line Widths: seen at once, kept by OK, put back by Cancel; and one wire of its own.
     void theLinesOfTheSchematicAreAsWideAsWanted() {
         const Settings kept = Settings::load();
+        const ctrlboard::io::DrawingStyle before = Appearance::style();
+        const auto back = qScopeGuard([&] {
+            kept.save();
+            Appearance::apply(QString::fromStdString(before.id), QString::fromStdString(before.font));
+        });
+        Appearance::apply(kept.drawingColours, kept.drawingFont, kept.drawingChanges);
         MainWindow window;
         window.resize(1200, 800);
         window.show();
@@ -6380,7 +6386,6 @@ private slots:
         within([&](QDialog& dialog) { dialog.findChild<QPushButton*>("usual")->click(); }, true);
         QCOMPARE(Appearance::style().wireWidth, usual);
         QCOMPARE(Appearance::style().pinWidth, 0.0);
-        kept.save();
 
         // Both wires picked: the width goes to both.
         view->selectAll();
@@ -11454,14 +11459,16 @@ private slots:
         QVERIFY(view->powerText({fromMm(85), fromMm(40)}).contains("mV"));
         QVERIFY(view->powerText({fromMm(50), fromMm(10)}).isEmpty());
         // Its colours are on the board.
-        const QImage seen = view->grab().toImage();
-        const QPoint at88 = view->toScreen({fromMm(88), fromMm(40)}).toPoint() * seen.devicePixelRatio();
-        bool red = false;
-        for (int dy = -3; dy <= 3; ++dy) {
-            const QColor there = seen.pixelColor(at88 + QPoint(0, dy));
-            red = red || (there.red() > 180 && there.blue() < 90);
-        }
-        QVERIFY(red);
+        const auto red = [&] {   // the picture may still be drawn beside, by another thread
+            const QImage seen = view->grab().toImage();
+            const QPoint at88 = view->toScreen({fromMm(88), fromMm(40)}).toPoint() * seen.devicePixelRatio();
+            for (int dy = -3; dy <= 3; ++dy) {
+                const QColor there = seen.pixelColor(at88 + QPoint(0, dy));
+                if (there.red() > 180 && there.blue() < 90) return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY(red());
         power->findChild<QComboBox*>("mapKind")->setCurrentIndex(2);
         QCOMPARE(view->powerMap()->view, ctrlboard::io::PowerView::Temperature);
         QVERIFY(view->powerText({fromMm(50), fromMm(10)}).contains("C"));
