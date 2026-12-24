@@ -3,6 +3,7 @@
 #include "ctrlboard/core/StrokeFont.h"
 
 #include <map>
+#include <numeric>
 #include <set>
 #include <algorithm>
 #include <cctype>
@@ -48,6 +49,18 @@ bool tidyWires(Schematic& schematic) {
             if (lowB > highA || lowA > highB) continue;  // apart
             // End to end and drawn differently: the user made them so. On top of each other they are one.
             if (first.line != second.line && (lowB == highA || lowA == highB)) continue;
+            // End to end where a wire goes across without an end of its own there: these two ends are what joins them
+            // to it. Made one, the wires would merely cross.
+            if (lowB == highA || lowA == highB) {
+                const Coord meet = lowB == highA ? highA : lowA;
+                const Point at = level ? Point{meet, first.a.y} : Point{first.a.x, meet};
+                bool crossed = false;
+                for (std::size_t k = 0; k < wires.size() && !crossed; ++k) {
+                    if (k == i || k == j || wires[k].bus != first.bus || !on(at, wires[k].a, wires[k].b)) continue;
+                    crossed = !(wires[k].a == at) && !(wires[k].b == at);
+                }
+                if (crossed) continue;
+            }
             if (!first.line.own()) first.line = second.line;
             const Coord low = std::min(lowA, lowB), high = std::max(highA, highB);
             first.a = level ? Point{low, first.a.y} : Point{first.a.x, low};
@@ -196,6 +209,202 @@ SymbolTexts symbolTexts(const SchSymbol& symbol) {
     texts.reference = {texts.reference.x + symbol.referenceShift.x, texts.reference.y + symbol.referenceShift.y};
     texts.value = {texts.value.x + symbol.valueShift.x, texts.value.y + symbol.valueShift.y};
     return texts;
+}
+
+void turnPart(SchSymbol& symbol, bool mirror) {
+    // The middle of a text that has a place of its own, from the place of the part.
+    struct Kept {
+        bool own = false, upright = false;
+        double x = 0, y = 0, wide = 0, tall = 0;
+    };
+    const auto look = [&](bool value) {
+        Kept kept;
+        const Point shift = value ? symbol.valueShift : symbol.referenceShift;
+        kept.upright = value ? symbol.valueUpright : symbol.referenceUpright;
+        kept.own = !(shift == Point{}) || kept.upright;
+        if (!kept.own) return kept;
+        const SymbolTexts places = symbolTexts(symbol);
+        const Coord size = value ? symbol.valueSize : symbol.referenceSize;
+        const double font = size > 0 ? static_cast<double>(size) : value ? 1.5e6 : 1.8e6;
+        kept.wide = emText(value ? symbol.value : referenceText(symbol), strokeFace()).width * font / 2;
+        kept.tall = 0.75 * font / 2;
+        const Point at = value ? places.value : places.reference;
+        const double back = places.centred ? 0 : kept.wide;
+        kept.x = static_cast<double>(at.x - symbol.position.x) + (kept.upright ? -kept.tall : back);
+        kept.y = static_cast<double>(at.y - symbol.position.y) + (kept.upright ? back : kept.tall);
+        return kept;
+    };
+    const Kept reference = look(false), value = look(true);
+    if (mirror) symbol.mirror = !symbol.mirror;
+    else symbol.rotation = (symbol.rotation + 90) % 360;
+    // Mirrored left to right on the sheet, a part lying across is mirrored and turned by half.
+    if (mirror && symbol.rotation % 180 != 0) symbol.rotation = (symbol.rotation + 180) % 360;
+    const auto put = [&](const Kept& kept, bool isValue) {
+        if (!kept.own) return;
+        Point& shift = isValue ? symbol.valueShift : symbol.referenceShift;
+        bool& upright = isValue ? symbol.valueUpright : symbol.referenceUpright;
+        shift = {};
+        if (!mirror) upright = !kept.upright;
+        const SymbolTexts places = symbolTexts(symbol);
+        const Point usual = isValue ? places.value : places.reference;
+        const double x = static_cast<double>(symbol.position.x) + (mirror ? -kept.x : -kept.y);
+        const double y = static_cast<double>(symbol.position.y) + (mirror ? kept.y : kept.x);
+        const double back = places.centred ? 0 : kept.wide;
+        const Point start{static_cast<Coord>(std::llround(x + (upright ? kept.tall : -back))), static_cast<Coord>(std::llround(y - (upright ? back : kept.tall)))};
+        shift = {start.x - usual.x, start.y - usual.y};
+    };
+    put(reference, false);
+    put(value, true);
+}
+
+namespace {
+
+// What is joined to what on one sheet: the pins of every net, by the number of their part, and the names given to it.
+std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>> joinedPins(Schematic sheet) {
+    sheet.children.clear();
+    sheet.boxes.clear();
+    for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
+        if (!sheet.symbols[i].symbol.power) sheet.symbols[i].reference = "S" + std::to_string(i);
+        sheet.symbols[i].unit = 1;
+        sheet.symbols[i].symbol.units = 1;
+    }
+    std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>> all;
+    for (const SchNet& net : findSchematicNets(sheet).nets) {
+        auto pins = net.pins;
+        std::sort(pins.begin(), pins.end());
+        all.emplace_back(net.name.rfind("Net-(", 0) == 0 ? std::string() : net.name, std::move(pins));
+    }
+    std::sort(all.begin(), all.end());
+    return all;
+}
+
+}  // namespace
+
+void followTurnedPins(Schematic& sheet, int index, const std::vector<Point>& before) {
+    const SchSymbol& symbol = sheet.symbols[static_cast<std::size_t>(index)];
+    std::vector<Point> now;
+    for (const SymbolPin& pin : symbol.symbol.pins) now.push_back(pinPosition(symbol, pin));
+    // Looked up first, on the drawing as it was: a pin may land where another one was.
+    struct End {
+        std::size_t wire;
+        bool second;
+        std::size_t pin;
+    };
+    std::vector<End> ends;
+    std::vector<std::pair<std::size_t, std::size_t>> labels, marks;
+    for (std::size_t p = 0; p < before.size() && p < now.size(); ++p) {
+        if (before[p] == now[p]) continue;
+        for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+            if (sheet.wires[w].a == before[p]) ends.push_back({w, false, p});
+            if (sheet.wires[w].b == before[p]) ends.push_back({w, true, p});
+        }
+        for (std::size_t l = 0; l < sheet.labels.size(); ++l) {
+            if (sheet.labels[l].at == before[p]) labels.push_back({l, p});
+        }
+        for (std::size_t n = 0; n < sheet.noConnects.size(); ++n) {
+            if (sheet.noConnects[n] == before[p]) marks.push_back({n, p});
+        }
+    }
+    if (ends.empty() && labels.empty() && marks.empty()) return;
+    // The sheet as it was, for what was joined then: the pins of the part where they stood.
+    Schematic was = sheet;
+    {
+        SchSymbol& old = was.symbols[static_cast<std::size_t>(index)];
+        old.position = {};
+        old.rotation = 0;
+        old.mirror = false;
+        for (std::size_t p = 0; p < old.symbol.pins.size() && p < before.size(); ++p) old.symbol.pins[p].at = before[p];
+    }
+    const auto joined = joinedPins(was);
+    // Each wire end goes to its pin round a corner: one of the two there are, or out from the part first and round
+    // it. The ways are tried from the plainest on, all ends the same first, then mixed.
+    constexpr int kWays = 4;
+    std::vector<std::vector<int>> plans;
+    for (int way = 0; way < kWays; ++way) plans.emplace_back(ends.size(), way);
+    if (ends.size() > 1 && ends.size() <= 3) {
+        const int count = static_cast<int>(std::lround(std::pow(kWays, static_cast<double>(ends.size()))));
+        for (int n = 0; n < count; ++n) {
+            std::vector<int> plan;
+            for (std::size_t e = 0, rest = static_cast<std::size_t>(n); e < ends.size(); ++e, rest /= kWays) plan.push_back(static_cast<int>(rest % kWays));
+            plans.push_back(std::move(plan));
+        }
+        std::stable_sort(plans.begin() + kWays, plans.end(), [](const std::vector<int>& a, const std::vector<int>& b) {
+            return std::accumulate(a.begin(), a.end(), 0) < std::accumulate(b.begin(), b.end(), 0);
+        });
+    }
+    // The whole line from a pin to where something else holds it - a branch, a name, another pin: drawn anew when its
+    // last piece alone finds no way.
+    struct Line {
+        std::vector<std::size_t> pieces;
+        Point to;
+    };
+    std::vector<Line> lines;
+    for (const End& end : ends) {
+        const SchWire& first = sheet.wires[end.wire];
+        Line line{{end.wire}, end.second ? first.a : first.b};
+        for (int guard = 0; guard < 64; ++guard) {
+            std::size_t next = sheet.wires.size(), met = 0;
+            for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+                if (std::find(line.pieces.begin(), line.pieces.end(), w) != line.pieces.end() || !on(line.to, sheet.wires[w].a, sheet.wires[w].b)) continue;
+                ++met;
+                if (sheet.wires[w].a == line.to || sheet.wires[w].b == line.to) next = w;
+            }
+            const bool held = std::any_of(sheet.labels.begin(), sheet.labels.end(), [&](const SchLabel& l) { return l.at == line.to; }) ||
+                              std::any_of(sheet.symbols.begin(), sheet.symbols.end(), [&](const SchSymbol& part) {
+                                  return &part != &symbol && std::any_of(part.symbol.pins.begin(), part.symbol.pins.end(), [&](const SymbolPin& pin) { return pinPosition(part, pin) == line.to; });
+                              }) ||
+                              std::any_of(ends.begin(), ends.end(), [&](const End& other) { return next == other.wire; });
+            if (met != 1 || next == sheet.wires.size() || held || sheet.wires[next].bus != first.bus) break;
+            const bool named = std::any_of(sheet.labels.begin(), sheet.labels.end(), [&](const SchLabel& l) { return on(l.at, sheet.wires[next].a, sheet.wires[next].b); });
+            if (named) break;   // a name written along the piece would lose its wire
+            line.pieces.push_back(next);
+            line.to = sheet.wires[next].a == line.to ? sheet.wires[next].b : sheet.wires[next].a;
+        }
+        lines.push_back(std::move(line));
+    }
+    const bool longer = std::any_of(lines.begin(), lines.end(), [](const Line& line) { return line.pieces.size() > 1; });
+    const std::size_t simple = plans.size();
+    if (longer) {
+        const std::vector<std::vector<int>> again = plans;
+        plans.insert(plans.end(), again.begin(), again.end());
+    }
+    for (std::size_t p = 0; p < plans.size(); ++p) {
+        const std::vector<int>& plan = plans[p];
+        const bool anew = p >= simple;
+        Schematic tried = sheet;
+        for (std::size_t e = 0; e < ends.size(); ++e) {
+            const End& end = ends[e];
+            if (anew) {
+                // The pieces shrink to nothing where the line ends; the tidying takes them away.
+                for (std::size_t piece : lines[e].pieces) tried.wires[piece].a = tried.wires[piece].b = lines[e].to;
+            }
+            const SchWire wire = tried.wires[end.wire];
+            const Point stays = anew ? lines[e].to : end.second ? wire.a : wire.b;
+            const Point pin = now[end.pin];
+            Point from = pin;
+            if (plan[e] >= 2) {
+                const Coord dx = pin.x - symbol.position.x, dy = pin.y - symbol.position.y;
+                const Coord step = 2 * kSchematicGrid;
+                from = std::abs(dx) >= std::abs(dy) ? Point{pin.x + (dx < 0 ? -step : step), pin.y} : Point{pin.x, pin.y + (dy < 0 ? -step : step)};
+                tried.wires.push_back({pin, from, wire.bus, wire.line});
+            }
+            const bool level = sheet.wires[end.wire].a.y == sheet.wires[end.wire].b.y;
+            Point corner = from;
+            if (from.x != stays.x && from.y != stays.y) {
+                corner = level != (plan[e] % 2 == 1) ? Point{from.x, stays.y} : Point{stays.x, from.y};
+                tried.wires.push_back({from, corner, wire.bus, wire.line});
+            }
+            (end.second ? tried.wires[end.wire].b : tried.wires[end.wire].a) = corner;
+        }
+        for (const auto& [label, pin] : labels) tried.labels[label].at = now[pin];
+        for (const auto& [mark, pin] : marks) tried.noConnects[mark] = now[pin];
+        tidyWires(tried);
+        if (joinedPins(tried) != joined) continue;
+        sheet.wires = std::move(tried.wires);
+        sheet.labels = std::move(tried.labels);
+        sheet.noConnects = std::move(tried.noConnects);
+        return;
+    }
 }
 
 int labelDirection(const Schematic& schematic, const SchLabel& label) {

@@ -2329,5 +2329,9 @@
  "the step does not lead from start to stop": "крок не веде від початку до кінця",
  "name the part to sweep": "вкажіть компонент, значення якого змінюється",
  "Boards and projects": "Плати та проєкти",
- "Text on a layer: click where it goes, then write it. Esc ends.": "Текст на шарі: клацніть, де він має бути, потім напишіть його. Esc завершує."
+ "Text on a layer: click where it goes, then write it. Esc ends.": "Текст на шарі: клацніть, де він має бути, потім напишіть його. Esc завершує.",
+ "Italic": "Курсив",
+ "Height of the reference": "Висота позначення",
+ "Height of the value": "Висота значення",
+ "as on all parts": "як на всіх компонентах"
 }

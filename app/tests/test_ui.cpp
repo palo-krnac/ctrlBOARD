@@ -6641,6 +6641,31 @@ private slots:
         QVERIFY(seen(text) < 2.5);
     }
 
+    // R on a wired part: its connections stay as they were, whichever way it is turned; one step of undo brings all back.
+    void aWiredPartIsTurnedWithoutJoiningItsWires() {
+        ctrlboard::mcp::Session session;
+        Schematic& sheet = session.board.schematic;
+        SchSymbol part = makeSchSymbol(sheet, builtinSymbols().at("R"));
+        part.position = {fromMm(50.8), fromMm(50.8)};
+        sheet.symbols.push_back(part);
+        const Point up = pinPosition(part, part.symbol.pins[0]), down = pinPosition(part, part.symbol.pins[1]);
+        sheet.wires = {{up, {up.x, up.y + fromMm(12.7)}}, {down, {down.x, down.y - fromMm(12.7)}}};
+        SchematicView view(session);
+        view.resize(800, 600);
+        const std::vector<SchWire> wires = sheet.wires;
+        view.select({SchematicView::Selection::Kind::Symbol, 0});
+        for (int turn = 0; turn < 4; ++turn) {
+            view.rotateSelected();
+            for (const SchNet& net : findSchematicNets(session.board.schematic).nets) QVERIFY(net.pins.size() < 2);
+            for (const SymbolPin& pin : session.board.schematic.symbols[0].symbol.pins) {
+                const Point at = pinPosition(session.board.schematic.symbols[0], pin);
+                QVERIFY(std::any_of(session.board.schematic.wires.begin(), session.board.schematic.wires.end(), [&](const SchWire& w) { return w.a == at || w.b == at; }));
+            }
+        }
+        for (int turn = 0; turn < 4; ++turn) session.undo();
+        QVERIFY(session.board.schematic.wires == wires);
+    }
+
     // What cannot be read is told in the language of the window, with the name of the file.
     void whyAFileCannotBeReadIsToldInTheLanguage() {
         QStringList said;

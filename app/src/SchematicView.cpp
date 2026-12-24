@@ -266,11 +266,9 @@ void SchematicView::findLooseEnds() {
     const Schematic& schematic = sheet();
     m_looseWireEnds.clear();
     m_loosePins.clear();
-    std::vector<Point> pins;
+    std::vector<Point> pins, silent;   // a pin that is not shown joins as well: that of a power symbol often is not
     for (const SchSymbol& symbol : schematic.symbols) {
-        for (const SymbolPin& pin : symbol.symbol.pins) {
-            if (!pin.hidden) pins.push_back(pinPosition(symbol, pin));
-        }
+        for (const SymbolPin& pin : symbol.symbol.pins) (pin.hidden ? silent : pins).push_back(pinPosition(symbol, pin));
     }
     std::vector<Point> boxPins;
     for (const SchSheetBox& box : schematic.boxes) {
@@ -284,7 +282,7 @@ void SchematicView::findLooseEnds() {
     for (std::size_t w = 0; w < schematic.wires.size(); ++w) {
         const SchWire& wire = schematic.wires[w];
         for (Point end : {wire.a, wire.b}) {
-            bool touches = has(pins, end) || has(boxPins, end) || labelled(end);
+            bool touches = has(pins, end) || has(silent, end) || has(boxPins, end) || labelled(end);
             for (std::size_t other = 0; other < schematic.wires.size() && !touches; ++other) {
                 touches = other != w && onSegment(end, schematic.wires[other].a, schematic.wires[other].b);
             }
@@ -297,7 +295,7 @@ void SchematicView::findLooseEnds() {
     }
     for (std::size_t i = 0; i < pins.size(); ++i) {
         const Point at = pins[i];
-        bool joined = labelled(at) || has(boxPins, at);
+        bool joined = labelled(at) || has(boxPins, at) || has(silent, at);
         for (std::size_t other = 0; other < pins.size() && !joined; ++other) joined = other != i && pins[other] == at;
         for (const SchWire& wire : schematic.wires) joined = joined || (!wire.bus && onSegment(at, wire.a, wire.b));
         if (!joined) m_loosePins.push_back(at);
@@ -788,42 +786,7 @@ bool SchematicView::pinUprightAt(Point point) const {
 
 void SchematicView::repin(int symbol, const std::vector<Point>& before) {
     Schematic& schematic = sheet();
-    const std::vector<Point> now = pinsOf(symbol);
-    // Looked up first, on the drawing as it was: a pin may land where another one was.
-    struct End {
-        std::size_t wire;
-        bool second;
-        std::size_t pin;
-    };
-    std::vector<End> ends;
-    std::vector<std::pair<std::size_t, std::size_t>> labels, marks;
-    for (std::size_t p = 0; p < before.size() && p < now.size(); ++p) {
-        if (before[p] == now[p]) continue;
-        for (std::size_t w = 0; w < schematic.wires.size(); ++w) {
-            if (schematic.wires[w].a == before[p]) ends.push_back({w, false, p});
-            if (schematic.wires[w].b == before[p]) ends.push_back({w, true, p});
-        }
-        for (std::size_t l = 0; l < schematic.labels.size(); ++l) {
-            if (schematic.labels[l].at == before[p]) labels.push_back({l, p});
-        }
-        for (std::size_t n = 0; n < schematic.noConnects.size(); ++n) {
-            if (schematic.noConnects[n] == before[p]) marks.push_back({n, p});
-        }
-    }
-    for (const End& end : ends) {
-        const SchWire wire = schematic.wires[end.wire];
-        const Point stays = end.second ? wire.a : wire.b;
-        const Point moved = now[end.pin];
-        const bool level = wire.a.y == wire.b.y;
-        Point corner = moved;
-        if (moved.x != stays.x && moved.y != stays.y) {
-            corner = level ? Point{moved.x, stays.y} : Point{stays.x, moved.y};
-            schematic.wires.push_back({moved, corner, wire.bus, wire.line});
-        }
-        (end.second ? schematic.wires[end.wire].b : schematic.wires[end.wire].a) = corner;
-    }
-    for (const auto& [label, pin] : labels) schematic.labels[label].at = now[pin];
-    for (const auto& [mark, pin] : marks) schematic.noConnects[mark] = now[pin];
+    ctrlboard::core::followTurnedPins(schematic, symbol, before);
     tidy();
 }
 
@@ -860,12 +823,13 @@ QRectF SchematicView::symbolTextBox(int index, bool value) const {
     if (text.empty()) {
         return {};
     }
-    const double size = value ? 1.5e6 : 1.8e6;
+    const Coord own = value ? symbol.valueSize : symbol.referenceSize;
+    const double size = own > 0 ? static_cast<double>(own) : value ? 1.5e6 : 1.8e6;
     const double width = size * (value ? 0.6 : 0.66) * static_cast<double>(text.size());
     const Point at = value ? places.value : places.reference;
-    if (!places.centred && (value ? symbol.valueUpright : symbol.referenceUpright)) {
-        // Written upwards from its start.
-        return QRectF(static_cast<double>(at.x) - size, static_cast<double>(at.y) - 0.2 * size, 1.2 * size, width + 0.2 * size);
+    if (value ? symbol.valueUpright : symbol.referenceUpright) {
+        // Written upwards from its start (a centred one: around it).
+        return QRectF(static_cast<double>(at.x) - size, static_cast<double>(at.y) - 0.2 * size - (places.centred ? width / 2 : 0), 1.2 * size, width + 0.2 * size);
     }
     const double x = static_cast<double>(at.x) - (places.centred ? width / 2 : 0);
     return QRectF(x, static_cast<double>(at.y) - 0.2 * size, width, 1.2 * size);
@@ -914,8 +878,7 @@ bool SchematicView::transformBlock(bool mirror) {
             case Selection::Kind::Symbol: {
                 SchSymbol& symbol = schematic.symbols[item.index];
                 symbol.position = moved(symbol.position);
-                if (mirror) symbol.mirror = !symbol.mirror;
-                else symbol.rotation = (symbol.rotation + 90) % 360;
+                ctrlboard::core::turnPart(symbol, mirror);
                 break;
             }
             case Selection::Kind::Wire: {
@@ -951,7 +914,10 @@ bool SchematicView::transformBlock(bool mirror) {
             std::vector<Point> unmoved;
             for (std::size_t i = 0; i < pins.size(); ++i) unmoved.push_back(pins[i]);
             // Unselected wires still on the old places of the pins are carried to the new ones.
-            for (SchWire& wire : schematic.wires) {
+            for (std::size_t w = 0; w < schematic.wires.size(); ++w) {
+                // (Those of the block have moved: one may now end where another pin stood.)
+                if (std::any_of(m_selected.begin(), m_selected.end(), [&](const Selection& s) { return s.kind == Selection::Kind::Wire && s.index == static_cast<int>(w); })) continue;
+                SchWire& wire = schematic.wires[w];
                 for (std::size_t i = 0; i < unmoved.size(); ++i) {
                     if (wire.a == unmoved[i] && !(wire.b == expected[i])) wire.a = expected[i];
                     else if (wire.b == unmoved[i] && !(wire.a == expected[i])) wire.b = expected[i];
@@ -1008,7 +974,7 @@ void SchematicView::rotateSelected() {
         if (item.kind == Selection::Kind::Symbol) {
             const std::vector<Point> before = pinsOf(item.index);
             SchSymbol& symbol = schematic.symbols[item.index];
-            symbol.rotation = (symbol.rotation + 90) % 360;
+            ctrlboard::core::turnPart(symbol, false);
             repin(item.index, before);
         } else if (item.kind == Selection::Kind::Label) {
             // A quarter turn to the left from the way it runs now: right, up, left, down.
@@ -1129,7 +1095,7 @@ void SchematicView::mirrorSelected() {
         }
         if (item.kind != Selection::Kind::Symbol) continue;
         const std::vector<Point> before = pinsOf(item.index);
-        schematic.symbols[item.index].mirror = !schematic.symbols[item.index].mirror;
+        ctrlboard::core::turnPart(schematic.symbols[item.index], true);
         repin(item.index, before);
     }
     finishEdit();

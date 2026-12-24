@@ -2329,5 +2329,9 @@
  "the step does not lead from start to stop": "il passo non porta dall'inizio alla fine",
  "name the part to sweep": "indicare il componente da variare",
  "Boards and projects": "Schede e progetti",
- "Text on a layer: click where it goes, then write it. Esc ends.": "Testo su uno strato: fare clic dove va, poi scriverlo. Esc termina."
+ "Text on a layer: click where it goes, then write it. Esc ends.": "Testo su uno strato: fare clic dove va, poi scriverlo. Esc termina.",
+ "Italic": "Corsivo",
+ "Height of the reference": "Altezza del riferimento",
+ "Height of the value": "Altezza del valore",
+ "as on all parts": "come su tutti i componenti"
 }

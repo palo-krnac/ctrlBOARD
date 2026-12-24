@@ -2329,5 +2329,9 @@
  "the step does not lead from start to stop": "die Schrittweite führt nicht vom Anfang zum Ende",
  "name the part to sweep": "geben Sie das Bauteil an, dessen Wert variiert wird",
  "Boards and projects": "Leiterplatten und Projekte",
- "Text on a layer: click where it goes, then write it. Esc ends.": "Text auf einer Lage: klicken Sie auf seinen Platz und schreiben Sie ihn dann. Esc beendet."
+ "Text on a layer: click where it goes, then write it. Esc ends.": "Text auf einer Lage: klicken Sie auf seinen Platz und schreiben Sie ihn dann. Esc beendet.",
+ "Italic": "Kursiv",
+ "Height of the reference": "Höhe der Bezeichnung",
+ "Height of the value": "Höhe des Werts",
+ "as on all parts": "wie bei allen Bauteilen"
 }

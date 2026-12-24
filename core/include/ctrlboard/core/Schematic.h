@@ -114,6 +114,7 @@ struct SchSymbol {
     int unit = 1;
     bool hideReference = false, hideValue = false;  // not written on the sheet
     bool referenceUpright = false, valueUpright = false;  // written upwards, turned by 90 degrees
+    Coord referenceSize = 0, valueSize = 0;  // height of their letters; 0: as on all parts
 };
 
 // How one wire is drawn when it is not drawn as all the others are.
@@ -141,11 +142,12 @@ struct SchText {
     Point at;
     Coord size = 1'800'000;  // height of the letters
     int rotation = 0;        // 0 or 90 degrees
+    bool bold = false, italic = false;
 };
 // The lines of a note, and how far below each other they are written, in heights of the letters. The place of the
 // note is the start of the baseline of its first line.
 std::vector<std::string> linesOf(const std::string& text);
-inline constexpr double kLineSpacing = 1.62;
+inline constexpr double kLineSpacing = 1.215;   // as KiCad: 1.62 heights of a capital letter, which is 0.75 of the size
 // The room a note takes on its sheet: its lower left and upper right corner.
 std::pair<Point, Point> noteRoom(const SchText& note);
 
@@ -301,8 +303,8 @@ void turnImage(SchImage& image);
 void turnSheetBox(SchSheetBox& box);
 bool imagePixels(const std::string& data, int& width, int& height, double& dpi);
 // A picture of these bytes as big as the file says (300 dots per inch when it says nothing, as KiCad),
-// times `scale`; empty data when the bytes are no picture.
-SchImage makeImage(const std::string& data, Point at, double scale = 1.0);
+// times `scale`; empty data when the bytes are no picture. `dpi` over 1 counts in place of what the file says.
+SchImage makeImage(const std::string& data, Point at, double scale = 1.0, double dpi = 0);
 
 // A table on the sheet: a revision list, a pin table, a list of settings. Placed by its upper left
 // corner; each column and each row has its own size. cells[row][column].

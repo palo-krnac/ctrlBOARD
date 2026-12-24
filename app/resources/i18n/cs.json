@@ -2329,5 +2329,9 @@
  "the step does not lead from start to stop": "krok nevede od začátku ke konci",
  "name the part to sweep": "zadejte součástku, jejíž hodnota se má měnit",
  "Boards and projects": "Desky a projekty",
- "Text on a layer: click where it goes, then write it. Esc ends.": "Text na vrstvě: klikněte, kam patří, potom ho napište. Esc končí."
+ "Text on a layer: click where it goes, then write it. Esc ends.": "Text na vrstvě: klikněte, kam patří, potom ho napište. Esc končí.",
+ "Italic": "Kurzíva",
+ "Height of the reference": "Výška označení",
+ "Height of the value": "Výška hodnoty",
+ "as on all parts": "jako na všech součástkách"
 }

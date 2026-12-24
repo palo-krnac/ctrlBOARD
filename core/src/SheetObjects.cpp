@@ -65,12 +65,13 @@ bool imagePixels(const std::string& data, int& width, int& height, double& dpi) 
     return false;
 }
 
-SchImage makeImage(const std::string& data, Point at, double scale) {
+SchImage makeImage(const std::string& data, Point at, double scale, double given) {
     SchImage image;
     image.at = at;
     int width = 0, height = 0;
     double dpi = 0;
     if (!imagePixels(data, width, height, dpi)) return image;
+    if (given > 1) dpi = given;
     if (dpi <= 1) dpi = 300;
     image.data = data;
     image.width = static_cast<Coord>(std::llround(width / dpi * 25.4e6 * scale));
