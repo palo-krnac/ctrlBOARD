@@ -165,6 +165,7 @@ private:
     void importNetlist();
     void importSymbols();
     void updateBoardFromSchematic();
+    bool askAboutFootprints(ctrlboard::core::Board& board);
     void placeFootprint();
     void addPour();
     void listPours();   // Board -> Copper Pours: every pour in a list

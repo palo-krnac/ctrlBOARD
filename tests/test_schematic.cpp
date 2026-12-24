@@ -2211,6 +2211,22 @@ TEST_CASE("Power symbols are drawn with the pen of the wires") {
     REQUIRE(svg.find("stroke=\"" + style.power + "\" stroke-width=\"0.27\"") != std::string::npos);
 }
 
+TEST_CASE("A plain part whose symbol names no footprint has a usual one") {
+    SymbolDef r = builtinSymbols().at("R");
+    const auto library = basicFootprints();
+    for (const auto& [name, usual] : std::map<std::string, std::string>{{"R", "R_0603"}, {"Device:R_Small_US", "R_0603"}, {"C", "C_0603"},
+             {"D_Schottky", "D_0603"}, {"LED", "LED_0603"}, {"L_Small", "L_0603"}, {"C_Polarized", ""}, {"R_Potentiometer", ""}, {"Relay", ""}, {"", ""}}) {
+        r.name = name;
+        CAPTURE(name);
+        REQUIRE(usualFootprint(r) == usual);
+        REQUIRE((usual.empty() || library.count(usual) == 1));
+    }
+    r.name = "R";
+    r.pins[0].number = "A";   // the pads of the chip are 1 and 2
+    REQUIRE(usualFootprint(r).empty());
+    REQUIRE(usualFootprint(builtinSymbols().at("GND")).empty());
+}
+
 TEST_CASE("A part named by no value takes the name of its symbol, and a part lying across is written over") {
     const auto symbols = builtinSymbols();
     Schematic sheet;

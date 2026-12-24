@@ -42,6 +42,8 @@ add_library(ctrlboard_ui STATIC
   src/Shapes.cpp
   src/PowerWindow.h
   src/PowerWindow.cpp
+  src/Findings.h
+  src/Findings.cpp
   src/LineWidths.h
   src/LineWidths.cpp
   src/LogoDialog.h

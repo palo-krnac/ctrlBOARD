@@ -388,6 +388,9 @@ struct Schematic {
 // reference, and the footprint, value and fields of the symbol. A GND power
 // symbol names its net itself; any other power symbol needs a value.
 SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol, int unit = 1);
+// The usual footprint of a plain resistor, capacitor, coil, diode or LED whose symbol names none (as the symbols of
+// KiCad do not): the 0603 chip of its kind, as with the built-in symbols. Empty for every other symbol.
+std::string usualFootprint(const SymbolDef& symbol);
 // One unit of a symbol of several units: its pins and its drawing, and what all units share.
 SymbolDef symbolUnit(const SymbolDef& symbol, int unit);
 // The reference as it is written: "U1", or "U1B" for the second unit of a part of several.

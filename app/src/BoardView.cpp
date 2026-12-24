@@ -831,7 +831,9 @@ void BoardView::boardChanged() {
 
 void BoardView::finishEdit() {
     dropBrokenDimensions(m_session.board);
-    if (!m_session.board.zones.empty()) {
+    if (m_session.board.teardrops) {
+        m_session.teardropsFor = 0;   // laid anew by notify(), which pours the copper after them: once is enough
+    } else if (!m_session.board.zones.empty()) {
         fillZones(m_session.board);
     }
     m_session.notify();
@@ -2363,9 +2365,6 @@ void BoardView::keepoutFinish() {
             board.keepouts.push_back({-1, m_keepoutCorners});
             m_selection = {Selection::Kind::Keepout, static_cast<int>(board.keepouts.size()) - 1};
         }
-        if (!board.zones.empty()) {
-            fillZones(board);
-        }
         m_group.clear();
         emit selectionChanged();
         finishEdit();
@@ -3117,19 +3116,12 @@ void BoardView::deleteSelected() {
         }
     } else if (m_selection.kind == Selection::Kind::Keepout) {
         board.keepouts.erase(board.keepouts.begin() + m_selection.index);
-        if (!board.zones.empty()) {
-            fillZones(board);
-        }
     } else if (m_selection.kind == Selection::Kind::Cutout) {
         board.cutouts.erase(board.cutouts.begin() + m_selection.index);
-        if (!board.zones.empty()) {
-            fillZones(board);
-        }
     } else if (m_selection.kind == Selection::Kind::RuleArea) {
         board.ruleAreas.erase(board.ruleAreas.begin() + m_selection.index);
     } else if (m_selection.kind == Selection::Kind::Zone) {
         board.zones.erase(board.zones.begin() + m_selection.index);
-        if (!board.zones.empty()) fillZones(board);
     } else if (m_selection.kind == Selection::Kind::Track) {
         board.tracks.erase(board.tracks.begin() + m_selection.index);
     } else if (m_selection.kind == Selection::Kind::Part) {

@@ -1760,6 +1760,10 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             if (!m_placingValue.empty()) {
                 part.value = m_placingValue;
             }
+            // Without a footprint it would never reach the board.
+            if (part.footprint.empty()) {
+                if (const std::string usual = usualFootprint(m_placing); m_session.library.count(usual)) part.footprint = usual;
+            }
             part.position = point;
             part.rotation = m_placingRotation;
             m_session.checkpoint();

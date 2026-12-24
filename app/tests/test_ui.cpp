@@ -85,6 +85,7 @@
 #include "LogoDialog.h"
 #include "ctrlboard/core/BoardShape.h"
 #include "DrawingList.h"
+#include "Findings.h"
 #include "FrameEditor.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/GerberView.h"
@@ -6346,6 +6347,83 @@ private slots:
         QApplication::sendEvent(&window, &refused);
         QVERIFY(!refused.isAccepted());
         QFile::remove(path);
+    }
+
+    // What the checks find is told in the language of the window: every sentence of the checks is known to it.
+    void whatTheChecksFindIsToldInTheLanguage() {
+        QStringList unknown;
+        int seen = 0;
+        const auto look = [&](const std::string& message) {
+            ++seen;
+            if (!findings::known(message)) unknown << QString::fromStdString(message);
+        };
+        for (const char* file : {CTRLBOARD_EXAMPLES "/ctrl32-eval/ctrl32-eval-s3.ctrlboard", CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard"}) {
+            Board board = ctrlboard::io::loadBoard(QString::fromUtf8(file).toStdString());
+            for (const SchProblem& problem : findSchematicNets(board.schematic).problems) look(problem.message);
+            for (const SchProblem& problem : offGridPins(board.schematic)) look(problem.message);
+            // Rules nothing can keep: the checks have much to say.
+            auto& rules = board.rules;
+            rules.minTrackWidth = fromMm(3);
+            rules.minViaDrill = fromMm(3);
+            rules.minHole = fromMm(5);
+            rules.holeToHole = fromMm(2);
+            rules.minAnnularRing = fromMm(2);
+            rules.edgeClearance = fromMm(5);
+            rules.holeClearance = fromMm(5);
+            rules.clearance = fromMm(0.3);
+            for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) look(violation.message);
+        }
+        unknown.removeDuplicates();
+        QVERIFY2(unknown.isEmpty(), qPrintable(unknown.mid(0, 20).join(QLatin1Char('\n'))));
+        QVERIFY(seen > 20);
+        // The names and the measures come to their places, also those of a thing within the sentence.
+        TableTranslator slovak;
+        QVERIFY(slovak.loadLanguage(QStringLiteral("sk")));
+        qApp->installTranslator(&slovak);
+        const QString apart = findings::inLanguage("pad R1.2 (GND) and track 5 (+5V) are 0.100 mm apart, rule is 0.200 mm");
+        const QString missing = findings::inLanguage("R1 has no footprint");
+        qApp->removeTranslator(&slovak);
+        QCOMPARE(apart, QStringLiteral("plôška R1.2 (GND) a spoj 5 (+5V) sú od seba 0.100 mm, pravidlo je 0.200 mm"));
+        QCOMPARE(missing, QStringLiteral("R1 nemá puzdro"));
+        QCOMPARE(findings::inLanguage("something of another kind"), QStringLiteral("something of another kind"));
+    }
+
+    // A part without a footprint does not come to the board: the window says so before, and gives plain parts the usual one.
+    void partsWithoutAFootprintAreToldBeforeTheBoardIsUpdated() {
+        MainWindow window;
+        Schematic& sheet = window.session().board.schematic;
+        SymbolDef r = builtinSymbols().at("R");
+        r.footprint.clear();
+        sheet.symbols.push_back(makeSchSymbol(sheet, r));
+        SymbolDef chip = r;
+        chip.name = "Chip";
+        chip.prefix = "U";
+        sheet.symbols.push_back(makeSchSymbol(sheet, chip));
+        const std::size_t before = window.session().board.footprints.size();
+        const auto answer = [&](int which) {
+            QString said;
+            QTimer::singleShot(0, &window, [&said, which] {
+                auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                if (!box) return;
+                said = box->text();
+                for (QAbstractButton* button : box->buttons()) {
+                    const QMessageBox::ButtonRole role = box->buttonRole(button);
+                    if ((which == 0 && role == QMessageBox::RejectRole) || (which == 1 && role == QMessageBox::AcceptRole)) {
+                        button->click();
+                        return;
+                    }
+                }
+            });
+            window.findChild<QAction*>(QStringLiteral("cmd:Update from Schematic"))->trigger();
+            return said;
+        };
+        QVERIFY(answer(0).contains(QStringLiteral("R1, U1")));
+        QCOMPARE(window.session().board.footprints.size(), before);
+        answer(1);
+        QCOMPARE(window.session().board.footprints.size(), before + 1);
+        QCOMPARE(window.session().board.footprints.back().name, std::string("R_0603"));
+        QCOMPARE(window.session().board.schematic.symbols[0].footprint, std::string("R_0603"));
+        QVERIFY(window.session().board.schematic.symbols[1].footprint.empty());
     }
 
     // Schematic > Line Widths: seen at once, kept by OK, put back by Cancel; and one wire of its own.
