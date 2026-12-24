@@ -168,6 +168,7 @@ private:
     void updateBoardFromSchematic();
     struct PickRow;
     void fillPicker(QTreeWidget* list, QLabel* note, const QString& typed, const std::vector<PickRow>& rows);
+    bool finishesOnF(const char* name);
     void markBoardTool();
     void lightTool(QAction* action);
     bool askAboutFootprints(ctrlboard::core::Board& board);

@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Klávesy ako v KiCade
+- **Predvolené klávesy sú z KiCadu**: F preklopí súčiastku (doteraz B), Home ukáže celú dosku alebo list (doteraz F), Alt+3 prepne 3D (3 funguje ďalej), B v schéme kreslí zbernicu. Počas kreslenia spoja F stále dokončí jeho zvyšok.
+- Pôvodné klávesy vráti Nastavenia → Klávesové skratky → Skratky ako v… → ctrlBOARD do 0.7. Klávesy, ktoré ste si zmenili sami, ostávajú.
+
 ### Od schémy po výrobu bez zaseknutia
 Prešli sme celú cestu nového používateľa myšou – schéma, doska, spoje, meď, obrys, diery, knižnica, výrobné súbory – a opravili, čo na nej zlyhalo:
 - **Odpor, kondenzátor, cievka, dióda a LED** z knižnice majú hneď puzdro 0603. Predtým nemali žiadne a po F8 ostala doska prázdna.

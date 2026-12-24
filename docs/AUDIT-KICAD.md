@@ -73,7 +73,6 @@ Vyriešené neskôr: návestie po zadaní mena visí na kurzore; nové súčiast
 púzdra SOT, SOIC, TSSOP, QFN a lišty majú telo, potlač a courtyard; mená sietí sú veľké ako označenia.
 
 
-- **Klávesy.** Predvolené klávesy nie sú KiCadove: F = prispôsobiť (v KiCade Home), B = prevrátiť (v
-  KiCade F). Predvoľba „KiCad“ v nastaveniach to prepne. Treba rozhodnúť, či má byť KiCad predvolený.
+- **Klávesy** (rozhodnuté 24. 12.): predvolené sú klávesy KiCadu; pôvodné sú v nastaveniach ako predvoľba.
 - Ďalšie oblasti z tabuľky vyššie (texty polí, skupiny pri späť/znova, vkladanie s anotáciou,
   hierarchické piny) prejsť rovnakým spôsobom – myšou, nie len testami.

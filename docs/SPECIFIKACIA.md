@@ -137,7 +137,7 @@ Potlač ide do Gerberu tiež (`F_SilkS`, `B_SilkS`). Ďalej: netlist IPC-D-356 n
 
 ### 3D
 
-Doska je v 3D tá istá doska ako v 2D, nie zvláštny prehliadač: jedno tlačidlo (klávesy 3 a 2) prepne plátno, pohľad ostane na tom istom mieste a v tej istej mierke. Pri pohľade presne zhora sa 3D obraz kryje s 2D.
+Doska je v 3D tá istá doska ako v 2D, nie zvláštny prehliadač: jedno tlačidlo (klávesy Alt+3 alebo 3 a 2) prepne plátno, pohľad ostane na tom istom mieste a v tej istej mierke. Pri pohľade presne zhora sa 3D obraz kryje s 2D.
 
 Teraz:
 

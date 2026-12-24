@@ -438,6 +438,13 @@ MainWindow::~MainWindow() {
     // The copy for recovery goes with the window (see Recovery).
 }
 
+// F finishes the track being drawn, as in KiCad and Allegro, whichever command has that key otherwise.
+bool MainWindow::finishesOnF(const char* name) {
+    if (onSchematic() || onLibrary()) return false;
+    const QAction* action = findChild<QAction*>(QStringLiteral("cmd:") + QString::fromLatin1(name));
+    return action && action->shortcuts().contains(QKeySequence(Qt::Key_F)) && activeView()->completeRoute();
+}
+
 void MainWindow::applySettings() {
     const Settings settings = Settings::load();
     if (settings.autosaveMinutes > 0) {
@@ -1164,8 +1171,9 @@ void MainWindow::buildActions() {
             onSchematic() ? m_schematic->rotateSelected() : activeView()->rotateSelected();
         }
     });
-    add(edit, nullptr, "flip-vertical", QT_TR_NOOP("Flip / Mirror"), QKeySequence(Qt::Key_B), [this] {
+    add(edit, nullptr, "flip-vertical", QT_TR_NOOP("Flip / Mirror"), QKeySequence(Qt::Key_F), [this] {
         if (!onLibrary()) {
+            if (finishesOnF("Flip / Mirror")) return;
             if (!onSchematic() && activeView()->changeBundleSpacing(1)) return;
             onSchematic() ? m_schematic->mirrorSelected() : activeView()->flipSelected();
         }
@@ -2530,13 +2538,13 @@ void MainWindow::buildActions() {
     bar->addSeparator();
 
     QMenu* view = menuBar()->addMenu(tr("View"));
-    add(view, bar, "view-fit", QT_TR_NOOP("Fit"), QKeySequence(Qt::Key_F), [this] {
+    add(view, bar, "view-fit", QT_TR_NOOP("Fit"), QKeySequence(Qt::Key_Home), [this] {
         if (onLibrary()) {
             m_library->fit();
         } else if (onSchematic()) {
             m_schematic->fit();
         } else {
-            if (activeView()->completeRoute()) return;   // while drawing: the rest of the track, as in KiCad and Allegro
+            if (finishesOnF("Fit")) return;
             activeView()->fit();
         }
     });
@@ -2550,10 +2558,13 @@ void MainWindow::buildActions() {
         flip->setCheckable(true);
     }
     // One button turns the board into a solid thing and back.
-    m_view3d = add(view, bar, "cube", QT_TR_NOOP("3D"), QKeySequence(Qt::Key_3), [this] {
+    m_view3d = add(view, bar, "cube", QT_TR_NOOP("3D"), QKeySequence(Qt::ALT | Qt::Key_3), [this] {
         showPage(m_boardPage);
         m_view->set3d(m_view3d->isChecked());
     });
+    // As in KiCad, and 3 alone beside 2 for the way back.
+    m_view3d->setShortcuts({QKeySequence(Qt::ALT | Qt::Key_3), QKeySequence(Qt::Key_3)});
+    m_view3d->setProperty("defaultShortcuts", QVariant::fromValue(m_view3d->shortcuts()));
     m_view3d->setCheckable(true);
     add(view, nullptr, "view-2d", QT_TR_NOOP("2D"), QKeySequence(Qt::Key_2), [this] {
         showPage(m_boardPage);
@@ -3620,7 +3631,7 @@ void MainWindow::refreshSheets() {
             entry->setData(0, Qt::UserRole, path);
             QString note = path.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive) ? tr("Double click opens it") : foreignProject(path).isEmpty() ? tr("A click shows it on a tab of its own") : tr("Double click opens it as a board of ctrlBOARD, kept beside it");
             if (GerberViewer::isManufacturingFile(path)) {
-                entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
+                entry->setIcon(0, Icons::forTree(QStringLiteral("stack-2")));
                 note = tr("A click shows it with the other manufacturing files of its folder in the Gerber viewer");
             }
             if (kind == QStringLiteral("M")) { entry->setForeground(0, changedColour); note = tr("Changed since the last commit"); }
@@ -3669,7 +3680,7 @@ void MainWindow::refreshSheets() {
                 entry->setData(0, Qt::UserRole, file.absoluteFilePath());
                 entry->setToolTip(0, file.suffix().compare(QStringLiteral("ctrlboard"), Qt::CaseInsensitive) == 0 ? tr("Double click opens it") : tr("A click shows it on a tab of its own"));
                 if (GerberViewer::isManufacturingFile(file.fileName())) {
-                    entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
+                    entry->setIcon(0, Icons::forTree(QStringLiteral("stack-2")));
                     entry->setToolTip(0, tr("A click shows it with the other manufacturing files of its folder in the Gerber viewer"));
                 }
                 ++listed;
@@ -7902,7 +7913,7 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     group->addAction(part);
     m_schematicTools.emplace_back(static_cast<int>(SchematicView::Tool::Place), part);
     tool("sch-wire", tr("Wire (W)"), SchematicView::Tool::Wire);
-    tool("sch-bus", tr("Bus (B)"), SchematicView::Tool::Bus)->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_B));
+    tool("sch-bus", tr("Bus (B)"), SchematicView::Tool::Bus)->setShortcuts({QKeySequence(Qt::Key_B), QKeySequence(Qt::SHIFT | Qt::Key_B)});
     tool("sch-busentry", tr("Bus Entry (slanted wire from a bus; R turns it)"), SchematicView::Tool::BusEntry);
     tool("sch-label", tr("Net Name (L)"), SchematicView::Tool::Label);
     tool("sch-global", tr("Global Net Name (Ctrl+L): the same net on every sheet"), SchematicView::Tool::GlobalLabel)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_L));

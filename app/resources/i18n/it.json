@@ -2252,5 +2252,6 @@
  "Give %1 parts the 0603 size": "Assegna 0603 (quantità: %1)",
  "Go on without them": "Continua senza",
  "The pour has no copper yet: %1 has no pad, via or track within it on %2.": "La zona non ha ancora rame: %1 non ha al suo interno piazzole, via o piste su %2.",
- "It fills by itself as soon as something of its net is there. Copper that touches nothing is left out, unless the pour keeps its islands.": "Si riempie da sola appena c'è qualcosa della sua rete. Il rame che non tocca nulla viene omesso, salvo che si mantengano le isole."
+ "It fills by itself as soon as something of its net is there. Copper that touches nothing is left out, unless the pour keeps its islands.": "Si riempie da sola appena c'è qualcosa della sua rete. Il rame che non tocca nulla viene omesso, salvo che si mantengano le isole.",
+ "ctrlBOARD up to 0.7": "ctrlBOARD fino a 0.7"
 }
