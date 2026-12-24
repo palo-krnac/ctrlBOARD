@@ -43,6 +43,9 @@ foreach(font IN ITEMS DejaVuSans DejaVuSans-Bold)
 endforeach()
 
 target_include_directories(ctrlboard_core PUBLIC include PRIVATE src/third_party/clipper2)
+# Pours are worked out by several threads.
+find_package(Threads REQUIRED)
+target_link_libraries(ctrlboard_core PUBLIC Threads::Threads)
 target_compile_definitions(ctrlboard_core PUBLIC
   CTRLBOARD_VERSION="${PROJECT_VERSION}"
 )

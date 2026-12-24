@@ -509,7 +509,7 @@ void Session::refreshTeardrops() {
     const auto mix = [&](std::int64_t value) { seen = (seen ^ static_cast<std::size_t>(value)) * 1099511628211ull; };
     for (const Track& track : board.tracks) {
         if (track.teardrop) continue;
-        for (std::int64_t value : {track.a.x, track.a.y, track.b.x, track.b.y, track.width, static_cast<Coord>(track.layer), static_cast<Coord>(track.net)}) mix(value);
+        for (std::int64_t value : {track.a.x, track.a.y, track.b.x, track.b.y, track.width, track.bow, static_cast<Coord>(track.layer), static_cast<Coord>(track.net)}) mix(value);
     }
     for (const Via& via : board.vias) {
         for (std::int64_t value : {via.position.x, via.position.y, via.diameter, static_cast<Coord>(via.net)}) mix(value);
