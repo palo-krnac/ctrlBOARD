@@ -410,6 +410,9 @@ MainWindow::MainWindow() {
     });
     connect(m_schematic, &SchematicView::symbolActivated, this, &MainWindow::editSymbol);
     connect(m_schematic, &SchematicView::frameActivated, this, &MainWindow::editSheet);
+    // After the click is done with: a menu holds on to the mouse.
+    connect(m_schematic, &SchematicView::menuWanted, this, &MainWindow::workMenu, Qt::QueuedConnection);
+    connect(m_view, &BoardView::menuWanted, this, &MainWindow::workMenu, Qt::QueuedConnection);
     connect(m_schematic, &SchematicView::itemActivated, this, [this](SchematicView::Selection) { editProperties(); });
     connect(m_view, &BoardView::activeLayerChanged, this, [this] {
         if (!m_refreshing) {
@@ -4101,6 +4104,10 @@ void MainWindow::refreshProperties() {
             m_propertyTitle->setText(tr("Net name <b>%1</b>").arg(QString::fromStdString(m_schematic->sheet().labels[picked.index].net).toHtmlEscaped()));
         } else if (picked.kind == SchematicView::Selection::Kind::Wire) {
             m_propertyTitle->setText(tr("Wire"));
+        } else if (picked.kind == SchematicView::Selection::Kind::Sheet && picked.index < static_cast<int>(m_schematic->sheet().boxes.size())) {
+            const core::SchSheetBox& box = m_schematic->sheet().boxes[static_cast<std::size_t>(picked.index)];
+            m_propertyTitle->setText(tr("Sheet <b>%1</b>, %2 pins. A double-click opens it, E changes its name and pins.")
+                                         .arg(QString::fromStdString(box.name).toHtmlEscaped()).arg(box.pins.size()));
         } else {
             m_propertyTitle->setText(tr("Nothing selected"));
         }
@@ -7957,6 +7964,7 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     tool("sch-sheet", tr("Add Sheet"), SchematicView::Tool::Sheet);
     tool("sch-sheet-pin", tr("Sheet Pin"), SchematicView::Tool::SheetPin);
     m_sheetUp = button("sch-sheet-up", tr("Up One Sheet"), [this] { m_schematic->leaveSheet(); });
+    m_sheetUp->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Backspace));   // as in KiCad
     m_sheetUp->setEnabled(false);
     bar->addSeparator();
     button("rotate-360", tr("Rotate (R)"), [this] { m_schematic->rotateSelected(); });
@@ -7974,6 +7982,85 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
             action->setProperty("defaultShortcuts", QVariant::fromValue(action->shortcuts()));
         }
     }
+}
+
+// The menu of the right button: what can be done with what was clicked. Its commands are those of the menu bar,
+// with their keys, so whoever looks here learns them.
+void MainWindow::workMenu(const QPoint& global) {
+    QMenu menu(this);
+    menu.setObjectName(QStringLiteral("workMenu"));
+    const auto put = [&](std::initializer_list<const char*> names) {
+        for (const char* name : names) {
+            if (!*name) menu.addSeparator();
+            else if (QAction* action = findChild<QAction*>(QStringLiteral("cmd:") + QString::fromUtf8(name))) menu.addAction(action);
+        }
+    };
+    if (onSchematic()) {
+        using Kind = SchematicView::Selection::Kind;
+        const SchematicView::Selection picked = m_schematic->selection();
+        const core::Schematic& sheet = m_schematic->sheet();
+        const auto up = [&] {
+            if (m_sheetUp && m_sheetUp->isEnabled()) menu.addAction(m_sheetUp);
+        };
+        if (m_schematic->selected().empty()) {
+            put({"Track / Wire", "Net Name", "Place Part...", "", "Paste", "Select All", ""});
+            up();
+            put({"Fit", "Sheet and Frame..."});
+        } else {
+            if (picked.kind == Kind::Sheet) {
+                QAction* open = menu.addAction(Icons::get(QStringLiteral("sch-sheet")), tr("Open the Sheet"));
+                connect(open, &QAction::triggered, this, [this, index = picked.index] { m_schematic->enterSheet(index); });
+                menu.setDefaultAction(open);
+            }
+            put({"Properties..."});
+            // (Of a reference or a value that was clicked: its part.)
+            if ((picked.kind == Kind::Symbol || picked.kind == Kind::Reference || picked.kind == Kind::Value) && picked.index < static_cast<int>(sheet.symbols.size()) && !sheet.symbols[static_cast<std::size_t>(picked.index)].symbol.power) {
+                const int part = m_session.board.findFootprint(sheet.symbols[static_cast<std::size_t>(picked.index)].reference);
+                QAction* there = menu.addAction(Icons::get(QStringLiteral("brd-track")), tr("Show on the Board"));
+                there->setEnabled(part >= 0);
+                connect(there, &QAction::triggered, this, [this, part] {
+                    showPage(m_boardPage);
+                    m_view->select({BoardView::Selection::Kind::Footprint, part});
+                    m_view->zoomTo(m_session.board.footprints[static_cast<std::size_t>(part)].position);
+                });
+            }
+            if (picked.kind == Kind::Wire || picked.kind == Kind::Label) put({"Select Connection"});
+            put({"", "Rotate", "Flip / Mirror", "Move Exactly...", "", "Cut", "Copy", "Paste", "Duplicate", "Delete", "", "Zoom to Selection"});
+            up();
+        }
+    } else {
+        using Kind = BoardView::Selection::Kind;
+        const BoardView::Selection picked = m_view->selection();
+        const bool copper = !m_view->selectedTracks().empty() || !m_view->selectedVias().empty() || picked.kind == Kind::Track || picked.kind == Kind::Via;
+        const bool parts = !m_view->selectedFootprints().empty() || picked.kind == Kind::Footprint;
+        if (!copper && !parts && picked.kind == Kind::None) {
+            put({"Track / Wire", "Route Several Tracks at Once", "Draw a Copper Pour", "Place Part...", "", "Paste", "Select All", "", "Fit", "Flip Board View",
+                 "Grid Origin Here", "Board Setup..."});
+        } else {
+            put({"Properties..."});
+            if (picked.kind == Kind::Footprint && picked.index < static_cast<int>(m_session.board.footprints.size())) {
+                core::SchFindOptions only;
+                only.values = only.netNames = only.texts = false;
+                only.matchCase = only.whole = true;
+                const auto found = core::findInSchematic(m_session.board.schematic, m_session.board.footprints[static_cast<std::size_t>(picked.index)].reference, only);
+                QAction* there = menu.addAction(Icons::get(QStringLiteral("sch-sheet")), tr("Show in the Schematic"));
+                there->setEnabled(!found.empty());
+                if (!found.empty()) {
+                    connect(there, &QAction::triggered, this, [this, at = found.front()] {
+                        showPage(m_schematicPage);
+                        if (m_schematic->sheetPath() != at.sheet) m_schematic->openSheet(at.sheet);
+                        m_schematic->select({SchematicView::Selection::Kind::Symbol, at.index});
+                        m_schematic->showPoint(at.at);
+                    });
+                }
+            }
+            if (copper) put({"Select Connection", "Tune Length of the Selected Track...", "Straighten Tracks"});
+            if (parts) put({"Fan Out Selected Part"});
+            put({"", "Rotate", "Flip / Mirror", "Move Exactly...", "Lock / Unlock", "Group", "Ungroup", "", "Cut", "Copy", "Paste", "Duplicate", "Delete", "",
+                 "Zoom to Selection"});
+        }
+    }
+    menu.exec(global);
 }
 
 // The title block, the paper and the frame of the schematic sheet.

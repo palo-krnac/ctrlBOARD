@@ -4007,6 +4007,78 @@ private slots:
         QCOMPARE(schematic.labels.back().at, farEnd);  // the net name at the far end stays with it
     }
 
+    // STMBL 5.0: two sheet boxes joined by RX and TX one step apart. Dragged down past the other wire, the two bends
+    // came to lie over each other and joined RX with TX.
+    void aDraggedSheetBoxDoesNotJoinItsWires() {
+        ctrlboard::mcp::Session drawn;
+        Schematic& sheet = drawn.board.schematic;
+        const Coord g = kSchematicGrid;
+        SchSheetBox left, right;
+        left.name = "ctrl", right.name = "hv";
+        left.position = {20 * g, 20 * g}, right.position = {40 * g, 20 * g};
+        left.width = right.width = 8 * g;
+        left.height = right.height = 6 * g;
+        left.pins = {{"RX", {28 * g, 23 * g}}, {"TX", {28 * g, 22 * g}}};
+        right.pins = {{"RX", {40 * g, 23 * g}}, {"TX", {40 * g, 22 * g}}};
+        sheet.addSheet(left);
+        sheet.addSheet(right);
+        sheet.wires = {{left.pins[0].at, right.pins[0].at}, {left.pins[1].at, right.pins[1].at}};
+        const auto apart = [&] {
+            // No end of a wire that starts at RX lies on one that starts at TX.
+            std::vector<char> side(sheet.wires.size(), 0);
+            const auto spread = [&](Point from, char mark) {
+                std::vector<Point> open{from};
+                while (!open.empty()) {
+                    const Point p = open.back();
+                    open.pop_back();
+                    for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+                        const SchWire& wire = sheet.wires[w];
+                        const bool on = p.x >= std::min(wire.a.x, wire.b.x) && p.x <= std::max(wire.a.x, wire.b.x) && p.y >= std::min(wire.a.y, wire.b.y) && p.y <= std::max(wire.a.y, wire.b.y);
+                        if (!on || (side[w] & mark)) continue;
+                        side[w] = static_cast<char>(side[w] | mark);
+                        open.push_back(wire.a);
+                        open.push_back(wire.b);
+                    }
+                }
+            };
+            spread(sheet.boxes[0].pins[0].at, 1);
+            spread(sheet.boxes[0].pins[1].at, 2);
+            return std::none_of(side.begin(), side.end(), [](char s) { return s == 3 || s == 0; });
+        };
+        QVERIFY(apart());
+        SchematicView view(drawn);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const QPoint from = view.toScreen({24 * g, 21 * g}).toPoint(), to = view.toScreen({19 * g, 12 * g}).toPoint();
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(&view, (from + to) / 2);
+        QVERIFY(apart());
+        QTest::mouseMove(&view, to);
+        QVERIFY(apart());
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, to);
+        QCOMPARE(sheet.boxes[0].position, (Point{15 * g, 11 * g}));
+        QVERIFY(apart());
+        // Turned, its wires go along too.
+        view.rotateSelected();
+        QVERIFY(apart());
+        drawn.undo();
+        drawn.undo();
+        QCOMPARE(sheet.wires.size(), std::size_t(2));
+
+        // The right button: a click selects and asks for the menu, a drag slides the sheet and asks for nothing.
+        QSignalSpy menu(&view, &SchematicView::menuWanted);
+        view.select({});
+        const QPoint box = view.toScreen({24 * g, 21 * g}).toPoint();
+        QTest::mouseClick(&view, Qt::RightButton, Qt::NoModifier, box);
+        QCOMPARE(menu.count(), 1);
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Sheet);
+        QTest::mousePress(&view, Qt::RightButton, Qt::NoModifier, box);
+        QTest::mouseMove(&view, box + QPoint(60, 20));
+        QTest::mouseRelease(&view, Qt::RightButton, Qt::NoModifier, box + QPoint(60, 20));
+        QCOMPARE(menu.count(), 1);
+    }
+
     void altClickInTheSchematicListsWhatIsUnderTheCursor() {
         ctrlboard::mcp::Session drawn;
         Schematic& sheet = drawn.board.schematic;

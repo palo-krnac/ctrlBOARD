@@ -869,6 +869,14 @@ bool SchematicView::transformBlock(bool mirror) {
         return mirror ? Point{2 * centre.x - p.x, p.y} : Point{centre.x - (p.y - centre.y), centre.y + (p.x - centre.x)};
     };
     if (!m_floating) m_session.checkpoint();
+    const Schematic was = schematic;
+    bool followed = false;   // a wire that is not of the block went along
+    std::vector<int> parts;
+    std::vector<char> whole(was.wires.size(), 0);
+    for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Symbol) parts.push_back(item.index);
+        if (item.kind == Selection::Kind::Wire) whole[static_cast<std::size_t>(item.index)] = 1;
+    }
     std::vector<std::pair<int, std::vector<Point>>> before;
     for (const Selection& item : m_selected) {
         if (item.kind == Selection::Kind::Symbol) before.push_back({item.index, pinsOf(item.index)});
@@ -919,11 +927,15 @@ bool SchematicView::transformBlock(bool mirror) {
                 if (std::any_of(m_selected.begin(), m_selected.end(), [&](const Selection& s) { return s.kind == Selection::Kind::Wire && s.index == static_cast<int>(w); })) continue;
                 SchWire& wire = schematic.wires[w];
                 for (std::size_t i = 0; i < unmoved.size(); ++i) {
-                    if (wire.a == unmoved[i] && !(wire.b == expected[i])) wire.a = expected[i];
-                    else if (wire.b == unmoved[i] && !(wire.a == expected[i])) wire.b = expected[i];
+                    if (wire.a == unmoved[i] && !(wire.b == expected[i])) wire.a = expected[i], followed = true;
+                    else if (wire.b == unmoved[i] && !(wire.a == expected[i])) wire.b = expected[i], followed = true;
                 }
             }
         }
+    }
+    // Drawn anew, level and upright, or as they are when there is no way.
+    if (!m_dragNew || !m_floating) {
+        if (keepJoined(schematic, was, parts, {}, whole, moved, followed)) dropWireSelection();
     }
     if (m_floating || m_dragging) {
         m_dragFrom = rect().contains(m_mouseAt) ? m_mouseAt : mapFromGlobal(QCursor::pos());
@@ -983,7 +995,9 @@ void SchematicView::rotateSelected() {
         } else if (item.kind == Selection::Kind::Text) {
             schematic.texts[item.index].rotation = schematic.texts[item.index].rotation == 90 ? 0 : 90;
         } else if (item.kind == Selection::Kind::Sheet) {
+            const Schematic was = schematic;
             turnSheetBox(schematic.boxes[static_cast<std::size_t>(item.index)]);
+            if (keepJoined(schematic, was, item.index)) tidyWires(schematic);
         } else if (item.kind == Selection::Kind::Image) {
             turnImage(schematic.images[static_cast<std::size_t>(item.index)]);
         } else if (item.kind == Selection::Kind::Table) {
@@ -1324,6 +1338,7 @@ void SchematicView::startFloating(bool checkpoint) {
     m_autoFit = false;
     m_dragFrom = rect().contains(m_mouseAt) ? m_mouseAt : mapFromGlobal(QCursor::pos());
     beginDrag();
+    m_dragNew = !checkpoint;
     emit hint(tr("Click to put it down, R turns it, Esc takes it back."));
 }
 
@@ -1333,6 +1348,7 @@ void SchematicView::endFloating(bool keep) {
     m_dragging = false;
     m_dragEnds = 15;
     if (keep) {
+        settleMove();
         tidy();
         finishEdit();
     } else {
@@ -1553,6 +1569,7 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             setTool(Tool::Select);
             return;
         }
+        m_menuFrom = event->button() == Qt::RightButton && !busy() ? event->pos() : QPoint(-1, -1);
         m_panning = true;
         m_panFrom = event->pos();
         return;
@@ -1884,6 +1901,8 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
 void SchematicView::beginDrag() {
     const Schematic& schematic = sheet();
     m_dragMovedItems.clear();
+    m_dragDelta = {};
+    if (!m_floating) m_dragNew = false;
     m_dragWires = schematic.wires;
     m_dragWhole.assign(schematic.wires.size(), 0);
     m_dragAnchors.clear();
@@ -2011,6 +2030,35 @@ void SchematicView::dragBy(Point delta) {
         }
     }
     schematic.wires = stretchWires(m_dragWires, m_dragWhole, m_dragAnchors, m_dragFixed, delta);
+    m_dragDelta = delta;
+}
+
+// At the end of a move: wires that were stretched over each other would be joined. Those are drawn anew, so that
+// everything is joined as it was.
+void SchematicView::settleMove() {
+    std::vector<int> symbols, boxes;
+    for (const Moved& moved : m_dragMovedItems) {
+        if (moved.item.kind == Selection::Kind::Symbol) symbols.push_back(moved.item.index);
+        if (moved.item.kind == Selection::Kind::Sheet) boxes.push_back(moved.item.index);
+    }
+    const bool wires = std::find(m_dragWhole.begin(), m_dragWhole.end(), 1) != m_dragWhole.end();
+    const Point delta = m_dragDelta;
+    if (m_dragNew || delta == Point{} || (symbols.empty() && boxes.empty() && !wires)) return;
+    Schematic after = sheet();
+    dragBy({});
+    const Schematic was = sheet();
+    const bool redrawn = keepJoined(after, was, symbols, boxes, m_dragWhole, [delta](Point p) { return Point{p.x + delta.x, p.y + delta.y}; });
+    sheet() = std::move(after);
+    m_dragDelta = delta;
+    if (redrawn) dropWireSelection();
+}
+
+// The wires have other numbers now.
+void SchematicView::dropWireSelection() {
+    const auto before = m_selected.size();
+    m_selected.erase(std::remove_if(m_selected.begin(), m_selected.end(), [](const Selection& item) { return item.kind == Selection::Kind::Wire; }),
+                     m_selected.end());
+    if (m_selected.size() != before) emit selectionChanged();
 }
 
 // The dragged corner of a sheet box goes to `corner`. The box keeps room for its pins; the pins on the
@@ -2124,7 +2172,11 @@ void SchematicView::mouseMoveEvent(QMouseEvent* event) {
             m_dragMoved = true;
             m_autoFit = false;  // the sheet stays put while things are moved
         }
-        dragBy(snapped({fromMm(delta.x() / m_scale), -fromMm(delta.y() / m_scale)}));
+        const Point by = snapped({fromMm(delta.x() / m_scale), -fromMm(delta.y() / m_scale)});
+        if (by == m_dragDelta && m_dragDelta != Point{}) return;   // still the same place on the grid
+        dragBy(by);
+        // Shown on the way as it will be drawn; wires that are selected keep their numbers until the end.
+        if (std::find(m_dragWhole.begin(), m_dragWhole.end(), 1) == m_dragWhole.end()) settleMove();
         refresh();
         return;
     }
@@ -2135,6 +2187,14 @@ void SchematicView::mouseMoveEvent(QMouseEvent* event) {
 
 void SchematicView::mouseReleaseEvent(QMouseEvent* event) {
     m_panning = false;
+    if (event->button() == Qt::RightButton && m_menuFrom.x() >= 0) {
+        const bool click = (event->pos() - m_menuFrom).manhattanLength() < 4;
+        m_menuFrom = {-1, -1};
+        if (!click) return;
+        if (const Selection found = hit(toSchematic(event->position())); !isSelected(found)) select(found);
+        emit menuWanted(event->globalPosition().toPoint());
+        return;
+    }
     if (event->button() == Qt::LeftButton && m_banding) {
         m_banding = false;
         const Point a = toSchematic(m_bandFrom), b = toSchematic(m_bandTo);
@@ -2154,6 +2214,10 @@ void SchematicView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && m_resizing) {
         m_resizing = false;
         if (m_resizeMoved) {
+            Schematic was = sheet();
+            was.boxes[static_cast<std::size_t>(m_resizeBox)] = m_resizeFrom;
+            was.wires = m_resizeWires;
+            keepJoined(sheet(), was, m_resizeBox);
             tidy();
             finishEdit();
         }
@@ -2162,6 +2226,7 @@ void SchematicView::mouseReleaseEvent(QMouseEvent* event) {
         m_dragging = false;
         m_dragEnds = 15;
         if (m_dragMoved) {
+            settleMove();
             tidy();
             finishEdit();
         }
@@ -2230,6 +2295,7 @@ bool SchematicView::moveSelectedBy(Point step) {
     beginDrag();
     dragBy(step);
     m_dragging = false;
+    settleMove();
     tidy();
     finishEdit();
     return true;

@@ -7,6 +7,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 ### Schéma: siete a import z KiCadu
 - **Závažná chyba opravená: úprava schémy mohla rozpojiť sieť.** Kde sa v jednom bode stretávali štyri vodiče, prvá úprava ich spojila do dvoch čiar, ktoré sa už len križovali. Týkalo sa to najmä schém z KiCadu. Schémy upravované staršou verziou skontrolujte (Kontrola schémy, F10).
 - **Otočenie a zrkadlenie zapojenej súčiastky** už nespojí jej vodiče nakrátko. Vodiče idú s vývodmi, aj pri obvodoch s desiatkami vývodov: program ich nakreslí nanovo okolo značiek a cudzích vodičov, takže zapojenie ostane rovnaké. Len keď otočený vývod dopadne na cudzí vodič, ostanú vodiče na mieste a konce sú vyznačené.
+- **Závažná chyba opravená: posunutie mohlo spojiť dve siete.** Keď sa pri ťahaní súčiastky, rámčeka listu alebo celého výberu dva vodiče zlomili na tom istom mieste, spojili sa. Vodiče sa teraz už počas ťahania vedú tak, aby zapojenie ostalo rovnaké. Vývod položený priamo na cudzí vodič sa s ním ďalej spojí.
+- **Otočenie a zmena veľkosti rámčeka listu** berú vodiče so sebou.
+- **Súčiastka odtiahnutá od vývodu, ktorého sa priamo dotýkala,** s ním ostane spojená vodičom.
+- **Ponuka pravého tlačidla** na doske a v schéme: príkazy pre to, na čo sa kliklo, aj s klávesmi. Zo súčiastky na doske sa dá prejsť na jej značku v schéme a späť. Ťahanie pravým tlačidlom ďalej posúva pohľad.
+- **O list vyššie** ide Alt+Backspace, ako v KiCade.
 - **Označenia a hodnoty z KiCadu** majú pôvodnú veľkosť, natočenie a miesto, takže sa neprekrývajú. Pri otočení idú so súčiastkou. Výška písma sa dá nastaviť vo vlastnostiach súčiastky.
 - **Poznámky** majú veľkosť ako v KiCade a môžu byť tučné a kurzívou.
 - **Obrázky** zo schém KiCadu do verzie 7 majú správnu veľkosť; texty vo vnútri značiek sa už nestratia.

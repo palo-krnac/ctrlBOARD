@@ -91,7 +91,7 @@
  "Remove All Tracks": "Odstrániť všetky cesty",
  "Check Rules": "Kontrola pravidiel",
  "View": "Zobrazenie",
- "Fit": "Celá doska",
+ "Fit": "Zobraziť všetko",
  "Language": "Jazyk",
  "The language changes when ctrlBOARD is started again.": "Jazyk sa zmení po novom spustení ctrlBOARD.",
  "Help": "Pomocník",
@@ -2402,5 +2402,9 @@
  "Italic": "Kurzíva",
  "Height of the reference": "Výška označenia",
  "Height of the value": "Výška hodnoty",
- "as on all parts": "ako na všetkých súčiastkach"
+ "as on all parts": "ako na všetkých súčiastkach",
+ "Open the Sheet": "Otvoriť list",
+ "Show on the Board": "Ukázať na doske",
+ "Show in the Schematic": "Ukázať v schéme",
+ "Sheet <b>%1</b>, %2 pins. A double-click opens it, E changes its name and pins.": "List <b>%1</b>, vývodov: %2. Dvojklik ho otvorí, E zmení meno a vývody."
 }

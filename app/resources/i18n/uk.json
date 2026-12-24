@@ -2333,5 +2333,9 @@
  "Italic": "Курсив",
  "Height of the reference": "Висота позначення",
  "Height of the value": "Висота значення",
- "as on all parts": "як на всіх компонентах"
+ "as on all parts": "як на всіх компонентах",
+ "Open the Sheet": "Відкрити аркуш",
+ "Show on the Board": "Показати на платі",
+ "Show in the Schematic": "Показати на схемі",
+ "Sheet <b>%1</b>, %2 pins. A double-click opens it, E changes its name and pins.": "Аркуш <b>%1</b>, виводів: %2. Подвійне клацання відкриває його, E змінює назву й виводи."
 }

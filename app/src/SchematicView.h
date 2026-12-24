@@ -138,6 +138,8 @@ signals:
     void symbolActivated(int index);
     // The frame of the sheet or its title block was clicked: its settings are asked for.
     void frameActivated();
+    // The right button was clicked, not dragged; what lies there is selected. The menu goes to this place of the screen.
+    void menuWanted(const QPoint& global);
     // A net name, a text or a wire was double-clicked: show what it is.
     void itemActivated(SchematicView::Selection item);
 
@@ -218,6 +220,9 @@ private:
     std::vector<ctrlboard::core::Point> m_looseWireEnds, m_loosePins;
     void beginDrag();
     void dragBy(ctrlboard::core::Point delta);
+    void settleMove();
+    QPoint m_menuFrom{-1, -1};  // where the right button went down, while it may still be a click
+    void dropWireSelection();
     // touching: a frame drawn from right to left takes what it touches, as KiCad; else what is wholly inside.
     void selectInside(QRectF box, bool add, bool touching = false);
     void pruneSelection();
@@ -292,6 +297,8 @@ private:
     std::vector<Moved> m_dragMovedItems;
     // The wires as they were when the drag began, and what of them goes along.
     std::vector<ctrlboard::core::SchWire> m_dragWires;
+    ctrlboard::core::Point m_dragDelta;  // how far it is by now
+    bool m_dragNew = false;              // what is moved was just pasted: it was joined to nothing
     std::vector<char> m_dragWhole;
     std::vector<ctrlboard::core::Point> m_dragAnchors, m_dragFixed;
 

@@ -313,6 +313,8 @@ signals:
     void dimensionActivated(int index);
     // A footprint, a track or a via was double-clicked: show what it is.
     void itemActivated();
+    // The right button was clicked, not dragged; what lies there is selected. The menu goes to this place of the screen.
+    void menuWanted(const QPoint& global);
     // A copper pour was just drawn with the mouse (its index): its window is to open.
     void pourDrawn(int index);
     void textWanted(ctrlboard::core::Point at);   // the place of a new text was clicked
@@ -441,6 +443,7 @@ private:
 
     double pixelsToNm(double pixels) const;
 
+    QPoint m_menuFrom{-1, -1};  // where the right button went down, while it may still be a click
     Selection hit(ctrlboard::core::Point point) const;
     std::vector<Selection> hitsAt(ctrlboard::core::Point point) const;
 public:

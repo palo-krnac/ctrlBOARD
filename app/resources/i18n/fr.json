@@ -2333,5 +2333,9 @@
  "Italic": "Italique",
  "Height of the reference": "Hauteur de la référence",
  "Height of the value": "Hauteur de la valeur",
- "as on all parts": "comme sur tous les composants"
+ "as on all parts": "comme sur tous les composants",
+ "Open the Sheet": "Ouvrir la feuille",
+ "Show on the Board": "Montrer sur le circuit",
+ "Show in the Schematic": "Montrer dans le schéma",
+ "Sheet <b>%1</b>, %2 pins. A double-click opens it, E changes its name and pins.": "Feuille <b>%1</b>, broches : %2. Un double-clic l'ouvre, E change son nom et ses broches."
 }
