@@ -1,4 +1,5 @@
 #include "Folders.h"
+#include "Findings.h"
 #include "FrameEditor.h"
 
 #include <QCheckBox>
@@ -335,7 +336,7 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
         try {
             setFrame(ctrlboard::io::readFrame(ctrlboard::io::readTextFile(path.toStdString())));
         } catch (const std::exception& error) {
-            QMessageBox::warning(this, tr("Frame from File"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Frame from File"), findings::inLanguage(error.what()));
         }
     });
     connect(saveButton, &QPushButton::clicked, this, [this] {
@@ -349,7 +350,7 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
         try {
             ctrlboard::io::writeTextFile(path.toStdString(), ctrlboard::io::writeFrame(this->frame()));
         } catch (const std::exception& error) {
-            QMessageBox::warning(this, tr("Frame to File"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Frame to File"), findings::inLanguage(error.what()));
         }
     });
 

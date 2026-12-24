@@ -1,4 +1,5 @@
 #include "Folders.h"
+#include "Findings.h"
 #include "SimulationWindow.h"
 
 #include <QApplication>
@@ -883,7 +884,7 @@ bool SimulationWindow::run() {
         several = runs();
     } catch (const std::invalid_argument& wrong) {
         QApplication::restoreOverrideCursor();
-        m_status->setText(QString::fromStdString(wrong.what()));
+        m_status->setText(findings::inLanguage(wrong.what()));
         return false;
     }
     const std::vector<std::string> looked = wanted.kind == SimAnalysis::Kind::Op ? std::vector<std::string>{} : probes();

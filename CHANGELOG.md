@@ -4,6 +4,17 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Práca na skutočnom projekte
+- **Projekty KiCadu, EAGLE, Altia a EasyEDA** sa otvoria aj dvojklikom („Otvoriť v programe“) a cez Súbor → Otvoriť. Predtým len cez Import alebo pretiahnutím.
+- **Ponuka obnovenia práce** po páde príde pred otvorením projektu a neprepíše ho.
+- **Panel Vlastnosti** ukáže vybranú súčiastku hneď navrchu; stav dosky a filter výberu sú tam, keď nie je vybraná.
+- **Pri presune súčiastky** vidno čiary k miestam, kam patria jej spoje, aj na hotovej doske s malými plochami medi.
+- **Text na dosku**: kliknete na miesto a píšete. Rámik vybraného textu sedí s písmenami.
+- **Kóta a oblúk** sa pri kreslení ukazujú tak, ako budú vyzerať; kóta pri myši hovorí meranú dĺžku.
+- **3D**: označenia súčiastok skrytých pod konektorom alebo na odvrátenej strane už nepresvitajú.
+- **Celá doska** (Home) nezmenší dosku pre dlhý text vedľa nej.
+- **Chyby pri otváraní a zápise súborov** sú v jazyku programu.
+
 ### Klávesy ako v KiCade
 - **Predvolené klávesy sú z KiCadu**: F preklopí súčiastku (doteraz B), Home ukáže celú dosku alebo list (doteraz F), Alt+3 prepne 3D (3 funguje ďalej), B v schéme kreslí zbernicu. Počas kreslenia spoja F stále dokončí jeho zvyšok.
 - Pôvodné klávesy vráti Nastavenia → Klávesové skratky → Skratky ako v… → ctrlBOARD do 0.7. Klávesy, ktoré ste si zmenili sami, ostávajú.

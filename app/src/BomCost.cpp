@@ -1,4 +1,5 @@
 #include "Folders.h"
+#include "Findings.h"
 #include "BomCost.h"
 
 #include <QApplication>
@@ -549,7 +550,7 @@ void BomCostDialog::importOffers() {
     try {
         read = io::offersFromCsv(io::readTextFile(path.toStdString()), &skipped);
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Import Offers"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Import Offers"), findings::inLanguage(error.what()));
         return;
     }
     if (!read.empty()) {
@@ -592,7 +593,7 @@ void BomCostDialog::exportOffers() {
     try {
         io::writeTextFile(path.toStdString(), io::offersCsv(offers));
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Export Offers"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Export Offers"), findings::inLanguage(error.what()));
     }
 }
 
@@ -610,6 +611,6 @@ void BomCostDialog::saveTable() {
     try {
         io::writeTextFile(path.toStdString(), path.endsWith(QStringLiteral(".xlsx"), Qt::CaseInsensitive) ? io::xlsxFromCsv(table, "Cost") : table);
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Save Table"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Save Table"), findings::inLanguage(error.what()));
     }
 }

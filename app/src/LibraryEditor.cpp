@@ -1,4 +1,5 @@
 #include "Folders.h"
+#include "Findings.h"
 #include "LibraryEditor.h"
 
 #include <optional>
@@ -219,7 +220,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
             setModel(model);
         } catch (const std::exception& error) {
             QApplication::restoreOverrideCursor();
-            QMessageBox::warning(this, tr("3D Model"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("3D Model"), findings::inLanguage(error.what()));
         }
     });
     connect(dropModel, &QPushButton::clicked, this, [this] { setModel(nullptr); });
@@ -2040,7 +2041,7 @@ void LibraryEditor::askIpc() {
             result->setStyleSheet(QString());
             result->setText(lines.join('\n'));
         } catch (const std::invalid_argument& e) {
-            error = QString::fromStdString(e.what());
+            error = findings::inLanguage(e.what());
             result->setStyleSheet(QStringLiteral("color: #c0392b"));
             result->setText(tr("Cannot be worked out: %1").arg(error));
         }
@@ -2167,7 +2168,7 @@ bool LibraryEditor::save(QString* error) {
         QDir().mkpath(QFileInfo(path).absolutePath());
         m_session.saveOwnLibrary(path.toStdString());
     } catch (const std::exception& problem) {
-        return fail(QString::fromUtf8(problem.what()));
+        return fail(findings::inLanguage(problem.what()));
     }
     m_changed = false;
     m_state->setText(tr("Saved to %1").arg(QDir::toNativeSeparators(path)));
@@ -2205,7 +2206,7 @@ bool LibraryEditor::moveToCategory(const QString& name, const QString& category,
         QDir().mkpath(QFileInfo(path).absolutePath());
         m_session.saveOwnLibrary(path.toStdString());
     } catch (const std::exception& problem) {
-        return fail(QString::fromUtf8(problem.what()));
+        return fail(findings::inLanguage(problem.what()));
     }
     // The part that is open shows its new category among its fields; what else was changed in it stays.
     if ((m_kind == Kind::Footprint ? m_footprint.name : m_symbol.name) == key) {
