@@ -17,6 +17,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Obrázky** zo schém KiCadu do verzie 7 majú správnu veľkosť; texty vo vnútri značiek sa už nestratia.
 - Na napájacích značkách z KiCadu sa už neukazuje štvorček voľného konca.
 
+### Ťahanie spojov na hustej doske
+- **Meď je vidno**: počas ťahania spojov texty a obrysy súčiastok stíchnu (Nástroje → Pri ťahaní spojov stlmiť texty a obrysy). Pri výbere je stlmené to, čo patrí druhej strane dosky.
+- **Spoj ide tak ďaleko k myši, ako sa dá**, tak ako v KiCade. Predtým bola na nedostupnom mieste len červená čiara cez prekážky. Nájde aj úzke medzery medzi spojmi.
+- **Šírka nového spoja** z plôšky je taká, akou je nakreslená väčšina siete, keď sa od pravidiel líši.
+- **Autorouter** skúsi siete bez cesty ešte raz na jemnejšej mriežke; jedna sieť na doske s rozliatou meďou trvá asi tretinu času. Dôvody, prečo sieť nevedie, sú v jazyku programu, tak isto pri ladení dĺžky a paneli.
+- **Kvapky (teardrops) z KiCadu** sa pri importe kladú nanovo ako vlastné. Predtým bola každá samostatnou rozliatou plochou v zozname. Kvapky nie sú dlhšie ako 1 mm ani širšie ako 2 mm.
+
 ### Práca na skutočnom projekte
 - **Projekty KiCadu, EAGLE, Altia a EasyEDA** sa otvoria aj dvojklikom („Otvoriť v programe“) a cez Súbor → Otvoriť. Predtým len cez Import alebo pretiahnutím.
 - **Ponuka obnovenia práce** po páde príde pred otvorením projektu a neprepíše ho.

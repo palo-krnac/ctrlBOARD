@@ -139,11 +139,11 @@ public:
             for (int net : m_zoneNets) {
                 // Stop is felt here too: on a large board this takes a good while.
                 if (!progressSays(0, static_cast<int>(signals.size()))) break;
-                core::fillZones(m_board, true);
+                pour(true);
                 std::string ignored;
                 joinPadsToPour(net, ignored);
             }
-            core::clearZoneFills(m_board);
+            unpour();
         }
 
         const int budget = m_options.maxRipups >= 0 ? m_options.maxRipups
@@ -193,7 +193,7 @@ public:
                 const std::vector<char> madeVias = m_madeVia;
                 bool settled = false;
                 for (int round = 0; round < 12; ++round) {
-                    if (!m_board.zones.empty()) core::fillZones(m_board);
+                    if (!m_board.zones.empty()) pour(false);
                     std::set<int> worse;
                     for (const auto& [net, count] : openByNet()) {
                         const auto was = before.find(net);
@@ -225,7 +225,7 @@ public:
                     m_board.vias = vias;
                     m_madeTrack = made;
                     m_madeVia = madeVias;
-                    if (!m_board.zones.empty()) core::fillZones(m_board);
+                    if (!m_board.zones.empty()) pour(false);
                 }
             }
         }
@@ -1859,6 +1859,32 @@ private:
 
     // ---- poured copper -------------------------------------------------------
 
+    // Pours the copper; not again when nothing it runs around has changed since: on a board with several pours that is
+    // most of the time a small job takes.
+    void pour(bool keepLoosePieces) {
+        std::size_t key = 1469598103934665603ull;
+        const auto mix = [&](std::int64_t value) { key = (key ^ static_cast<std::size_t>(value)) * 1099511628211ull; };
+        mix(keepLoosePieces ? 1 : 2);
+        for (const core::Track& t : m_board.tracks) {
+            for (std::int64_t value : {t.a.x, t.a.y, t.b.x, t.b.y, t.width, t.bow, static_cast<Coord>(t.layer), static_cast<Coord>(t.net)}) mix(value);
+        }
+        mix(3);
+        for (const core::Via& v : m_board.vias) {
+            for (std::int64_t value : {v.position.x, v.position.y, v.diameter, v.drill, static_cast<Coord>(core::viaFirstLayer(m_board, v)),
+                                       static_cast<Coord>(core::viaLastLayer(m_board, v)), static_cast<Coord>(v.net)}) mix(value);
+        }
+        if (m_poured && m_pouredKey == key) return;
+        core::fillZones(m_board, keepLoosePieces);
+        m_poured = true;
+        m_pouredKey = key;
+    }
+    void unpour() {
+        core::clearZoneFills(m_board);
+        m_poured = false;
+    }
+    bool m_poured = false;
+    std::size_t m_pouredKey = 0;
+
     // Joins every pad of the net that is not on its poured copper to the
     // nearest copper of the net: usually a short track and a via into the pour.
     void joinPadsToPour(int net, std::string& reason) {
@@ -1866,6 +1892,8 @@ private:
         if (std::none_of(islands.begin(), islands.end(), [](const Island& island) { return island.hasZone; })) {
             return;
         }
+        // Every pad on the pour already: nothing to look for.
+        if (std::none_of(islands.begin(), islands.end(), [](const Island& island) { return island.hasPad && !island.hasZone; })) return;
         buildGrids(net);
         m_attach.clear();
         std::vector<std::vector<Seed>> seeds;
@@ -1901,7 +1929,7 @@ private:
         }
         // Stopped: the pours are poured again around what is routed, and nothing more is joined to them.
         if (result.stopped) {
-            core::fillZones(m_board);
+            pour(false);
             return;
         }
         // Signal nets with open connections.
@@ -1920,11 +1948,11 @@ private:
                 // The window may stop it here too: joining the pours takes a while on a large board.
                 if (!progressSays(asked++, static_cast<int>(m_zoneNets.size()))) {
                     result.stopped = true;
-                    core::fillZones(m_board);
+                    pour(false);
                     return;
                 }
                 // Pour with the loose pieces kept: they are what the pads join to.
-                core::fillZones(m_board, true);
+                pour(true);
                 const std::size_t tracks = m_board.tracks.size();
                 const std::size_t vias = m_board.vias.size();
                 std::string reason;
@@ -1950,7 +1978,7 @@ private:
                         pushed.push_back(victim);
                     }
                     const std::size_t pushedCount = pushed.size();
-                    core::clearZoneFills(m_board);
+                    unpour();
                     const int budget = m_budget;
                     m_budget = std::min(m_budget, result.ripups + 25 * static_cast<int>(pushed.size()) + 25);
                     routeQueue(pushed, failed, result);
@@ -1975,8 +2003,8 @@ private:
                 }
                 added = added || tracks != m_board.tracks.size() || vias != m_board.vias.size();
             }
-            core::clearZoneFills(m_board);
-            core::fillZones(m_board);
+            unpour();
+            pour(false);
             if (!added && !rerouted) {
                 break;
             }
@@ -2731,6 +2759,41 @@ Result autoroute(Board& board, const Options& options) {
     }
     Router router(board, options);
     Result result = router.run();
+    // What found no way is looked for once more on a finer grid: between tracks laid as close as the rules allow, a
+    // track fits that the cells of the first grid miss.
+    double wide = 0, high = 0;
+    if (board.outline.size() >= 3) {
+        const auto [x0, x1] = std::minmax_element(board.outline.begin(), board.outline.end(), [](Point a, Point b) { return a.x < b.x; });
+        const auto [y0, y1] = std::minmax_element(board.outline.begin(), board.outline.end(), [](Point a, Point b) { return a.y < b.y; });
+        wide = static_cast<double>(x1->x - x0->x), high = static_cast<double>(y1->y - y0->y);
+    }
+    for (Coord grid = options.grid / 2; options.refine && wide > 0 && !result.stopped && result.failed > 0 && grid >= core::fromMm(0.02); grid /= 2) {
+        const double cells = wide / static_cast<double>(grid) * high / static_cast<double>(grid) * board.copperLayers;
+        if (cells > 30e6) break;
+        Options finer = options;
+        finer.grid = grid;
+        finer.pairs = finer.fanout = false;
+        finer.nets.clear();
+        for (const NetResult& net : result.nets) {
+            if (!net.routed) finer.nets.push_back(net.net);
+        }
+        if (finer.nets.size() > 25) break;   // the board is too full, not the grid too coarse
+        Router again(board, finer);
+        const Result more = again.run();
+        for (NetResult& net : result.nets) {
+            const auto found = std::find_if(more.nets.begin(), more.nets.end(), [&](const NetResult& other) { return other.net == net.net; });
+            if (net.routed || found == more.nets.end()) continue;
+            net.lengthMm += found->lengthMm;
+            net.vias += found->vias;
+            net.routed = found->routed;
+            net.reason = found->reason;
+        }
+        result.routed = static_cast<int>(std::count_if(result.nets.begin(), result.nets.end(), [](const NetResult& net) { return net.routed; }));
+        result.failed = static_cast<int>(result.nets.size()) - result.routed;
+        result.ripups += more.ripups;
+        result.seconds += more.seconds;
+        result.stopped = more.stopped;
+    }
     result.pairs = pairs;
     result.pairNotes = notes;
     result.fanoutVias = fanoutVias;

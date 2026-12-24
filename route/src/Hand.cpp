@@ -360,9 +360,14 @@ HandWay handWay(const core::Board& board, int net, int layer, Point from, Point 
             if (best == from) return take({from, from});
             if (const std::vector<Candidate> ways = candidates(from, best, options); const Way* way = firstFree(ways)) return take(*way);
             if (const std::vector<Candidate> ways = slidCorners(from, best, options); const Way* way = firstFree(ways)) return take(*way);
-            if (const Way way = around(best); !way.empty()) return take(way);
             break;
         }
+    }
+    if (!options.landing && options.walk) {
+        // As far towards the mouse as there is a way, as KiCad draws it.
+        Way way = walkAround(board, net, layer, from, to, options.width, true);
+        if (way.size() >= 2) return take(way);
+        if (pointFree(field, toVec(from))) return take({from, from});
     }
     take(direct.front().way);
     result.clear = false;
