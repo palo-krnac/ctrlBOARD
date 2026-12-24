@@ -989,7 +989,7 @@ void MainWindow::buildActions() {
         core::Board panel;
         const core::PanelResult made = core::makePanel(m_session.board, options, panel);
         if (!made.done) {
-            QMessageBox::warning(this, tr("Make a Panel"), QString::fromStdString(made.reason));
+            QMessageBox::warning(this, tr("Make a Panel"), findings::inLanguage(made.reason));
             return;
         }
         const QString suggested = (m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName()) +
@@ -1673,6 +1673,14 @@ void MainWindow::buildActions() {
             m_view->setRouteFactsShown(on);
             QSettings().setValue(QStringLiteral("board/routeFacts"), on);
         });
+        QAction* calm = add(tools, nullptr, "", QT_TR_NOOP("Fade Texts and Outlines While Routing"), {}, [] {});
+        calm->setCheckable(true);
+        calm->setChecked(QSettings().value(QStringLiteral("board/calmRouting"), true).toBool());
+        m_view->setCalmRouting(calm->isChecked());
+        connect(calm, &QAction::toggled, this, [this](bool on) {
+            m_view->setCalmRouting(on);
+            QSettings().setValue(QStringLiteral("board/calmRouting"), on);
+        });
     }
     {
         // Vias and copper layers by keys, as in KiCad (V, +, -, Page Up, Page Down); the keys can be changed in
@@ -2146,7 +2154,7 @@ void MainWindow::buildActions() {
         }
         QString message = tr("Length %1 mm: %2 nets folded, %3 could not be.").arg(matched.targetMm, 0, 'f', 2).arg(matched.tuned).arg(matched.failed);
         for (const route::MatchResult::Net& net : matched.nets) {
-            if (!net.done) message += QStringLiteral(" %1: %2.").arg(QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(net.net)].name), QString::fromStdString(net.reason));
+            if (!net.done) message += QStringLiteral(" %1: %2.").arg(QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(net.net)].name), findings::inLanguage(net.reason));
         }
         statusBar()->showMessage(message, 15000);
     });
@@ -6186,7 +6194,7 @@ void MainWindow::tuneSelectedTrack() {
     const route::TuneResult result = together->isChecked() ? route::tunePairLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners)
                                                            : route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners);
     if (!result.done) {
-        QMessageBox::information(this, dialog.windowTitle(), tr("The track was not changed: %1.").arg(QString::fromStdString(result.reason)));
+        QMessageBox::information(this, dialog.windowTitle(), tr("The track was not changed: %1.").arg(findings::inLanguage(result.reason)));
         return;
     }
     m_session.checkpoint();
@@ -7098,7 +7106,7 @@ void MainWindow::autoroute() {
     QStringList lines;
     for (const route::NetResult& net : result.nets) {
         if (!net.routed) {
-            lines << tr("Net %1 is not routed: %2").arg(QString::fromStdString(board.nets[net.net].name), QString::fromStdString(net.reason));
+            lines << tr("Net %1 is not routed: %2").arg(QString::fromStdString(board.nets[net.net].name), findings::inLanguage(net.reason));
         }
     }
     for (const std::string& note : result.pairNotes) {

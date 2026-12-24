@@ -665,6 +665,7 @@ QStringList BoardView::routeFacts() const {
                 }
             }
             if (m_routeBlocked) facts << tr("No way within the rules");
+            else if (!m_routePreview.empty() && apart(m_cursor, m_routePreview.back()) > 300'000 + static_cast<double>(m_grid)) facts << tr("No way further to the mouse; V changes the layer");
             else if (nearest < 1e299) facts << tr("To the pad %1 mm").arg(mm(nearest));
         }
     } else if (m_bundling) {
@@ -697,7 +698,7 @@ void BoardView::drawRouteFacts(QPainter& painter) const {
     for (const QString& fact : facts) wide = std::max(wide, metrics.horizontalAdvance(fact));
     QRect box(m_mouseAt + QPoint(18, 18), QSize(wide + 16, static_cast<int>(facts.size()) * metrics.lineSpacing() + 10));
     if (box.right() > width() - 4) box.moveRight(m_mouseAt.x() - 18);
-    if (box.bottom() > height() - 4) box.moveBottom(m_mouseAt.y() - 18);
+    if (box.bottom() > height() - 46) box.moveBottom(m_mouseAt.y() - 18);
     painter.setPen(QPen(QColor(255, 255, 255, 60)));
     painter.setBrush(QColor(20, 22, 26, 215));
     painter.drawRoundedRect(box, 5, 5);

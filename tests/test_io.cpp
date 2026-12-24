@@ -2632,3 +2632,23 @@ TEST_CASE("A packed file says how large it is and may not be larger", "[checked]
     tail[10] = 5;
     CHECK_THROWS(io::readZipArchive(archive.substr(0, entry) + one + one + one + one + one + tail));
 }
+
+TEST_CASE("Teardrops of a KiCad board are laid anew, not taken as pours") {
+    const std::string text = R"PCB((kicad_pcb (version 20221018) (generator pcbnew) (general (thickness 1.6))
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "A")
+  (gr_rect (start 100 100) (end 130 120) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts"))
+  (via (at 105 110) (size 1.2) (drill 0.5) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 125 110) (size 1.2) (drill 0.5) (layers "F.Cu" "B.Cu") (net 1))
+  (segment (start 105 110) (end 125 110) (width 0.25) (layer "F.Cu") (net 1))
+  (zone (net 1) (net_name "A") (layer "F.Cu") (name "$teardrop_padvia$") (hatch edge 0.5) (priority 30000)
+    (attr (teardrop (type padvia))) (connect_pads yes (clearance 0)) (min_thickness 0.0254) (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))
+    (polygon (pts (xy 106.5 109.9) (xy 105 109.4) (xy 105 110.6) (xy 106.5 110.1))))
+))PCB";
+    Board board;
+    io::importKicadBoard(text, board, nullptr);
+    CHECK(board.zones.empty());
+    CHECK(board.teardrops);
+    CHECK(std::count_if(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return !t.teardrop; }) == 1);
+    CHECK(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.teardrop; }));
+}

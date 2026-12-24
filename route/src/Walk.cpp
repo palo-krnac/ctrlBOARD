@@ -64,7 +64,7 @@ Neck neckDown(const core::Board& board, int net, int layer, Point a, Point b, bo
 }
 
 std::vector<Point> walkAround(const core::Board& board, int net, int layer, Point from, Point to) {
-    return walkAround(board, net, layer, from, to, 0);
+    return walkAround(board, net, layer, from, to, 0, false);
 }
 
 namespace {
@@ -94,10 +94,10 @@ bool pairIsClear(const core::Board& board, int positive, int negative, int layer
 }
 
 std::vector<Point> walkAroundPair(const core::Board& board, int positive, int negative, int layer, Point from, Point to, core::Coord fat) {
-    return walkAround(pairAsOne(board, positive, negative), positive, layer, from, to, fat);
+    return walkAround(pairAsOne(board, positive, negative), positive, layer, from, to, fat, false);
 }
 
-std::vector<Point> walkAround(const core::Board& board, int net, int layer, Point from, Point to, core::Coord trackWidth) {
+std::vector<Point> walkAround(const core::Board& board, int net, int layer, Point from, Point to, core::Coord trackWidth, bool nearest) {
     if (from == to) {
         return {};
     }
@@ -105,8 +105,8 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
     // ends. A long way is searched on a coarser grid, so the window never gets too large.
     const double span = std::max(std::abs(static_cast<double>(to.x - from.x)), std::abs(static_cast<double>(to.y - from.y)));
     const double margin = std::clamp(span * 0.6, 4e6, 15e6);
-    double step = 100'000;  // 0.1 mm
-    while ((span + 2 * margin) / step > 700) {
+    double step = 25'000;  // fine enough for the room between tracks laid as close as the rules allow
+    while ((span + 2 * margin) / step > 500) {
         step *= 2;
     }
     const Field field = fieldOf(board, net, layer, 2'000, trackWidth);  // two micrometres to spare for rounding
@@ -177,12 +177,12 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
     const int goalY = std::clamp(offsetY + static_cast<int>(std::llround(static_cast<double>(to.y - from.y) / step)), 0, height - 1);
     const Vec2 goalAt = at(goalX, goalY);
     const Point goal = {static_cast<Coord>(std::llround(goalAt.x)), static_cast<Coord>(std::llround(goalAt.y))};
-    const bool exactEnd = !(goal == to);
-    if (!pointFree(field, core::toVec(from)) || !pointFree(field, core::toVec(to)) || (exactEnd && !segmentFree(field, goalAt, core::toVec(to)))) {
-        return {};
-    }
+    bool exactEnd = !(goal == to);
+    if (!pointFree(field, core::toVec(from))) return {};
+    const bool reachable = pointFree(field, core::toVec(to)) && (!exactEnd || segmentFree(field, goalAt, core::toVec(to)));
+    if (!reachable && !nearest) return {};
     cell(offsetX, offsetY) = 0;
-    cell(goalX, goalY) = 0;
+    if (reachable) cell(goalX, goalY) = 0;
 
     // A* over the grid points, eight ways from each; a turn costs a little, so the way has few corners.
     struct Node {
@@ -201,8 +201,11 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
     std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
     nodes[index(offsetX, offsetY)].cost = 0;
     open.push({guess(offsetX, offsetY), index(offsetX, offsetY)});
-    const int goalIndex = index(goalX, goalY);
+    int goalIndex = index(goalX, goalY);
     bool found = false;
+    // The place nearest to the end that was come to, for when the end itself is out of reach.
+    int closest = index(offsetX, offsetY);
+    double closestAway = std::hypot(static_cast<double>(offsetX - goalX), static_cast<double>(offsetY - goalY));
     while (!open.empty()) {
         const auto [estimate, current] = open.top();
         open.pop();
@@ -213,6 +216,10 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
         if (current == goalIndex) {
             found = true;
             break;
+        }
+        if (const double away = std::hypot(static_cast<double>(x - goalX), static_cast<double>(y - goalY)); away < closestAway - 1e-9) {
+            closestAway = away;
+            closest = current;
         }
         for (int d = 0; d < 8; ++d) {
             const int nx = x + dx[d], ny = y + dy[d];
@@ -232,7 +239,9 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
         }
     }
     if (!found) {
-        return {};
+        if (!nearest || closest == index(offsetX, offsetY)) return {};
+        goalIndex = closest;
+        exactEnd = false;
     }
     // Back from the end to the start, then only the corners are kept.
     std::vector<Point> all;
