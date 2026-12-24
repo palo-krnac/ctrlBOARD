@@ -128,7 +128,7 @@ Stav k 22. 12. 2026.
 | O-08 | M | Správca doplnkov je od 17. 12. (Nástroje → Doplnky: doplnok je priečinok s `plugin.json`, program sa s doskou rozpráva cez MCP na stdin/stdout, inštalácia z priečinka, otázka pred prvým spustením, príklad `examples/plugins/board-stamp`, docs/PLUGINS.md). Chýba: katalóg doplnkov na sieti (ako balíky knižníc) a inštalácia zo zip súboru; doplnok sa spúšťa len nad doskou, nie nad schémou zvlášť. |
 | O-09 | M | Automatické ukladanie a obnova po páde sú pre dosku so schémou; okno knižnice a rámčekov ukladá hneď, kópie nepotrebuje. Cesty s diakritikou na Windows zaisťuje manifest UTF-8 – Windows 10 staršie než 1903 ho nepoznajú (tam ostáva kódová stránka systému). Obnovu po páde preklikať na Windows (O-07). |
 | O-10 | M | Krížové označovanie schéma ↔ doska ↔ 3D je od 18. 12. (označenie súčiastky, posun k nej, otvorenie listu). Od 21. 12. aj sieť: klik na vodič, názov siete alebo značku napájania rozsvieti jej meď na doske (nájde sa podľa plôšky, aj keď sa tam volá inak) a klik na spoj, prekov, rozliatu meď alebo riadok v paneli Siete ukáže sieť v schéme a otvorí jej list; klik na vývod označí plôšku a klik na plôšku vývod. Vypína sa v Úpravy → Ukazovať sieť v schéme aj na doske. Na Windows s dvoma monitormi preklikať (O-07). |
-| O-11 | M | Audit podľa KiCadu (docs/AUDIT-KICAD.md): otvorené sú predvolené klávesy (F/Home ako KiCad?), ERC so značkami vo výkrese, návestie visiace na kurzore, súčiastky po F8 na kurzor, potlač ostatných footprintov základnej knižnice, výraznejšie návestia. |
+| O-11 | M | Audit podľa KiCadu (docs/AUDIT-KICAD.md): otvorená je len otázka, či majú byť klávesy KiCadu predvolené (F/Home, B). Prepnú sa predvoľbou „KiCad“ v nastaveniach. |
 
 ## Projekt ctrl32 eval
 

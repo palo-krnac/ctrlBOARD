@@ -12,6 +12,7 @@
 #include <memory>
 #include <utility>
 #include <vector>
+#include <QDateTime>
 #include <QMainWindow>
 #include <QString>
 
@@ -165,7 +166,10 @@ private:
     void importNetlist();
     void importSymbols();
     void updateBoardFromSchematic();
+    struct PickRow;
+    void fillPicker(QTreeWidget* list, QLabel* note, const QString& typed, const std::vector<PickRow>& rows);
     void markBoardTool();
+    void lightTool(QAction* action);
     bool askAboutFootprints(ctrlboard::core::Board& board);
     void placeFootprint();
     void addPour();
@@ -340,6 +344,7 @@ private:
     QPushButton* m_modelDrop = nullptr;
 
     QTreeWidget* m_layers = nullptr;
+    QDateTime m_folderStamp;   // the folder of the project as the tree last listed it
     QTreeWidget* m_sheets = nullptr;
     QTreeWidget* m_nets = nullptr;
     class LayerBar* m_layerBar = nullptr;

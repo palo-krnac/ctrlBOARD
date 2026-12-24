@@ -3037,7 +3037,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
     const double step = m_symbolMode ? toMm(kSchematicGrid) : (m_scale > 40 ? 0.5 : 1.0);
     if (step * m_scale >= 8) {
         QColor dots = Appearance::colour(m_symbolMode ? style.pinNumber : style.outline);
-        dots.setAlpha(80);
+        dots.setAlpha(140);
         painter.setPen(QPen(dots, 1.5));
         const Point low = toPart(QPointF(0, height())), high = toPart(QPointF(width(), 0));
         for (double x = std::floor(toMm(low.x) / step) * step; x <= toMm(high.x); x += step) {

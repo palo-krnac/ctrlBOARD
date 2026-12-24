@@ -4,6 +4,18 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Od schémy po výrobu bez zaseknutia
+Prešli sme celú cestu nového používateľa myšou – schéma, doska, spoje, meď, obrys, diery, knižnica, výrobné súbory – a opravili, čo na nej zlyhalo:
+- **Odpor, kondenzátor, cievka, dióda a LED** z knižnice majú hneď puzdro 0603. Predtým nemali žiadne a po F8 ostala doska prázdna.
+- **Súčiastky bez puzdra** program pred aktualizáciou dosky vymenuje a ponúkne puzdro 0603 alebo pokračovanie bez nich.
+- **Kreslenie myšou** ukazuje tvar aj jeho rozmer počas ťahania – obrys, výrez, čiary a kóty na doske aj kresby v schéme. Predtým bolo vidno až výsledok.
+- **Nálezy kontroly** dosky a schémy sú v jazyku programu; doteraz boli len po anglicky.
+- **Rozliata meď** sa položí na vrstvu, kde jej sieť má plôšky. Ak ostane prázdna, program povie prečo.
+- **Vložiť puzdro** na dosku: hľadanie podľa mena, kategórie, náhľad, voľné označenie a puzdro visí na kurzore.
+- V lište svieti nástroj, s ktorým práve pracujete, nie šípka.
+- Mriežka je lepšie viditeľná a pri každom priblížení rozumne hustá. **Znova** je Ctrl+Y aj Ctrl+Shift+Z.
+- Strom projektu ukáže nové súbory v priečinku hneď po ich zapísaní.
+
 ### Schéma: hrúbky čiar a poznámky
 - **Hrúbky čiar** (Schéma → Hrúbky čiar…): vodiče, zbernice, obrysy súčiastok, vývody, značky napájania a bodky spojov, každé zvlášť; tri sady na jeden klik (Tenké, Bežné, Hrubé). Zmena sa ukáže hneď na liste a platí aj pre tlač a PDF.
 - **Jeden vodič inak ako ostatné**: vyberte ho (alebo viac naraz) a stlačte E – hrúbka, farba a druh čiary. MCP: `sch_wire_line`, `sch_wire` s `width`, `colour`, `stroke`.
