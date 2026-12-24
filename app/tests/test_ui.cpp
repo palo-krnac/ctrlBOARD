@@ -7930,7 +7930,7 @@ private slots:
             QVERIFY(!chosen.shortcuts.count("Rotate"));
             QVERIFY(other.findChild<QLabel*>("clash")->text().isEmpty());
             // Altium: keys pressed one after another; EAGLE: undo and redo on F9 and F10, no clash with the checks.
-            QCOMPARE(preset->count(), 4);
+            QCOMPARE(preset->count(), 5);
             emit preset->activated(2);
             const Settings altium = other.settings();
             QCOMPARE(altium.shortcuts.at("Rotate"), QKeySequence(Qt::Key_Space));
@@ -8546,12 +8546,62 @@ private slots:
         window.setUnits("mm");
     }
 
+    // The keys are those of KiCad from the start: F to the other side, Home the whole board, F the rest of a track.
+    void theKeysAreThoseOfKicadFromTheStart() {
+        const Settings before = Settings::load();
+        Settings plain = before;
+        plain.shortcuts.clear();
+        plain.save();
+        const auto restore = qScopeGuard([&] { before.save(); });
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        const int net = board.addNet("A");
+        for (int i = 0; i < 2; ++i) {
+            Footprint part = basicFootprints().at("R_0603");
+            part.reference = "R" + std::to_string(i + 1);
+            part.position = {fromMm(10 + 15 * i), fromMm(15)};
+            part.pads[static_cast<std::size_t>(1 - i)].net = net;
+            board.footprints.push_back(part);
+        }
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.activateWindow();
+        BoardView* view = window.findChild<BoardView*>();
+        view->setFocus();
+        QTRY_VERIFY(view->hasFocus());
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        QTest::keyClick(view, Qt::Key_F);
+        QCOMPARE(board.footprints[0].side, Side::Back);
+        QTest::keyClick(view, Qt::Key_F);
+        QCOMPARE(board.footprints[0].side, Side::Front);
+        const auto key = [&](const char* name) { return window.findChild<QAction*>(QStringLiteral("cmd:") + QString::fromUtf8(name))->shortcut(); };
+        QCOMPARE(key("Fit"), QKeySequence(Qt::Key_Home));
+        QCOMPARE(key("3D"), QKeySequence(Qt::ALT | Qt::Key_3));
+        // While a track is drawn F lays the rest of it and turns nothing over.
+        view->select({});
+        view->setTool(BoardView::Tool::Route);
+        const Point from = padPosition(board.footprints[0], board.footprints[0].pads[1]);
+        const QPoint at = view->toScreen(from).toPoint();
+        QTest::mouseClick(view, Qt::LeftButton, {}, at);
+        QVERIFY(view->isRouting());
+        QTest::mouseMove(view, at + QPoint(30, 0));
+        QTest::keyClick(view, Qt::Key_F);
+        QVERIFY(!view->isRouting());
+        QVERIFY(!board.tracks.empty());
+        QVERIFY(findAirwires(board).empty());
+        QCOMPARE(board.footprints[0].side, Side::Front);
+    }
+
     void theKeysOfTheSchematicToolsCanBeChanged() {
         MainWindow window;
         QAction* bus = window.findChild<QAction*>("cmd:Schematic tool: sch-bus");
         QVERIFY(bus);
-        QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
-        QCOMPARE(bus->property("defaultShortcuts").value<QList<QKeySequence>>().value(0), QKeySequence(Qt::SHIFT | Qt::Key_B));
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::Key_B));
+        QCOMPARE(bus->property("defaultShortcuts").value<QList<QKeySequence>>().value(0), QKeySequence(Qt::Key_B));
         Settings settings = Settings::load();
         const Settings before = settings;
         settings.shortcuts[QStringLiteral("Schematic tool: sch-bus")] = QKeySequence(Qt::Key_U);
@@ -8560,7 +8610,7 @@ private slots:
         QCOMPARE(bus->shortcut(), QKeySequence(Qt::Key_U));
         before.save();
         window.applySettings();
-        QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::Key_B));
     }
 
     void theAutorouterRunsBesideTheWindow() {

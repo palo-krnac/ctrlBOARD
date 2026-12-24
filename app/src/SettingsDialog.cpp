@@ -696,6 +696,7 @@ QWidget* SettingsDialog::keyboardPage() {
     preset->addItem(QStringLiteral("KiCad"), QStringLiteral("kicad"));
     preset->addItem(QStringLiteral("Altium Designer"), QStringLiteral("altium"));
     preset->addItem(QStringLiteral("EAGLE"), QStringLiteral("eagle"));
+    preset->addItem(tr("ctrlBOARD up to 0.7"), QStringLiteral("before"));
     connect(preset, &QComboBox::activated, this, [this, preset](int index) {
         const QString program = preset->itemData(index).toString();
         if (program.isEmpty()) return;
@@ -727,6 +728,15 @@ QWidget* SettingsDialog::keyboardPage() {
                 {QStringLiteral("Check Collisions"), QKeySequence(Qt::SHIFT | Qt::Key_F11)},
                 // * takes the track being drawn to the next signal layer, with a via.
                 {QStringLiteral("Next Copper Layer"), QKeySequence(Qt::Key_Asterisk)},
+                {QStringLiteral("3D"), QKeySequence(Qt::Key_3)},
+            };
+        } else if (program == QLatin1String("before")) {
+            // The keys ctrlBOARD came with before it took those of KiCad.
+            keys = {
+                {QStringLiteral("Flip / Mirror"), QKeySequence(Qt::Key_B)},
+                {QStringLiteral("Fit"), QKeySequence(Qt::Key_F)},
+                {QStringLiteral("3D"), QKeySequence(Qt::Key_3)},
+                {QStringLiteral("Schematic tool: sch-bus"), QKeySequence(Qt::SHIFT | Qt::Key_B)},
             };
         } else {
             // EAGLE: Alt+F2 fits the window, F9 and F10 undo and redo; the checks move to Shift.

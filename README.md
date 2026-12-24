@@ -61,23 +61,25 @@ Hotové balíky vyrába CI pri ručnom spustení (Actions → CI → Run workflo
 | --- | --- |
 | Posun | pravé alebo stredné tlačidlo myši |
 | Zoom | koliesko, bod pod kurzorom ostáva na mieste |
-| Celá doska | F |
+| Celá doska | Home |
 | Výber | klik; S prepne na nástroj Výber |
 | Presun súčiastky | ťahanie ľavým tlačidlom (mriežka 0,05 mm) |
 | Otočiť o 90° | R |
-| Preklopiť na druhú stranu | B |
+| Preklopiť na druhú stranu | F |
 | Zmazať | Delete |
-| Kresliť cestu | X, potom klik na vývod, prekov alebo koniec cesty; V vloží prekov a prepne vrstvu; Esc alebo pravé tlačidlo ukončí |
+| Kresliť cestu | X, potom klik na vývod, prekov alebo koniec cesty; V vloží prekov a prepne vrstvu; F dokončí zvyšok; Esc alebo pravé tlačidlo ukončí |
 | Vložiť puzdro z knižnice | A |
 | Polia súčiastky | tabuľka v paneli Vlastnosti; posledný prázdny riadok pridá pole, prázdny obsah ho zmaže |
 | Autorouter | F9 |
 | Kontrola pravidiel | F10 |
-| Späť, znova | Ctrl+Z, Ctrl+Y |
-| 3D a späť do 2D | 3 a 2, alebo tlačidlo 3D |
+| Späť, znova | Ctrl+Z, Ctrl+Y alebo Ctrl+Shift+Z |
+| 3D a späť do 2D | Alt+3 (alebo 3) a 2, alebo tlačidlo 3D |
 | 3D: otáčanie pohľadu | ťahanie ľavým tlačidlom mimo súčiastok |
 | 3D: presun súčiastky alebo dielu | ťahanie ľavým tlačidlom |
 | Kóta | D, potom klik na prvú a na druhú vec (súčiastka, krabička, doska) pri hrane, od ktorej sa meria; so Shiftom výška. Dvojklik na kótu jej dá hodnotu a presunie súčiastku |
 | Kontrola kolízií | F11 |
+
+Klávesy sú predvolene ako v KiCade. Zmeniť sa dajú v nastaveniach; je tam aj predvoľba Altium Designer, EAGLE a pôvodné klávesy ctrlBOARD.
 
 **3D** je tá istá doska, nie zvláštny prehliadač: tlačidlo prepne plátno, pohľad ostane na mieste. V ponuke 3D sa vkladá krabička na mieru doske alebo model STL (v 2D sa nezobrazujú a do výroby nejdú), pridávajú sa kóty medzi doskou, súčiastkami a dielmi a spúšťa sa kontrola kolízií. Súčiastka je v 3D jej model zo súboru STEP; priradíš ho vo Vlastnostiach alebo v editore knižníc. Súčiastka bez modelu sa v 3D nekreslí. „3D modely z knižnice“ doplní modely súčiastkam na starších doskách.
 
@@ -87,9 +89,10 @@ Záložka **Schéma** je editor schémy. Platia v nej tie isté klávesy ako na 
 | --- | --- |
 | Vložiť súčiastku | A, vyhľadanie v knižnici, potom klik pre každý kus; R otočí, Esc ukončí |
 | Vodič | W alebo X; klik začne, ďalší klik urobí roh; skončí na vývode alebo vodiči, dvojklikom alebo Esc |
+| Zbernica | B |
 | Meno siete | L, potom klik na vodič alebo vývod |
 | Presun | ťahanie; vodiče na vývodoch idú so súčiastkou |
-| Otočiť, zrkadliť, zmazať | R, B, Delete |
+| Otočiť, zrkadliť, zmazať | R, F, Delete |
 | Upraviť súčiastku | dvojklik: označenie, hodnota, puzdro |
 | Kontrola schémy | F10 |
 | Preniesť na dosku | F8 |
