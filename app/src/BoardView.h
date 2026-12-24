@@ -368,8 +368,11 @@ private:
         QPointF at;            // millimetres: the middle; of a reference the middle of the upper edge of its part
         QString words, net;    // of a pad: its number and its net
         double width = 0, height = 0;   // of the pad, of the text its height (millimetres)
-        double angle = 0;
         QColor colour;
+        // Of a text: the strokes it is made with - on the board as here - in millimetres, and the width of their pen.
+        QVector<QLineF> strokes;
+        double pen = 0;
+        QRectF room;
     };
     std::vector<Label> boardLabels(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::PlacedGraphic>& drawings, const std::vector<char>* only = nullptr) const;
     // `place`: millimetres of the board to pixels of the widget; `seen`: the pixels wanted.

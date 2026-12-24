@@ -6581,6 +6581,66 @@ private slots:
         QVERIFY2(view->drawMeasure().startsWith(QStringLiteral("12 mm")), qPrintable(view->drawMeasure()));
     }
 
+    // The letters on the screen are those that are made: they begin at their place, are squeezed, and are mirrored on the back.
+    void aTextOnTheBoardIsShownAsItIsMade() {
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(60), fromMm(40));
+        FootprintGraphic text;
+        text.kind = FootprintGraphic::Kind::Text;
+        text.layer = DrawLayer::Silkscreen;
+        text.text = "LLLL";
+        text.size = fromMm(5);
+        text.width = fromMm(0.6);
+        text.a = {fromMm(30), fromMm(20)};
+        BoardView view(session);
+        view.resize(900, 600);
+        view.setGridVisible(false);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        // Where the letters are in the picture, in millimetres of the board, against where their strokes are.
+        const auto seen = [&](const FootprintGraphic& shown) {
+            session.board.drawings = {shown};
+            view.boardChanged();
+            view.fit();
+            const QImage with = view.grab().toImage();
+            session.board.drawings.clear();
+            view.boardChanged();
+            const QImage without = view.grab().toImage();
+            QRect room;
+            for (int y = 0; y < with.height(); ++y) {
+                for (int x = 0; x < with.width(); ++x) {
+                    if (with.pixel(x, y) != without.pixel(x, y)) room |= QRect(x, y, 1, 1);
+                }
+            }
+            PlacedGraphic placed;
+            placed.graphic = &shown;
+            placed.back = shown.back;
+            placed.points = {shown.a};
+            placed.rotation = shown.rotation;
+            placed.text = shown.text;
+            QRectF made;
+            const double edge = toMm(textPenWidth(shown)) / 2;
+            for (const auto& [from, to] : placedTextStrokes(placed)) {
+                const QRectF one = QRectF(view.toScreen(from), view.toScreen(to)).normalized();
+                const double px = edge * (view.toScreen({fromMm(1), 0}).x() - view.toScreen({0, 0}).x());
+                const QRectF box = one.adjusted(-px, -px, px, px);
+                made = made.isNull() ? box : made.united(box);
+            }
+            const double off = std::max({std::abs(room.left() - made.left()), std::abs(room.right() + 1 - made.right()),
+                                         std::abs(room.top() - made.top()), std::abs(room.bottom() + 1 - made.bottom())});
+            return off;
+        };
+        QVERIFY(seen(text) < 2.5);
+        text.align = -1;
+        QVERIFY(seen(text) < 2.5);
+        text.stretch = 0.6;
+        text.valign = 1;
+        QVERIFY(seen(text) < 2.5);
+        text.back = true;
+        text.rotation = 30;
+        QVERIFY(seen(text) < 2.5);
+    }
+
     // What cannot be read is told in the language of the window, with the name of the file.
     void whyAFileCannotBeReadIsToldInTheLanguage() {
         QStringList said;

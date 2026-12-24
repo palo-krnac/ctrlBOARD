@@ -9,6 +9,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Ponuka obnovenia práce** po páde príde pred otvorením projektu a neprepíše ho.
 - **Panel Vlastnosti** ukáže vybranú súčiastku hneď navrchu; stav dosky a filter výberu sú tam, keď nie je vybraná.
 - **Pri presune súčiastky** vidno čiary k miestam, kam patria jej spoje, aj na hotovej doske s malými plochami medi.
+- **Texty na doske vyzerajú tak, ako sa vyrobia**: písmo, šírka a hrúbka písmen, zarovnanie aj zrkadlenie na zadnej strane. Predtým sa na obrazovke kreslili iným, užším písmom a vždy na stred. Poznámky, ktoré sa netlačia, sú kreslené tenko.
 - **Text na dosku**: kliknete na miesto a píšete. Rámik vybraného textu sedí s písmenami.
 - **Kóta a oblúk** sa pri kreslení ukazujú tak, ako budú vyzerať; kóta pri myši hovorí meranú dĺžku.
 - **3D**: označenia súčiastok skrytých pod konektorom alebo na odvrátenej strane už nepresvitajú.
