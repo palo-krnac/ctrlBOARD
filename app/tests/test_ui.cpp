@@ -6388,6 +6388,75 @@ private slots:
         QCOMPARE(findings::inLanguage("something of another kind"), QStringLiteral("something of another kind"));
     }
 
+    // What is drawn follows the mouse, and the button of the tool is lit instead of the arrow.
+    void theShapeBeingDrawnFollowsTheMouseAndItsToolIsLit() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        BoardView* view = window.findChild<BoardView*>();
+        const auto command = [&](const char* name) { return window.findChild<QAction*>(QStringLiteral("cmd:") + QString::fromUtf8(name)); };
+        const auto lit = [&](QAction* action) {
+            for (QToolButton* button : window.findChildren<QToolButton*>()) {
+                if (button->defaultAction() == action && button->property("atWork").toBool()) return true;
+            }
+            return false;
+        };
+        QVERIFY(command("Select")->isChecked());
+        command("Draw a Rectangle")->trigger();
+        QVERIFY(!command("Select")->isChecked());
+        QVERIFY(lit(command("Draw a Rectangle")) && !lit(command("Draw a Line")));
+        const QPoint from = view->rect().center() - QPoint(100, 80);
+        QTest::mouseMove(view, from);
+        QTest::mouseClick(view, Qt::LeftButton, {}, from);
+        const QImage before = view->grab().toImage();
+        // Only what the move itself asks for is painted: a grab() would paint anyway.
+        struct Paints : QObject {
+            int count = 0;
+            bool eventFilter(QObject*, QEvent* event) override {
+                if (event->type() == QEvent::Paint) ++count;
+                return false;
+            }
+        } paints;
+        QTest::qWait(100);
+        view->installEventFilter(&paints);
+        QTest::mouseMove(view, from + QPoint(90, 60));
+        QTRY_VERIFY(paints.count > 0);
+        view->removeEventFilter(&paints);
+        QVERIFY(view->grab().toImage() != before);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QVERIFY(command("Select")->isChecked());
+        QVERIFY(!lit(command("Draw a Rectangle")));
+    }
+
+    // The pour of the button lies where its net has copper; one that stays empty says why.
+    void aPourLiesWhereItsNetIsOrSaysWhyItIsEmpty() {
+        for (const bool wired : {true, false}) {
+            MainWindow window;
+            Board& board = window.session().board;
+            board = Board{};
+            board.setRectangularOutline(fromMm(30), fromMm(20));
+            Footprint part = basicFootprints().at("R_0603");
+            part.reference = "R1";
+            part.position = {fromMm(15), fromMm(10)};
+            const int ground = board.addNet("GND");
+            if (wired) part.pads[0].net = ground;
+            board.footprints.push_back(part);
+            window.session().notify();
+            QTimer::singleShot(0, &window, [] {
+                if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+            });
+            window.findChild<QAction*>(QStringLiteral("cmd:Add Copper Pour..."))->trigger();
+            QCOMPARE(board.zones.size(), std::size_t(1));
+            QCOMPARE(board.zones[0].layer, wired ? 0 : 1);
+            QCOMPARE(board.zones[0].fill.empty(), !wired);
+            QCOMPARE(window.findChild<QMessageBox*>(QStringLiteral("emptyPour")) == nullptr, wired);
+        }
+    }
+
     // A part without a footprint does not come to the board: the window says so before, and gives plain parts the usual one.
     void partsWithoutAFootprintAreToldBeforeTheBoardIsUpdated() {
         MainWindow window;

@@ -2250,5 +2250,7 @@
  "Parts without a footprint: %1. They will not come to the board.": "Компоненти без корпусу: %1. Вони не потраплять на плату.",
  "A footprint is chosen in the properties of the part (double click).": "Корпус вибирають у властивостях компонента (подвійне клацання).",
  "Give %1 parts the 0603 size": "Надати 0603 (кількість: %1)",
- "Go on without them": "Продовжити без них"
+ "Go on without them": "Продовжити без них",
+ "The pour has no copper yet: %1 has no pad, via or track within it on %2.": "Полігон поки порожній: %1 не має в ньому на шарі %2 ні площадки, ні перехідного отвору, ні доріжки.",
+ "It fills by itself as soon as something of its net is there. Copper that touches nothing is left out, unless the pour keeps its islands.": "Він заповниться сам, щойно там з'явиться щось із його мережі. Мідь, що нічого не торкається, пропускається, якщо не збережено острови."
 }

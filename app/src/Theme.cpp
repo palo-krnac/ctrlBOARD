@@ -9,9 +9,19 @@
 #include <QPainterPath>
 #include <QPalette>
 #include <QPushButton>
+#include <QProxyStyle>
 #include <QStyleFactory>
 
 namespace {
+
+// The buttons of the dialogs carry words only, on every system: Linux would put its own coloured pictures on them.
+class PlainButtons : public QProxyStyle {
+public:
+    using QProxyStyle::QProxyStyle;
+    int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget, QStyleHintReturn* data) const override {
+        return hint == SH_DialogButtonBox_ButtonsHaveIcons ? 0 : QProxyStyle::styleHint(hint, option, widget, data);
+    }
+};
 
 // The arrows of the program, drawn as thin open chevrons rather than filled triangles: on drop-down
 // lists, number fields, sub-menus, trees and the headers of tables. Each is a small picture in the
@@ -195,7 +205,7 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
     }
     const QColor raised(g_scheme->raised);
 
-    app.setStyle(QStyleFactory::create("Fusion"));
+    app.setStyle(new PlainButtons(QStyleFactory::create("Fusion")));
     if (!app.findChild<QObject*>(QStringLiteral("buttonWidths"))) {
         auto* widths = new ButtonWidths(&app);
         widths->setObjectName(QStringLiteral("buttonWidths"));
@@ -251,7 +261,7 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
         QToolBar::separator:vertical { background: %4; height: 1px; margin: 5px 6px; }
         QToolButton { color: %3; border: 1px solid transparent; border-radius: 0px; padding: 4px 7px; }
         QToolButton:hover { border-color: %4; background: %8; }
-        QToolButton:pressed, QToolButton:checked { background: %6; color: %7; border-color: %6; }
+        QToolButton:pressed, QToolButton:checked, QToolButton[atWork="true"] { background: %6; color: %7; border-color: %6; }
         QToolButton:disabled { color: %5; }
         QTreeWidget, QListWidget, QTableWidget { background: %1; color: %3; border: 0; outline: 0; }
         QTreeWidget::item, QListWidget::item { padding: 2px 0; }

@@ -353,7 +353,7 @@ MainWindow::MainWindow() {
                 action->setChecked(which == static_cast<int>(tool));
             }
         } else {
-            (m_view->tool() == BoardView::Tool::Route ? m_routeTool : m_selectTool)->setChecked(true);
+            markBoardTool();
         }
         m_labelTool->setEnabled(onSchematic());
         m_routeTool->setEnabled(onSchematic() || !m_view->is3d());
@@ -1138,6 +1138,15 @@ void MainWindow::buildActions() {
             m_session.notify();
         }
     });
+    // Both keys people are used to, on every system: Ctrl+Y as well as Ctrl+Shift+Z.
+    {
+        QList<QKeySequence> keys = {QKeySequence(QKeySequence::Redo)};
+        for (const QKeySequence& key : {QKeySequence(Qt::CTRL | Qt::Key_Y), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z)}) {
+            if (!keys.contains(key)) keys << key;
+        }
+        m_redo->setShortcuts(keys);
+        m_redo->setProperty("defaultShortcuts", QVariant::fromValue(keys));
+    }
     edit->addSeparator();
     // The same keys work on the board and in the schematic.
     add(edit, nullptr, "search", QT_TR_NOOP("Find..."), QKeySequence::Find, [this] {
@@ -2897,6 +2906,46 @@ void MainWindow::buildActions() {
     for (const char* name : {"Draw a Line", "Draw a Rectangle", "Draw a Circle", "Draw an Arc", "Draw a Polygon", "Add Text or Drawing...", "Logo from a Picture...", "Draw a Dimension"}) m_drawBar->addAction(command(name));
     m_drawBar->addSeparator();
     for (const char* name : {"Screw Holes...", "Edge Connector (PCI Express)...", "Move to the Board Edge..."}) m_drawBar->addAction(command(name));
+}
+
+// The button of the tool that is worked with is lit, and only that one: also while something is drawn, measured or tuned.
+void MainWindow::markBoardTool() {
+    using Tool = BoardView::Tool;
+    using Kind = BoardView::DrawKind;
+    const Tool tool = m_view->tool();
+    const char* name = nullptr;
+    QString menuButton;
+    if (tool == Tool::Dimension) name = "Dimension";
+    else if (tool == Tool::Tune) name = "Tune Length with the Mouse";
+    else if (tool == Tool::Keepout) {
+        if (m_view->areaKind() == BoardView::AreaKind::Keepout) name = "Draw Keepout Area";
+        else if (m_view->areaKind() == BoardView::AreaKind::Pour) name = "Add Copper Pour...";
+    } else if (tool == Tool::Draw) {
+        if (m_view->drawTarget() == BoardView::DrawTarget::Outline) menuButton = QStringLiteral("outlineMenuButton");
+        else if (m_view->drawTarget() == BoardView::DrawTarget::Cutout) menuButton = QStringLiteral("cutoutMenuButton");
+        else name = m_view->drawKind() == Kind::Line ? "Draw a Line" : m_view->drawKind() == Kind::Rect ? "Draw a Rectangle"
+                  : m_view->drawKind() == Kind::Circle ? "Draw a Circle" : m_view->drawKind() == Kind::Arc ? "Draw an Arc"
+                  : m_view->drawKind() == Kind::Polygon ? "Draw a Polygon" : "Draw a Dimension";
+    }
+    QAction* action = tool == Tool::Select ? m_selectTool : tool == Tool::Route || tool == Tool::Pair || tool == Tool::Bundle ? m_routeTool : nullptr;
+    if (action) {
+        action->setChecked(true);
+    } else if (QActionGroup* group = m_selectTool->actionGroup()) {
+        group->setExclusionPolicy(QActionGroup::ExclusionPolicy::None);   // for once none of the three
+        for (QAction* one : group->actions()) one->setChecked(false);
+        group->setExclusionPolicy(QActionGroup::ExclusionPolicy::Exclusive);
+    }
+    QAction* lit = name ? findChild<QAction*>(QStringLiteral("cmd:") + QString::fromLatin1(name)) : nullptr;
+    for (QToolBar* bar : findChildren<QToolBar*>()) {
+        for (QToolButton* button : bar->findChildren<QToolButton*>()) {
+            const bool on = (lit && button->defaultAction() == lit) || (!menuButton.isEmpty() && button->objectName() == menuButton);
+            if (button->property("atWork").toBool() == on) continue;
+            button->setProperty("atWork", on);
+            button->style()->unpolish(button);
+            button->style()->polish(button);
+            button->update();
+        }
+    }
 }
 
 // What is drawn next with the mouse: a line, a frame, a circle... on a layer, as the outline of the board or as an
@@ -6395,14 +6444,22 @@ void MainWindow::addPour() {
         QMessageBox::information(this, tr("Add Copper Pour"), tr("The board needs an outline and at least one net."));
         return;
     }
-    // Over the whole board, GND on the back to start with; everything is set in its window.
+    // Over the whole board, GND to start with; everything is set in its window.
     m_session.checkpoint();
     core::Zone zone;
     zone.net = 1;
     for (std::size_t n = 1; n < board.nets.size(); ++n) {
         if (board.nets[n].name == "GND") zone.net = static_cast<int>(n);
     }
+    // On the back, when the net has something there to pour to; with all its parts on the front, on the front.
+    const auto reaches = [&](int layer) {
+        for (const core::CopperItem& item : core::collectCopper(board)) {
+            if (item.net == zone.net && (item.layer < 0 || item.layer == layer)) return true;
+        }
+        return false;
+    };
     zone.layer = board.copperLayers - 1;
+    if (!reaches(zone.layer) && reaches(0)) zone.layer = 0;
     board.zones.push_back(zone);
     properties::editZone(this, m_session, static_cast<int>(board.zones.size()) - 1, true);
 }

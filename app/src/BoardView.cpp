@@ -1699,8 +1699,9 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
     emit cursorMoved(toMm(m_cursor.x), toMm(m_cursor.y));
     m_cursorInside = true;
     if (m_tuning && !m_panning) tuneMove(m_cursor);
-    if ((m_tool == Tool::Keepout && !m_keepoutCorners.empty()) || Appearance::cursor() != Appearance::Cursor::Pointer) {
-        update();  // the drawn cross follows the mouse
+    if ((m_tool == Tool::Keepout && !m_keepoutCorners.empty()) || (m_tool == Tool::Draw && !m_drawPoints.empty()) ||
+        Appearance::cursor() != Appearance::Cursor::Pointer) {
+        update();  // what is being drawn and the drawn cross follow the mouse
     }
     if (m_panning) {
         const QPoint delta = event->pos() - m_panFrom;
@@ -2795,6 +2796,7 @@ void BoardView::endFloating(bool keep) {
     if (!m_floating) return;
     m_floating = false;
     m_dragging = false;
+    emit hint(QString());   // "click to put it down" is over
     m_groupTracks.clear();
     m_groupVias.clear();
     m_groupAreas.clear();
@@ -4393,13 +4395,9 @@ QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter
     // The grid: dots, thinned out until they stand far enough apart to be of use.
     if (job.grid > 0) {
         double step = job.grid;
-        for (const double factor : {2.0, 2.5, 2.0}) {
-            if (step * job.scale >= 12) break;
-            step *= factor;
-        }
-        while (step * job.scale < 12) step *= 10;
+        for (int i = 0; step * job.scale < 12; ++i) step *= i % 3 == 1 ? 2.5 : 2.0;   // 1, 2, 5, 10, 20, 50 ... steps
         QColor dots = job.dots;
-        dots.setAlpha(70);
+        dots.setAlpha(130);
         QPen pen(dots, 0);
         pen.setWidthF(1.5 / job.scale);
         pen.setCapStyle(Qt::RoundCap);

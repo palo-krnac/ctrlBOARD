@@ -165,6 +165,7 @@ private:
     void importNetlist();
     void importSymbols();
     void updateBoardFromSchematic();
+    void markBoardTool();
     bool askAboutFootprints(ctrlboard::core::Board& board);
     void placeFootprint();
     void addPour();
