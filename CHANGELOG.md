@@ -4,6 +4,26 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Schéma: hrúbky čiar a poznámky
+- **Hrúbky čiar** (Schéma → Hrúbky čiar…): vodiče, zbernice, obrysy súčiastok, vývody, značky napájania a bodky spojov, každé zvlášť; tri sady na jeden klik (Tenké, Bežné, Hrubé). Zmena sa ukáže hneď na liste a platí aj pre tlač a PDF.
+- **Jeden vodič inak ako ostatné**: vyberte ho (alebo viac naraz) a stlačte E – hrúbka, farba a druh čiary. MCP: `sch_wire_line`, `sch_wire` s `width`, `colour`, `stroke`.
+- **Čiary súčiastok** majú v editore knižnice vlastnú hrúbku (stĺpec Šírka).
+- Hrúbky, farby a druh čiar prídu aj z KiCadu, hrúbky a farby z Altia a hrúbky z EasyEDA; doteraz sa stratili.
+- Čiary schémy sú na obrazovke ostré: vodorovné a zvislé ležia presne na bodoch a ani pri oddialení nie sú tenšie než jeden bod.
+- **Poznámky na viac riadkov**: doteraz sa všetky riadky písali do jedného. Poznámky a rámiky s textom z KiCadu stoja tam, kde v KiCade.
+- Kresby z KiCadu sú plné čiary, nie čiarkované, ak ich KiCad nemá čiarkované.
+
+### Rýchlosť na veľkých doskách
+- Prvé zobrazenie dosky s kvapkami pri plôškach: 31 s → 2 s (18 000 spojov, 24 plôch medi); každá ďalšia úprava 1,6 s → 0,1 s.
+- Rozliata meď sa počíta na všetkých jadrách procesora naraz (na dvoch jadrách dvakrát rýchlejšie), kontrola pravidiel je dva- až trikrát rýchlejšia. Výsledky sú do bodky rovnaké.
+
+### Opravené
+- **Tlačidlá OK, Zrušiť, Zavrieť** a ponuky textových polí boli v nainštalovanom programe po anglicky; teraz sú v jazyku programu.
+- Tlačidlá už nie sú užšie než ich text (okno Rozliata meď, List a rám, Rozmer a tvar dosky).
+- Panel Vlastnosti ukáže počty celé a nedá sa posúvať do strany; panel Siete ukáže celé čísla a koniec mena siete.
+- Okná Výpočty, Nastavenie dosky, List a rám, Varianty a Cena súčiastok sa zmestia na obrazovku notebooku a neorezávajú stĺpce.
+- Import z EasyEDA Pro: texty v medi; čínske texty písmom, ktoré je v počítači (na doske aj v schéme).
+
 ### Kreslenie na doske
 - **Lišta kreslenia** vpravo od dosky: obrys, výrez, čiara, obdĺžnik, kruh, oblúk, mnohouholník, text, kóta, diery na skrutky a hranový konektor. Pri kreslení na vrstvu sa hore vyberá vrstva a hrúbka čiary.
 - **Obrys dosky** sa kreslí myšou ako obdĺžnik, kruh alebo vlastný tvar. Rohy sa dajú ťahať a obdĺžnik pritom ostáva obdĺžnikom (s Shift ide roh sám).

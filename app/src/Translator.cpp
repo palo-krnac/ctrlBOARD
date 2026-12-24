@@ -65,3 +65,35 @@ QString TableTranslator::translate(const char*, const char* sourceText, const ch
     const auto found = m_table.constFind(source);
     return found != m_table.constEnd() ? *found : QString();
 }
+
+// Words of Qt itself - the buttons of its dialogs, the menu of a text field - looked up here where Qt's own
+// translation is not installed. Listed so that the tables are checked for them.
+[[maybe_unused]] static const char* const kWordsOfQt[] = {
+    QT_TRANSLATE_NOOP("QPlatformTheme", "OK"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Cancel"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "&Yes"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "&No"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Yes to &All"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "N&o to All"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Close"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Apply"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Discard"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Don't Save"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Reset"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Restore Defaults"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Help"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Abort"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Retry"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Ignore"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Save All"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Open"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "&Undo"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "&Redo"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Cu&t"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "&Copy"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "&Paste"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Select All"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "&Step up"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Step &down"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Copy &Link Location"),
+};

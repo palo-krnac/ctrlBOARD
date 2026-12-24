@@ -34,9 +34,16 @@ int main(int argc, char* argv[]) {
         QApplication::installTranslator(&translator);
     }
     // Qt's own texts (OK, Cancel, the file dialogs), where they are installed.
+    // The Windows installer keeps them as qt_xx.qm in "translations" beside the program. The words used most are in the
+    // table of the program too (see Translator.cpp), for a machine without either.
     QTranslator qtTexts;
-    if (qtTexts.load(QStringLiteral("qtbase_") + language, QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
-        QApplication::installTranslator(&qtTexts);
+    const QString installed = QLibraryInfo::path(QLibraryInfo::TranslationsPath), beside = QCoreApplication::applicationDirPath() + QStringLiteral("/translations");
+    for (const auto& [name, folder] : std::initializer_list<std::pair<QString, QString>>{
+             {QStringLiteral("qtbase_") + language, installed}, {QStringLiteral("qtbase_") + language, beside}, {QStringLiteral("qt_") + language, beside}}) {
+        if (language != QLatin1String("en") && qtTexts.load(name, folder)) {
+            QApplication::installTranslator(&qtTexts);
+            break;
+        }
     }
 
     QCommandLineParser parser;

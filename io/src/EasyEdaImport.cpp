@@ -21,6 +21,7 @@
 #include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/SchEdit.h"
+#include "ctrlboard/core/OutlineFont.h"
 #include "ctrlboard/core/StrokeFont.h"
 #include "ctrlboard/core/Teardrops.h"
 #include "ctrlboard/core/Zones.h"
@@ -672,6 +673,17 @@ struct Drawn {
 
 // A text that begins (align -1), stands around (0) or ends (1) at a place. It is put down by its middle, so that it
 // stays where it is when it is turned to be read.
+// Signs neither lettering has (Chinese, Japanese, Korean).
+bool beyondLetterings(const std::string& text) {
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (c >= 0xE3 && c <= 0xED) return true;                       // U+3000 to U+DFFF
+        if (c == 0xE2 && i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) >= 0xBA) return true;   // from U+2E80
+        if (c >= 0xF0) return true;
+    }
+    return false;
+}
+
 struct Lettering {
     std::string text;
     Point at;
@@ -690,22 +702,21 @@ FootprintGraphic textGraphic(const Lettering& given, const std::string& written,
     graphic.width = std::max<Coord>(given.pen, 0);
     graphic.rotation = std::fmod(std::fmod(given.rotation, 360) + 360, 360);
     const int lines = 1 + static_cast<int>(std::count(written.begin(), written.end(), '\n'));
-    const double wide = static_cast<double>(textWidth(written, graphic.size)) / 2 * -given.align * (layer.back ? -1 : 1);
+    Coord across = textWidth(written, graphic.size);
+    if (beyondLetterings(written)) {
+        // Written in a font of this machine that has those signs, where there is one.
+        graphic.font = core::outlineFontWith(written);
+        if (!graphic.font.empty()) {
+            Coord low = kFurthest, high = -kFurthest;
+            for (const auto& [from, to] : core::outlineTextStrokes(written, graphic.font, {}, graphic.size)) low = std::min({low, from.x, to.x}), high = std::max({high, from.x, to.x});
+            if (high > low) across = high - low;
+        }
+    }
+    const double wide = static_cast<double>(across) / 2 * -given.align * (layer.back ? -1 : 1);
     const double high = static_cast<double>(graphic.size) * (1 + 1.6 * (lines - 1)) / 2 * -given.valign;
     const double angle = graphic.rotation * kPi / 180;
     graphic.a = {given.at.x + toCoord(wide * std::cos(angle) - high * std::sin(angle)), given.at.y + toCoord(wide * std::sin(angle) + high * std::cos(angle))};
     return graphic;
-}
-
-// Signs neither lettering has (Chinese, Japanese, Korean).
-bool beyondLetterings(const std::string& text) {
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const auto c = static_cast<unsigned char>(text[i]);
-        if (c >= 0xE3 && c <= 0xED) return true;                       // U+3000 to U+DFFF
-        if (c == 0xE2 && i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) >= 0xBA) return true;   // from U+2E80
-        if (c >= 0xF0) return true;
-    }
-    return false;
 }
 
 // ---- the board put together -------------------------------------------------------------------------------------
@@ -2787,15 +2798,27 @@ private:
             // Texts of a footprint: its designator is written where the board has it.
             const std::string text = textAt(v, kind == "STRING" ? "text" : "value");
             if (kind == "ATTR") return;
-            if (text.empty() || layer.kind != Layer::Kind::Drawing) {
-                if (layer.kind == Layer::Kind::Copper) note("Texts in copper were left out.");
-                return;
-            }
-            if (beyondLetterings(text)) note("Texts in Chinese are drawn as boxes: the letterings of ctrlBOARD do not have them.");
+            if (text.empty() || (layer.kind != Layer::Kind::Drawing && layer.kind != Layer::Kind::Copper)) return;
+            if (beyondLetterings(text) && core::outlineFontWith(text).empty()) note("Texts in Chinese are drawn as boxes: no font on this machine has them.");
             Lettering letters = letteringOf(v, text);
             letters.at = place({numberAt(v, "x"), numberAt(v, "y")});
             if (layer.back) letters.rotation = -letters.rotation;
-            drawn.graphics.push_back(textGraphic(letters, text, layer));
+            const FootprintGraphic written = textGraphic(letters, text, layer);
+            if (layer.kind == Layer::Kind::Drawing) {
+                drawn.graphics.push_back(written);
+                return;
+            }
+            // Letters in copper are copper of no net.
+            PlacedGraphic placed;
+            placed.graphic = &written;
+            placed.back = written.back;
+            placed.points = {written.a};
+            placed.text = written.text;
+            placed.rotation = written.rotation;
+            const Coord pen = std::max(textPenWidth(written), fromMm(0.1));
+            for (const auto& [from, to] : placedTextStrokes(placed)) {
+                if (!(from == to)) drawn.copper.push_back({layer.copper, {}, {}, from, to, 0, pen});
+            }
         } else if (kind == "IMAGE") {
             image(v, layer, drawn, place);
         } else if (kind == "OBJ") {

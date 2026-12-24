@@ -210,6 +210,7 @@ std::map<std::string, std::string> proFiles() {
         "[\"COMPONENT\",\"k2\",0,1,1000,500,0,{},0]\n[\"ATTR\",\"n3\",0,\"k2\",3,900,600,\"Designator\",\"U1\",0,1,\"default\",45,6,0,0,3,0,0,0,0,0]\n[\"ATTR\",\"n4\",0,\"k2\",3,null,null,\"Device\",\"da\",0,0,\"default\",45,6,0,0,3,0,0,0,0,0]\n"
         "[\"PAD_NET\",\"k2\",\"1\",\"SIG\",\"e1\"]\n"
         "[\"LINE\",\"t1\",0,\"SIG\",2,500,530,700,530,10,0]\n[\"ARC\",\"t2\",0,\"SIG\",2,700,530,800,630,90,10,0]\n[\"VIA\",\"v1\",0,\"SIG\",\"\",800,630,12,24,0,-1000,-1000,0]\n"
+        "[\"STRING\",\"t1\",0,1,100,300,\"CU\",\"default\",45,6,0,0,3,0,0,0,0]\n"
         "[\"POUR\",\"z1\",0,\"GND\",2,0.2,\"BACK\",3,[[\"R\",20,980,1960,960,0,0]],[\"SOLID\",6],0,0]\n[\"POUR\",\"z2\",0,\"GND\",15,0.2,\"PLANE\",1,[[\"R\",20,980,1960,960,0,0]],[\"SOLID\",6],0,0]\n"
         "[\"REGION\",\"g1\",0,1,1,[2,5],[[1500,800,\"L\",1600,800,1600,700,1500,700,1500,800]],0]\n[\"REGION\",\"g2\",0,1,1,[],[[900,600,\"L\",1100,600,1100,400,900,400,900,600]],0]\n"
         "[\"PAD\",\"h1\",0,\"\",12,\"1\",200,200,0,[\"ROUND\",120,120],[\"ELLIPSE\",120,120],[],0,0,0,0,0,null,null,null,null,0]\n"
@@ -394,6 +395,17 @@ TEST_CASE("a project of EasyEDA Pro comes over with its board and its sheets", "
     REQUIRE(arc != board.tracks.end());
     const Point middle = trackMiddle(*arc);
     CHECK(isAt(middle, (700 + 70.711) * 0.0254, (630 - 70.711) * 0.0254, 0.02));
+
+    // Letters in copper: tracks of no net, standing right of and over their place.
+    int letters = 0;
+    for (const Track& t : board.tracks) {
+        if (t.net != 0 || t.layer != 0 || t.bow != 0) continue;
+        ++letters;
+        CHECK(t.a.x >= fromMm(100 * 0.0254 - 0.05));
+        CHECK(t.a.x <= fromMm(200 * 0.0254));
+        CHECK(t.a.y >= fromMm(300 * 0.0254 - 0.05));
+    }
+    CHECK(letters > 4);
 
     // Its rules, also those of a net, of an area and of one of the pours.
     CHECK(isNear(board.rules.clearance, 0.127));

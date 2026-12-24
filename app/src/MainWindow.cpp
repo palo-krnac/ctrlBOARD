@@ -5588,7 +5588,7 @@ void MainWindow::defaultPanelSizes() {
     }
     if (!left.isEmpty()) {
         resizeDocks(left, leftHeights, Qt::Vertical);
-        resizeDocks({left.first()}, {250}, Qt::Horizontal);
+        resizeDocks({left.first()}, {280}, Qt::Horizontal);
     }
 }
 

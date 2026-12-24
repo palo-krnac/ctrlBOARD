@@ -174,6 +174,11 @@ std::string strokedTexts(const std::string& svg, core::StrokeFace face) {
         const std::string content = unescape(raw);
         i = end + 7;
         const std::map<std::string, std::string> own = attributes(tag);
+        // Signs the strokes do not have (Chinese, Japanese, Korean: from U+2E80 on) stay letters, for a font of the machine.
+        if (std::any_of(content.begin(), content.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xE3; })) {
+            out += tag.substr(0, tag.size() - 1) + " font-family=\"sans-serif\">" + raw + "</text>";
+            continue;
+        }
         const double size = std::atof(inherited(own, "font-size", "16").c_str());
         const double x = std::atof(inherited(own, "x", "0").c_str()), y = std::atof(inherited(own, "y", "0").c_str());
         const std::string anchor = inherited(own, "text-anchor", "start");
