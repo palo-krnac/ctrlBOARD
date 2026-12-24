@@ -3899,6 +3899,10 @@ void BoardView::routeFinish() {
 
 // ---- painting -----------------------------------------------------------------
 
+const std::vector<Airwire>& BoardView::airwires() const {
+    return copperPicture(copperKey(collectCopper(m_session.board, false), m_session.board)).airwires;
+}
+
 const BoardView::CopperPicture& BoardView::copperPicture(std::size_t key) const {
     return copperPicture(m_session.board, key, m_copperPicture, true);
 }

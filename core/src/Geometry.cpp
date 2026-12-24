@@ -22,7 +22,7 @@ bool inside(Vec2 p, const Shape& rect) {
 double pointRect(Vec2 p, const Shape& rect) {
     const double dx = std::max({rect.a.x - p.x, 0.0, p.x - rect.b.x});
     const double dy = std::max({rect.a.y - p.y, 0.0, p.y - rect.b.y});
-    return std::hypot(dx, dy);
+    return std::sqrt(dx * dx + dy * dy);   // nanometres of a board: no danger of overflow, and hypot takes three times as long
 }
 
 double segmentRect(Vec2 a, Vec2 b, const Shape& rect) {
@@ -84,7 +84,8 @@ double pointSegmentDistance(Vec2 p, Vec2 a, Vec2 b) {
     if (length2 > 0) {
         t = std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / length2, 0.0, 1.0);
     }
-    return std::hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+    const double offX = p.x - (a.x + t * dx), offY = p.y - (a.y + t * dy);
+    return std::sqrt(offX * offX + offY * offY);
 }
 
 double segmentDistance(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {

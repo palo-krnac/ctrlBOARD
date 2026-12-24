@@ -1,5 +1,9 @@
 #include "ctrlboard/core/Zones.h"
 
+#include <atomic>
+#include <exception>
+#include <mutex>
+#include <thread>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -106,8 +110,10 @@ bool insidePiece(Vec2 p, const Paths64& piece) {
     return inside != 0;
 }
 
-// `poured`: the copper of the zones poured before this one in the same pass, as polygons, by zone.
-void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector<Paths64>& poured) {
+// `copper` is that of the board without its pours. `poured`: the copper of the zones poured before this one in the same
+// pass, as polygons, by zone. Of the other zones only those on the layer of this one are looked at: the layers are poured
+// side by side.
+void fillZone(Board& board, std::size_t index, bool keepLoosePieces, const std::vector<CopperItem>& copper, std::vector<Paths64>& poured) {
     Zone& zone = board.zones[index];
     zone.fill.clear();
     zone.filled.clear();
@@ -145,7 +151,6 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
         return near({static_cast<double>(b.left), static_cast<double>(b.top)}, {static_cast<double>(b.right), static_cast<double>(b.bottom)});
     };
     Grower away;
-    std::vector<CopperItem> copper;
     if (!zone.solid) {
         for (const Shape& hole : mechanicalHoles(board)) {
             if (near(hole.min(), hole.max())) away.add(hole, static_cast<double>(board.rules.holeClearance));
@@ -156,24 +161,23 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
         for (const Keepout& keepout : board.keepouts) {
             if (keepout.copper && (keepout.layer < 0 || keepout.layer == zone.layer) && keepout.outline.size() >= 3) away.add(pathOf(keepout.outline), 0);
         }
-        copper = collectCopper(board);
         // The copper of zones poured before, of other nets on this layer: their polygons, grown by the widest
         // clearance any of their strokes asks for.
-        std::map<int, Coord> pouredGap;
-        for (const CopperItem& item : copper) {
-            if (item.kind != CopperItem::Kind::Zone || item.net == zone.net || !item.onLayer(zone.layer)) continue;
-            Coord& gap = pouredGap[item.index];
-            gap = std::max({gap, zone.clearance, board.clearanceAround(zone.net, item.net, item.shape, zone.layer)});
-        }
-        for (const auto& [other, gap] : pouredGap) {
-            if (other >= 0 && other < static_cast<int>(poured.size()) && !poured[static_cast<std::size_t>(other)].empty()) {
-                for (const Path64& path : poured[static_cast<std::size_t>(other)]) {
+        for (std::size_t other = 0; other < board.zones.size(); ++other) {
+            const Zone& before = board.zones[other];
+            if (other == index || before.layer != zone.layer || before.net == zone.net || before.fill.empty()) continue;
+            const auto stroke = [&](const std::pair<Point, Point>& line) { return Shape::capsule(toVec(line.first), toVec(line.second), static_cast<double>(before.minWidth) / 2); };
+            Coord gap = std::max(zone.clearance, board.clearanceBetween(zone.net, before.net));
+            if (!board.ruleAreas.empty()) {
+                gap = zone.clearance;
+                for (const auto& line : before.fill) gap = std::max(gap, board.clearanceAround(zone.net, before.net, stroke(line), zone.layer));
+            }
+            if (other < poured.size() && !poured[other].empty()) {
+                for (const Path64& path : poured[other]) {
                     if (nearPath(path)) away.add(path, static_cast<double>(gap));
                 }
             } else {
-                for (const CopperItem& item : copper) {
-                    if (item.kind == CopperItem::Kind::Zone && item.index == other) away.add(item.shape, static_cast<double>(gap));
-                }
+                for (const auto& line : before.fill) away.add(stroke(line), static_cast<double>(gap));
             }
         }
         for (const CopperItem& item : copper) {
@@ -259,11 +263,15 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
     for (const Clipper2Lib::PolyPath64* outer : outers) {
         Paths64 piece{outer->Polygon()};
         for (std::size_t i = 0; i < outer->Count(); ++i) piece.push_back((*outer)[i]->Polygon());
+        const Clipper2Lib::Rect64 pieceBox = Clipper2Lib::GetBounds(piece.front());
         bool anchored = keepLoosePieces || zone.keepIslands || zone.solid;
         for (std::size_t i = 0; !anchored && i < copper.size(); ++i) {
             const CopperItem& item = copper[i];
             if (item.net != zone.net || !item.onLayer(zone.layer) || item.kind == CopperItem::Kind::Zone) continue;
             const Vec2 low = item.shape.min(), high = item.shape.max();
+            const double room = radius + item.shape.r + 1'000;
+            if (high.x + room < static_cast<double>(pieceBox.left) || low.x - room > static_cast<double>(pieceBox.right) ||
+                high.y + room < static_cast<double>(pieceBox.top) || low.y - room > static_cast<double>(pieceBox.bottom)) continue;
             std::vector<Vec2> probes{{(low.x + high.x) / 2, (low.y + high.y) / 2}};
             if (item.shape.kind == Shape::Kind::Capsule) probes.insert(probes.end(), {item.shape.a, item.shape.b});
             for (Vec2 p : probes) {
@@ -349,10 +357,32 @@ void fillZones(Board& board, bool keepLoosePieces) {
     std::vector<std::size_t> order(board.zones.size());
     for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
     std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return board.zones[a].priority > board.zones[b].priority; });
-    for (std::size_t i : order) {
-        // Zones not poured yet count as nothing for this one (their fill is cleared): only those before it in the order.
-        fillZone(board, i, keepLoosePieces, poured);
-    }
+    const std::vector<CopperItem> copper = collectCopper(board, false);
+    // Zones not poured yet count as nothing for one (their fill is cleared): only those before it in the order. Pours
+    // of different layers have nothing to do with each other, so each layer is a piece of work of its own.
+    std::map<int, std::vector<std::size_t>> byLayer;
+    for (std::size_t i : order) byLayer[board.zones[i].layer].push_back(i);
+    std::vector<const std::vector<std::size_t>*> work;
+    for (const auto& [layer, zones] : byLayer) work.push_back(&zones);
+    std::atomic<std::size_t> next{0};
+    std::exception_ptr failed;
+    std::mutex failing;
+    const auto pour = [&] {
+        for (std::size_t w = next++; w < work.size(); w = next++) {
+            try {
+                for (std::size_t i : *work[w]) fillZone(board, i, keepLoosePieces, copper, poured);
+            } catch (...) {
+                const std::lock_guard<std::mutex> lock(failing);
+                failed = std::current_exception();
+            }
+        }
+    };
+    std::vector<std::thread> helpers;
+    const std::size_t hands = std::min<std::size_t>(work.size(), std::max(1u, std::thread::hardware_concurrency()));
+    for (std::size_t h = 1; h < hands; ++h) helpers.emplace_back(pour);
+    pour();
+    for (std::thread& helper : helpers) helper.join();
+    if (failed) std::rethrow_exception(failed);
 }
 
 namespace {

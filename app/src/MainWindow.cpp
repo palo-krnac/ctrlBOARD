@@ -3721,7 +3721,7 @@ void MainWindow::refreshNets() {
     }
     std::map<int, int> open;
     int total = 0;
-    for (const core::Airwire& wire : core::findAirwires(board)) {
+    for (const core::Airwire& wire : m_view->airwires()) {
         ++open[wire.net];
         ++total;
     }

@@ -249,6 +249,8 @@ public:
     bool finishDrawing();
 
     Selection selection() const { return m_selection; }
+    // The connections still missing: worked out once for each state of the copper, for the drawing and for the list of nets.
+    const std::vector<ctrlboard::core::Airwire>& airwires() const;
     void select(Selection selection);
     // All the footprints selected: the one of selection() and those added with Shift or with a frame.
     std::vector<int> selectedFootprints() const { return m_group; }
