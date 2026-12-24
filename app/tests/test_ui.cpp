@@ -11,6 +11,7 @@
 #include <QGraphicsView>
 #include <QPdfWriter>
 #include <QTextBrowser>
+#include <QHBoxLayout>
 #include <QPlainTextEdit>
 #include <QClipboard>
 #include <QMimeData>
@@ -6347,6 +6348,67 @@ private slots:
         QFile::remove(path);
     }
 
+    // Schematic > Line Widths: seen at once, kept by OK, put back by Cancel; and one wire of its own.
+    void theLinesOfTheSchematicAreAsWideAsWanted() {
+        const Settings kept = Settings::load();
+        MainWindow window;
+        window.resize(1200, 800);
+        window.show();
+        window.findChild<QAction*>("cmd:Go to the Schematic")->trigger();
+        auto* view = window.findChild<SchematicView*>();
+        view->sheet().wires = {{{0, 0}, {fromMm(25.4), 0}}, {{0, fromMm(12.7)}, {fromMm(25.4), fromMm(12.7)}}};
+        window.session().notify();
+        const auto within = [&](const std::function<void(QDialog&)>& work, bool keep) {
+            QTimer::singleShot(0, &window, [&window, work, keep] {
+                auto* dialog = window.findChild<QDialog*>("lineWidths");
+                QVERIFY(dialog);
+                work(*dialog);
+                keep ? dialog->accept() : dialog->reject();
+            });
+            window.findChild<QAction*>("cmd:Line Widths...")->trigger();
+        };
+        const double usual = Appearance::style().wireWidth;
+        within([&](QDialog& dialog) {
+            dialog.findChild<QPushButton*>("thick")->click();
+            QCOMPARE(Appearance::style().wireWidth, 0.4);
+        }, false);
+        QCOMPARE(Appearance::style().wireWidth, usual);
+        within([&](QDialog& dialog) { dialog.findChild<QDoubleSpinBox*>("width:pinWidth")->setValue(0.35); dialog.findChild<QDoubleSpinBox*>("width:wireWidth")->setValue(0.5); }, true);
+        QCOMPARE(Appearance::style().wireWidth, 0.5);
+        QCOMPARE(Appearance::style().pinWidth, 0.35);
+        QVERIFY(Settings::load().drawingChanges.contains("wireWidth"));
+        within([&](QDialog& dialog) { dialog.findChild<QPushButton*>("usual")->click(); }, true);
+        QCOMPARE(Appearance::style().wireWidth, usual);
+        QCOMPARE(Appearance::style().pinWidth, 0.0);
+        kept.save();
+
+        // Both wires picked: the width goes to both.
+        view->selectAll();
+        QTimer::singleShot(0, &window, [&window] {
+            auto* dialog = window.findChild<QDialog*>("properties");
+            QVERIFY(dialog);
+            dialog->findChild<QDoubleSpinBox*>("width")->setValue(0.6);
+            dialog->findChild<QLineEdit*>("colour")->setText("#cc0000");
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Properties...")->trigger();
+        for (const auto& wire : view->sheet().wires) {
+            QCOMPARE(wire.line.width, fromMm(0.6));
+            QCOMPARE(wire.line.colour, std::string("#cc0000"));
+        }
+    }
+
+    // No button of a window is narrower than its own text, whatever the language.
+    void noButtonIsNarrowerThanItsText() {
+        QDialog dialog;
+        auto* row = new QHBoxLayout(&dialog);
+        for (const char* text : {"OK", "A rather long text of a button", "Another long text of a button"}) row->addWidget(new QPushButton(QString::fromLatin1(text), &dialog));
+        dialog.resize(120, 40);
+        dialog.show();
+        QApplication::processEvents();
+        for (const auto* button : dialog.findChildren<QPushButton*>()) QVERIFY2(button->width() >= button->sizeHint().width(), qPrintable(button->text()));
+    }
+
     void aProjectOfEasyEdaIsOpened() {
         QTemporaryDir place;
         // Two boards in one project of EasyEDA Pro: which one is asked.
@@ -7526,7 +7588,7 @@ private slots:
         QCOMPARE(schematic.labels[0].rotation, 90);
 
         fill([](QDialog* dialog) {
-            dialog->findChild<QLineEdit*>(QStringLiteral("text"))->setText(QStringLiteral("changed"));
+            dialog->findChild<QPlainTextEdit*>(QStringLiteral("text"))->setPlainText(QStringLiteral("changed"));
             dialog->findChild<QDoubleSpinBox*>(QStringLiteral("size"))->setValue(3);
             dialog->findChild<QAbstractButton*>(QStringLiteral("upright"))->setChecked(true);
         });

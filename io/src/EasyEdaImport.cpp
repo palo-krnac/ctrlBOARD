@@ -1916,7 +1916,10 @@ private:
         if (kind == "W" || kind == "B") {
             // A wire; a bus when it is drawn as one.
             const std::vector<Point> run = cornersOf(pointsWay(fields[1]), place);
-            for (std::size_t i = 1; i < run.size(); ++i) page.wires.push_back({run[i - 1], run[i], kind == "B"});
+            const SymbolGraphic drawn = styleOf(fields[2], fields[3], fields[4]);
+            SchLine look{kind == "B" ? 0 : drawn.width, {}, drawn.stroke};
+            if (look.stroke == SymbolGraphic::Stroke::Solid) look.stroke = SymbolGraphic::Stroke::Default;
+            for (std::size_t i = 1; i < run.size(); ++i) page.wires.push_back({run[i - 1], run[i], kind == "B", look});
             if (kind == "B") note("Buses came over as drawn lines with their names; check how their nets are named.");
         } else if (kind == "BE") {
             const Point a = at(fields.at(2)), b = at(fields.at(4));
@@ -3168,7 +3171,9 @@ private:
         for (const Row* component : components) part(*component, attributes, named);
         for (const Row* wire : wires) {
             const auto& run = lines[wire->id];
-            for (const auto& [a, b] : run) if (!(a == b)) page.wires.push_back({a, b});
+            const SymbolGraphic drawn = lookOf(wire->v, styles);
+            const SchLine look{drawn.width, {}, drawn.stroke == SymbolGraphic::Stroke::Solid ? SymbolGraphic::Stroke::Default : drawn.stroke};
+            for (const auto& [a, b] : run) if (!(a == b)) page.wires.push_back({a, b, false, look});
             if (run.empty()) continue;
             const Row* net = nullptr;
             for (const Row* row : attributes[wire->id]) if (textAt(row->v, "key") == "NET") net = row;

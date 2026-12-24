@@ -45,12 +45,12 @@ struct SymbolGraphic {
     Coord radius = 0;
     bool filled = false;
     int unit = 0;      // the unit it is drawn in, 0 = every unit
-    // A drawing on a sheet: how its line is drawn and how wide it is. Default = dashed for a sheet
-    // drawing; width 0 = the usual 0.2 mm.
+    // How its line is drawn and how wide it is. Default = dashed for a drawing on a sheet, solid in a symbol;
+    // width 0 = the usual 0.2 mm on a sheet, the width of the outlines (a setting) in a symbol.
     enum class Stroke { Default, Solid, Dashed, Dotted };
     Stroke stroke = Stroke::Default;
     Coord width = 0;
-    // A drawing on a sheet: its own colour as "#rrggbb"; empty = the colour of the notes.
+    // Its own colour as "#rrggbb"; empty = the colour of the notes on a sheet, of the symbols in a symbol.
     std::string colour;
     // Polygon: its corners, a closed shape; a and b are not used.
     std::vector<Point> points;
@@ -116,22 +116,38 @@ struct SchSymbol {
     bool referenceUpright = false, valueUpright = false;  // written upwards, turned by 90 degrees
 };
 
+// How one wire is drawn when it is not drawn as all the others are.
+struct SchLine {
+    Coord width = 0;           // 0: the width all wires (or buses) have
+    std::string colour;        // "#rrggbb"; empty: the colour of the wires (or buses)
+    SymbolGraphic::Stroke stroke = SymbolGraphic::Stroke::Default;   // Default: solid
+    bool own() const { return width > 0 || !colour.empty() || stroke != SymbolGraphic::Stroke::Default; }
+    bool operator==(const SchLine&) const = default;
+};
+
 struct SchWire {
     Point a;
     Point b;
     // A bus: a group of wires drawn as one thick line. It carries no net
     // itself; the signals that belong to it are named with labels.
     bool bus = false;
+    SchLine line = {};
     bool operator==(const SchWire&) const = default;
 };
 
 // A note written on the sheet. It has no part in the nets.
 struct SchText {
-    std::string text;
+    std::string text;        // lines divided by a line feed
     Point at;
     Coord size = 1'800'000;  // height of the letters
     int rotation = 0;        // 0 or 90 degrees
 };
+// The lines of a note, and how far below each other they are written, in heights of the letters. The place of the
+// note is the start of the baseline of its first line.
+std::vector<std::string> linesOf(const std::string& text);
+inline constexpr double kLineSpacing = 1.62;
+// The room a note takes on its sheet: its lower left and upper right corner.
+std::pair<Point, Point> noteRoom(const SchText& note);
 
 // A name given to whatever it sits on. Wires with the same label are one net
 // even when no line joins them.

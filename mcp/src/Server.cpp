@@ -261,6 +261,25 @@ std::string text(const json& args, const char* key) {
 std::string text(const json& args, const char* key, const std::string& fallback) {
     return args.contains(key) ? text(args, key) : fallback;
 }
+// How a wire is drawn: what `args` say of it, over what it was.
+SchLine lineFrom(const json& args, SchLine line) {
+    if (args.contains("width")) {
+        const double mm = number(args, "width");
+        if (mm < 0 || mm > 20) throw ParamError("'width' must be from 0 to 20 mm");
+        line.width = fromMm(mm);
+    }
+    if (args.contains("colour")) {
+        line.colour = text(args, "colour");
+        const bool hex = line.colour.size() == 7 && line.colour[0] == '#' && line.colour.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos;
+        if (!line.colour.empty() && !hex) throw ParamError("'colour' must be like #1e90ff");
+    }
+    if (args.contains("stroke")) {
+        const std::string stroke = text(args, "stroke");
+        if (stroke != "solid" && stroke != "dashed" && stroke != "dotted") throw ParamError("'stroke' must be solid, dashed or dotted");
+        line.stroke = stroke == "dashed" ? SymbolGraphic::Stroke::Dashed : stroke == "dotted" ? SymbolGraphic::Stroke::Dotted : SymbolGraphic::Stroke::Default;
+    }
+    return line;
+}
 // A place or a distance that may be negative.
 Coord position(const json& args, const char* key) { return fromMm(number(args, key)); }
 Coord length(const json& args, const char* key) {
@@ -4655,9 +4674,13 @@ struct Server::Impl {
                          "label joins them; wires that only cross do not join.",
             {{"points", {{"type", "array"}, {"description", "Points [x, y] in mm, at least two"},
                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
-             {"bus", boolean("Draw a bus: a thick line for a group of wires. It joins no pins; the signals are named with labels.")}},
+             {"bus", boolean("Draw a bus: a thick line for a group of wires. It joins no pins; the signals are named with labels.")},
+             {"width", num("Width of its line in mm. Leave out for the width all wires (or buses) have.")},
+             {"colour", str("Colour as #rrggbb. Leave out for the colour all wires (or buses) have.")},
+             {"stroke", {{"type", "string"}, {"enum", {"solid", "dashed", "dotted"}}, {"description", "Default solid."}}}},
             {"points"}, true, [this](const json& args) {
                 const bool bus = args.value("bus", false);
+                const SchLine line = lineFrom(args, {});
                 const json& points = args["points"];
                 if (!points.is_array() || points.size() < 2) {
                     throw ParamError("'points' must hold at least two points");
@@ -4672,11 +4695,44 @@ struct Server::Impl {
                 int added = 0;
                 for (std::size_t i = 1; i < path.size(); ++i) {
                     if (!(path[i - 1] == path[i])) {
-                        sch().wires.push_back({path[i - 1], path[i], bus});
+                        sch().wires.push_back({path[i - 1], path[i], bus, line});
                         ++added;
                     }
                 }
                 return json{{"wires_added", added}};
+            }});
+
+        add("sch_wire_line", {"How wires already drawn look: their width, colour and kind of line. Give the wires by their index in sch_info, or a "
+                              "net to change all its wires on this sheet. What is left out stays; width 0 and an empty colour go back to what all wires have.",
+            {{"wires", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Indices of wires"}}},
+             {"net", str("Name of a net: all its wires on this sheet")},
+             {"width", num("Width in mm; 0 = as the other wires")},
+             {"colour", str("Colour as #rrggbb; empty = as the other wires")},
+             {"stroke", {{"type", "string"}, {"enum", {"solid", "dashed", "dotted"}}}}},
+            {}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                std::set<int> chosen;
+                if (args.contains("wires")) {
+                    if (!args["wires"].is_array()) throw ParamError("'wires' must be a list of numbers");
+                    for (const json& w : args["wires"]) {
+                        if (!w.is_number_integer() || w.get<int>() < 0 || w.get<int>() >= static_cast<int>(schematic.wires.size())) throw ParamError("There is no such wire; see sch_info");
+                        chosen.insert(w.get<int>());
+                    }
+                }
+                if (args.contains("net")) {
+                    const std::string name = text(args, "net");
+                    const std::size_t before = chosen.size();
+                    for (const SchNetOnSheet& net : netsOnSheet(board.schematic, sheetPath)) {
+                        if (net.name == name) chosen.insert(net.wires.begin(), net.wires.end());
+                    }
+                    if (chosen.size() == before) throw ToolError("No wire of the net '" + name + "' is on this sheet");
+                }
+                if (chosen.empty()) throw ParamError("Give 'wires' or 'net'");
+                for (int w : chosen) {
+                    SchLine& line = schematic.wires[static_cast<std::size_t>(w)].line;
+                    line = lineFrom(args, line);
+                }
+                return json{{"changed", chosen.size()}};
             }});
 
         add("sch_label", {"Put a net name on a wire or a pin, or change one (index). Everything with the same name is one "
@@ -5711,6 +5767,11 @@ struct Server::Impl {
                 json wires = json::array();
                 for (const SchWire& wire : schematic.wires) {
                     wires.push_back({{"from", mmPoint(wire.a)}, {"to", mmPoint(wire.b)}});
+                    if (wire.bus) wires.back()["bus"] = true;
+                    if (wire.line.width > 0) wires.back()["width"] = toMm(wire.line.width);
+                    if (!wire.line.colour.empty()) wires.back()["colour"] = wire.line.colour;
+                    if (wire.line.stroke == SymbolGraphic::Stroke::Dashed) wires.back()["stroke"] = "dashed";
+                    if (wire.line.stroke == SymbolGraphic::Stroke::Dotted) wires.back()["stroke"] = "dotted";
                 }
                 json labels = json::array();
                 for (const SchLabel& label : schematic.labels) {

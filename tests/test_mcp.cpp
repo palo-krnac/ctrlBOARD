@@ -959,6 +959,15 @@ TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
         REQUIRE(drawn.find("stroke-dasharray=\"0.3 0.6\"") != std::string::npos);
     }
     callExpectingToolError(server, "sch_draw", {{"kind", "arc"}, {"x1", 1}, {"y1", 1}, {"x2", 5}, {"y2", 1}, {"bow", 0}});
+    // A wire drawn thicker than the others, and back.
+    REQUIRE(call(server, "sch_wire_line", {{"wires", {0}}, {"width", 0.6}, {"colour", "#cc0000"}, {"stroke", "dashed"}})["changed"] == 1);
+    json drawnWire = call(server, "sch_info", json::object())["wires"][0];
+    CHECK(drawnWire["width"] == 0.6);
+    CHECK(drawnWire["colour"] == "#cc0000");
+    CHECK(drawnWire["stroke"] == "dashed");
+    call(server, "sch_wire_line", {{"wires", {0}}, {"width", 0}, {"colour", ""}, {"stroke", "solid"}});
+    CHECK_FALSE(call(server, "sch_info", json::object())["wires"][0].contains("width"));
+    callExpectingToolError(server, "sch_wire_line", {{"net", "no such net"}, {"width", 1}});
     call(server, "undo");
     call(server, "undo");
     REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find("<g id=\"drawings\"") != std::string::npos);

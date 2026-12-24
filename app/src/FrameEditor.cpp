@@ -122,7 +122,7 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
     : QDialog(parent), m_project(project), m_origin(sheet.origin) {
     setWindowTitle(tr("Sheet and Frame"));
     // As large as it likes on a large screen, never larger than the screen; what does not fit scrolls.
-    QSize wanted(1180, 760);
+    QSize wanted(1420, 880);
     if (const QScreen* screen = QGuiApplication::primaryScreen()) {
         wanted = wanted.boundedTo(screen->availableSize() - QSize(40, 80));
     }
