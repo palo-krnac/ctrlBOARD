@@ -1,4 +1,5 @@
 #include "BoardView.h"
+#include "Findings.h"
 #include <QInputDialog>
 
 #include <set>
@@ -259,6 +260,26 @@ Point BoardView::toBoard(QPointF screen) const {
 
 double BoardView::pixelsToNm(double pixels) const { return pixels / m_scale * 1e6; }
 
+// The room the letters of a text of the board take, in nanometres; null for a text of nothing but spaces.
+static QRectF textRoom(const FootprintGraphic& text) {
+    PlacedGraphic placed;
+    placed.graphic = &text;
+    placed.back = text.back;
+    placed.points = {text.a};
+    placed.rotation = text.rotation;
+    placed.text = text.text;
+    double left = 1e300, right = -1e300, low = 1e300, high = -1e300;
+    for (const auto& [from, to] : placedTextStrokes(placed)) {
+        for (Point p : {from, to}) {
+            left = std::min(left, static_cast<double>(p.x)), right = std::max(right, static_cast<double>(p.x));
+            low = std::min(low, static_cast<double>(p.y)), high = std::max(high, static_cast<double>(p.y));
+        }
+    }
+    if (left > right) return {};
+    const double edge = static_cast<double>(text.size) * 0.15;
+    return QRectF(QPointF(left - edge, low - edge), QPointF(right + edge, high + edge));
+}
+
 void BoardView::fit() {
     const Board& board = m_session.board;
     if (m_3d) {
@@ -293,8 +314,12 @@ void BoardView::fit() {
     }
     // What is drawn on the board itself counts too: a dimension beside the board is to be seen.
     for (const FootprintGraphic& drawing : board.drawings) {
-        const double reach = drawing.kind == FootprintGraphic::Kind::Circle ? static_cast<double>(drawing.radius)
-                           : drawing.kind == FootprintGraphic::Kind::Text ? static_cast<double>(drawing.size) * std::max<std::size_t>(1, drawing.text.size()) / 2 : 0.0;
+        if (drawing.kind == FootprintGraphic::Kind::Text) {
+            const QRectF room = textRoom(drawing);
+            if (!room.isNull()) include({room.left(), room.top()}, {room.right(), room.bottom()});
+            continue;
+        }
+        const double reach = drawing.kind == FootprintGraphic::Kind::Circle ? static_cast<double>(drawing.radius) : 0.0;
         if (drawing.kind == FootprintGraphic::Kind::Polygon) {
             for (Point p : drawing.points) include(toVec(p), toVec(p));
         } else {
@@ -336,9 +361,13 @@ bool BoardView::zoomToSelection() {
         point(board.vias[static_cast<std::size_t>(m_selection.index)].position);
     } else if (m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(board.drawings.size())) {
         const FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(m_selection.index)];
-        point(drawing.a);
-        point(drawing.b);
-        for (Point p : drawing.points) point(p);
+        if (drawing.kind == FootprintGraphic::Kind::Text) {
+            if (const QRectF room = textRoom(drawing); !room.isNull()) include(room);
+        } else {
+            point(drawing.a);
+            point(drawing.b);
+            for (Point p : drawing.points) point(p);
+        }
     }
     if (all.isNull()) return false;
     all = all.normalized();
@@ -504,6 +533,7 @@ void BoardView::setTool(Tool tool) {
               : tool == Tool::Draw && m_drawKind == DrawKind::Dimension ? tr("Dimension on a layer: click the two points to measure between, then where the dimension line goes. An end put on a pad or on a corner of the board follows it. Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Arc ? tr("Arc on a layer: click its start, its end, then a point it passes. Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Polygon ? tr("Polygon on a layer: click each corner; a click on the first one, Enter or a double-click closes it, Backspace takes a corner back, Esc ends.")
+              : tool == Tool::Draw && m_drawKind == DrawKind::Text ? tr("Text on a layer: click where it goes, then write it. Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Line ? tr("Line on a layer: click the start, then each corner; a double-click or Esc ends it.")
               : tool == Tool::Draw ? tr("Drawing on a layer: click the first point (a corner, or the middle of a circle), then the second. Esc ends.")
               : tool == Tool::Dimension ? tr("Dimension: click the first thing (a part, the enclosure or the board) near the edge to measure from. "
@@ -1994,6 +2024,11 @@ void BoardView::mouseDoubleClickEvent(QMouseEvent* event) {
 // A click with the Draw tool: the points gathered become a line, a frame, a circle or a dimension
 // on the chosen drawing layer.
 void BoardView::drawClick(Point point) {
+    if (m_drawKind == DrawKind::Text) {
+        setTool(Tool::Select);
+        emit textWanted(point);
+        return;
+    }
     if (!m_drawPoints.empty() && m_drawPoints.back() == point) {
         return;
     }
@@ -2165,7 +2200,10 @@ void BoardView::dragCornerTo(Point point, bool alone) {
 
 QString BoardView::drawMeasure() const {
     if (m_tool != Tool::Draw || m_drawPoints.empty()) return QString();
-    const Point a = m_drawPoints.back(), b = drawPoint(m_cursor, QGuiApplication::keyboardModifiers() & Qt::ControlModifier);
+    // The height of a dimension line changes nothing on what it measures: between its two points.
+    const bool measured = m_drawKind == DrawKind::Dimension && m_drawPoints.size() >= 2;
+    const Point a = measured ? m_drawPoints[0] : m_drawPoints.back();
+    const Point b = measured ? m_drawPoints[1] : drawPoint(m_cursor, QGuiApplication::keyboardModifiers() & Qt::ControlModifier);
     const auto shown = [](double millimetres) { return LengthBox::tableText(std::round(millimetres * 1000) / 1000); };
     const double dx = toMm(b.x - a.x), dy = toMm(b.y - a.y), length = std::hypot(dx, dy);
     if (m_drawKind == DrawKind::Rect) return QStringLiteral("%1 \u00d7 %2 %3").arg(shown(std::abs(dx)), shown(std::abs(dy)), LengthBox::units());
@@ -4052,8 +4090,22 @@ void BoardView::makeStill() {
         const auto stays = [&](int f) { return f < 0 || f >= static_cast<int>(moving.size()) || !moving[static_cast<std::size_t>(f)]; };
         if (stays(wire.fromFootprint) && stays(wire.toFootprint)) still.airwires.push_back(wire);
     }
+    // A net poured over a good part of the board is met wherever the part is put down; one with small areas only
+    // (a power stage, copper drawn as shapes) has its place, and the lines lead there.
     std::set<int> poured;
-    for (const Zone& zone : board.zones) poured.insert(zone.net);
+    const auto extent = [](const std::vector<Point>& ring) {
+        if (ring.empty()) return 0.0;
+        double left = 1e300, right = -1e300, low = 1e300, high = -1e300;
+        for (Point p : ring) {
+            left = std::min(left, static_cast<double>(p.x)), right = std::max(right, static_cast<double>(p.x));
+            low = std::min(low, static_cast<double>(p.y)), high = std::max(high, static_cast<double>(p.y));
+        }
+        return (right - left) * (high - low);
+    };
+    const double whole = extent(board.outline);
+    for (const Zone& zone : board.zones) {
+        if (!zone.solid && (zone.outline.empty() || extent(zone.outline) >= whole / 4)) poured.insert(zone.net);
+    }
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
         if (moving[f]) continue;
         for (const Pad& pad : board.footprints[f].pads) {
@@ -4210,6 +4262,14 @@ std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const
     }
     // The texts written into the picture.
     const auto words = [&](const std::string& text) { mix(static_cast<double>(std::hash<std::string>{}(text) >> 12)); };
+    const auto lettering = [&](const FootprintGraphic& text) {
+        words(text.font);
+        mix(static_cast<double>(text.size));
+        mix(text.rotation);
+        mix(text.stretch);
+        mix(text.align * 3 + text.valign);
+        mix(text.mirrored ? 1 : 0);
+    };
     for (const Footprint& footprint : board.footprints) {
         words(footprint.reference);
         for (const Pad& pad : footprint.pads) {
@@ -4219,8 +4279,7 @@ std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const
         for (const FootprintGraphic& graphic : footprint.graphics) {
             if (graphic.kind != FootprintGraphic::Kind::Text) continue;
             words(graphicText(footprint, graphic));
-            mix(static_cast<double>(graphic.size));
-            mix(graphic.rotation);
+            lettering(graphic);
         }
     }
     for (const Net& net : board.nets) words(net.name);
@@ -4228,8 +4287,7 @@ std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const
     for (const FootprintGraphic& graphic : board.drawings) {
         if (graphic.kind == FootprintGraphic::Kind::Text) {
             words(graphic.text);
-            mix(static_cast<double>(graphic.size));
-            mix(graphic.rotation);
+            lettering(graphic);
         }
         mix(static_cast<double>(graphic.kind));
         mix(static_cast<double>(graphic.layer));
@@ -4476,11 +4534,26 @@ std::vector<BoardView::Label> BoardView::boardLabels(const Board& board, const s
         if (g.kind != FootprintGraphic::Kind::Text || placed.text.empty() || !graphicVisible(placed) || (only && !wanted(placed.footprint))) continue;
         Label label;
         label.at = mm(placed.points[0]);
-        label.words = QString::fromStdString(placed.text);
         label.height = toMm(g.size);
-        label.angle = placed.rotation;
+        // As it will be made: its lettering, where it begins and ends, mirrored on the back, with its pen.
+        for (const auto& [from, to] : placedTextStrokes(placed)) {
+            const QLineF stroke(mm(from), mm(to));
+            label.strokes << stroke;
+            const QRectF box = QRectF(stroke.p1(), stroke.p2()).normalized().adjusted(-0.01, -0.01, 0.01, 0.01);
+            label.room = label.room.isNull() ? box : label.room.united(box);
+        }
+        if (label.strokes.isEmpty()) continue;
+        label.pen = toMm(textPenWidth(g));
+        // Notes that are not printed on the board (values on the fabrication layer, comments) stay behind what is made:
+        // a fine pen, and those of the back in a quieter colour.
+        const bool made = g.layer == DrawLayer::Silkscreen || g.layer == DrawLayer::Mask || g.layer == DrawLayer::Paste || g.layer == DrawLayer::Adhesive;
+        if (!made && g.font.empty()) label.pen = std::min(label.pen, label.height * 0.07);
         label.colour = Appearance::colour(g.layer == DrawLayer::Silkscreen ? (placed.back ? style.silkBack : style.silk)
                                           : g.layer == DrawLayer::Fabrication ? style.fab : style.drawing);
+        if (!made && placed.back) {
+            const QColor ground = Appearance::colour(style.canvas);
+            label.colour = QColor((label.colour.red() + ground.red()) / 2, (label.colour.green() + ground.green()) / 2, (label.colour.blue() + ground.blue()) / 2);
+        }
         labels.push_back(std::move(label));
     }
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
@@ -4525,29 +4598,15 @@ void BoardView::drawLabels(QPainter& painter, const std::vector<Label>& labels, 
             }
             painter.restore();
         } else if (label.kind == Label::Kind::Text) {
-            const double pixels = label.height * scale;
-            if (pixels < 5) continue;  // too small to read
-            const double reach = pixels * (0.5 * static_cast<double>(label.words.size()) + 1.5);
-            if (!seen.intersects(QRectF(at.x() - reach, at.y() - reach, 2 * reach, 2 * reach))) continue;
-            painter.save();
-            painter.setPen(label.colour);
-            painter.translate(at);
-            painter.rotate(-label.angle);
-            // Large letters are filled outlines: a font of every size the zoom passes through is dear to make.
-            if (pixels > 48) {
-                const QFont font = Appearance::font(48);
-                QPainterPath path;
-                path.addText(QPointF(0, 0), font, label.words);
-                const QFontMetricsF metrics(font);
-                const double k = std::floor(pixels) / 48;
-                painter.scale(k, k);
-                painter.translate(-metrics.horizontalAdvance(label.words) / 2, (metrics.ascent() - metrics.descent()) / 2);
-                painter.fillPath(path, label.colour);
-            } else {
-                painter.setFont(Appearance::font(static_cast<int>(pixels)));
-                painter.drawText(QRectF(-500, -pixels, 1000, 2 * pixels), Qt::AlignCenter, label.words);
-            }
-            painter.restore();
+            if (label.height * scale < 4) continue;  // too small to read
+            const double pen = std::max(1.0, label.pen * scale);
+            const QRectF room = QRectF(place(label.room.topLeft()), place(label.room.bottomRight())).normalized().adjusted(-pen, -pen, pen, pen);
+            if (!seen.intersects(room)) continue;
+            QVector<QLineF> strokes;
+            strokes.reserve(label.strokes.size());
+            for (const QLineF& stroke : label.strokes) strokes << QLineF(place(stroke.p1()), place(stroke.p2()));
+            painter.setPen(QPen(label.colour, pen, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.drawLines(strokes);
         } else if (scale > 6) {
             const QFont font = Appearance::font(static_cast<int>(std::clamp(scale * 0.9, 9.0, 16.0)));
             const QRectF room(at.x() - 100, at.y() - font.pixelSize() - 6, 200, font.pixelSize() + 4);
@@ -5012,8 +5071,8 @@ void BoardView::paintEvent(QPaintEvent*) {
             for (Point p : drawing.points) outline << mm(p);
             painter.drawPolygon(outline);
         } else {
-            const double half = toMm(drawing.size);
-            painter.drawRect(QRectF(mm(drawing.a) - QPointF(half, half), QSizeF(2 * half, 2 * half)));
+            const QRectF room = textRoom(drawing);
+            painter.drawRect(QRectF(room.topLeft() / 1e6, room.bottomRight() / 1e6));
         }
     }
     // The corners of the selected area as handles to drag.
@@ -5039,8 +5098,28 @@ void BoardView::paintEvent(QPaintEvent*) {
             corners << now;
             painter.drawPolyline(corners);
         } else if (m_drawPoints.size() >= 2) {
-            painter.drawLine(first, mm(m_drawPoints[1]));
-            painter.drawLine(mm(m_drawPoints[1]), now);
+            // An arc and a dimension are shown as they will be with the third point where the mouse is.
+            const Point a = m_drawPoints[0], b = m_drawPoints[1], c = drawPoint(m_cursor, QGuiApplication::keyboardModifiers() & Qt::ControlModifier);
+            const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
+            if (m_drawKind == DrawKind::Arc) {
+                FootprintGraphic arc;
+                arc.kind = FootprintGraphic::Kind::Arc;
+                arc.a = a, arc.b = b;
+                arc.radius = ctrlboard::core::arcBow(a, b, c);
+                QPolygonF way;
+                if (arc.radius != 0) {
+                    for (Point p : ctrlboard::core::graphicPath(arc)) way << mm(p);
+                } else {
+                    way << mm(a) << mm(b);
+                }
+                painter.drawPolyline(way);
+            } else if (length > 0) {
+                const double offset = (dx * static_cast<double>(c.y - a.y) - dy * static_cast<double>(c.x - a.x)) / length;
+                const QPointF aside(-dy / length * offset / 1e6, dx / length * offset / 1e6);
+                painter.drawLine(first, first + aside);
+                painter.drawLine(mm(b), mm(b) + aside);
+                painter.drawLine(first + aside, mm(b) + aside);
+            }
         } else {
             painter.drawLine(first, now);
         }
@@ -5353,14 +5432,10 @@ void BoardView::paint3d() {
     painter.setFont(font);
     painter.setPen(Appearance::colour(style.boardText));
     if (m_scale > 6) {
-        for (const Footprint& footprint : board.footprints) {
-            Box3 box;
-            if (!bodyBox(board, footprint, box)) {
-                continue;
-            }
-            const Vec3 p = view.project({box.centre.x, box.centre.y, box.centre.z + box.half.z});
+        for (const ctrlboard::io::PartName& name : ctrlboard::io::partNamesInSight(board, view)) {
+            const Vec3 p = view.project(name.at);
             painter.drawText(QRectF(p.x - 100, p.y - font.pixelSize() / 2.0 - 2, 200, font.pixelSize() + 4), Qt::AlignCenter,
-                             QString::fromStdString(footprint.reference));
+                             QString::fromStdString(board.footprints[static_cast<std::size_t>(name.footprint)].reference));
         }
     }
 
@@ -5562,7 +5637,7 @@ void BoardView::dimensionClick(QPoint point, bool height) {
     try {
         dimension = dimensionBetween(board, m_dimensionFrom, m_dimensionFromPoint, anchor, where, height);
     } catch (const std::exception& problem) {
-        emit hint(QString::fromUtf8(problem.what()));
+        emit hint(findings::inLanguage(problem.what()));
         return;
     }
     if (dimension.from.kind == dimension.to.kind && dimension.from.name == dimension.to.name && dimension.from.edge == dimension.to.edge) {
@@ -5595,7 +5670,7 @@ bool BoardView::setDimensionValue(int index, double mm, QString* error) {
     } catch (const std::exception& problem) {
         m_session.forgetCheckpoint();
         if (error) {
-            *error = QString::fromUtf8(problem.what());
+            *error = findings::inLanguage(problem.what());
         }
         return false;
     }

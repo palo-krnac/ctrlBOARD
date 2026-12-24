@@ -106,6 +106,13 @@ DimensionDrawing dimensionDrawing(const core::Board& board, int index);
 void cameraAxes(const Camera& camera, Vec3& right, Vec3& up, Vec3& forward);
 
 // A camera that shows the whole scene.
+// Where the name of each part is written in the 3D picture: on the side of its body away from the board, and only
+// when that place is in sight - not under a taller part and not on the side of the board that is turned away.
+struct PartName {
+    int footprint = 0;
+    Vec3 at;
+};
+std::vector<PartName> partNamesInSight(const core::Board& board, const Camera& camera);
 Camera fitCamera(const Scene& scene, int width, int height, double yaw = -30, double pitch = 50);
 
 struct Frame {

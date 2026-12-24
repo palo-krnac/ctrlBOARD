@@ -185,6 +185,7 @@ std::string strokedTexts(const std::string& svg, core::StrokeFace face) {
         const std::string baseline = inherited(own, "dominant-baseline", "auto");
         const std::string weight = inherited(own, "font-weight", "normal");
         const bool bold = weight == "bold" || std::atoi(weight.c_str()) >= 600;
+        const double lean = inherited(own, "font-style", "normal") == "italic" ? 0.2 : 0;   // slanted: the higher the farther right
         const core::EmText em = core::emText(content, face);
         if (em.runs.empty()) continue;
         // From the advance of the text: as a font would place it.
@@ -195,7 +196,7 @@ std::string strokedTexts(const std::string& svg, core::StrokeFace face) {
         for (const auto& run : em.runs) {
             for (std::size_t k = 0; k < run.size(); ++k) {
                 path += k == 0 ? 'M' : 'L';
-                path += number(left + run[k].first * size);
+                path += number(left + (run[k].first + lean * run[k].second) * size);
                 path += ' ';
                 path += number(base - run[k].second * size);
             }
@@ -1011,24 +1012,25 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         }
         const SymbolTexts places = symbolTexts(symbol);
         const bool box = places.box || (!symbol.symbol.power && (symbol.symbol.pins.size() > 2 || right - left > 6'000'000));
+        // A text written upwards is turned about its start.
+        const auto turned = [&](bool upright, Point at) {
+            return upright ? " transform=\"rotate(-90 " + X(at.x) + " " + Y(at.y) + ")\"" : std::string();
+        };
         if (places.hasReference) {
-            // A text written upwards is turned about its start.
-            const auto turned = [&](bool upright, Point at) {
-                return upright ? " transform=\"rotate(-90 " + X(at.x) + " " + Y(at.y) + ")\"" : std::string();
-            };
             const std::string anchor = places.centred ? " text-anchor=\"middle\"" : "";
             if (!symbol.hideReference) {
-                svg << "<text" << anchor << " x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"" << number(style.referenceSize) << "\" font-weight=\"bold\" fill=\""
+                svg << "<text" << anchor << " x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"" << number(symbol.referenceSize > 0 ? toMm(symbol.referenceSize) : style.referenceSize) << "\" font-weight=\"bold\" fill=\""
                     << style.reference << "\"" << turned(symbol.referenceUpright, places.reference) << ">" << xml(referenceText(symbol)) << "</text>\n";
             }
             if (!symbol.hideValue) {
-                svg << "<text" << anchor << " x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\" font-size=\"" << number(style.valueSize) << "\" font-weight=\"bold\" fill=\""
+                svg << "<text" << anchor << " x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\" font-size=\"" << number(symbol.valueSize > 0 ? toMm(symbol.valueSize) : style.valueSize) << "\" font-weight=\"bold\" fill=\""
                     << DrawingStyle::orElse(style.value, style.text) << "\"" << turned(symbol.valueUpright, places.value) << ">"
                     << xml(symbol.value) << "</text>\n";
             }
         } else if (!symbol.hideValue) {
             svg << "<text font-weight=\"bold\" fill=\"" << style.power << "\" text-anchor=\"middle\" x=\"" << X(places.value.x) << "\" y=\""
-                << Y(places.value.y) << "\">" << xml(symbol.value) << "</text>\n";
+                << Y(places.value.y) << "\"" << (symbol.valueSize > 0 ? " font-size=\"" + number(toMm(symbol.valueSize)) + "\"" : std::string())
+                << turned(symbol.valueUpright, places.value) << ">" << xml(symbol.value) << "</text>\n";
         }
         if (box) {
             for (const SymbolPin& pin : symbol.symbol.pins) {
@@ -1101,6 +1103,8 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         for (const std::string& line : core::linesOf(text.text)) {
             if (!line.empty()) {
                 svg << "<text x=\"" << number(x) << "\" y=\"" << number(y + below) << "\" font-size=\"" << number(size) << "\"";
+                if (text.bold) svg << " font-weight=\"bold\"";
+                if (text.italic) svg << " font-style=\"italic\"";
                 if (text.rotation == 90) svg << " transform=\"rotate(-90 " << number(x) << " " << number(y) << ")\"";
                 svg << ">" << xml(line) << "</text>\n";
             }

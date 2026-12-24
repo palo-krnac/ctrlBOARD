@@ -2627,7 +2627,7 @@ TEST_CASE("A note of several lines is written line under line", "[schematic][lin
     sheet.texts.push_back({"first\nsecond\n\nfourth\n", {fromMm(10), fromMm(50)}, fromMm(2)});
     CHECK(linesOf(sheet.texts[0].text) == std::vector<std::string>{"first", "second", "", "fourth"});
     const auto [low, high] = noteRoom(sheet.texts[0]);
-    CHECK(low.y < fromMm(50 - 3 * 1.6 * 2));
+    CHECK(low.y < fromMm(50 - 3 * 1.2 * 2));
     CHECK(high.x - low.x < fromMm(12));
     const std::string svg = ctrlboard::io::renderSchematicSvg(sheet, {});
     CHECK(svg.find("first\nsecond") == std::string::npos);
@@ -2665,4 +2665,151 @@ TEST_CASE("Lines and notes of a KiCad sheet come over as they were drawn", "[sch
     CHECK(linesOf(sheet.texts[2].text).size() >= 2);
     const auto [low, high] = noteRoom(sheet.texts[2]);
     CHECK(high.x - low.x <= fromMm(20));
+}
+
+TEST_CASE("The fields and the notes of a KiCad part keep their size, their turn and their place") {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ctrlboard-fields";
+    std::filesystem::create_directories(folder);
+    const std::filesystem::path file = folder / "fields.kicad_sch";
+    // A capacitor whose value is written small and upwards, one turned by 90 degrees whose value is so level, a title in
+    // bold slanted letters and a ground whose pin is not shown.
+    io::writeTextFile(file.string(), R"((kicad_sch (version 20230121) (generator eeschema) (paper "A4")
+      (lib_symbols
+        (symbol "Device:C" (pin_numbers hide) (pin_names hide)
+          (property "Reference" "C" (at 0 0 0)) (property "Value" "C" (at 0 0 0))
+          (symbol "C_1_1" (polyline (pts (xy -2 0.5) (xy 2 0.5))) (polyline (pts (xy -2 -0.5) (xy 2 -0.5)))
+            (text "MIX" (at 0 0 0) (effects (font (size 1.016 1.016))))
+            (pin passive line (at 0 3.81 270) (length 3) (name "~") (number "1"))
+            (pin passive line (at 0 -3.81 90) (length 3) (name "~") (number "2"))))
+        (symbol "power:GND" (power) (pin_names (offset 0))
+          (property "Reference" "#PWR" (at 0 0 0)) (property "Value" "GND" (at 0 0 0))
+          (symbol "GND_0_1" (polyline (pts (xy 0 0) (xy 0 -1.27) (xy 1.27 -1.27))))
+          (symbol "GND_1_1" (pin power_in line (at 0 0 270) (length 0) hide (name "GND") (number "1")))))
+      (symbol (lib_id "Device:C") (at 50 50 0) (unit 1)
+        (property "Reference" "C1" (at 53 50 0) (effects (font (size 1.27 1.27)) (justify left)))
+        (property "Value" "22uF" (at 55 60 90) (effects (font (size 0.9 0.9)) (justify left))))
+      (symbol (lib_id "Device:C") (at 80 50 90) (unit 1)
+        (property "Reference" "C2" (at 80 45 90) (effects (font (size 1.27 1.27))))
+        (property "Value" "10uF" (at 80 56 90) (effects (font (size 1.27 1.27)))))
+      (symbol (lib_id "power:GND") (at 50 53.81 0) (unit 1)
+        (property "Reference" "#PWR1" (at 50 60 0) (effects (font (size 1.27 1.27)) hide))
+        (property "Value" "GND" (at 50 57 0) (effects (font (size 1.27 1.27)))))
+      (text "Power" (at 20 20 0) (effects (font (size 5 5) (thickness 1) bold italic) (justify left bottom)))
+    ))");
+    const Schematic sheet = io::importKicadSchematic(file.string());
+    REQUIRE(sheet.symbols.size() == 3);
+    const SchSymbol &first = sheet.symbols[0], &second = sheet.symbols[1];
+    CHECK_FALSE(first.referenceUpright);
+    CHECK(first.referenceSize == 0);
+    CHECK(first.valueUpright);
+    CHECK(first.valueSize == fromMm(1.2));
+    // Left justified and upwards: it begins at its place and goes up from there.
+    const SymbolTexts places = symbolTexts(first);
+    CHECK(std::abs(places.value.y - fromMm(-60)) < fromMm(0.05));
+    CHECK(std::abs(places.value.x - fromMm(55)) < fromMm(0.6));
+    CHECK(std::abs(places.reference.x - fromMm(53)) < fromMm(0.05));
+    // Turned with the part, the texts lie level again, around their places.
+    CHECK_FALSE(second.valueUpright);
+    const SymbolTexts lying = symbolTexts(second);
+    CHECK(lying.centred);
+    CHECK(std::abs(lying.value.x - fromMm(80)) < fromMm(0.05));
+    CHECK(lying.value.y < fromMm(-56));
+    REQUIRE(first.symbol.graphics.size() == 3);
+    CHECK(first.symbol.graphics[2].text == "MIX");
+    REQUIRE(sheet.texts.size() == 1);
+    CHECK(sheet.texts[0].bold);
+    CHECK(sheet.texts[0].italic);
+    CHECK(std::abs(sheet.texts[0].size - fromMm(6.6667)) < fromMm(0.01));
+    // And all of it comes back from the file of ctrlBOARD.
+    Board board;
+    board.schematic = sheet;
+    const Schematic again = io::readBoard(io::writeBoard(board)).schematic;
+    CHECK(again.symbols[0].valueSize == first.valueSize);
+    CHECK(again.symbols[0].valueUpright);
+    CHECK(again.texts[0].bold);
+    CHECK(again.texts[0].italic);
+    std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("A wired part that is turned or mirrored keeps its connections, and its texts go round with it") {
+    // R1 stands between +5V above and GND below; both wires run in one line through its place.
+    Schematic sheet;
+    SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+    r.reference = "R1";
+    r.valueShift = {fromMm(-6), fromMm(4)};
+    r.valueSize = fromMm(1.2);
+    r.value = "10k";
+    sheet.symbols.push_back(r);
+    const Point up = pinPosition(r, r.symbol.pins[0]), down = pinPosition(r, r.symbol.pins[1]);
+    REQUIRE(up.x == down.x);
+    const Point top{up.x, up.y + fromMm(12.7)}, bottom{down.x, down.y - fromMm(12.7)};
+    sheet.wires = {{up, top}, {down, bottom}};
+    sheet.labels.push_back({"+5V", top});
+    sheet.labels.push_back({"GND", bottom});
+    const auto netOf = [&](const char* pin) {
+        for (const SchNet& net : findSchematicNets(sheet).nets) {
+            for (const auto& [reference, number] : net.pins) {
+                if (reference == "R1" && number == pin) return net.name;
+            }
+        }
+        return std::string();
+    };
+    const std::string first = netOf("1"), second = netOf("2");
+    REQUIRE(first != second);
+    const SymbolTexts was = symbolTexts(sheet.symbols[0]);
+    for (int turn = 1; turn <= 8; ++turn) {
+        SchSymbol& part = sheet.symbols[0];
+        std::vector<Point> before;
+        for (const SymbolPin& pin : part.symbol.pins) before.push_back(pinPosition(part, pin));
+        turnPart(part, turn == 5 || turn == 7);
+        followTurnedPins(sheet, 0, before);
+        tidyWires(sheet);
+        CAPTURE(turn);
+        CHECK(netOf("1") == first);
+        CHECK(netOf("2") == second);
+        if (turn == 1) CHECK(part.valueUpright);
+        if (turn == 4) {
+            // Once round: everything where it was.
+            CHECK(std::abs(symbolTexts(part).value.x - was.value.x) < 10);
+            CHECK(std::abs(symbolTexts(part).value.y - was.value.y) < 10);
+            CHECK_FALSE(part.valueUpright);
+        }
+    }
+}
+
+TEST_CASE("Tidying wires never parts a joint where four of them meet") {
+    // A cross of four wires, each with an end in the middle; and one going through with two ends on it.
+    for (const bool through : {false, true}) {
+        Schematic sheet;
+        const Point middle{0, 0}, left{-fromMm(12.7), 0}, right{fromMm(12.7), 0}, up{0, fromMm(12.7)}, down{0, -fromMm(12.7)};
+        if (through) sheet.wires = {{left, middle}, {middle, right}, {up, down}};
+        else sheet.wires = {{left, middle}, {up, middle}, {middle, right}, {middle, down}};
+        int n = 0;
+        for (Point end : {left, right, up, down}) {
+            SchSymbol part = makeSchSymbol(sheet, builtinSymbols().at("R"));
+            part.reference = "R" + std::to_string(++n);
+            const Point pin = pinPosition(part, part.symbol.pins[0]);
+            part.position = {part.position.x + end.x - pin.x, part.position.y + end.y - pin.y};
+            // Its other end stands clear of the wires.
+            if (end == up) part.rotation = 0;
+            sheet.symbols.push_back(part);
+        }
+        const auto joined = [&] {
+            std::size_t most = 0;
+            for (const SchNet& net : findSchematicNets(sheet).nets) most = std::max(most, net.pins.size());
+            return most;
+        };
+        const std::size_t before = joined();
+        CAPTURE(through);
+        REQUIRE(before >= 4);
+        tidyWires(sheet);
+        CHECK(joined() == before);
+        tidyWires(sheet);
+        CHECK(joined() == before);
+        // Two wires in one line with nothing across are one, as before.
+        Schematic plain;
+        plain.wires = {{left, middle}, {middle, right}};
+        tidyWires(plain);
+        CHECK(plain.wires.size() == 1);
+    }
 }
