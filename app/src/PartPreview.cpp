@@ -181,6 +181,7 @@ void PartPreview::paintEvent(QPaintEvent*) {
     const QColor grounds[3] = {Appearance::colour(style.paper), Appearance::colour(style.canvas), QColor(0x1b, 0x20, 0x28)};
     for (int i = 0; i < 3; ++i) {
         const QRectF pane = this->pane(i);
+        painter.setClipRect(pane);  // a long text of the footprint stays in its own part of the picture
         painter.fillRect(pane, grounds[i]);
         const QRectF room = this->room(i);
         const auto fitted = [&](QSizeF size) {
@@ -213,7 +214,7 @@ void PartPreview::paintEvent(QPaintEvent*) {
         painter.setPen(i == 0 ? Appearance::colour(style.text) : QColor(0xc8, 0xd0, 0xdc));
         painter.drawText(pane.adjusted(8, 4, -8, 0), Qt::AlignLeft | Qt::AlignTop, titles[i]);
         if (!note.isEmpty()) {
-            painter.drawText(room, Qt::AlignCenter, note);
+            painter.drawText(room, Qt::AlignCenter | Qt::TextWordWrap, note);
         }
     }
 }

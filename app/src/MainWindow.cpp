@@ -1,5 +1,6 @@
 #include "Folders.h"
 #include "MainWindow.h"
+#include "Findings.h"
 
 #include "BomCost.h"
 #include <QScrollBar>
@@ -550,7 +551,8 @@ void MainWindow::readLibraries() {
     for (const QString& folder : folders) {
         if (QDir(folder).exists()) {
             found.push_back(folder.toStdString());
-        } else if (folder != QStringLiteral("none")) {
+        } else if (folder != QStringLiteral("none") && folder != QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath()) {
+            // (The user's own folder is made with the first part kept in it: a new user has none, and that is in order.)
             missing << QDir::toNativeSeparators(folder);
         }
     }
@@ -4329,6 +4331,7 @@ void MainWindow::newBoard() {
     dialog.setWindowTitle(tr("New Board"));
     auto* form = new QFormLayout(&dialog);
     auto* name = new QLineEdit(tr("Untitled"), &dialog);
+    name->selectAll();  // typed over at once
     QDoubleSpinBox* width = lengthBox(100, 1, 2000, 1);
     QDoubleSpinBox* height = lengthBox(80, 1, 2000, 1);
     auto* layers = new QSpinBox(&dialog);
@@ -6172,7 +6175,7 @@ void MainWindow::importNetlist() {
     m_view->fit();
     QStringList lines;
     for (const std::string& line : report.missing) {
-        lines << QString::fromStdString(line);
+        lines << findings::inLanguage(line);
     }
     for (const std::string& pin : report.unknownPins) {
         lines << tr("%1: the footprint has no such pad").arg(QString::fromStdString(pin));
@@ -6200,6 +6203,47 @@ void MainWindow::importSymbols() {
 
 // ---- board --------------------------------------------------------------------
 
+// Parts without a footprint cannot come to the board: said before, not left to be found out from an empty board.
+// Resistors, capacitors, coils and diodes can be given the usual one here. False: the user goes back.
+bool MainWindow::askAboutFootprints(core::Board& board) {
+    std::vector<core::SchSymbol*> without;
+    int fillable = 0;
+    const std::function<void(core::Schematic&)> look = [&](core::Schematic& sheet) {
+        for (core::SchSymbol& symbol : sheet.symbols) {
+            if (!symbol.footprint.empty() || symbol.symbol.power || symbol.reference.empty() || symbol.reference.front() == '#') continue;
+            if (board.findFootprint(symbol.reference) >= 0) continue;
+            without.push_back(&symbol);
+            if (m_session.library.count(core::usualFootprint(symbol.symbol))) ++fillable;
+        }
+        for (core::Schematic& child : sheet.children) look(child);
+    };
+    look(board.schematic);
+    if (without.empty()) return true;
+    QStringList names;
+    for (const core::SchSymbol* symbol : without) {
+        const QString name = QString::fromStdString(symbol->reference);
+        if (!names.contains(name)) names << name;
+    }
+    const int all = static_cast<int>(names.size());
+    if (all > 12) names = names.mid(0, 12) << QStringLiteral("…");
+    QMessageBox box(QMessageBox::Warning, tr("Update from Schematic"),
+                    tr("Parts without a footprint: %1. They will not come to the board.").arg(all) + QStringLiteral("\n\n") + names.join(QStringLiteral(", ")),
+                    QMessageBox::Cancel, this);
+    box.setObjectName(QStringLiteral("withoutFootprint"));
+    box.setInformativeText(tr("A footprint is chosen in the properties of the part (double click)."));
+    QPushButton* fill = fillable > 0 ? box.addButton(tr("Give %1 parts the 0603 size").arg(fillable), QMessageBox::AcceptRole) : nullptr;
+    QPushButton* leave = box.addButton(tr("Go on without them"), fill ? QMessageBox::ActionRole : QMessageBox::AcceptRole);
+    box.setDefaultButton(fill ? fill : leave);
+    box.exec();
+    if (box.clickedButton() == fill && fill) {
+        for (core::SchSymbol* symbol : without) {
+            if (const std::string usual = core::usualFootprint(symbol->symbol); m_session.library.count(usual)) symbol->footprint = usual;
+        }
+        return true;
+    }
+    return box.clickedButton() == leave;
+}
+
 void MainWindow::updateBoardFromSchematic() {
     if (m_session.board.schematic.empty()) {
         QMessageBox::information(this, tr("Update from Schematic"), tr("The schematic is empty."));
@@ -6226,6 +6270,7 @@ void MainWindow::updateBoardFromSchematic() {
         }
     }
     core::Board board = m_session.board;
+    if (!askAboutFootprints(board)) return;
     const io::NetlistReport report = io::applyNetlist(board, io::schematicNetlist(board.schematic), m_session.library);
     m_session.checkpoint();
     m_session.board = board;
@@ -6243,13 +6288,14 @@ void MainWindow::updateBoardFromSchematic() {
         lines << tr("%1 tracks and vias went with their pads to another net").arg(report.copper);
     }
     for (const std::string& line : report.missing) {
-        lines << QString::fromStdString(line);
+        lines << findings::inLanguage(line);
     }
     for (const std::string& pin : report.unknownPins) {
         lines << tr("%1: the footprint has no such pad").arg(QString::fromStdString(pin));
     }
     for (const core::SchProblem& problem : core::findSchematicNets(board.schematic).problems) {
-        lines << QString::fromStdString(problem.message);
+        if (problem.type == "no_footprint") continue;  // told above: it did not get to the board
+        lines << findings::inLanguage(problem.message);
     }
     showProblems(lines, {});
     statusBar()->showMessage(tr("Schematic: %1 parts added below the board, %2 updated, %3 nets.")
@@ -6871,7 +6917,7 @@ void MainWindow::checkRules() {
     QStringList lines;
     std::vector<core::Point> places;
     for (const drc::Violation& violation : report.violations) {
-        lines << (violation.severity == core::Severity::Warning ? tr("Warning: %1") : tr("Error: %1")).arg(QString::fromStdString(violation.message));
+        lines << (violation.severity == core::Severity::Warning ? tr("Warning: %1") : tr("Error: %1")).arg(findings::inLanguage(violation.message));
         places.push_back(violation.at);
     }
     showProblems(lines, places);
@@ -8517,7 +8563,7 @@ void MainWindow::checkSchematicQuietly() {
     for (const core::SchProblem& problem : result.problems) {
         // With the sheet it is on, when that is not the top one.
         lines << (problem.sheet.empty() ? QString() : QStringLiteral("[%1] ").arg(QString::fromStdString(problem.sheet))) +
-                     QString::fromStdString(problem.message);
+                     findings::inLanguage(problem.message);
     }
     const QSignalBlocker quiet(m_problems);  // filling the list is not a choice of a row
     showProblems(lines, {});

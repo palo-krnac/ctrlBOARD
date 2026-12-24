@@ -4587,7 +4587,7 @@ struct Server::Impl {
             {{"symbol", str("Name of the symbol in the library")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
              {"reference", str("Reference, for example R1. Left out: the next free one for the symbol's prefix.")},
              {"value", str("Value, for example 10k")},
-             {"footprint", str("Footprint of the part. Left out: the footprint of the symbol.")},
+             {"footprint", str("Footprint of the part. Left out: the footprint of the symbol, and for a plain R, C, L, D or LED without one the 0603 chip.")},
              {"rotation", num("0, 90, 180 or 270 degrees counter-clockwise. Default 0.")},
              {"mirror", boolean("Mirror left to right")},
              {"fields", {{"type", "object"}, {"description", "Fields of the part, added to those of the symbol: mpn, manufacturer, "
@@ -4623,6 +4623,9 @@ struct Server::Impl {
                     throw ToolError("The reference '" + symbol.reference + "' is empty or already used");
                 }
                 symbol.footprint = symbol.symbol.footprint;
+                if (symbol.footprint.empty()) {
+                    if (const std::string usual = core::usualFootprint(found->second); library.count(usual)) symbol.footprint = usual;
+                }
                 symbol.value = symbol.symbol.value;
                 symbol.fields = symbol.symbol.fields;  // manufacturer, datasheet, parameters: the part starts with them
                 symbol.position = schPoint(number(args, "x"), number(args, "y"));

@@ -188,6 +188,27 @@ SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol, int
     return part;
 }
 
+std::string usualFootprint(const SymbolDef& symbol) {
+    if (symbol.power || symbol.units > 1 || symbol.pins.size() != 2) return {};
+    const auto numbered = [&](const char* number) { return symbol.pins[0].number == number || symbol.pins[1].number == number; };
+    if (!numbered("1") || !numbered("2")) return {};
+    // "Device:R_Small_US" is an R; "R_Potentiometer" or "C_Polarized" is something else.
+    std::string name = symbol.name.substr(symbol.name.rfind(':') == std::string::npos ? 0 : symbol.name.rfind(':') + 1);
+    std::string kind;
+    for (std::size_t from = 0; from <= name.size();) {
+        const std::size_t to = std::min(name.find('_', from), name.size());
+        const std::string word = name.substr(from, to - from);
+        if (from == 0) {
+            if (word != "R" && word != "C" && word != "L" && word != "D" && word != "LED") return {};
+            kind = word;
+        } else if (word != "Small" && word != "US" && word != "Filled" && word != "ALT" && word != "Schottky" && word != "Zener") {
+            return {};
+        }
+        from = to + 1;
+    }
+    return kind + "_0603";
+}
+
 Point pinPosition(const SchSymbol& symbol, const SymbolPin& pin) { return symbolPoint(symbol, pin.at); }
 
 namespace {
