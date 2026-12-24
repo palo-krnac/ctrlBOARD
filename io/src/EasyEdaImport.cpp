@@ -3414,13 +3414,19 @@ std::string tailOf(std::string name) {
     return name;
 }
 
+// The name of a file in an archive without its folders and its ending.
+std::string stemOf(const std::string& name) {
+    const std::string file = name.substr(name.find_last_of('/') + 1);
+    return file.substr(0, file.rfind('.'));
+}
+
 void addStandard(Project& project, const std::string& group, const std::map<std::string, std::string>& files) {
     std::vector<std::pair<std::string, const std::string*>> boards, schematics;
     for (const auto& [name, content] : files) {
         if (!endsWith(lower(name), ".json")) continue;
         const int kind = kindOfText(content);
-        if (kind == 3) boards.emplace_back(std::filesystem::path(name).stem().string(), &content);
-        if (kind == 1 || kind == 5) schematics.emplace_back(std::filesystem::path(name).stem().string(), &content);
+        if (kind == 3) boards.emplace_back(stemOf(name), &content);
+        if (kind == 1 || kind == 5) schematics.emplace_back(stemOf(name), &content);
     }
     std::set<const std::string*> used;
     for (const auto& [name, text] : boards) {
@@ -3460,6 +3466,12 @@ std::vector<std::filesystem::path> companionsOf(const std::filesystem::path& fil
     const std::string tail = tailOf(file.stem().string());
     for (fs::directory_iterator it(file.parent_path().empty() ? fs::path(".") : file.parent_path(), failed), end; !failed && it != end; it.increment(failed)) {
         const fs::path& other = it->path();
+        // Names that cannot be written in the letters of this computer belong to other files.
+        try {
+            if (other.filename().string().empty()) continue;
+        } catch (const std::exception&) {
+            continue;
+        }
         if (lower(other.extension().string()) == ".json" && other.filename() != file.filename() && tailOf(other.stem().string()) == tail) found.push_back(other);
     }
     std::sort(found.begin(), found.end());

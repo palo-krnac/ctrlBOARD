@@ -8356,7 +8356,7 @@ private slots:
         QCOMPARE(bar->orientation(), Qt::Vertical);
         int tools = 0;
         for (QAction* action : bar->actions()) tools += action->isSeparator() ? 0 : 1;
-        QCOMPARE(tools, 19);  // the keepout tool took the place of the keepout dialog; tuning length with the mouse
+        QCOMPARE(tools, 20);  // the keepout tool took the place of the keepout dialog; tuning length with the mouse; currents and heat
     }
 
     void everyColourAndSizeOfTheDrawingsIsSetAndKeptInProfiles() {
