@@ -2250,5 +2250,7 @@
  "Parts without a footprint: %1. They will not come to the board.": "Bauteile ohne Footprint: %1. Sie kommen nicht auf die Leiterplatte.",
  "A footprint is chosen in the properties of the part (double click).": "Der Footprint wird in den Eigenschaften des Bauteils gewählt (Doppelklick).",
  "Give %1 parts the 0603 size": "0603 zuweisen (Anzahl: %1)",
- "Go on without them": "Ohne sie fortfahren"
+ "Go on without them": "Ohne sie fortfahren",
+ "The pour has no copper yet: %1 has no pad, via or track within it on %2.": "Die Kupferfläche ist noch leer: %1 hat darin auf %2 kein Pad, keine Durchkontaktierung und keine Leiterbahn.",
+ "It fills by itself as soon as something of its net is there. Copper that touches nothing is left out, unless the pour keeps its islands.": "Sie füllt sich von selbst, sobald etwas ihres Netzes dort ist. Kupfer ohne Verbindung wird weggelassen, außer Inseln werden behalten."
 }

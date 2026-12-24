@@ -2250,5 +2250,7 @@
  "Parts without a footprint: %1. They will not come to the board.": "Componentes sin huella: %1. No llegarán a la placa.",
  "A footprint is chosen in the properties of the part (double click).": "La huella se elige en las propiedades del componente (doble clic).",
  "Give %1 parts the 0603 size": "Asignar 0603 (cantidad: %1)",
- "Go on without them": "Continuar sin ellos"
+ "Go on without them": "Continuar sin ellos",
+ "The pour has no copper yet: %1 has no pad, via or track within it on %2.": "La zona aún no tiene cobre: %1 no tiene dentro ningún pad, vía ni pista en %2.",
+ "It fills by itself as soon as something of its net is there. Copper that touches nothing is left out, unless the pour keeps its islands.": "Se rellena sola en cuanto haya algo de su red. El cobre que no toca nada se omite, salvo que se conserven las islas."
 }

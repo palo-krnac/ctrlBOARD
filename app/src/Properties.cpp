@@ -1474,6 +1474,17 @@ bool editZone(QWidget* parent, ctrlboard::mcp::Session& session, int index, bool
     changed.outline = outline;
     fillZones(board);
     session.notify();
+    // Nothing to be seen on the board: the reason is told, or it would look as if the pour had not been made.
+    if (const Zone& poured = board.zones[static_cast<std::size_t>(index)]; poured.fill.empty() && poured.filled.empty()) {
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Copper Pour"),
+                                    tr("The pour has no copper yet: %1 has no pad, via or track within it on %2.")
+                                        .arg(text(board.nets[static_cast<std::size_t>(poured.net)].name), text(board.layerName(poured.layer))),
+                                    QMessageBox::Ok, parent);
+        box->setObjectName(QStringLiteral("emptyPour"));
+        box->setInformativeText(tr("It fills by itself as soon as something of its net is there. Copper that touches nothing is left out, unless the pour keeps its islands."));
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+    }
     return true;
 }
 

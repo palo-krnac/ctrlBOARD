@@ -2250,5 +2250,7 @@
  "Parts without a footprint: %1. They will not come to the board.": "Součástky bez pouzdra: %1. Na desku se nedostanou.",
  "A footprint is chosen in the properties of the part (double click).": "Pouzdro se vybírá ve vlastnostech součástky (dvojklik).",
  "Give %1 parts the 0603 size": "Dát pouzdro 0603 (počet: %1)",
- "Go on without them": "Pokračovat bez nich"
+ "Go on without them": "Pokračovat bez nich",
+ "The pour has no copper yet: %1 has no pad, via or track within it on %2.": "Rozlitá měď je zatím prázdná: %1 v ní nemá na vrstvě %2 plošku, prokov ani spoj.",
+ "It fills by itself as soon as something of its net is there. Copper that touches nothing is left out, unless the pour keeps its islands.": "Vyplní se sama, jakmile tam něco z její sítě bude. Měď, která se ničeho nedotýká, se vynechává, pokud nemá zapnuté ponechání ostrovů."
 }
