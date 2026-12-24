@@ -1,4 +1,5 @@
 #include "PowerWindow.h"
+#include "Findings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -348,7 +349,7 @@ PowerWindow::PowerWindow(mcp::Session& session, BoardView& view, QWidget* parent
             QSettings().setValue(QStringLiteral("folders/last"), QFileInfo(path).absolutePath());
             m_state->setText(tr("Saved to %1").arg(QDir::toNativeSeparators(path)));
         } catch (const std::exception& error) {
-            QMessageBox::warning(this, windowTitle(), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, windowTitle(), findings::inLanguage(error.what()));
         }
     });
     connect(close, &QPushButton::clicked, this, &QDialog::close);

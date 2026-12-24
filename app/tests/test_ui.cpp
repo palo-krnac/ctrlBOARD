@@ -326,6 +326,7 @@ private slots:
             dialog->accept();
         });
         action->trigger();
+        window.findChild<BoardView*>()->drawTo({fromMm(5), fromMm(5)});   // the place is clicked first
         QCOMPARE(board.drawings.size(), std::size_t{1});
         QCOMPARE(board.drawings[0].kind, FootprintGraphic::Kind::Line);
         QCOMPARE(board.drawings[0].layer, DrawLayer::Drawings);
@@ -347,6 +348,7 @@ private slots:
             dialog->accept();
         });
         action->trigger();
+        window.findChild<BoardView*>()->drawTo({fromMm(5), fromMm(5)});   // the place is clicked first
         QCOMPARE(board.drawings.size(), std::size_t{2});
         QCOMPARE(board.drawings[1].kind, FootprintGraphic::Kind::Text);
         QCOMPARE(board.drawings[1].valign, -1);
@@ -6511,6 +6513,98 @@ private slots:
             QCOMPARE(board.zones[0].fill.empty(), !wired);
             QCOMPARE(window.findChild<QMessageBox*>(QStringLiteral("emptyPour")) == nullptr, wired);
         }
+    }
+
+    // A long text under the board is as high as its letters: the board is not made small for it. And a part that is
+    // selected has its fields at the top of the panel, in place of the state of the board.
+    void aLongTextDoesNotShrinkTheBoardAndASelectedPartComesFirst() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        BoardView* view = window.findChild<BoardView*>();
+        view->fit();
+        const double before = view->toScreen({fromMm(10), 0}).x() - view->toScreen({0, 0}).x();
+        FootprintGraphic note;
+        note.kind = FootprintGraphic::Kind::Text;
+        note.layer = DrawLayer::Comments;
+        note.text = std::string(24, 'x');
+        note.size = fromMm(1);
+        const Point corner = window.session().board.outline.front();
+        note.a = {corner.x + fromMm(12), corner.y - fromMm(1)};
+        window.session().board.drawings.push_back(note);
+        window.session().notify();
+        view->fit();
+        const double after = view->toScreen({fromMm(10), 0}).x() - view->toScreen({0, 0}).x();
+        QVERIFY2(after > before * 0.85, qPrintable(QStringLiteral("%1 -> %2").arg(before).arg(after)));
+        QWidget* state = window.findChild<QWidget*>(QStringLiteral("boardStatus"));
+        view->select({});
+        QVERIFY(!state->isHidden());
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        QVERIFY(state->isHidden());
+        view->select({});
+        QVERIFY(!state->isHidden());
+    }
+
+    // The text stands where it was clicked, the words are ready to be typed; a dimension says what it measures.
+    void aTextGoesWhereItIsClickedAndADimensionSaysWhatItMeasures() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        BoardView* view = window.findChild<BoardView*>();
+        view->setGrid(fromMm(1));
+        window.findChild<QAction*>(QStringLiteral("cmd:Add Text or Drawing..."))->trigger();
+        QCOMPARE(view->tool(), BoardView::Tool::Draw);
+        bool ready = false;
+        QTimer::singleShot(200, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>(QStringLiteral("boardDrawing"));
+            if (!dialog) return;
+            ready = dialog->focusWidget() == dialog->findChild<QLineEdit*>(QStringLiteral("text"));
+            dialog->findChild<QLineEdit*>(QStringLiteral("text"))->setText(QStringLiteral("V1"));
+            dialog->accept();
+        });
+        QTest::mouseClick(view, Qt::LeftButton, {}, view->toScreen({fromMm(8), fromMm(4)}).toPoint());
+        QVERIFY(ready);
+        QCOMPARE(window.session().board.drawings.size(), std::size_t(1));
+        QCOMPARE(window.session().board.drawings[0].a, (Point{fromMm(8), fromMm(4)}));
+        QCOMPARE(view->tool(), BoardView::Tool::Select);
+        view->setDrawing(BoardView::DrawKind::Dimension, DrawLayer::Comments, false);
+        view->setTool(BoardView::Tool::Draw);
+        view->drawTo({fromMm(2), fromMm(2)});
+        view->drawTo({fromMm(14), fromMm(2)});
+        QTest::mouseMove(view, view->toScreen({fromMm(9), fromMm(9)}).toPoint());
+        QVERIFY2(view->drawMeasure().startsWith(QStringLiteral("12 mm")), qPrintable(view->drawMeasure()));
+    }
+
+    // What cannot be read is told in the language of the window, with the name of the file.
+    void whyAFileCannotBeReadIsToldInTheLanguage() {
+        QStringList said;
+        const auto reading = [&](const std::function<void()>& read) {
+            try {
+                read();
+                said << QStringLiteral("read");
+            } catch (const std::exception& error) {
+                said << (findings::known(error.what()) ? QString() : QString::fromUtf8(error.what()));
+            }
+        };
+        reading([] { (void)ctrlboard::io::readBoard("{}"); });
+        reading([] { (void)ctrlboard::io::readBoard("[1"); });
+        reading([] { (void)ctrlboard::io::loadBoard("/nowhere/at/all.ctrlboard"); });
+        reading([] { (void)ctrlboard::io::importKicadFootprint("(module"); });
+        reading([] { (void)ctrlboard::io::importKicadFootprint("(kicad_pcb)"); });
+        reading([] { (void)ctrlboard::io::readKicadNetlist("(other)"); });
+        QCOMPARE(said.join(QStringLiteral("|")), QStringLiteral("|||||"));
+        TableTranslator slovak;
+        QVERIFY(slovak.loadLanguage(QStringLiteral("sk")));
+        qApp->installTranslator(&slovak);
+        const QString told = findings::inLanguage("Cannot open /home/a b/x.ctrlboard");
+        qApp->removeTranslator(&slovak);
+        QCOMPARE(told, QStringLiteral("Súbor sa nedá otvoriť: /home/a b/x.ctrlboard"));
     }
 
     // A part without a footprint does not come to the board: the window says so before, and gives plain parts the usual one.

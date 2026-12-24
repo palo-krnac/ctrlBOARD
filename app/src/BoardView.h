@@ -112,7 +112,7 @@ public:
     // (two clicks), or a dimension (two points, then where its line goes).
     // An arc is three clicks - its start, its end, a point it passes; a polygon is a click for each
     // corner, closed by a click on the first one, by Enter or by a double-click.
-    enum class DrawKind { Line, Rect, Circle, Dimension, Arc, Polygon };
+    enum class DrawKind { Line, Rect, Circle, Dimension, Arc, Polygon, Text };
     void setDrawing(DrawKind kind, ctrlboard::core::DrawLayer layer, bool back, ctrlboard::core::Coord width = 150'000) {
         m_drawKind = kind;
         m_drawLayer = layer;
@@ -315,6 +315,7 @@ signals:
     void itemActivated();
     // A copper pour was just drawn with the mouse (its index): its window is to open.
     void pourDrawn(int index);
+    void textWanted(ctrlboard::core::Point at);   // the place of a new text was clicked
     // A digit was typed while something is drawn: its exact size is to be asked for, starting with that digit.
     void exactSizeWanted(const QString& typed);
 

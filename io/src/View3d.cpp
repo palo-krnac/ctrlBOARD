@@ -727,6 +727,57 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
     return scene;
 }
 
+std::vector<PartName> partNamesInSight(const core::Board& board, const Camera& camera) {
+    const Vec3 forward = basisOf(camera).forward;
+    const Vec3 toEye = mul(forward, -1);
+    struct Body {
+        core::Box3 box;
+        double cosine, sine;
+        int footprint;
+    };
+    std::vector<Body> bodies;
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        core::Box3 box;
+        if (!core::bodyBox(board, board.footprints[f], box)) continue;
+        const double turn = box.rotation * 3.14159265358979323846 / 180;
+        bodies.push_back({box, std::cos(turn), std::sin(turn), static_cast<int>(f)});
+    }
+    // Whether the look from `from` to the eye goes through the body (a little smaller than it is: a name at the
+    // very edge of a neighbour stays).
+    const auto through = [&](const Body& body, Vec3 from) {
+        const auto local = [&](Vec3 v) { return Vec3{v.x * body.cosine + v.y * body.sine, v.y * body.cosine - v.x * body.sine, v.z}; };
+        const Vec3 start = local({from.x - body.box.centre.x, from.y - body.box.centre.y, from.z - body.box.centre.z}), way = local(toEye);
+        double enter = 1e-6, leave = 1e300;
+        for (const auto& [p, d, h] : {std::array<double, 3>{start.x, way.x, body.box.half.x}, std::array<double, 3>{start.y, way.y, body.box.half.y},
+                                      std::array<double, 3>{start.z, way.z, body.box.half.z}}) {
+            const double half = h * 0.95;
+            if (std::abs(d) < 1e-9) {
+                if (std::abs(p) > half) return false;
+                continue;
+            }
+            const double one = (-half - p) / d, other = (half - p) / d;
+            enter = std::max(enter, std::min(one, other));
+            leave = std::min(leave, std::max(one, other));
+        }
+        return enter < leave;
+    };
+    std::vector<PartName> names;
+    for (const Body& body : bodies) {
+        const bool back = board.footprints[static_cast<std::size_t>(body.footprint)].side == core::Side::Back;
+        if (!board.outline.empty() && (back ? toEye.z > 0 : toEye.z < 0)) continue;
+        const Vec3 at{body.box.centre.x, body.box.centre.y, body.box.centre.z + (back ? -body.box.half.z : body.box.half.z)};
+        bool hidden = false;
+        for (const Body& other : bodies) {
+            if (other.footprint != body.footprint && through(other, at)) {
+                hidden = true;
+                break;
+            }
+        }
+        if (!hidden) names.push_back({body.footprint, at});
+    }
+    return names;
+}
+
 Camera fitCamera(const Scene& scene, int width, int height, double yaw, double pitch) {
     Camera camera;
     camera.width = width, camera.height = height, camera.yaw = yaw, camera.pitch = pitch;

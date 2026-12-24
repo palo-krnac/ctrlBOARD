@@ -344,6 +344,7 @@ MainWindow::MainWindow() {
         m_view->setFocus();
     });
     connect(m_view, &BoardView::toolChanged, this, [this] { showDrawStrip(); });
+    connect(m_view, &BoardView::textWanted, this, [this](core::Point at) { editBoardDrawing(-1, at); });
     connect(m_view, &BoardView::pourDrawn, this, [this](int index) { properties::editZone(this, m_session, index, true); });
     const auto showTool = [this] {
         if (onSchematic()) {
@@ -1005,7 +1006,7 @@ void MainWindow::buildActions() {
                                              tr("tabs made narrower to keep their holes clear of the copper: %1").arg(made.narrowTabs), 12000);
             }
         } catch (const std::exception& error) {
-            QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Make a Panel"), findings::inLanguage(error.what()));
         }
     });
     add(exportMenu, nullptr, "export", QT_TR_NOOP("Export STEP..."), {}, [this] {
@@ -1019,7 +1020,7 @@ void MainWindow::buildActions() {
             statusBar()->showMessage(tr("STEP written: the board with %1 holes, %2 components and parts: %3").arg(written.holes).arg(written.parts).arg(QDir::toNativeSeparators(path)), 10000);
         } catch (const std::exception& error) {
             QApplication::restoreOverrideCursor();
-            QMessageBox::warning(this, tr("Export STEP"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Export STEP"), findings::inLanguage(error.what()));
         }
     });
     // An autorouter of another maker: the design goes out as Specctra DSN, its tracks come back as a session.
@@ -1031,7 +1032,7 @@ void MainWindow::buildActions() {
             io::writeTextFile(path.toStdString(), io::specctraDsn(m_session.board));
             statusBar()->showMessage(tr("Design written: %1. Route it (for example in FreeRouting) and bring the session file back.").arg(QDir::toNativeSeparators(path)), 12000);
         } catch (const std::exception& error) {
-            QMessageBox::warning(this, tr("Export for an External Router"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Export for an External Router"), findings::inLanguage(error.what()));
         }
     });
     add(fromRouter, nullptr, "import", QT_TR_NOOP("Import Tracks of an External Router (SES)..."), {}, [this] {
@@ -1048,7 +1049,7 @@ void MainWindow::buildActions() {
             if (!report.unknownNets.empty()) message += QLatin1Char(' ') + tr("Nets the board does not have: %1.").arg(report.unknownNets.size());
             statusBar()->showMessage(message, 12000);
         } catch (const std::exception& error) {
-            QMessageBox::warning(this, tr("Import Tracks of an External Router"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Import Tracks of an External Router"), findings::inLanguage(error.what()));
         }
     });
     add(exportMenu, nullptr, "export", QT_TR_NOOP("Export DXF..."), {}, [this] {
@@ -1059,7 +1060,7 @@ void MainWindow::buildActions() {
             io::writeTextFile(path.toStdString(), io::boardDxf(m_session.board));
             statusBar()->showMessage(tr("DXF written (outline, holes, drawings; millimetres): %1").arg(QDir::toNativeSeparators(path)), 8000);
         } catch (const std::exception& error) {
-            QMessageBox::warning(this, tr("Export DXF"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Export DXF"), findings::inLanguage(error.what()));
         }
     });
     add(fromDxf, nullptr, "import", QT_TR_NOOP("Import Outline from DXF..."), {}, [this] {
@@ -1086,7 +1087,7 @@ void MainWindow::buildActions() {
             if (drawing.open > 0 || drawing.skipped > 0) message += QLatin1Char(' ') + tr("Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).").arg(drawing.open).arg(drawing.skipped);
             statusBar()->showMessage(message, 15000);
         } catch (const std::exception& error) {
-            QMessageBox::warning(this, tr("Import Outline from DXF"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Import Outline from DXF"), findings::inLanguage(error.what()));
         }
     });
     add(exportMenu, nullptr, "sch-part", QT_TR_NOOP("Pins for the Firmware (board.h)..."), {}, [this] { showPinHeader(this, m_session.board); });
@@ -1098,7 +1099,7 @@ void MainWindow::buildActions() {
             io::writeTextFile(path.toStdString(), io::spiceNetlist(m_session.board.schematic, m_session.board.name));
             statusBar()->showMessage(tr("SPICE netlist written: %1").arg(QDir::toNativeSeparators(path)), 8000);
         } catch (const std::exception& error) {
-            QMessageBox::warning(this, tr("Export SPICE Netlist"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Export SPICE Netlist"), findings::inLanguage(error.what()));
         }
     });
     add(file, nullptr, "printer", QT_TR_NOOP("Print the Schematic..."), QKeySequence::Print, [this] {
@@ -1938,7 +1939,7 @@ void MainWindow::buildActions() {
         m_view->setFocus();
     });
     add(board, nullptr, "", QT_TR_NOOP("Add Keepout Area..."), {}, [this] { addKeepout(); });
-    add(board, nullptr, "sch-text", QT_TR_NOOP("Add Text or Drawing..."), {}, [this] { editBoardDrawing(); });
+    add(board, nullptr, "sch-text", QT_TR_NOOP("Add Text or Drawing..."), {}, [this] { startDrawing(BoardView::DrawKind::Text, BoardView::DrawTarget::Layer); });
     add(board, nullptr, "sch-line", QT_TR_NOOP("Draw on a Layer..."), {}, [this] {
         // What to draw and on which layer; then it is drawn with the mouse.
         QDialog dialog(this);
@@ -2951,7 +2952,7 @@ void MainWindow::markBoardTool() {
         else if (m_view->drawTarget() == BoardView::DrawTarget::Cutout) menuButton = QStringLiteral("cutoutMenuButton");
         else name = m_view->drawKind() == Kind::Line ? "Draw a Line" : m_view->drawKind() == Kind::Rect ? "Draw a Rectangle"
                   : m_view->drawKind() == Kind::Circle ? "Draw a Circle" : m_view->drawKind() == Kind::Arc ? "Draw an Arc"
-                  : m_view->drawKind() == Kind::Polygon ? "Draw a Polygon" : "Draw a Dimension";
+                  : m_view->drawKind() == Kind::Polygon ? "Draw a Polygon" : m_view->drawKind() == Kind::Text ? "Add Text or Drawing..." : "Draw a Dimension";
     }
     QAction* action = tool == Tool::Select ? m_selectTool : tool == Tool::Route || tool == Tool::Pair || tool == Tool::Bundle ? m_routeTool : nullptr;
     lightTool(action);
@@ -3288,6 +3289,10 @@ void MainWindow::buildPanels() {
     m_z = lengthBox(0, -1000, 1000);
     m_model = new QLabel(properties);
     m_model->setWordWrap(true);
+    // A long name of a part or a model without a space must not make the fields wider than the panel.
+    m_model->setMinimumWidth(1);
+    m_propertyTitle->setWordWrap(true);
+    m_propertyTitle->setMinimumWidth(1);
     m_modelPick = new QPushButton(tr("3D Model (STEP)..."), properties);
     m_modelDrop = new QPushButton(tr("Remove Model"), properties);
     m_side = new QComboBox(properties);
@@ -3396,8 +3401,8 @@ void MainWindow::buildPanels() {
     }
     status->addWidget(unitRow, 8, 0, 1, 3);
     status->setColumnStretch(1, 1);
+    form->addRow(m_propertyTitle);   // what is selected comes first
     form->addRow(m_status);
-    form->addRow(m_propertyTitle);
     form->addRow(tr("Value"), m_value);
     form->addRow(tr("X"), m_x);
     form->addRow(tr("Y"), m_y);
@@ -4027,7 +4032,17 @@ bool MainWindow::applySeveral() {
     return true;
 }
 
+// The state of the board and the selection filter stand in the panel while no part is selected; a part takes their
+// place with its own fields, which would else begin below the edge of the panel.
+void MainWindow::showBoardStatus() {
+    if (!m_status) return;
+    const BoardView::Selection::Kind kind = m_view->selection().kind;
+    const bool part = kind == BoardView::Selection::Kind::Footprint || kind == BoardView::Selection::Kind::Part;
+    m_status->setVisible((pageOfPanels() & OnBoard) != 0 && !part);
+}
+
 void MainWindow::refreshProperties() {
+    showBoardStatus();
     if (showSeveral()) return;
     const core::Board& board = m_session.board;
     // With nothing to edit the fields are empty: grey fields with the numbers of something selected before
@@ -4119,6 +4134,7 @@ void MainWindow::refreshProperties() {
         m_rotation->setValue(footprint.rotation);
         m_model->setText(footprint.model ? tr("%1, %2 mm tall").arg(QString::fromStdString(footprint.model->source)).arg(footprint.model->max[2], 0, 'f', 2)
                                          : tr("None: the part is not drawn in 3D"));
+        m_model->setToolTip(m_model->text());
         m_modelDrop->setEnabled(footprint.model != nullptr);
         m_side->setCurrentIndex(footprint.side == core::Side::Front ? 0 : 1);
         m_doNotPlace->setChecked(footprint.doNotPlace);
@@ -4373,7 +4389,7 @@ bool MainWindow::recoverCopy(const Recovery::Entry& entry) {
         if (text.empty()) throw std::runtime_error(tr("The copy cannot be read.").toStdString());
         board = io::readBoard(text);
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Recover Unsaved Work"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Recover Unsaved Work"), findings::inLanguage(error.what()));
         return false;
     }
     m_session.board = board;
@@ -4439,18 +4455,26 @@ void MainWindow::open() {
     if (!confirmDiscard()) {
         return;
     }
-    const QString path = QFileDialog::getOpenFileName(this, tr("Open Board"), startFolder(), tr("ctrlBOARD boards (*.ctrlboard)"));
-    if (!path.isEmpty()) keepFolder(path);
-    if (!path.isEmpty()) {
-        openFile(path);
-    }
+    // A project of another program opens here as well; its ending says whose it is.
+    const QString path = QFileDialog::getOpenFileName(this, tr("Open Board"), startFolder(),
+                                                      tr("Boards and projects") + QStringLiteral(" (*.ctrlboard *.kicad_pro *.kicad_sch *.kicad_pcb *.pro *.sch *.brd *.PrjPcb *.SchDoc *.PcbDoc *.epro *.epro2);;") +
+                                                          tr("ctrlBOARD boards (*.ctrlboard)"));
+    if (path.isEmpty()) return;
+    keepFolder(path);
+    openAny(path);
+}
+
+bool MainWindow::openInPlace(const QString& path) { return confirmDiscard() && openAny(path); }
+
+bool MainWindow::openAny(const QString& path) {
+    return QFileInfo(path).suffix().compare(QStringLiteral("ctrlboard"), Qt::CaseInsensitive) == 0 || !QFileInfo::exists(path) ? openFile(path) : importKicadProject(path);
 }
 
 bool MainWindow::openFile(const QString& path) {
     try {
         m_session.board = io::loadBoard(path.toStdString());
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Open Board"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Open Board"), findings::inLanguage(error.what()));
         return false;
     }
     m_session.undoStack.clear();
@@ -4489,7 +4513,7 @@ bool MainWindow::save() {
     try {
         io::saveBoard(m_session.board, m_path.toStdString());
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Save Board"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Save Board"), findings::inLanguage(error.what()));
         return false;
     }
     m_saved = io::writeBoard(m_session.board);
@@ -4649,7 +4673,7 @@ QString MainWindow::convertProject(const QString& project, QString* problem, con
         io::saveBoard(readForeign(project, nullptr, nullptr, which), target.toStdString());
         return target;
     } catch (const std::exception& error) {
-        if (problem) *problem = QString::fromUtf8(error.what());
+        if (problem) *problem = findings::inLanguage(error.what());
         return {};
     }
 }
@@ -5689,11 +5713,7 @@ void MainWindow::dropEvent(QDropEvent* event) {
     event->acceptProposedAction();
     if (!confirmDiscard()) return;
     keepFolder(path);
-    if (QFileInfo(path).suffix().toLower() == QStringLiteral("ctrlboard")) {
-        openFile(path);
-    } else {
-        importKicadProject(path);  // the file's ending says whose project it is
-    }
+    openAny(path);
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -6033,7 +6053,7 @@ void MainWindow::routeExternally() {
         try {
             io::writeTextFile(design.toStdString(), io::specctraDsn(m_session.board));
         } catch (const std::exception& error) {
-            state->setText(QString::fromUtf8(error.what()));
+            state->setText(findings::inLanguage(error.what()));
             return;
         }
         settings.setValue(QStringLiteral("externalRouter/command"), command->text().trimmed());
@@ -6083,7 +6103,7 @@ void MainWindow::routeExternally() {
             if (!report.unknownNets.empty()) message += QLatin1Char(' ') + tr("Nets the board does not have: %1.").arg(report.unknownNets.size());
             done(message);
         } catch (const std::exception& error) {
-            done(QString::fromUtf8(error.what()));
+            done(findings::inLanguage(error.what()));
         }
     });
     dialog.exec();
@@ -6191,7 +6211,7 @@ bool MainWindow::importKicadProject(const QString& path) {
         if (!kicad && !altium && !easyEda) title = tr("Import EAGLE Project");
     } catch (const std::exception& error) {
         QApplication::restoreOverrideCursor();
-        QMessageBox::warning(this, title, QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, title, findings::inLanguage(error.what()));
         return false;
     }
     m_session.board = board;
@@ -6233,7 +6253,7 @@ void MainWindow::importNetlist() {
     try {
         report = io::applyNetlist(board, io::readKicadNetlist(io::readTextFile(path.toStdString())), m_session.library);
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Import KiCad Netlist"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Import KiCad Netlist"), findings::inLanguage(error.what()));
         return;
     }
     m_session.checkpoint();
@@ -6267,7 +6287,7 @@ void MainWindow::importSymbols() {
         }
         statusBar()->showMessage(tr("Symbols imported: %1. The library now has %2.").arg(symbols.size()).arg(m_session.symbols.size()), 8000);
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Import KiCad Symbols"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Import KiCad Symbols"), findings::inLanguage(error.what()));
     }
 }
 
@@ -6695,17 +6715,18 @@ void MainWindow::listPours() {
 
 // A text, a line, a rectangle or a circle drawn on the board itself, on any layer that is not copper:
 // a logo text on the silkscreen, a note for the factory, a mark on a user layer.
-void MainWindow::editBoardDrawing(int index) {
+void MainWindow::editBoardDrawing(int index, core::Point at) {
     core::Board& board = m_session.board;
     const bool fresh = index < 0 || index >= static_cast<int>(board.drawings.size());
     core::FootprintGraphic drawing;
     if (fresh) {
         drawing.kind = core::FootprintGraphic::Kind::Text;
-        drawing.layer = core::DrawLayer::Silkscreen;
+        drawing.layer = m_view->drawingLayer();   // as the strip at the top of the board has it
+        drawing.back = m_view->drawingBack();
         drawing.size = fromMm(1.5);
-        drawing.width = fromMm(0.15);
-        drawing.a = {fromMm(5), fromMm(5)};
-        drawing.b = {fromMm(15), fromMm(5)};
+        drawing.width = m_view->drawingWidth();
+        drawing.a = at;
+        drawing.b = {at.x + fromMm(10), at.y};
         drawing.radius = fromMm(2);
     } else {
         drawing = board.drawings[static_cast<std::size_t>(index)];
@@ -6819,6 +6840,10 @@ void MainWindow::editBoardDrawing(int index) {
     };
     connect(kind, &QComboBox::currentIndexChanged, &dialog, show);
     show();
+    if (kind->currentIndex() == 0) {
+        text->setFocus();   // the words are what one comes to write
+        text->selectAll();
+    }
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -7010,7 +7035,7 @@ void MainWindow::autoroute() {
         try {
             result = route::autoroute(board, options);
         } catch (const std::exception& error) {
-            failure = QString::fromUtf8(error.what());
+            failure = findings::inLanguage(error.what());
         }
         finished = true;
     });
@@ -7451,7 +7476,7 @@ void MainWindow::exportFabrication() {
             io::writeTextFile(QDir(folder).filePath(QString::fromStdString(file)).toStdString(), content);
         }
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Fabrication Files"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Fabrication Files"), findings::inLanguage(error.what()));
         return;
     }
     refreshSheets();   // they are in the project tree at once
@@ -7860,7 +7885,7 @@ void MainWindow::showPageItems() {
         }
     }
     for (const auto& [panel, pages] : m_pagePanels) panel->setVisible((pages & panels) != 0);
-    if (m_status) m_status->setVisible((panels & OnBoard) != 0);
+    showBoardStatus();
     keepProjectOnTop();
 }
 
@@ -8780,7 +8805,7 @@ void MainWindow::insertStl() {
             solid.meshColours = std::make_shared<std::vector<std::uint32_t>>(model->colours);
         } catch (const std::exception& error) {
             QApplication::restoreOverrideCursor();
-            QMessageBox::warning(this, tr("Insert Model"), QString::fromUtf8(error.what()));
+            QMessageBox::warning(this, tr("Insert Model"), findings::inLanguage(error.what()));
             return;
         }
         solid.name = freeName(target, QFileInfo(path).completeBaseName());
@@ -8809,7 +8834,7 @@ void MainWindow::insertStl() {
         }
         part.mesh = std::make_shared<std::vector<float>>(io::readStl(file.readAll().toStdString(), scale));
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Insert STL Model"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Insert STL Model"), findings::inLanguage(error.what()));
         return;
     }
     part.name = freeName(board, QFileInfo(path).completeBaseName());
@@ -8839,7 +8864,7 @@ void MainWindow::pickModel() {
         QApplication::restoreOverrideCursor();
     } catch (const std::exception& error) {
         QApplication::restoreOverrideCursor();
-        QMessageBox::warning(this, tr("3D Model"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("3D Model"), findings::inLanguage(error.what()));
         return;
     }
     m_session.checkpoint();
@@ -8949,7 +8974,7 @@ void MainWindow::addDimension() {
         core::measure(board, dimension);
     } catch (const std::exception& error) {
         board = before;
-        QMessageBox::warning(this, tr("Dimension"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Dimension"), findings::inLanguage(error.what()));
         return;
     }
     board.dimensions.push_back(dimension);

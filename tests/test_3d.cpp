@@ -972,3 +972,27 @@ TEST_CASE("A blind via is a hole on the face it starts on only, a buried one is 
     CHECK(holes(25) == std::pair{false, false});
     CHECK(holes(35) == std::pair{true, true});
 }
+
+TEST_CASE("The name of a part under a taller one, or on the side turned away, is not written in 3D") {
+    Board board = smallBoard();
+    io::Camera camera;
+    const auto names = [&](double pitch) {
+        camera.pitch = pitch;
+        std::string all;
+        for (const io::PartName& name : io::partNamesInSight(board, camera)) all += board.footprints[static_cast<std::size_t>(name.footprint)].reference + " ";
+        return all;
+    };
+    CHECK(names(50) == "R1 U1 ");
+    CHECK(names(-50) == "");
+    // A connector standing over the resistor hides its name, from above as from the side.
+    board.footprints[1].position = {fromMm(10), fromMm(10)};
+    board.footprints[1].model = test::blockModel(12, 12, 8);
+    CHECK(names(90) == "U1 ");
+    CHECK(names(35) == "U1 ");
+    board.footprints[1].rotation = 45;
+    CHECK(names(90) == "U1 ");
+    // On the back the resistor is read from below.
+    board.footprints[0].side = Side::Back;
+    CHECK(names(50) == "U1 ");
+    CHECK(names(-50) == "R1 ");
+}

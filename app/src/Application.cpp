@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "Findings.h"
 
 #include <QMessageBox>
 #include <QTimer>
@@ -8,7 +9,7 @@ bool Application::notify(QObject* receiver, QEvent* event) {
     try {
         return QApplication::notify(receiver, event);
     } catch (const std::exception& error) {
-        failed(QString::fromUtf8(error.what()));
+        failed(findings::inLanguage(error.what()));
         return false;
     }
 }
@@ -19,7 +20,7 @@ void Application::guarded(const std::function<void()>& work) {
     try {
         work();
     } catch (const std::exception& error) {
-        app->failed(QString::fromUtf8(error.what()));
+        app->failed(findings::inLanguage(error.what()));
     }
 }
 
