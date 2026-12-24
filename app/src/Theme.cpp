@@ -274,6 +274,7 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
                                       selection-background-color: %6; selection-color: %7; }
         QPushButton { background: %8; color: %3; border: 1px solid %4; border-radius: 0px;
                       padding: 5px 14px; }
+        QPushButton[chip="true"] { padding: 3px 5px; font-size: 11px; }
         QPushButton:hover { border-color: %6; }
         QPushButton:default { border-color: %6; }
         QPushButton:pressed { background: %6; color: %7; }

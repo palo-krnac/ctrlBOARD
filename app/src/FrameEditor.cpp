@@ -262,8 +262,8 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
         header->addWidget(new QLabel(title, this), 1);
         auto* add = new QPushButton(QStringLiteral("+"), this);
         auto* remove = new QPushButton(QStringLiteral("−"), this);
-        add->setFixedWidth(32);
-        remove->setFixedWidth(32);
+        add->setFixedWidth(40);
+        remove->setFixedWidth(40);
         header->addWidget(add);
         header->addWidget(remove);
         frameLayout->addLayout(header);
