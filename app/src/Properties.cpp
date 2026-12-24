@@ -25,6 +25,7 @@
 #include <QFileDialog>
 #include <QFile>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTabWidget>
@@ -81,6 +82,26 @@ QLineEdit* line(QWidget* parent, const char* name, const std::string& value) {
     auto* edit = new QLineEdit(text(value), parent);
     edit->setObjectName(QString::fromLatin1(name));
     return edit;
+}
+
+// A colour written as #rrggbb or picked; empty = the colour told by `empty`.
+QHBoxLayout* colourField(QWidget* parent, const std::string& value, const QString& empty, QLineEdit*& colour) {
+    colour = new QLineEdit(text(value), parent);
+    colour->setObjectName(QStringLiteral("colour"));
+    colour->setPlaceholderText(empty);
+    auto* pick = new QPushButton(tr("Choose..."), parent);
+    QObject::connect(pick, &QPushButton::clicked, colour, [colour = colour, parent] {
+        const QColor chosen = QColorDialog::getColor(QColor(colour->text()).isValid() ? QColor(colour->text()) : QColor(0x1e, 0x90, 0xff), parent);
+        if (chosen.isValid()) colour->setText(chosen.name());
+    });
+    auto* row = new QHBoxLayout;
+    row->addWidget(colour, 1);
+    row->addWidget(pick);
+    return row;
+}
+std::string colourIn(const QLineEdit* colour) {
+    const QString written = colour->text().trimmed();
+    return written.startsWith(QLatin1Char('#')) && QColor(written).isValid() ? QColor(written).name().toStdString() : std::string();
 }
 
 // Name and content of free fields, with an empty row at the end to add one.
@@ -512,8 +533,11 @@ bool editText(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     const SchText note = sheet.texts[static_cast<std::size_t>(index)];
     Window window(parent, tr("Text"));
     QFormLayout* general = window.page(tr("General"));
-    auto* content = line(&window.dialog, "text", note.text);
+    auto* content = new QPlainTextEdit(text(note.text), &window.dialog);
+    content->setObjectName(QStringLiteral("text"));
     content->setMinimumWidth(320);
+    content->setTabChangesFocus(true);
+    content->setMinimumHeight(QFontMetrics(content->font()).lineSpacing() * 4 + 16);
     auto* size = length(&window.dialog, "size", note.size, 0.5, 50);
     size->setSingleStep(0.1);
     auto* upright = iconToggle(QStringLiteral("text-upright"), tr("Upright (turned by 90°)"), note.rotation == 90, &window.dialog);
@@ -525,12 +549,12 @@ bool editText(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     general->addRow(tr("Upright"), upright);
     general->addRow(tr("X"), x);
     general->addRow(tr("Y"), y);
-    if (!window.run() || content->text().trimmed().isEmpty()) {
+    if (!window.run() || content->toPlainText().trimmed().isEmpty()) {
         return false;
     }
     session.checkpoint();
     SchText& changed = sheet.texts[static_cast<std::size_t>(index)];
-    changed.text = content->text().trimmed().toStdString();
+    changed.text = content->toPlainText().trimmed().toStdString();
     changed.size = fromMm(size->value());
     changed.rotation = upright->isChecked() ? 90 : 0;
     changed.at = {fromMm(x->value()), fromMm(y->value())};
@@ -538,7 +562,7 @@ bool editText(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     return true;
 }
 
-bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index, const std::vector<int>& also) {
     if (index < 0 || index >= static_cast<int>(sheet.wires.size())) {
         return false;
     }
@@ -554,20 +578,48 @@ bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     auto* by = length(&window.dialog, "by", wire.b.y);
     QString net = netAt(sheet, wire.a);
     if (net.isEmpty()) net = netAt(sheet, wire.b);
-    if (!wire.bus) {
+    const auto others = std::count_if(also.begin(), also.end(), [&](int w) { return w != index && w >= 0 && w < static_cast<int>(sheet.wires.size()); });
+    if (!wire.bus && others == 0) {
         general->addRow(tr("Net"), new QLabel(net.isEmpty() ? tr("(named after one of its pins)") : net, &window.dialog));
     }
-    general->addRow(tr("Start X"), ax);
-    general->addRow(tr("Start Y"), ay);
-    general->addRow(tr("End X"), bx);
-    general->addRow(tr("End Y"), by);
-    general->addRow(tr("Length"), new QLabel(QStringLiteral("%1 mm").arg(toMm(std::abs(wire.a.x - wire.b.x) + std::abs(wire.a.y - wire.b.y)), 0, 'f', 2), &window.dialog));
-    general->addRow(bus);
+    if (others == 0) {
+        general->addRow(tr("Start X"), ax);
+        general->addRow(tr("Start Y"), ay);
+        general->addRow(tr("End X"), bx);
+        general->addRow(tr("End Y"), by);
+        general->addRow(tr("Length"), new QLabel(QStringLiteral("%1 mm").arg(toMm(std::abs(wire.a.x - wire.b.x) + std::abs(wire.a.y - wire.b.y)), 0, 'f', 2), &window.dialog));
+        general->addRow(bus);
+    } else {
+        // Several wires: only what they can share.
+        for (QWidget* one : std::initializer_list<QWidget*>{ax, ay, bx, by, bus}) one->hide();
+    }
+    // How it is drawn, when not as all the others are.
+    auto* width = length(&window.dialog, "width", wire.line.width, 0, 5);
+    width->setSingleStep(0.05);
+    width->setSpecialValueText(wire.bus ? tr("as the other buses") : tr("as the other wires"));
+    auto* stroke = new QComboBox(&window.dialog);
+    stroke->setObjectName(QStringLiteral("stroke"));
+    stroke->addItem(tr("Solid"), static_cast<int>(SymbolGraphic::Stroke::Default));
+    stroke->addItem(tr("Dashed"), static_cast<int>(SymbolGraphic::Stroke::Dashed));
+    stroke->addItem(tr("Dotted"), static_cast<int>(SymbolGraphic::Stroke::Dotted));
+    stroke->setCurrentIndex(wire.line.stroke == SymbolGraphic::Stroke::Dashed ? 1 : wire.line.stroke == SymbolGraphic::Stroke::Dotted ? 2 : 0);
+    QLineEdit* colour = nullptr;
+    QHBoxLayout* colourRow = colourField(&window.dialog, wire.line.colour, wire.bus ? tr("as the other buses") : tr("as the other wires"), colour);
+    general->addRow(tr("Line"), stroke);
+    general->addRow(tr("Width"), width);
+    general->addRow(tr("Colour"), colourRow);
+    if (others > 0) {
+        auto* told = new QLabel(tr("The line, the width and the colour go to all %1 selected wires.").arg(others + 1), &window.dialog);
+        told->setWordWrap(true);
+        general->addRow(told);
+    }
     if (!window.run()) {
         return false;
     }
     session.checkpoint();
-    sheet.wires[static_cast<std::size_t>(index)] = {{fromMm(ax->value()), fromMm(ay->value())}, {fromMm(bx->value()), fromMm(by->value())}, bus->isChecked()};
+    const SchLine line{fromMm(width->value()), colourIn(colour), static_cast<SymbolGraphic::Stroke>(stroke->currentData().toInt())};
+    sheet.wires[static_cast<std::size_t>(index)] = {{fromMm(ax->value()), fromMm(ay->value())}, {fromMm(bx->value()), fromMm(by->value())}, bus->isChecked(), line};
+    for (int w : also) if (w >= 0 && w < static_cast<int>(sheet.wires.size())) sheet.wires[static_cast<std::size_t>(w)].line = line;
     session.notify();
     return true;
 }
@@ -694,17 +746,8 @@ bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, Schemat
     filled->setChecked(drawing.filled);
     filled->setEnabled(drawing.kind == SymbolGraphic::Kind::Rect || drawing.kind == SymbolGraphic::Kind::Circle || drawing.kind == SymbolGraphic::Kind::Polygon);
     // Its own colour: written as #rrggbb or picked; empty = the colour of the notes.
-    auto* colour = new QLineEdit(text(drawing.colour), &window.dialog);
-    colour->setObjectName(QStringLiteral("colour"));
-    colour->setPlaceholderText(tr("as the notes"));
-    auto* pick = new QPushButton(tr("Choose..."), &window.dialog);
-    QObject::connect(pick, &QPushButton::clicked, colour, [colour, parent] {
-        const QColor chosen = QColorDialog::getColor(QColor(colour->text()).isValid() ? QColor(colour->text()) : QColor(0x1e, 0x90, 0xff), parent);
-        if (chosen.isValid()) colour->setText(chosen.name());
-    });
-    auto* colourRow = new QHBoxLayout;
-    colourRow->addWidget(colour, 1);
-    colourRow->addWidget(pick);
+    QLineEdit* colour = nullptr;
+    QHBoxLayout* colourRow = colourField(&window.dialog, drawing.colour, tr("as the notes"), colour);
     general->addRow(tr("Line"), stroke);
     general->addRow(tr("Width"), width);
     general->addRow(tr("Colour"), colourRow);
@@ -714,7 +757,7 @@ bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, Schemat
     }
     session.checkpoint();
     SymbolGraphic& changed = sheet.drawings[static_cast<std::size_t>(index)];
-    changed.colour = QColor(colour->text().trimmed()).isValid() && colour->text().trimmed().startsWith(QLatin1Char('#')) ? QColor(colour->text().trimmed()).name().toStdString() : std::string();
+    changed.colour = colourIn(colour);
     changed.stroke = static_cast<SymbolGraphic::Stroke>(stroke->currentData().toInt());
     changed.width = fromMm(width->value()) == fromMm(0.2) ? 0 : fromMm(width->value());
     changed.filled = filled->isEnabled() && filled->isChecked();

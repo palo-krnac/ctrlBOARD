@@ -549,9 +549,8 @@ void SchematicView::pruneSelection() {
 
 // The room a note takes, in nanometres.
 static QRectF textBox(const SchText& text) {
-    const double length = static_cast<double>(text.size) * 0.62 * static_cast<double>(std::max<std::size_t>(1, text.text.size()));
-    const double x = static_cast<double>(text.at.x), y = static_cast<double>(text.at.y), h = static_cast<double>(text.size);
-    return text.rotation == 90 ? QRectF(x - h, y, h, length) : QRectF(x, y, length, h);
+    const auto [low, high] = ctrlboard::core::noteRoom(text);
+    return QRectF(static_cast<double>(low.x), static_cast<double>(low.y), static_cast<double>(high.x - low.x), static_cast<double>(high.y - low.y));
 }
 
 // Everything under the point, the one a click takes first.
@@ -819,7 +818,7 @@ void SchematicView::repin(int symbol, const std::vector<Point>& before) {
         Point corner = moved;
         if (moved.x != stays.x && moved.y != stays.y) {
             corner = level ? Point{moved.x, stays.y} : Point{stays.x, moved.y};
-            schematic.wires.push_back({moved, corner, wire.bus});
+            schematic.wires.push_back({moved, corner, wire.bus, wire.line});
         }
         (end.second ? schematic.wires[end.wire].b : schematic.wires[end.wire].a) = corner;
     }
@@ -2407,7 +2406,31 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
 namespace {
 // The sheet is recorded at this many pixels per millimetre and scaled from there.
 constexpr double kRecordScale = 10;
+
+// The recorded sheet into a picture: `corner` is where its upper left corner lies, `k` the pixels of the widget to
+// one of the recording.
+void drawRecording(const DrawingList& picture, QImage& image, QPointF corner, double k, const QColor& paper) {
+    const qreal ratio = image.devicePixelRatio();
+    // On whole pixels, so that the lines of the grid of the sheet are all equally sharp while it is moved.
+    corner = QPointF(std::round(corner.x() * ratio) / ratio, std::round(corner.y() * ratio) / ratio);
+    DrawingList::inBands(image, [&](QPainter& painter, const QRectF& band) {
+        painter.fillRect(band, paper);
+        painter.translate(corner);
+        painter.scale(k, k);
+        const double edge = 2 / k;
+        const QRectF seen = QRectF((band.left() - corner.x()) / k, (band.top() - corner.y()) / k, band.width() / k, band.height() / k).adjusted(-edge, -edge, edge, edge);
+        picture.play(painter, seen, 1 / (k * ratio), true);
+    });
+}
 }  // namespace
+
+// The recording is made once for each state of the sheet.
+void SchematicView::recordSheet() {
+    if (m_sheetPicture) return;
+    const double frameWidth = (m_frame.maxX - m_frame.minX) / 1e6, frameHeight = (m_frame.maxY - m_frame.minY) / 1e6;
+    m_sheetPicture = std::make_shared<const DrawingList>(DrawingList::record(
+        [&](QPainter& record) { m_renderer.render(&record, QRectF(0, 0, frameWidth * kRecordScale, frameHeight * kRecordScale)); }));
+}
 
 void SchematicView::drawSheet(QPainter& painter) {
     const qreal ratio = devicePixelRatioF();
@@ -2439,10 +2462,8 @@ void SchematicView::drawSheet(QPainter& painter) {
         m_sheetImage.setDevicePixelRatio(ratio);
         m_sheetImage.fill(paper);
         m_sheetPaper = paper;
-        QPainter sheetPainter(&m_sheetImage);
-        sheetPainter.setRenderHint(QPainter::Antialiasing);
-        m_renderer.render(&sheetPainter, QRectF(corner, size));
-        sheetPainter.end();
+        recordSheet();
+        drawRecording(*m_sheetPicture, m_sheetImage, corner, m_scale / kRecordScale, paper);
         m_sheetSerial = m_svgSerial;
         m_sheetScale = m_scale;
         m_sheetCentreX = m_centreX;
@@ -2456,11 +2477,7 @@ void SchematicView::drawSheet(QPainter& painter) {
 void SchematicView::sharpenSheet() {
     if (m_sheetBusy || m_sheetImage.isNull() || !m_renderer.isValid()) return;
     if (m_sheetScale == m_scale && m_sheetCentreX == m_centreX && m_sheetCentreY == m_centreY) return;
-    const double frameWidth = (m_frame.maxX - m_frame.minX) / 1e6, frameHeight = (m_frame.maxY - m_frame.minY) / 1e6;
-    if (!m_sheetPicture) {
-        m_sheetPicture = std::make_shared<const DrawingList>(DrawingList::record(
-            [&](QPainter& record) { m_renderer.render(&record, QRectF(0, 0, frameWidth * kRecordScale, frameHeight * kRecordScale)); }));
-    }
+    recordSheet();
     m_sheetBusy = true;
     const qreal ratio = devicePixelRatioF();
     const QSize pixels(qRound(width() * ratio), qRound(height() * ratio));
@@ -2473,15 +2490,7 @@ void SchematicView::sharpenSheet() {
     DrawingList::inBackground([=] {
         QImage image(pixels, QImage::Format_RGB32);
         image.setDevicePixelRatio(ratio);
-        const double k = scale / kRecordScale;   // pixels of the widget to one of the recording
-        DrawingList::inBands(image, [&](QPainter& painter, const QRectF& band) {
-            painter.fillRect(band, paper);
-            painter.translate(corner);
-            painter.scale(k, k);
-            const double edge = 2 / k;
-            const QRectF seen = QRectF((band.left() - corner.x()) / k, (band.top() - corner.y()) / k, band.width() / k, band.height() / k).adjusted(-edge, -edge, edge, edge);
-            picture->play(painter, seen, 1 / (k * ratio));
-        });
+        drawRecording(*picture, image, corner, scale / kRecordScale, paper);
         QMetaObject::invokeMethod(qApp, [image = std::move(image), self, scale, centreX, centreY, serial, pixels, paper]() mutable {
             if (!self) return;
             self->m_sheetBusy = false;

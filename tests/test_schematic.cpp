@@ -2555,3 +2555,98 @@ TEST_CASE("Cells of a table are joined and line up their text to the left, the m
     CHECK(again.schematic.tables[0].alignOf(1, 1) == 'c');
     CHECK(again.schematic.tables[0].alignOf(0, 0) == 'c');
 }
+
+TEST_CASE("Lines of a sheet: a wire with a width of its own is kept, drawn and joined by it", "[schematic][lines]") {
+    using Stroke = SymbolGraphic::Stroke;
+    Board board;
+    Schematic& sheet = board.schematic;
+    sheet.wires = {{at(0, 0), at(10, 0)}, {at(10, 0), at(20, 0), false, {fromMm(0.6), "#cc0000", Stroke::Dashed}}, {at(0, 10), at(20, 10), true, {fromMm(1.5), {}, Stroke::Default}}};
+    SymbolDef box;
+    box.name = "BOX";
+    box.graphics = {{SymbolGraphic::Kind::Rect, at(-5, -5), at(5, 5)}};
+    box.graphics[0].width = fromMm(0.5);
+    SchSymbol placed = makeSchSymbol(sheet, box);
+    placed.position = at(40, 20);
+    sheet.symbols.push_back(placed);
+
+    SECTION("saved and read again") {
+        const Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+        CHECK(read.schematic.wires == sheet.wires);
+        REQUIRE(read.schematic.symbols.size() == 1);
+        CHECK(read.schematic.symbols[0].symbol.graphics[0].width == fromMm(0.5));
+    }
+    SECTION("drawn") {
+        ctrlboard::io::DrawingStyle style;
+        style.pinWidth = 0.123;
+        const std::string svg = ctrlboard::io::renderSchematicSvg(sheet, style);
+        CHECK(svg.find("stroke-width=\"0.6\" stroke=\"#cc0000\" stroke-dasharray=") != std::string::npos);
+        CHECK(svg.find("stroke-width=\"1.5\"") != std::string::npos);
+        CHECK(svg.find("stroke-width=\"0.5\"") != std::string::npos);
+    }
+    SECTION("joined only with its like, unless they lie on each other") {
+        CHECK_FALSE(tidyWires(sheet));
+        CHECK(sheet.wires.size() == 3);
+        sheet.wires[0].b = at(12, 0);
+        CHECK(tidyWires(sheet));
+        REQUIRE(sheet.wires.size() == 2);
+        CHECK(sheet.wires[0].a == at(0, 0));
+        CHECK(sheet.wires[0].b == at(20, 0));
+        CHECK(sheet.wires[0].line.width == fromMm(0.6));
+    }
+    SECTION("many pieces of one line become one") {
+        sheet.wires.clear();
+        for (int i = 99; i >= 0; --i) sheet.wires.push_back({at(i * 2, 0), at(i * 2 + 2, 0)});
+        for (int i = 0; i < 50; ++i) sheet.wires.push_back({at(i * 4, 5), at(i * 4 + 2, 5)});
+        CHECK(tidyWires(sheet));
+        CHECK(sheet.wires.size() == 51);
+    }
+    SECTION("cut in two, both keep it") {
+        CHECK(breakWire(sheet, at(15, 0)));
+        CHECK(std::count_if(sheet.wires.begin(), sheet.wires.end(), [](const SchWire& w) { return w.line.width == fromMm(0.6); }) == 2);
+    }
+}
+
+TEST_CASE("A note of several lines is written line under line", "[schematic][lines]") {
+    Schematic sheet;
+    sheet.texts.push_back({"first\nsecond\n\nfourth\n", {fromMm(10), fromMm(50)}, fromMm(2)});
+    CHECK(linesOf(sheet.texts[0].text) == std::vector<std::string>{"first", "second", "", "fourth"});
+    const auto [low, high] = noteRoom(sheet.texts[0]);
+    CHECK(low.y < fromMm(50 - 3 * 1.6 * 2));
+    CHECK(high.x - low.x < fromMm(12));
+    const std::string svg = ctrlboard::io::renderSchematicSvg(sheet, {});
+    CHECK(svg.find("first\nsecond") == std::string::npos);
+}
+
+TEST_CASE("Lines and notes of a KiCad sheet come over as they were drawn", "[schematic][lines]") {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-lines";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    std::ofstream(folder / "t.kicad_sch") << R"X((kicad_sch (version 20231120) (generator "eeschema") (uuid "root") (paper "A4")
+      (lib_symbols (symbol "x:BOX" (symbol "BOX_1_1"
+        (rectangle (start -5 5) (end 5 -5) (stroke (width 0.254) (type default)) (fill (type none)))
+        (polyline (pts (xy 0 0) (xy 2 0)) (stroke (width 0.6) (type dash)) (fill (type none))))))
+      (wire (pts (xy 10 10) (xy 20 10)) (stroke (width 0) (type default)))
+      (wire (pts (xy 10 20) (xy 20 20)) (stroke (width 0.5) (type dot) (color 255 0 0 1)))
+      (rectangle (start 30 30) (end 60 50) (stroke (width 0) (type default)) (fill (type none)))
+      (polyline (pts (xy 1 1) (xy 9 1)) (stroke (width 0.3) (type dash)))
+      (text "one\ntwo" (at 100 100 0) (effects (font (size 2 2)) (justify left bottom)))
+      (text "middle" (at 100 120 0) (effects (font (size 2 2))))
+      (text_box "words that do not fit into one line" (at 100 130 0) (size 20 20) (effects (font (size 2 2)) (justify left top)))))X";
+    const Schematic sheet = ctrlboard::io::importKicadSchematic((folder / "t.kicad_sch").string());
+    using Stroke = SymbolGraphic::Stroke;
+    REQUIRE(sheet.wires.size() == 2);
+    CHECK_FALSE(sheet.wires[0].line.own());
+    CHECK(sheet.wires[1].line == SchLine{fromMm(0.5), "#ff0000", Stroke::Dotted});
+    REQUIRE(sheet.drawings.size() == 3);
+    CHECK(sheet.drawings[0].stroke == Stroke::Solid);
+    CHECK(sheet.drawings[1].stroke == Stroke::Dashed);
+    CHECK(sheet.drawings[1].width == fromMm(0.3));
+    REQUIRE(sheet.texts.size() == 3);
+    CHECK(linesOf(sheet.texts[0].text).size() == 2);
+    CHECK(sheet.texts[1].at.x < sheet.texts[0].at.x);                  // centred on its place
+    CHECK(sheet.texts[0].at.y - sheet.texts[1].at.y > fromMm(20));     // two lines stand on the place, not hang from it
+    CHECK(linesOf(sheet.texts[2].text).size() >= 2);
+    const auto [low, high] = noteRoom(sheet.texts[2]);
+    CHECK(high.x - low.x <= fromMm(20));
+}

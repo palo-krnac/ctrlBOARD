@@ -18,6 +18,7 @@
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
 #include "PowerWindow.h"
+#include "LineWidths.h"
 #include "LogoDialog.h"
 #include "PinDialog.h"
 #include "TransistorLoss.h"
@@ -486,6 +487,21 @@ void MainWindow::editSettings(int chapter) {
     } else {
         look(before.scheme, before.drawingColours, before.drawingFont, before.drawingChanges);
     }
+}
+
+void MainWindow::editLineWidths() {
+    Settings settings = Settings::load();
+    LineWidthsDialog dialog(Appearance::style(), io::drawingStyle(settings.drawingColours.toStdString()), this);
+    const auto look = [&](const QString& changes) {
+        Appearance::apply(settings.drawingColours, settings.drawingFont, changes);
+        m_schematic->refresh();
+    };
+    connect(&dialog, &LineWidthsDialog::changed, this, look);
+    if (dialog.exec() == QDialog::Accepted) {
+        settings.drawingChanges = dialog.changes();
+        settings.save();
+    }
+    look(settings.drawingChanges);
 }
 
 void MainWindow::setUnits(const QString& units) {
@@ -2286,8 +2302,18 @@ void MainWindow::buildActions() {
         vias();
         tabs->addTab(viaPage, tr("Via"));
         // The losses of a transistor in a half bridge, from the datasheet values of a part of the schematic.
-        tabs->addTab(transistorLossPage(m_session.board.schematic, dialog), tr("Transistor Losses"));
-        tabs->addTab(inverterLossPage(m_session.board.schematic, dialog), tr("Inverter Losses (IGBT, IPM)"));
+        // These two are long: they scroll, so that the window fits the screen of a laptop.
+        const auto scrolled = [tabs](QWidget* page) {
+            auto* scroll = new QScrollArea(tabs);
+            scroll->setWidget(page);
+            scroll->setWidgetResizable(true);
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setMinimumWidth(page->minimumSizeHint().width() + 24);
+            return scroll;
+        };
+        tabs->addTab(scrolled(transistorLossPage(m_session.board.schematic, dialog)), tr("Transistor Losses"));
+        tabs->addTab(scrolled(inverterLossPage(m_session.board.schematic, dialog)), tr("Inverter Losses (IGBT, IPM)"));
+        dialog->resize(760, 620);
         dialog->show();
     });
     add(board, nullptr, "", QT_TR_NOOP("Placement Rotations..."), {}, [this] {
@@ -2721,6 +2747,7 @@ void MainWindow::buildActions() {
     for (const char* name : {"Update from Schematic", "Update the Schematic from the Board"}) schematicMenu->addAction(command(name));
     schematicMenu->addSeparator();
     add(schematicMenu, nullptr, "sch-frame", QT_TR_NOOP("Sheet and Frame..."), {}, [this] { editSheet(); });
+    add(schematicMenu, nullptr, "", QT_TR_NOOP("Line Widths..."), {}, [this] { editLineWidths(); });
     for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Number Parts...", "Bus Aliases..."}) schematicMenu->addAction(command(name));
     // As KiCad's Align Items to Grid: what came in off the grid (from another program) gets onto it.
     add(schematicMenu, nullptr, "", QT_TR_NOOP("Align Items to Grid"), {}, [this] {
@@ -2802,6 +2829,7 @@ void MainWindow::buildActions() {
     only(command("Grid Origin Here"), B);
     only(command("Grid Origin Back to the Corner"), B);
     only(command("Sheet and Frame..."), S);
+    only(command("Line Widths..."), S);
     only(command("Simulate..."), S);
     only(command("SPICE Model from the Library..."), S);
     // File: what is made for the maker of the board, or from the schematic.
@@ -3154,14 +3182,14 @@ void MainWindow::buildPanels() {
     m_nets = new QTreeWidget(this);
     m_nets->setColumnCount(4);
     m_nets->setHeaderLabels({tr("Net"), tr("Pads"), tr("To route"), tr("Length")});
+    m_nets->headerItem()->setToolTip(3, tr("Length of the tracks in millimetres"));
+    m_nets->setTextElideMode(Qt::ElideMiddle);   // "/IMU/SPI0.MISO" is told by its end as well as by its start
     m_nets->setRootIsDecorated(false);
-    // The columns are as wide as the user drags them; the last takes what is left.
-    m_nets->header()->setSectionResizeMode(QHeaderView::Interactive);
-    m_nets->header()->setStretchLastSection(true);
-    m_nets->header()->setMinimumSectionSize(36);
-    m_nets->setColumnWidth(0, 110);
-    m_nets->setColumnWidth(1, 48);
-    m_nets->setColumnWidth(2, 64);
+    // The numbers are seen whole; the name takes what is left and is told in full by its tip.
+    m_nets->header()->setStretchLastSection(false);
+    m_nets->header()->setMinimumSectionSize(30);
+    m_nets->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_nets->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_nets->setMinimumSize(120, 40);
     m_pagePanels.push_back({dock(tr("Nets"), m_nets, Qt::LeftDockWidgetArea), OnBoard});
     connect(m_nets, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
@@ -3222,6 +3250,7 @@ void MainWindow::buildPanels() {
         m_statusBars[row] = new QProgressBar(m_status);
         m_statusBars[row]->setTextVisible(false);
         m_statusBars[row]->setMaximumHeight(12);
+        m_statusBars[row]->setMinimumWidth(24);   // the numbers beside it go first
         status->addWidget(m_statusBars[row], row + 1, 1);
         m_statusCounts[row] = new QLabel(m_status);
         m_statusCounts[row]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -3257,6 +3286,8 @@ void MainWindow::buildPanels() {
             chip->setCheckable(true);
             chip->setChecked(toggle->isChecked());
             chip->setProperty("chip", true);
+            chip->setToolTip(toggle->text());
+            chip->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);   // two of equal width in a row, however narrow the panel
             connect(chip, &QPushButton::toggled, toggle, &QAction::setChecked);
             connect(toggle, &QAction::toggled, chip, [chip](bool on) {
                 const QSignalBlocker quiet(chip);
@@ -3303,7 +3334,7 @@ void MainWindow::buildPanels() {
     form->addRow(tr("Rotation"), m_rotation);
     form->addRow(tr("3D model"), m_model);
     m_modelButtonsRow = new QWidget(properties);
-    auto* modelButtons = new QHBoxLayout(m_modelButtonsRow);
+    auto* modelButtons = new QVBoxLayout(m_modelButtonsRow);   // one under the other: side by side they are wider than the panel
     modelButtons->setContentsMargins(0, 0, 0, 0);
     modelButtons->addWidget(m_modelPick);
     modelButtons->addWidget(m_modelDrop);
@@ -3705,13 +3736,14 @@ void MainWindow::refreshNets() {
     for (std::size_t net = 1; net < board.nets.size(); ++net) {
         auto* item = new QTreeWidgetItem(m_nets);
         item->setText(0, QString::fromStdString(board.nets[net].name));
+        item->setToolTip(0, item->text(0));
         item->setText(1, QString::number(pads[static_cast<int>(net)]));
         item->setText(2, open[static_cast<int>(net)] ? QString::number(open[static_cast<int>(net)]) : QString());
         const double length = core::netLength(board, static_cast<int>(net));
-        item->setText(3, length > 0 ? QStringLiteral("%1 mm").arg(length / 1e6, 0, 'f', 2) : QString());
+        item->setText(3, length > 0 ? QString::number(length / 1e6, 'f', 2) : QString());
         const auto pair = pairOf.find(static_cast<int>(net));
         if (pair != pairOf.end()) {
-            item->setToolTip(0, tr("Differential pair with %1").arg(QString::fromStdString(board.nets[static_cast<std::size_t>(pair->second)].name)));
+            item->setToolTip(0, item->text(0) + QStringLiteral("\n") + tr("Differential pair with %1").arg(QString::fromStdString(board.nets[static_cast<std::size_t>(pair->second)].name)));
             item->setToolTip(3, item->toolTip(0));
         }
         item->setData(0, Qt::UserRole, static_cast<int>(net));
@@ -6983,7 +7015,7 @@ void MainWindow::editVariants() {
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("variants"));
     dialog.setWindowTitle(tr("Assembly Variants"));
-    dialog.resize(720, 560);
+    dialog.resize(980, 560);
     auto* outer = new QVBoxLayout(&dialog);
     auto* top = new QHBoxLayout;
     auto* choice = new QComboBox(&dialog);
@@ -7002,7 +7034,9 @@ void MainWindow::editVariants() {
     table->setColumnCount(6);
     table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant"), tr("Part number in this variant"),
                                       tr("Other fields (name=content; ...)")});
-    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    table->horizontalHeader()->setStretchLastSection(true);
     table->verticalHeader()->setVisible(false);
     outer->addWidget(table, 1);
     outer->addWidget(new QLabel(tr("Fabrication Files writes a bill of materials and placement files for each variant."), &dialog));
@@ -7843,7 +7877,7 @@ void MainWindow::askSheetPin(int box, core::Point at) {
 
 void MainWindow::askText(core::Point at) {
     bool ok = false;
-    const QString text = QInputDialog::getText(this, tr("Text"), tr("Note on the sheet:"), QLineEdit::Normal, QString(), &ok).trimmed();
+    const QString text = QInputDialog::getMultiLineText(this, tr("Text"), tr("Note on the sheet:"), QString(), &ok).trimmed();
     if (ok && !text.isEmpty()) {
         m_schematic->addText(at, text.toStdString());
     }
@@ -8350,15 +8384,26 @@ void MainWindow::findOnBoard() {
 
 void MainWindow::editProperties() {
     if (onSchematic()) {
-        const SchematicView::Selection picked = m_schematic->selection();
+        SchematicView::Selection picked = m_schematic->selection();
         core::Schematic& sheet = m_schematic->sheet();
+        // Of several things only wires have properties they share: how their lines are drawn.
+        if (picked.kind == SchematicView::Selection::Kind::None) {
+            for (const SchematicView::Selection& item : m_schematic->selected()) {
+                if (item.kind == SchematicView::Selection::Kind::Wire) { picked = item; break; }
+            }
+        }
         switch (picked.kind) {
             case SchematicView::Selection::Kind::Symbol: properties::editSymbol(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Reference:
             case SchematicView::Selection::Kind::Value: properties::editSymbol(this, m_session, sheet, picked.index, properties::Texts); break;
             case SchematicView::Selection::Kind::Label: properties::editLabel(this, m_session, sheet, picked.index, netNamesOffered()); break;
             case SchematicView::Selection::Kind::Text: properties::editText(this, m_session, sheet, picked.index); break;
-            case SchematicView::Selection::Kind::Wire: properties::editWire(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Wire: {
+                std::vector<int> wires;
+                for (const SchematicView::Selection& item : m_schematic->selected()) if (item.kind == SchematicView::Selection::Kind::Wire) wires.push_back(item.index);
+                properties::editWire(this, m_session, sheet, picked.index, wires);
+                break;
+            }
             case SchematicView::Selection::Kind::Drawing: properties::editSheetDrawing(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Image: properties::editImage(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Table: properties::editTable(this, m_session, sheet, picked.index); break;

@@ -6,6 +6,7 @@
 #include "IntoBoard.h"
 
 #include "ctrlboard/core/Schematic.h"
+#include "ctrlboard/core/StrokeFont.h"
 
 #include "ctrlboard/core/Zones.h"
 
@@ -14,6 +15,7 @@
 
 #include <utility>
 #include <cmath>
+#include <cstdio>
 #include <algorithm>
 #include <iterator>
 #include <map>
@@ -1077,11 +1079,76 @@ std::string symbolFieldName(const std::string& name) {
 // Adds the drawing and the pins found directly inside `node` to the symbol.
 
 
+// How a line of a schematic is drawn: (stroke (width 0.5) (type dash) (color 255 0 0 1)). What KiCad leaves to its
+// defaults stays with the settings here; a line of a symbol of the usual 10 mils is such a one too.
+void readLook(const Node& item, Coord& width, std::string& colour, SymbolGraphic::Stroke& stroke) {
+    const Node* look = item.child("stroke");
+    if (!look) return;
+    if (const Node* wide = look->child("width"); wide && wide->number(0) > 0 && wide->number(0) < 100) {
+        width = fromMm(wide->number(0));
+        if (width == fromMm(0.254)) width = 0;
+    }
+    if (const Node* type = look->child("type")) {
+        const std::string name = type->value(0);
+        if (name == "dot") stroke = SymbolGraphic::Stroke::Dotted;
+        else if (name.rfind("dash", 0) == 0) stroke = SymbolGraphic::Stroke::Dashed;
+        else if (name == "solid") stroke = SymbolGraphic::Stroke::Solid;
+    }
+    if (const Node* paint = look->child("color"); paint && paint->number(3) > 0) {
+        char written[8];
+        std::snprintf(written, sizeof written, "#%02x%02x%02x", std::clamp(static_cast<int>(paint->number(0)), 0, 255), std::clamp(static_cast<int>(paint->number(1)), 0, 255),
+                      std::clamp(static_cast<int>(paint->number(2)), 0, 255));
+        colour = written;
+    }
+}
+
+// KiCad's place of a note is its middle, or the side it is justified to; here it is the start of its first line.
+Point noteStart(const SchText& note, const Node* effects) {
+    bool left = false, right = false, top = false, bottom = false;
+    if (const Node* justify = effects ? effects->child("justify") : nullptr) {
+        for (std::size_t n = 0; n + 1 < justify->items.size(); ++n) {
+            left = left || justify->value(n) == "left", right = right || justify->value(n) == "right";
+            top = top || justify->value(n) == "top", bottom = bottom || justify->value(n) == "bottom";
+        }
+    }
+    double wide = 0;
+    const std::vector<std::string> lines = core::linesOf(note.text);
+    for (const std::string& line : lines) wide = std::max(wide, core::emText(line, core::strokeFace()).width);
+    const double size = static_cast<double>(note.size), rest = core::kLineSpacing * static_cast<double>(lines.size() - 1);
+    const double back = left ? 0 : right ? wide * size : wide * size / 2;                                   // along the line
+    const double up = bottom ? rest * size : top ? -0.75 * size : (rest - 0.75) * size / 2;                 // over the place
+    if (note.rotation == 90) return {note.at.x - static_cast<Coord>(up), note.at.y - static_cast<Coord>(back)};
+    return {note.at.x - static_cast<Coord>(back), note.at.y + static_cast<Coord>(up)};
+}
+
+// A text broken into lines no wider than `wide` millimetres, at its spaces.
+std::string brokenAt(const std::string& text, double size, double wide) {
+    if (wide <= size) return text;
+    std::string result;
+    for (const std::string& line : core::linesOf(text)) {
+        if (!result.empty()) result += '\n';
+        std::string row;
+        std::istringstream words(line);
+        for (std::string word; words >> word;) {
+            const std::string longer = row.empty() ? word : row + " " + word;
+            if (!row.empty() && core::emText(longer, core::strokeFace()).width * size > wide) {
+                result += row + '\n';
+                row = word;
+            } else {
+                row = longer;
+            }
+        }
+        result += row;
+    }
+    return result;
+}
+
 void readSymbolBody(const Node& node, SymbolDef& symbol, int unit = 0) {
     const std::size_t pinsBefore = symbol.pins.size(), graphicsBefore = symbol.graphics.size();
     const auto xy = [](const Node& n, std::size_t first = 0) {
         return Point{fromMm(n.number(first)), fromMm(n.number(first + 1))};
     };
+    std::size_t looked = graphicsBefore;
     for (const Node& item : node.items) {
         const std::string& kind = item.head();
         const Node* fill = item.child("fill");
@@ -1135,6 +1202,11 @@ void readSymbolBody(const Node& node, SymbolDef& symbol, int unit = 0) {
             pin.hidden = (hide && hide->value(0) != "no") ||
                          std::any_of(item.items.begin(), item.items.end(), [](const Node& n) { return !n.isList && n.text == "hide"; });
             symbol.pins.push_back(pin);
+        }
+        for (; looked < symbol.graphics.size(); ++looked) {
+            SymbolGraphic& drawn = symbol.graphics[looked];
+            readLook(item, drawn.width, drawn.colour, drawn.stroke);
+            if (drawn.stroke == SymbolGraphic::Stroke::Solid) drawn.stroke = SymbolGraphic::Stroke::Default;   // as every line of a symbol
         }
     }
     for (std::size_t i = pinsBefore; i < symbol.pins.size(); ++i) symbol.pins[i].unit = unit;
@@ -1432,6 +1504,7 @@ struct SchReader {
         std::vector<Point> junctions;
         for (const Node& item : root.items) {
             const std::string& kind = item.head();
+            const std::size_t drawnBefore = schematic.drawings.size();
             if (kind == "wire" || kind == "bus") {
                 const Node* points = item.child("pts");
                 if (!points) continue;
@@ -1439,8 +1512,11 @@ struct SchReader {
                 for (const Node& point : points->items) {
                     if (point.head() == "xy") corners.push_back(schPoint(point));
                 }
+                SchLine look;
+                readLook(item, look.width, look.colour, look.stroke);
+                if (look.stroke == SymbolGraphic::Stroke::Solid) look.stroke = SymbolGraphic::Stroke::Default;
                 for (std::size_t i = 1; i < corners.size(); ++i) {
-                    if (!(corners[i - 1] == corners[i])) schematic.wires.push_back({corners[i - 1], corners[i], kind == "bus"});
+                    if (!(corners[i - 1] == corners[i])) schematic.wires.push_back({corners[i - 1], corners[i], kind == "bus", look});
                 }
             } else if (kind == "bus_entry" && item.child("at") && item.child("size")) {
                 const Point at = schPoint(*item.child("at"));
@@ -1482,6 +1558,7 @@ struct SchReader {
                         if (const Node* size = font->child("size")) note.size = fromMm(size->number(0));
                     }
                 }
+                note.at = noteStart(note, item.child("effects"));
                 if (!note.text.empty()) schematic.texts.push_back(note);
             } else if (kind == "symbol" && item.child("lib_id")) {
                 readSymbol(item, library, here, schematic);
@@ -1512,15 +1589,31 @@ struct SchReader {
                 const Coord bow = arcBow(from, to, schPoint(*item.child("mid")));
                 if (!(from == to) && bow != 0) schematic.drawings.push_back({SymbolGraphic::Kind::Arc, from, to, bow, false});
             } else if (kind == "text_box" && item.child("at")) {
-                // The words of a text box are kept as a note; its frame as a drawing.
+                // The words of a text box are kept as a note, broken at its width; its frame as a drawing.
                 SchText words;
                 words.text = item.value(0);
                 const Point corner = schPoint(*item.child("at"));
-                words.at = {corner.x + fromMm(1), corner.y - fromMm(3)};
-                if (!words.text.empty()) schematic.texts.push_back(words);
-                if (const Node* size = item.child("size")) {
-                    schematic.drawings.push_back({SymbolGraphic::Kind::Rect, corner, {corner.x + fromMm(size->number(0)), corner.y - fromMm(size->number(1))}, 0, false});
+                const Node* room = item.child("size");
+                const Node* effects = item.child("effects");
+                if (effects) {
+                    if (const Node* font = effects->child("font"); font && font->child("size")) words.size = fromMm(font->child("size")->number(0));
                 }
+                const double wide = room ? std::abs(room->number(0)) : 0, high = room ? std::abs(room->number(1)) : 0;
+                const double margin = item.child("margins") ? item.child("margins")->number(0) : toMm(words.size) * 0.75;
+                words.text = brokenAt(words.text, toMm(words.size), wide - 2 * margin);
+                // In the box the words begin at the upper left, unless they are said to stand elsewhere in it.
+                bool left = false, right = false, top = false, bottom = false;
+                if (const Node* justify = effects ? effects->child("justify") : nullptr) {
+                    for (std::size_t n = 0; n + 1 < justify->items.size(); ++n) {
+                        left = left || justify->value(n) == "left", right = right || justify->value(n) == "right";
+                        top = top || justify->value(n) == "top", bottom = bottom || justify->value(n) == "bottom";
+                    }
+                }
+                const double x = left ? margin : right ? wide - margin : wide / 2, y = top ? margin : bottom ? high - margin : high / 2;
+                words.at = {corner.x + fromMm(x), corner.y - fromMm(y)};
+                words.at = noteStart(words, effects);
+                if (!words.text.empty()) schematic.texts.push_back(words);
+                if (room) schematic.drawings.push_back({SymbolGraphic::Kind::Rect, corner, {corner.x + fromMm(wide), corner.y - fromMm(high)}, 0, false});
             } else if (kind == "image" && item.child("at") && item.child("data")) {
                 // The picture is placed by its middle; its bytes are Base64 in one or more strings.
                 std::string text;
@@ -1593,6 +1686,15 @@ struct SchReader {
             } else if (kind == "rule_area" || kind == "netclass_flag" || kind == "directive_label") {
                 note("Rule areas and directives on the sheet are left out.");
             }
+            // The lines of what was drawn: solid where KiCad says nothing else.
+            for (std::size_t d = drawnBefore; d < schematic.drawings.size(); ++d) {
+                SymbolGraphic& drawn = schematic.drawings[d];
+                drawn.stroke = SymbolGraphic::Stroke::Solid;
+                readLook(item, drawn.width, drawn.colour, drawn.stroke);
+                const Node* fill = item.child("fill");
+                const Node* type = fill ? fill->child("type") : nullptr;
+                drawn.filled = type && type->value(0) != "none" && drawn.kind != SymbolGraphic::Kind::Line && drawn.kind != SymbolGraphic::Kind::Arc;
+            }
         }
         // KiCad joins crossing wires only where a junction dot sits; here a wire joins another
         // where it ends on it. So a wire is cut in two where a junction lies on its middle.
@@ -1606,7 +1708,7 @@ struct SchReader {
                                     at.y >= std::min(wire.a.y, wire.b.y) && at.y <= std::max(wire.a.y, wire.b.y);
                 if (inside) {
                     schematic.wires[w].b = at;
-                    schematic.wires.push_back({at, wire.b, wire.bus});
+                    schematic.wires.push_back({at, wire.b, wire.bus, wire.line});
                 }
             }
         }

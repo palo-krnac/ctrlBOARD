@@ -146,7 +146,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `footprint_align`, `footprint_distribute`, `footprint_array` | Zarovnanie súčiastok podľa okraja alebo stredu, rovnomerné rozmiestnenie a pole kópií. |
 | `symbol_list`, `symbol_define`, `symbol_import_kicad` | Symboly schémy: zabudované (R, C, L, D, LED, GND, PWR), obdĺžnikový symbol zo zoznamu vývodov, import z KiCadu. |
 | `sch_place`, `sch_update`, `sch_remove` | Súčiastky v schéme. |
-| `sch_wire`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče a zbernice (`bus`), návestia, spojenie vývodov menom siete, mazanie. |
+| `sch_wire`, `sch_wire_line`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče a zbernice (`bus`), ich hrúbka, farba a druh čiary, návestia, spojenie vývodov menom siete, mazanie. |
 | `sch_bus_alias` | Alias zbernice: meno pre skupinu signálov (`CTRL` = `EN PG`), platí pre celú schému. |
 | `sch_text`, `sch_no_connect` | Poznámka na liste, značka nezapojeného vývodu. |
 | `sch_sheet` | Pečiatka listu (názov, číslo, revízia, dátum, autor, firma), papier a rámik. |

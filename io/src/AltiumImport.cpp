@@ -97,6 +97,24 @@ bool yes(const std::map<std::string, std::string>& p, const std::string& key) {
     return text == "T" || text == "TRUE";
 }
 
+// A line of a sheet is smallest (0), small (1), medium (2) or large (3). The first two are the usual line here.
+Coord lineWidth(const std::map<std::string, std::string>& p) {
+    const int step = static_cast<int>(number(p, "LINEWIDTH"));
+    return step == 2 ? 500'000 : step >= 3 ? 900'000 : 0;
+}
+// How a wire or a bus is drawn when it was given a width or a colour of its own. Colours are blue-green-red.
+SchLine wireLook(const std::map<std::string, std::string>& p, bool bus) {
+    SchLine look;
+    if (!bus) look.width = lineWidth(p);
+    const long colour = static_cast<long>(number(p, "COLOR", 8388608));
+    if (colour != 8388608 && colour > 0 && colour < 0xffffff) {
+        char written[8];
+        std::snprintf(written, sizeof written, "#%02lx%02lx%02lx", colour & 0xff, (colour >> 8) & 0xff, (colour >> 16) & 0xff);
+        look.colour = written;
+    }
+    return look;
+}
+
 // A length with its unit as Altium writes it: "12.5mil", "0.3mm"; mils when nothing is said.
 Coord length(const std::string& text) {
     if (text.empty()) return 0;
@@ -1170,6 +1188,7 @@ static Schematic readAltiumSchematic(const std::string& bytes, KicadProjectRepor
         } else if ((kind == "13" || kind == "6" || kind == "7" || kind == "14" || kind == "10" || kind == "12" || kind == "8") && part) {
             if (!ownDrawing(r, *part)) continue;
             SymbolGraphic g;
+            g.width = lineWidth(r);
             if (kind == "13") {
                 g.kind = SymbolGraphic::Kind::Line;
                 g.a = rel(sheetPoint(r));
@@ -1189,7 +1208,7 @@ static Schematic readAltiumSchematic(const std::string& bytes, KicadProjectRepor
                     g.points = points;
                     g.filled = yes(r, "ISSOLID");
                 } else {
-                    for (std::size_t k = 1; k < points.size(); ++k) part->symbol.symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[k - 1], points[k]});
+                    for (std::size_t k = 1; k < points.size(); ++k) part->symbol.symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[k - 1], points[k], 0, false, 0, SymbolGraphic::Stroke::Default, g.width});
                     continue;
                 }
             } else if (kind == "8") {
@@ -1208,7 +1227,7 @@ static Schematic readAltiumSchematic(const std::string& bytes, KicadProjectRepor
                     g.radius = radius;
                 } else {
                     const std::vector<Point> run = arcRun(c, radius, from, to);
-                    for (std::size_t k = 1; k < run.size(); ++k) part->symbol.symbol.graphics.push_back({SymbolGraphic::Kind::Line, run[k - 1], run[k]});
+                    for (std::size_t k = 1; k < run.size(); ++k) part->symbol.symbol.graphics.push_back({SymbolGraphic::Kind::Line, run[k - 1], run[k], 0, false, 0, SymbolGraphic::Stroke::Default, g.width});
                     continue;
                 }
             }
@@ -1231,17 +1250,19 @@ static Schematic readAltiumSchematic(const std::string& bytes, KicadProjectRepor
                 if (found != parts.end() && (found->second.footprint.empty() || yes(r, "ISCURRENT"))) found->second.footprint = get(r, "MODELNAME");
             }
         } else if (kind == "27") {
+            const SchLine look = wireLook(r, false);
             const int count = static_cast<int>(number(r, "LOCATIONCOUNT"));
             std::vector<Point> points;
             for (int k = 1; k <= count; ++k) points.push_back(onGrid(sheetPoint(r, "X" + std::to_string(k), "Y" + std::to_string(k))));
             for (std::size_t k = 1; k < points.size(); ++k) {
-                if (!(points[k - 1] == points[k])) sheet.wires.push_back({points[k - 1], points[k]});
+                if (!(points[k - 1] == points[k])) sheet.wires.push_back({points[k - 1], points[k], false, look});
             }
         } else if (kind == "26") {
+            const SchLine look = wireLook(r, true);
             const int count = static_cast<int>(number(r, "LOCATIONCOUNT"));
             std::vector<Point> points;
             for (int k = 1; k <= count; ++k) points.push_back(onGrid(sheetPoint(r, "X" + std::to_string(k), "Y" + std::to_string(k))));
-            for (std::size_t k = 1; k < points.size(); ++k) sheet.wires.push_back({points[k - 1], points[k], true});
+            for (std::size_t k = 1; k < points.size(); ++k) sheet.wires.push_back({points[k - 1], points[k], true, look});
         } else if (kind == "25") {
             sheet.labels.push_back({get(r, "TEXT"), onGrid(sheetPoint(r))});
         } else if (kind == "18") {
@@ -1736,6 +1757,7 @@ SymbolDef librarySymbol(const std::string& data, const std::function<void(const 
             g.a = at(r);
             g.b = at(r, "CORNER.X", "CORNER.Y");
             g.unit = unitOf;
+            g.width = lineWidth(r);
             symbol.graphics.push_back(g);
         } else if (kind == "6" || kind == "7") {
             const int count = static_cast<int>(number(r, "LOCATIONCOUNT"));
@@ -1747,9 +1769,10 @@ SymbolDef librarySymbol(const std::string& data, const std::function<void(const 
                 g.points = points;
                 g.filled = yes(r, "ISSOLID");
                 g.unit = unitOf;
+                g.width = lineWidth(r);
                 symbol.graphics.push_back(g);
             } else {
-                for (std::size_t k = 1; k < points.size(); ++k) symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[k - 1], points[k], 0, false, unitOf});
+                for (std::size_t k = 1; k < points.size(); ++k) symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[k - 1], points[k], 0, false, unitOf, SymbolGraphic::Stroke::Default, lineWidth(r)});
             }
         } else if (kind == "8" || kind == "12") {
             const Point c = at(r);
@@ -1762,10 +1785,11 @@ SymbolDef librarySymbol(const std::string& data, const std::function<void(const 
                 g.radius = radius;
                 g.filled = kind == "8" && yes(r, "ISSOLID");
                 g.unit = unitOf;
+                g.width = lineWidth(r);
                 symbol.graphics.push_back(g);
             } else {
                 const std::vector<Point> run = arcRun(c, radius, from, to);
-                for (std::size_t k = 1; k < run.size(); ++k) symbol.graphics.push_back({SymbolGraphic::Kind::Line, run[k - 1], run[k], 0, false, unitOf});
+                for (std::size_t k = 1; k < run.size(); ++k) symbol.graphics.push_back({SymbolGraphic::Kind::Line, run[k - 1], run[k], 0, false, unitOf, SymbolGraphic::Stroke::Default, lineWidth(r)});
             }
         } else if (kind == "34") {
             std::string prefix = get(r, "TEXT");

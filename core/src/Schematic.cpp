@@ -1,4 +1,5 @@
 #include "ctrlboard/core/Schematic.h"
+#include "ctrlboard/core/StrokeFont.h"
 
 #include <sstream>
 #include <cmath>
@@ -1705,6 +1706,27 @@ std::string nextName(const std::string& name) {
     if (at < 0) digits.insert(digits.begin(), '1');
     else ++digits[at];
     return name.substr(0, start) + digits + name.substr(end);
+}
+
+std::vector<std::string> linesOf(const std::string& text) {
+    std::vector<std::string> lines(1);
+    for (char c : text) {
+        if (c == '\n') lines.emplace_back();
+        else if (c != '\r') lines.back() += c;
+    }
+    while (lines.size() > 1 && lines.back().empty()) lines.pop_back();
+    return lines;
+}
+
+std::pair<Point, Point> noteRoom(const SchText& note) {
+    const std::vector<std::string> lines = linesOf(note.text);
+    const double size = static_cast<double>(note.size);
+    double wide = 0.6 * size;
+    for (const std::string& line : lines) wide = std::max(wide, emText(line, strokeFace()).width * size);
+    const Coord right = static_cast<Coord>(wide), up = static_cast<Coord>(0.8 * size),
+                down = static_cast<Coord>(size * (0.2 + kLineSpacing * static_cast<double>(lines.size() - 1)));
+    if (note.rotation == 90) return {{note.at.x - up, note.at.y}, {note.at.x + down, note.at.y + right}};
+    return {{note.at.x, note.at.y - down}, {note.at.x + right, note.at.y + up}};
 }
 
 bool breakWire(Schematic& sheet, Point at) {

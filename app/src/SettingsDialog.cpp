@@ -159,7 +159,10 @@ const ColourName kColourNames[] = {
     {"text", QT_TRANSLATE_NOOP("SettingsDialog", "Other texts"), 0},
     {"wireWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the wires"), 0},
     {"busWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the buses"), 0},
-    {"symbolWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the outlines and pins"), 0},
+    {"symbolWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the outlines"), 0},
+    {"pinWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the pins"), 0},
+    {"powerWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the power symbols"), 0},
+    {"junctionSize", QT_TRANSLATE_NOOP("SettingsDialog", "Dot where wires join"), 0},
     {"referenceSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the references"), 0},
     {"valueSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the values"), 0},
     {"pinNameSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the pin names"), 0},
@@ -304,6 +307,10 @@ QWidget* SettingsDialog::coloursPage() {
             auto* box = new QDoubleSpinBox(inside);
             box->setObjectName(QStringLiteral("size:") + QString::fromStdString(key));
             box->setRange(0.05, 10);
+            if (key == "pinWidth" || key == "powerWidth") {   // 0: as thick as what they belong to
+                box->setRange(0, 10);
+                box->setSpecialValueText(key == "pinWidth" ? tr("as the outlines") : tr("as the wires"));
+            }
             box->setDecimals(3);
             box->setSingleStep(key.find("Width") != std::string::npos ? 0.05 : 0.1);
             box->setSuffix(QStringLiteral(" mm"));
