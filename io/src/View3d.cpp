@@ -490,6 +490,20 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         if (side == 1 && bottomLayer == 0) continue;
         std::uint32_t colour = colourOf(style.layer(zone.layer, board.copperLayers));
         colour = options.realistic ? kMaskPour : scaled(colour, 0.72);
+        // Under an opening drawn in the solder mask the copper is bare: gold fingers, a place for a heat sink.
+        if (options.realistic && zone.solid) {
+            const bool open = std::any_of(board.drawings.begin(), board.drawings.end(), [&](const FootprintGraphic& g) {
+                if (g.layer != DrawLayer::Mask || g.back != (side == 1) || !g.filled || g.points.size() < 3) return false;
+                return std::all_of(zone.outline.begin(), zone.outline.end(), [&](Point p) {
+                    if (insidePolygon(toVec(p), g.points)) return true;
+                    for (std::size_t i = 0; i < g.points.size(); ++i) {   // on its edge, as when both are one shape
+                        if (pointSegmentDistance(toVec(p), toVec(g.points[i]), toVec(g.points[(i + 1) % g.points.size()])) < 50'000) return true;
+                    }
+                    return false;
+                });
+            });
+            if (open) colour = kTin;
+        }
         const double z0 = side == 0 ? top + 0.006 : -0.006;
         const std::vector<Vec2>& corners = *pours[z];
         for (std::size_t i = 0; i + 2 < corners.size(); i += 3) {

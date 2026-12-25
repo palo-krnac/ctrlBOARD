@@ -2740,3 +2740,21 @@ TEST_CASE("Teardrops of a KiCad board are laid anew, not taken as pours") {
     CHECK(std::count_if(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return !t.teardrop; }) == 1);
     CHECK(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.teardrop; }));
 }
+
+TEST_CASE("Gold fingers drawn on copper and mask in one, and areas on the maker's own layers", "[io][layers]") {
+    Board board;
+    io::importKicadBoard(R"((kicad_pcb (version 20241229) (net 0 "")
+      (gr_rect (start 0 0) (end 40 20) (layer "Edge.Cuts"))
+      (gr_rect (start 5 1) (end 7 6) (stroke (width 0.05) (type default)) (fill yes) (layers "F.Cu" "F.Mask"))
+      (gr_poly (pts (xy 0 0) (xy 40 0) (xy 40 20)) (stroke (width 0.05) (type solid)) (fill yes) (layer "User.4"))
+      (gr_poly (pts (xy 1 1) (xy 4 1) (xy 4 2)) (stroke (width 0.05) (type solid)) (fill yes) (layer "F.SilkS"))))", board);
+    REQUIRE(board.zones.size() == 1);
+    CHECK(board.zones[0].solid);
+    CHECK(board.zones[0].layer == 0);
+    REQUIRE(board.drawings.size() == 3);
+    const auto on = [&](DrawLayer layer) { return *std::find_if(board.drawings.begin(), board.drawings.end(), [&](const FootprintGraphic& g) { return g.layer == layer; }); };
+    CHECK(on(DrawLayer::Mask).filled);
+    CHECK(on(DrawLayer::Mask).points[0] == Point{fromMm(5), fromMm(19)});
+    CHECK_FALSE(on(DrawLayer::Drawings).filled);
+    CHECK(on(DrawLayer::Silkscreen).filled);
+}
