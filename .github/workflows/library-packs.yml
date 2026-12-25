@@ -52,11 +52,7 @@ jobs:
           git -C wurth sparse-checkout set footprints symbols 3dmodels
           du -sh wurth
 
-      # Two kinds of parts at a time: with four, the largest ones together took the runner down
-      # (releases 0.6.0 and 0.8.0).
       - name: Convert
-        env:
-          JOBS: 2
         run: |
           mkdir -p pack/Wurth_Elektronik
           tools/import_vendor_libraries.sh build/dev/cli/ctrlboard-cli wurth wurth pack/Wurth_Elektronik
