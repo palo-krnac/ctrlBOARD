@@ -2552,5 +2552,7 @@
  "Every layer": "Všetky vrstvy",
  "Outline from the Selected Footprint": "Obrys z označeného puzdra",
  "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Najprv označte puzdro, ktoré má na Edge.Cuts nakreslený tvar dosky, napríklad krabičku.",
- "Enclosures": "Krabičky"
+ "Enclosures": "Krabičky",
+ "Checks that the KiCad project ignores are ignored here too: %1.": "Kontroly, ktoré projekt KiCadu ignoruje, sa ignorujú aj tu: %1.",
+ "Findings the KiCad project lists as in order that are reported again here: %1.": "Nálezy, ktoré má projekt KiCadu označené ako v poriadku a tu sa hlásia znova: %1."
 }

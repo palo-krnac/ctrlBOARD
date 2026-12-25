@@ -551,7 +551,7 @@ Report check(const core::Board& board) {
                     continue;
                 }
                 const double gap = core::distance(item.shape, hole);
-                if (gap + kTolerance < holeGap) {
+                if (gap + kClearanceSlack < holeGap) {
                     add("hole_clearance",
                         core::describe(board, item) + " is " + mm(gap) + " from a hole without copper, rule is " + mm(holeGap),
                         centreOf(hole), item.layer, gap / 1e6, holeGap / 1e6);
@@ -1056,17 +1056,11 @@ Report check(const core::Board& board) {
         }
         for (Point end : {track.a, track.b}) {
             const Shape tip = Shape::circle(core::toVec(end), 0);
-            bool held = false;
-            for (const CopperItem& item : items) {
-                if (item.net != track.net || item.kind == CopperItem::Kind::Zone || !item.onLayer(track.layer) ||
-                    (item.kind == CopperItem::Kind::Track && item.index == static_cast<int>(t))) {
-                    continue;
-                }
-                if (core::distance(tip, item.shape) <= kTolerance) {
-                    held = true;
-                    break;
-                }
-            }
+            // Poured copper of the net holds an end as well: a stub that brings a pad to the pour.
+            const bool held = std::any_of(items.begin(), items.end(), [&](const CopperItem& item) {
+                return item.net == track.net && item.onLayer(track.layer) && !(item.kind == CopperItem::Kind::Track && item.index == static_cast<int>(t)) &&
+                       core::distance(tip, item.shape) <= kTolerance;
+            });
             if (!held) {
                 add("dangling_track", "track " + std::to_string(t) + " of " + board.nets[track.net].name + " ends on nothing", end, track.layer, 0, 0);
             }

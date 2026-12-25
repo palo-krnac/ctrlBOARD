@@ -996,3 +996,65 @@ TEST_CASE("The name of a part under a taller one, or on the side turned away, is
     CHECK(names(50) == "U1 ");
     CHECK(names(-50) == "R1 ");
 }
+
+TEST_CASE("A KiCad footprint with several models gets all that are shown", "[3d][step][io]") {
+    if (!step::available()) return;
+    Board board;
+    io::importKicadBoard(R"((kicad_pcb (version 20240108) (net 0 "")
+      (gr_rect (start 0 0) (end 40 20) (layer "Edge.Cuts"))
+      (footprint "Package_DIP:X" (layer "F.Cu") (at 10 10) (property "Reference" "U1" (at 0 0) (layer "F.SilkS"))
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu"))
+        (model "${KICAD6_3DMODEL_DIR}/a/R_0603.wrl" (hide yes) (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
+        (model "${KICAD6_3DMODEL_DIR}/a/R_0603.wrl" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
+        (model "${KICAD6_3DMODEL_DIR}/a/R_0603.wrl" (offset (xyz 0 0 5)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0))))))", board);
+    REQUIRE(board.footprints.size() == 1);
+    REQUIRE(board.footprints[0].furtherModels.size() == 1);
+    // Kept through a file while the models are not found.
+    Board read = io::readBoard(io::writeBoard(board));
+    REQUIRE(read.footprints[0].furtherModels == board.footprints[0].furtherModels);
+    REQUIRE(step::kicadModels(read, {std::string(CTRLBOARD_TEST_DATA)}) == 1);
+    const Footprint& part = read.footprints[0];
+    const auto single = step::readStep(std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step");
+    REQUIRE(part.model);
+    CHECK(part.furtherModels.empty());
+    CHECK(part.model->triangles() == 2 * single->triangles());
+    CHECK(std::abs(part.model->max[2] - single->max[2] - 5) < 1e-4);
+}
+
+TEST_CASE("Models KiCad 10 gave another name are found by the old one", "[3d][step]") {
+    if (!step::available()) return;
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ctrlboard-renamed-models";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    fs::copy_file(std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step", folder / "DSUB-9_Pins_Horizontal.step");
+    fs::copy_file(std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step", folder / "D_DO-15_Vertical_CathodeUp.step");
+    step::ModelFinder finder(folder.string());
+    CHECK(finder.find("${KICAD6_3DMODEL_DIR}/Connector_Dsub.3dshapes/DSUB-9_Male_Horizontal.wrl"));
+    CHECK(finder.find("D_DO-15_Vertical_KathodeUp.wrl"));
+    CHECK_FALSE(finder.find("DSUB-9_Female_Horizontal.wrl"));
+    fs::remove_all(folder);
+}
+
+TEST_CASE("Filled shapes of the silkscreen are filled in 3D", "[3d]") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    FootprintGraphic shape;
+    shape.kind = FootprintGraphic::Kind::Polygon;
+    shape.width = fromMm(0.01);
+    // A U: its corners do not go round one middle.
+    for (const auto& [x, y] : {std::pair{10, 10}, {30, 10}, {30, 20}, {25, 20}, {25, 15}, {15, 15}, {15, 20}, {10, 20}}) shape.points.push_back({fromMm(x), fromMm(y)});
+    board.drawings.push_back(shape);
+    const auto ink = [&] {
+        double sum = 0;
+        for (const io::Triangle& t : io::buildScene(board).triangles) {
+            if (std::abs(t.a.z - toMm(board.thickness) - 0.025) > 1e-6 || std::abs(t.b.z - t.a.z) > 1e-6 || std::abs(t.c.z - t.a.z) > 1e-6) continue;
+            sum += std::abs((t.b.x - t.a.x) * (t.c.y - t.a.y) - (t.b.y - t.a.y) * (t.c.x - t.a.x)) / 2;
+        }
+        return sum;
+    };
+    const double outline = ink();
+    CHECK(outline < 12);
+    board.drawings[0].filled = true;
+    CHECK(ink() - outline == Approx(150));
+}

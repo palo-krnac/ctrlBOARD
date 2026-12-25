@@ -11,6 +11,8 @@
 
 #include <filesystem>
 
+#include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/core/Zones.h"
 #include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/StrokeFont.h"
 #include "ctrlboard/io/ModelFile.h"
@@ -1965,6 +1967,65 @@ TEST_CASE("The design rules of a KiCad board come over: KiCad 5 in the board, Ki
     CHECK(board.rules.classes[0].patterns == std::vector<std::string>{"MOTOR_*"});
     CHECK(board.rules.classes[0].trackWidth == fromMm(0.5));
     fs::remove_all(folder);
+}
+
+TEST_CASE("What a KiCad project ignores or found in order is not reported anew", "[io][drc]") {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-severities";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const auto part = [](const std::string& reference, const std::string& number, double x, double y) {
+        const std::string at = std::to_string(x) + " " + std::to_string(y);
+        return "(footprint \"L:P\" (layer \"F.Cu\") (uuid \"" + number + "\") (at " + at + ") (property \"Reference\" \"" + reference + "\" (at 0 0) (layer \"F.SilkS\"))"
+               " (fp_rect (start -2 -2) (end 2 2) (layer \"F.CrtYd\") (stroke (width 0.05) (type solid)))"
+               " (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\")))";
+    };
+    std::ofstream(folder / "p.kicad_pcb") << "(kicad_pcb (version 20240108) (net 0 \"\") (net 1 \"A\") (gr_rect (start 100 50) (end 140 80) (layer \"Edge.Cuts\"))"
+        << part("R1", "aaaa", 110, 60) << part("R2", "bbbb", 113, 60) << part("R3", "cccc", 130, 60) << part("R4", "dddd", 133, 60)
+        << "(segment (start 105 75) (end 110 75) (width 0.25) (layer \"F.Cu\") (net 1))"
+        << "(segment (start 120 75) (end 125 75) (width 0.25) (layer \"F.Cu\") (net 1)))";
+    std::ofstream(folder / "p.kicad_pro") << R"({"board": {"design_settings": {
+        "rule_severities": {"courtyards_overlap": "warning", "track_dangling": "error", "silk_over_copper": "ignore"},
+        "drc_exclusions": ["courtyards_overlap|111500000|60000000|aaaa|bbbb", ["track_dangling|105000000|75000000|x|0", "looked at"],
+                           "clearance|1|2|aaaa|bbbb"]}}})";
+    io::KicadProjectReport told;
+    const Board board = io::importKicadProject((folder / "p.kicad_pro").string(), &told);
+    int yards = 0, ends = 0;
+    for (const auto& violation : ctrlboard::drc::check(board).violations) {
+        if (violation.type == "courtyard_overlap") {
+            ++yards;
+            CHECK(violation.severity == Severity::Warning);
+            CHECK(violation.message.find("R3") != std::string::npos);
+        } else if (violation.type == "dangling_track") {
+            ++ends;
+            CHECK(violation.severity == Severity::Error);
+        }
+    }
+    CHECK(yards == 1);
+    CHECK(ends == 3);   // four ends, one of them listed
+    CHECK(board.rules.severity.at("silk_over_pad") == Severity::Ignore);
+    CHECK(std::count_if(told.notes.begin(), told.notes.end(), [](const std::string& note) { return note.find("the KiCad project") != std::string::npos; }) == 2);
+    fs::remove_all(folder);
+}
+
+TEST_CASE("A track that ends in the poured copper of its net ends on something", "[drc]") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int ground = board.addNet("GND");
+    Track stub;
+    stub.net = ground, stub.a = {fromMm(10), fromMm(10)}, stub.b = {fromMm(14), fromMm(10)}, stub.width = fromMm(0.3);
+    board.tracks.push_back(stub);
+    const auto ends = [&] {
+        const auto report = ctrlboard::drc::check(board);
+        return std::count_if(report.violations.begin(), report.violations.end(), [](const auto& violation) { return violation.type == "dangling_track"; });
+    };
+    CHECK(ends() == 2);
+    Zone pour;
+    pour.net = ground, pour.layer = 0;
+    board.zones.push_back(pour);
+    ctrlboard::core::fillZones(board);
+    REQUIRE_FALSE(board.zones[0].fill.empty());
+    CHECK(ends() == 0);
 }
 
 TEST_CASE("Copper layers that KiCad 5 let the maker rename keep their tracks and pours", "[io][layers]") {

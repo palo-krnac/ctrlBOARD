@@ -159,6 +159,14 @@ struct Footprint {
     // How the model was put on the footprint. It is already worked into `model`: this is kept so that
     // the library editor can show the numbers and change them, as KiCad does.
     ModelPlacement modelPlacement;
+    // More models a KiCad footprint names besides that one, as the chip in its socket: when they are found, they
+    // become one with `model` and leave this list.
+    struct FurtherModel {
+        std::string name;
+        ModelPlacement placement;
+        bool operator==(const FurtherModel&) const = default;
+    };
+    std::vector<FurtherModel> furtherModels;
     // Free fields for the bill of materials: "mpn", "manufacturer",
     // "supplier", "supplier_pn" and anything else the user adds.
     std::map<std::string, std::string> fields;
