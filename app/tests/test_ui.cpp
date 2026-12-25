@@ -3144,6 +3144,90 @@ private slots:
         QVERIFY(editor.footprint().pads[2].width > editor.footprint().pads[0].width);
     }
 
+    // A symbol made with the mouse and the keys alone: pins put down by clicks, a body, all of it framed and turned.
+    void aSymbolIsDrawnWithTheToolsBesideThePicture() {
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1500, 900);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        editor.setKind(LibraryEditor::Kind::Symbol);
+        editor.startNew(QStringLiteral("CHIP"));
+        PartCanvas* canvas = editor.canvas();
+        const Coord g = kSchematicGrid;
+        const auto at = [&](Point p) { return canvas->toScreen(p).toPoint(); };
+        const auto click = [&](Point p, Qt::KeyboardModifiers keys = Qt::NoModifier) { QTest::mouseClick(canvas, Qt::LeftButton, keys, at(p)); };
+        QTest::keyClick(canvas, Qt::Key_P);
+        QCOMPARE(canvas->draw(), PartCanvas::Draw::Pin);
+        click({-4 * g, 0});
+        click({-4 * g, -g});
+        QTest::keyClick(canvas, Qt::Key_R);
+        QTest::keyClick(canvas, Qt::Key_R);
+        click({3 * g, 0});
+        QTest::keyClick(canvas, Qt::Key_Escape);
+        QCOMPARE(canvas->draw(), PartCanvas::Draw::None);
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(3));
+        QCOMPARE(editor.symbol().pins[1].number, std::string("2"));
+        QCOMPARE(editor.symbol().pins[1].at, (Point{-4 * g, -g}));
+        QCOMPARE(editor.symbol().pins[2].angle, 180);
+        auto* rectangle = editor.findChild<QAction*>(QStringLiteral("libraryTool:2"));
+        QVERIFY(rectangle);
+        rectangle->trigger();
+        click({-3 * g, g});
+        click({2 * g, -2 * g});
+        QTest::keyClick(canvas, Qt::Key_Escape);
+        QCOMPARE(editor.symbol().graphics.size(), std::size_t(1));
+
+        // A frame around everything takes it all; four turns bring it back to where it was.
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, at({-5 * g, 2 * g}));
+        QTest::mouseMove(canvas, at({0, 0}));
+        QTest::mouseMove(canvas, at({4 * g, -3 * g}));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, at({4 * g, -3 * g}));
+        QCOMPARE(canvas->items().size(), std::size_t(3));
+        QCOMPARE(canvas->shapes().size(), std::size_t(1));
+        const SymbolDef before = editor.symbol();
+        QTest::keyClick(canvas, Qt::Key_R);
+        QCOMPARE(editor.symbol().pins[0].angle, 90);
+        for (int i = 0; i < 3; ++i) QTest::keyClick(canvas, Qt::Key_R);
+        for (std::size_t i = 0; i < 3; ++i) {
+            QCOMPARE(editor.symbol().pins[i].at, before.pins[i].at);
+            QCOMPARE(editor.symbol().pins[i].angle, before.pins[i].angle);
+        }
+        // Dragged by one of them, all go.
+        const Point grip{-3 * g - g / 2, 0};
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, at(grip));
+        QTest::mouseMove(canvas, at({grip.x, g}));
+        QTest::mouseMove(canvas, at({grip.x, 2 * g}));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, at({grip.x, 2 * g}));
+        QCOMPARE(editor.symbol().pins[2].at, (Point{3 * g, 2 * g}));
+        QCOMPARE(editor.symbol().graphics[0].a.y, 3 * g);
+        // One alone, mirrored and copied: the copy gets the next free number.
+        QTest::keyClick(canvas, Qt::Key_Escape);
+        canvas->setSelected(0);
+        QTest::keyClick(canvas, Qt::Key_X);
+        QCOMPARE(editor.symbol().pins[0].angle, 180);
+        QTest::keyClick(canvas, Qt::Key_D, Qt::ControlModifier);
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(4));
+        QCOMPARE(editor.symbol().pins[3].number, std::string("4"));
+        QTest::keyClick(canvas, Qt::Key_Delete);
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(3));
+        // With nothing selected the key takes nothing.
+        QTest::keyClick(canvas, Qt::Key_Escape);
+        QTest::keyClick(canvas, Qt::Key_Delete);
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(3));
+        QVERIFY(editor.undo());
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(4));
+
+        // An arc that bows to the other side keeps its bow when something else is written in the tables.
+        editor.addGraphic(SymbolGraphic::Kind::Arc);
+        const int row = editor.graphicsTable()->rowCount() - 1;
+        editor.graphicsTable()->item(row, 5)->setText(QStringLiteral("-1.27"));
+        QCOMPARE(editor.symbol().graphics.back().radius, fromMm(-1.27));
+        editor.table()->item(0, 1)->setText(QStringLiteral("VCC"));
+        QCOMPARE(editor.symbol().graphics.back().radius, fromMm(-1.27));
+        QCOMPARE(editor.symbol().pins[0].name, std::string("VCC"));
+    }
+
     void footprintsAndSymbolsAreMadeInTheLibraryEditor() {
         QTemporaryDir folder;
         const QString file = folder.filePath("own.ctrllib");

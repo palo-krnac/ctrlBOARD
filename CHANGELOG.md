@@ -17,6 +17,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Obrázky** zo schém KiCadu do verzie 7 majú správnu veľkosť; texty vo vnútri značiek sa už nestratia.
 - Na napájacích značkách z KiCadu sa už neukazuje štvorček voľného konca.
 
+### Editor značiek a puzdier
+- **Nástroje sú pri obrázku**: vývody a plôšky sa kladú klikaním (P), čísla idú samy a R ich otočí ešte pred položením; čiara, obdĺžnik, kruh, oblúk, mnohouholník a text sa kreslia myšou a pri kreslení ich je vidno.
+- **Výber viacerých vecí** rámom alebo so Shiftom; spolu sa posúvajú, otáčajú (R), zrkadlia (X, Y), kopírujú (Ctrl+D) a mažú. Dvojklik alebo E ide na riadok v tabuľke, pravé tlačidlo má ponuku a ťahaním posúva pohľad.
+- **Neuložené zmeny sa nestratia**: pred otvorením inej súčiastky a pred zatvorením programu sa editor opýta.
+- **Opravené:** oblúk značky vyklenutý na druhú stranu sa pri úprave v tabuľke zmenil na čiaru. Text v značke sa dá vybrať a prepísať.
+
 ### Ťahanie spojov na hustej doske
 - **Meď je vidno**: počas ťahania spojov texty a obrysy súčiastok stíchnu (Nástroje → Pri ťahaní spojov stlmiť texty a obrysy). Pri výbere je stlmené to, čo patrí druhej strane dosky.
 - **Spoj ide tak ďaleko k myši, ako sa dá**, tak ako v KiCade. Predtým bola na nedostupnom mieste len červená čiara cez prekážky. Nájde aj úzke medzery medzi spojmi.

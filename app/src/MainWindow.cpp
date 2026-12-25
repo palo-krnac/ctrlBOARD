@@ -690,6 +690,7 @@ void MainWindow::showBoard() { showPage(m_boardPage); }
 
 void MainWindow::showLibrary(const QString& name) {
     showPage(m_library);
+    if (!m_library->letGo()) return;
     if (!m_library->open(name)) {
         m_library->setKind(LibraryEditor::Kind::Symbol);
         m_library->open(name);
@@ -1171,12 +1172,13 @@ void MainWindow::buildActions() {
     });
     add(edit, nullptr, "brd-properties", QT_TR_NOOP("Properties..."), QKeySequence(Qt::Key_E), [this] { editProperties(); });
     add(edit, nullptr, "rotate-360", QT_TR_NOOP("Rotate"), QKeySequence(Qt::Key_R), [this] {
-        if (!onLibrary()) {
-            onSchematic() ? m_schematic->rotateSelected() : activeView()->rotateSelected();
-        }
+        if (onLibrary()) m_library->turnSelected(LibraryEditor::Turn::Left);
+        else onSchematic() ? m_schematic->rotateSelected() : activeView()->rotateSelected();
     });
     add(edit, nullptr, "flip-vertical", QT_TR_NOOP("Flip / Mirror"), QKeySequence(Qt::Key_F), [this] {
-        if (!onLibrary()) {
+        if (onLibrary()) {
+            m_library->turnSelected(LibraryEditor::Turn::MirrorHorizontal);
+        } else {
             if (finishesOnF("Flip / Mirror")) return;
             if (!onSchematic() && activeView()->changeBundleSpacing(1)) return;
             onSchematic() ? m_schematic->mirrorSelected() : activeView()->flipSelected();
@@ -1204,13 +1206,16 @@ void MainWindow::buildActions() {
         else activeView()->paste();
     });
     add(edit, nullptr, "", QT_TR_NOOP("Duplicate"), QKeySequence(Qt::CTRL | Qt::Key_D), [this] {
-        if (onLibrary()) return;
+        if (onLibrary()) {
+            m_library->duplicateSelected();
+            return;
+        }
         if (onSchematic()) m_schematic->duplicateSelected();
         else activeView()->duplicateSelected();
     });
     add(edit, nullptr, "trash", QT_TR_NOOP("Delete"), QKeySequence::Delete, [this] {
         if (onLibrary()) {
-            m_library->removeSelectedRow();
+            m_library->deleteSelected();
         } else {
             onSchematic() ? m_schematic->deleteSelected() : activeView()->deleteSelected();
         }
@@ -1220,7 +1225,10 @@ void MainWindow::buildActions() {
             table->selectAll();  // in a table of the library editor: its cells
             return;
         }
-        if (onLibrary()) return;
+        if (onLibrary()) {
+            m_library->canvas()->selectAll();
+            return;
+        }
         if (onSchematic()) m_schematic->selectAll();
         else activeView()->selectAll();
     });
@@ -5732,7 +5740,7 @@ void MainWindow::dropEvent(QDropEvent* event) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    if (confirmDiscard()) {
+    if (confirmDiscard() && m_library->letGo()) {
         boardInFile();   // saved, or given up on purpose: nothing to recover
         // The size of the window and where the panels are, for the next start.
         QSettings settings;

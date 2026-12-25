@@ -2,6 +2,10 @@
 
 #include <QKeyEvent>
 
+#include <map>
+#include <set>
+#include <vector>
+
 #include <QString>
 #include <QWidget>
 
@@ -72,6 +76,17 @@ public:
     void makeBox(const std::vector<ctrlboard::core::BoxPin>& pins);
     void addRow();              // one more pad or pin
     void removeSelectedRow();
+    // What is selected in the picture: pins or pads and drawings together. Turned a quarter to the left, mirrored,
+    // copied, taken away, moved by steps of the grid.
+    enum class Turn { Left, MirrorHorizontal, MirrorVertical };
+    bool turnSelected(Turn turn);
+    bool duplicateSelected();
+    void deleteSelected();
+    bool moveSelectedBy(ctrlboard::core::Point by);
+    // The tools beside the picture: a pin or pad with each click, or a drawing with the mouse.
+    void startTool(int draw);
+    // Before another part takes the place of the one being edited: false when the user wants to stay with it.
+    bool letGo();
     void addGraphic(ctrlboard::core::SymbolGraphic::Kind kind);
     // Footprint: a drawing on one of its layers. A rectangle is four lines.
     enum class Drawing { Line, Rectangle, Circle, Text };
@@ -116,6 +131,11 @@ private:
     void fillFields();
     void markChanged();
     void showPartState();
+    void buildTools(class QToolBar* bar);
+    void nextGhost();
+    void editSelected();
+    void selectionMenu(const QPoint& global);
+    void showHint();
     void askPattern();
     void askIpc();
     void askBox();
@@ -147,6 +167,17 @@ private:
     bool m_modelsOnly = false;
     QLabel* m_count = nullptr;
     PartCanvas* m_canvas = nullptr;
+    struct Turned {
+        std::set<int> items, shapes;
+        ctrlboard::core::Point low, high, middle;
+    } m_turned;   // what was turned last, how much room it takes now, and round which place
+    std::map<int, class QAction*> m_tools;   // by PartCanvas::Draw
+    std::vector<QAction*> m_footprintTools;  // those a symbol has no use for
+    QAction* m_patternTool = nullptr;
+    QComboBox* m_drawLayerBox = nullptr;     // the layer the tools draw on, of a footprint
+    QLabel* m_drawLayerLabel = nullptr;
+    QLabel* m_hint = nullptr;                // what the tool in hand does
+    class QScrollArea* m_fieldsScroll = nullptr;
     QLabel* m_unitShownLabel = nullptr;
     QComboBox* m_unitShown = nullptr;
     QLineEdit* m_name = nullptr;
@@ -211,9 +242,20 @@ public:
     // An arc of a symbol takes three clicks: its start, its end, a point it goes through. A polygon of a
     // footprint takes a click for each corner; a click on the first corner, a double click or Enter closes it,
     // Backspace takes the last corner away.
-    enum class Draw { None, Line, Rectangle, Circle, Arc, Polygon };
+    // Pin puts down a pin or a pad with each click (R turns it before that), Text asks what to write.
+    enum class Draw { None, Line, Rectangle, Circle, Arc, Polygon, Pin, Text };
     void setDraw(Draw draw, ctrlboard::core::DrawLayer layer = ctrlboard::core::DrawLayer::Silkscreen, bool back = false, ctrlboard::core::Coord width = 120'000);
     Draw draw() const { return m_draw; }
+    // What the next click of the tool Pin puts down.
+    void setGhost(const ctrlboard::core::SymbolPin& pin, const ctrlboard::core::Pad& pad);
+    const ctrlboard::core::SymbolPin& ghostPin() const { return m_ghostPin; }
+    const ctrlboard::core::Pad& ghostPad() const { return m_ghostPad; }
+    // Everything that is selected: rows of the pins or pads, and rows of the drawings.
+    const std::set<int>& items() const { return m_items; }
+    const std::set<int>& shapes() const { return m_shapes; }
+    void setSelection(std::set<int> items, std::set<int> shapes);
+    void selectAll();
+    ctrlboard::core::Coord grid() const { return m_symbolMode ? ctrlboard::core::kSchematicGrid / 2 : 50'000; }
 
 signals:
     void picked(int index);
@@ -222,8 +264,23 @@ signals:
     void movedGraphic();            // a drawing was dragged to another place
     void drawn();      // a drawing was added to the part
     void drawEnded();  // drawing with the mouse was left
+    void placed(ctrlboard::core::Point at);      // the tool Pin was clicked there
+    void textWanted(ctrlboard::core::Point at);  // the tool Text was clicked there
+    void movedSeveral();                         // several things were dragged together
+    void selectionChanged();
+    void activated();                            // a double-click on something
+    void menuWanted(const QPoint& global);       // the right button was clicked, not dragged
+    void toolWanted(int draw);                   // by its key
+    void turnWanted(int turn);
+    void duplicateWanted();
+    void deleteWanted();
+    void nudgeWanted(ctrlboard::core::Point by);
+    void editWanted();
+    void pointed(ctrlboard::core::Point at);     // the mouse is over this place of the part
 
 protected:
+    bool event(QEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
@@ -234,6 +291,19 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
 
 private:
+    void paintTool(QPainter& painter) const;
+    void paintPin(QPainter& painter, const ctrlboard::core::SymbolPin& pin, bool selected) const;
+    std::set<int> m_items, m_shapes;
+    bool m_band = false;                            // a frame is drawn to select what is in it
+    QPoint m_bandTo;
+    bool m_bandAdds = false;
+    bool m_group = false;                           // several things are dragged together
+    ctrlboard::core::Footprint m_groupFootprint;
+    ctrlboard::core::SymbolDef m_groupSymbol;
+    QPoint m_menuFrom{-1, -1};                      // where the right button went down, while it may be a click
+    bool m_pointerIn = false;
+    ctrlboard::core::SymbolPin m_ghostPin;
+    ctrlboard::core::Pad m_ghostPad;
     bool m_arcHasEnd = false;                       // an arc: start and end are set, the bow follows the cursor
     ctrlboard::core::Point m_arcEnd;
     std::vector<ctrlboard::core::Point> m_corners;  // a polygon: the corners clicked so far
