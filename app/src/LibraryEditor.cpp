@@ -12,7 +12,11 @@
 #include <cmath>
 #include <tuple>
 
+#include <QActionGroup>
 #include <QKeyEvent>
+#include <QMenu>
+#include <QToolBar>
+#include "Icons.h"
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QDateTime>
@@ -191,7 +195,37 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     leftLayout->addWidget(m_count);
     leftLayout->addLayout(listButtons);
 
-    m_canvas = new PartCanvas(m_footprint, m_symbol, split);
+    // In the middle the part, with its tools down the left side and what they do above, as on the other pages.
+    auto* middle = new QWidget(split);
+    auto* middleRow = new QHBoxLayout(middle);
+    middleRow->setContentsMargins(0, 0, 0, 0);
+    middleRow->setSpacing(0);
+    auto* tools = new QToolBar(middle);
+    tools->setObjectName(QStringLiteral("libraryTools"));
+    tools->setOrientation(Qt::Vertical);
+    tools->setIconSize(QSize(22, 22));
+    tools->setMovable(false);
+    middleRow->addWidget(tools);
+    auto* middleColumn = new QVBoxLayout;
+    middleColumn->setContentsMargins(0, 0, 0, 0);
+    middleColumn->setSpacing(0);
+    auto* strip = new QHBoxLayout;
+    strip->setContentsMargins(8, 3, 8, 3);
+    m_hint = new QLabel(middle);
+    m_hint->setObjectName(QStringLiteral("libraryHint"));
+    m_hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_hint->setMinimumHeight(24);
+    m_drawLayerLabel = new QLabel(tr("Draws on"), middle);
+    m_drawLayerBox = new QComboBox(middle);
+    m_drawLayerBox->setObjectName(QStringLiteral("libraryDrawLayer"));
+    m_drawLayerBox->addItems(drawLayerChoices());
+    strip->addWidget(m_hint, 1);
+    strip->addWidget(m_drawLayerLabel);
+    strip->addWidget(m_drawLayerBox);
+    middleColumn->addLayout(strip);
+    m_canvas = new PartCanvas(m_footprint, m_symbol, middle);
+    middleColumn->addWidget(m_canvas, 1);
+    middleRow->addLayout(middleColumn, 1);
 
     // Right: the part itself.
     auto* right = new QWidget(split);
@@ -467,6 +501,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_unitShownLabel = new QLabel(tr("Drawn"), right);
     m_unitShown = new QComboBox(right);
     m_unitShown->setObjectName(QStringLiteral("unitShown"));
+    m_unitShown->setMinimumWidth(150);
     m_unitShown->setToolTip(tr("A symbol of several units (gates, halves of a dual op-amp): the column Unit of the pins and of the drawing says where each belongs."));
     form->addRow(m_unitShownLabel, m_unitShown);
     connect(m_unitShown, &QComboBox::currentIndexChanged, this, [this] { m_canvas->setShownUnit(m_unitShown->currentData().toInt()); });
@@ -497,7 +532,8 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     columnLayout->addWidget(store);
     columnLayout->addWidget(m_state);
     split->addWidget(left);
-    split->addWidget(m_canvas);
+    split->addWidget(middle);
+    m_fieldsScroll = fieldsScroll;
     split->addWidget(column);
     split->setChildrenCollapsible(false);
     left->setMinimumWidth(160);
@@ -508,6 +544,10 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     split->setSizes({240, 600, 460});
 
     connect(m_kindBox, &QComboBox::activated, this, [this](int index) {
+        if (!letGo()) {
+            m_kindBox->setCurrentIndex(m_kind == Kind::Symbol ? 1 : m_modelsOnly ? 2 : 0);
+            return;
+        }
         m_modelsOnly = index == 2;
         setKind(index == 1 ? Kind::Symbol : Kind::Footprint);
     });
@@ -516,16 +556,19 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
         m_listedFootprints = m_listedSymbols = 0;
         refreshList();
     });
-    // A click on a part opens it; a click on a group only folds it.
+    // A click on a part opens it; a click on a group only folds it. The keys of the tools work at once.
     const auto openItem = [this](QTreeWidgetItem* item) {
         const QString name = item->data(0, Qt::UserRole).toString();
-        if (!name.isEmpty()) {
-            open(name);
+        if (name.isEmpty() || name.toStdString() == (m_kind == Kind::Footprint ? m_footprint.name : m_symbol.name)) {
+            // A click goes with a double one or Enter: what is open already stays as it is, with its changes.
+            if (name.isEmpty() || m_changed) return;
         }
+        if (letGo() && open(name)) m_canvas->setFocus();
     };
     connect(m_tree, &QTreeWidget::itemActivated, this, openItem);
     connect(m_tree, &QTreeWidget::itemClicked, this, openItem);
     connect(fresh, &QPushButton::clicked, this, [this] {
+        if (!letGo()) return;
         bool ok = false;
         const QString name = QInputDialog::getText(this, tr("New Part"), tr("Name:"), QLineEdit::Normal, QString(), &ok).trimmed();
         if (ok && !name.isEmpty()) {
@@ -599,7 +642,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
         }
     });
     connect(m_graphics, &QTableWidget::currentCellChanged, this, [this](int row) {
-        m_canvas->setSelectedGraphic(m_kind == Kind::Footprint ? row : -1);
+        if (!m_loading) m_canvas->setSelectedGraphic(row);
     });
     connect(m_rows, &QTableWidget::currentCellChanged, this, [this](int row) {
         if (!m_loading) {
@@ -613,16 +656,87 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     });
     connect(m_canvas, &PartCanvas::drawn, this, [this] {
         fillGraphics();
+        m_loading = true;
         m_graphics->setCurrentCell(m_graphics->rowCount() - 1, 0);
+        m_loading = false;
+        m_canvas->setSelectedGraphic(m_graphics->rowCount() - 1);
         markChanged();
     });
     connect(m_canvas, &PartCanvas::pickedGraphic, this, [this](int index) {
+        m_loading = true;   // the picture knows already what is selected in it
         if (index < m_graphics->rowCount()) m_graphics->setCurrentCell(index, 0);
+        m_loading = false;
     });
+    connect(m_canvas, &PartCanvas::movedSeveral, this, [this] {
+        fillRows();
+        fillGraphics();
+        markChanged();
+    });
+    connect(m_canvas, &PartCanvas::placed, this, [this](Point at) {
+        if (m_kind == Kind::Footprint) {
+            Pad pad = m_canvas->ghostPad();
+            pad.offset = at;
+            m_footprint.pads.push_back(pad);
+        } else {
+            SymbolPin pin = m_canvas->ghostPin();
+            pin.at = at;
+            pin.unit = m_canvas->shownUnit();
+            m_symbol.pins.push_back(pin);
+        }
+        fillRows();
+        m_loading = true;
+        m_rows->setCurrentCell(m_rows->rowCount() - 1, 0);
+        m_loading = false;
+        markChanged();
+        nextGhost();
+        showHint();
+    });
+    connect(m_canvas, &PartCanvas::textWanted, this, [this](Point at) {
+        bool ok = false;
+        const QString text = QInputDialog::getText(this, tr("Text"), tr("Text:"), QLineEdit::Normal, QString(), &ok).trimmed();
+        if (!ok || text.isEmpty()) return;
+        if (m_kind == Kind::Symbol) {
+            SymbolGraphic graphic;
+            graphic.kind = SymbolGraphic::Kind::Text;
+            graphic.unit = m_canvas->shownUnit();
+            graphic.a = at;
+            graphic.radius = fromMm(1.27);
+            graphic.text = text.toStdString();
+            m_symbol.graphics.push_back(graphic);
+        } else {
+            FootprintGraphic graphic;
+            graphic.kind = FootprintGraphic::Kind::Text;
+            parseDrawLayer(m_drawLayerBox->currentText().toStdString(), graphic.layer, graphic.back);
+            graphic.a = at;
+            graphic.size = fromMm(1.0);
+            graphic.width = fromMm(0.15);
+            graphic.text = text.toStdString();
+            m_footprint.graphics.push_back(graphic);
+        }
+        fillGraphics();
+        markChanged();
+    });
+    connect(m_canvas, &PartCanvas::selectionChanged, this, &LibraryEditor::showHint);
+    connect(m_canvas, &PartCanvas::drawEnded, this, [this] {
+        m_tools[0]->setChecked(true);
+        showHint();
+    });
+    connect(m_canvas, &PartCanvas::toolWanted, this, &LibraryEditor::startTool);
+    connect(m_canvas, &PartCanvas::turnWanted, this, [this](int turn) { turnSelected(static_cast<Turn>(turn)); });
+    connect(m_canvas, &PartCanvas::duplicateWanted, this, &LibraryEditor::duplicateSelected);
+    connect(m_canvas, &PartCanvas::deleteWanted, this, &LibraryEditor::deleteSelected);
+    connect(m_canvas, &PartCanvas::nudgeWanted, this, &LibraryEditor::moveSelectedBy);
+    connect(m_canvas, &PartCanvas::editWanted, this, &LibraryEditor::editSelected);
+    connect(m_canvas, &PartCanvas::activated, this, &LibraryEditor::editSelected);
+    // After the click is done with: a menu holds on to the mouse.
+    connect(m_canvas, &PartCanvas::menuWanted, this, &LibraryEditor::selectionMenu, Qt::QueuedConnection);
+    buildTools(tools);
     connect(m_canvas, &PartCanvas::movedGraphic, this, [this] {
         const int row = m_graphics->currentRow();
         fillGraphics();
+        m_loading = true;
         if (row >= 0 && row < m_graphics->rowCount()) m_graphics->setCurrentCell(row, 0);
+        m_loading = false;
         markChanged();
     });
     connect(m_canvas, &PartCanvas::moved, this, [this] {
@@ -646,7 +760,7 @@ void LibraryEditor::labelColumns() {
         m_rows->horizontalHeaderItem(9)->setToolTip(tr("This pin's name moved from where the names of all pins are, as x y; empty = not moved"));
         m_rows->horizontalHeaderItem(10)->setToolTip(tr("This pin's number moved from where the numbers of all pins are, as x y; empty = not moved"));
         m_graphics->setHorizontalHeaderLabels({tr("Kind"), in(QStringLiteral("X1")), in(QStringLiteral("Y1")), in(QStringLiteral("X2")), in(QStringLiteral("Y2")),
-                                               in(tr("Radius / Bow")), tr("Filled"), tr("Unit"), in(tr("Width"))});
+                                               in(tr("Radius / Bow")), tr("Filled"), tr("Unit"), in(tr("Width")), tr("Text")});
         m_graphics->horizontalHeaderItem(8)->setToolTip(tr("Width of its line; empty = as the outlines of all parts (Schematic > Line Widths)"));
         m_graphics->horizontalHeaderItem(5)->setToolTip(tr("Of a polygon: its corners, as x y; x y; x y"));
     } else {
@@ -696,6 +810,15 @@ void LibraryEditor::setKind(Kind kind) {
     m_graphicsLabel->setText(symbol ? tr("Drawing") : tr("Drawing on the layers: silkscreen, fabrication, courtyard..."));
     m_pattern->setText(symbol ? tr("Box from a pin list...") : tr("Pads in a pattern..."));
     m_ipc->setVisible(!symbol);
+    for (QAction* action : m_footprintTools) action->setVisible(!symbol);
+    m_drawLayerLabel->setVisible(!symbol);
+    m_drawLayerBox->setVisible(!symbol);
+    m_tools[static_cast<int>(PartCanvas::Draw::Pin)]->setText((symbol ? tr("Add Pins") : tr("Add Pads")) + QStringLiteral("  (P)"));
+    m_tools[static_cast<int>(PartCanvas::Draw::Pin)]->setIcon(Icons::get(symbol ? QStringLiteral("sch-hier") : QStringLiteral("brd-hole")));
+    m_patternTool->setText(symbol ? tr("Box from a pin list...") : tr("Pads in a pattern..."));
+    m_canvas->setDraw(PartCanvas::Draw::None);
+    m_tools[0]->setChecked(true);
+    showHint();
 
     m_loading = true;
     if (symbol) {
@@ -706,7 +829,7 @@ void LibraryEditor::setKind(Kind kind) {
         m_rows->setItemDelegateForColumn(2, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(4, new ChoiceDelegate(directions(), m_rows));
         m_rows->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_rows));
-        m_graphics->setColumnCount(9);
+        m_graphics->setColumnCount(10);   // the last one: what a text says
         m_graphics->setItemDelegateForColumn(0, new ChoiceDelegate(graphicKinds(), m_graphics));
         m_graphics->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_graphics));
         m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -833,7 +956,7 @@ void LibraryEditor::showPartState() {
     }
     const std::string name = m_symbolFootprint->text().trimmed().toStdString();
     const auto found = m_session.library.find(name);
-    const QString category = QString::fromStdString(ctrlboard::core::symbolCategory(m_symbol));
+    const QString category = tr(ctrlboard::core::symbolCategory(m_symbol).c_str());
     if (name.empty()) {
         m_partState->setText(tr("Category: %1. The part has no footprint yet: choose one, so it can go on a board.").arg(category));
         return;
@@ -846,7 +969,7 @@ void LibraryEditor::showPartState() {
     QStringList lines = {tr("Category: %1. Footprint: %2 pads, %3.")
                              .arg(category)
                              .arg(found->second.pads.size())
-                             .arg(QString::fromStdString(ctrlboard::core::footprintCategory(found->second)))};
+                             .arg(tr(ctrlboard::core::footprintCategory(found->second).c_str()))};
     if (!fit.fits()) {
         QStringList pins;
         for (const std::string& pin : fit.pinsWithoutPad) {
@@ -953,6 +1076,7 @@ void LibraryEditor::startNew(const QString& name) {
     m_footprint.name = m_symbol.name = name.toStdString();
     m_changed = true;
     loadPart();
+    m_canvas->setFocus();
 }
 
 void LibraryEditor::markChanged() {
@@ -1227,6 +1351,7 @@ void LibraryEditor::fillGraphics() {
             }
             m_graphics->setItem(row, 7, new QTableWidgetItem(graphic.unit > 0 ? QString::number(graphic.unit) : QString()));
             m_graphics->setItem(row, 8, new QTableWidgetItem(graphic.width > 0 ? mmText(graphic.width) : QString()));
+            m_graphics->setItem(row, 9, new QTableWidgetItem(QString::fromStdString(graphic.text)));
         }
     } else {
         // What is drawn on the layers of the footprint. The corners of a polygon are kept as they are.
@@ -1454,7 +1579,10 @@ void LibraryEditor::readTables() {
                 graphic.points.clear();
                 graphic.a = {mmValue(m_graphics, row, 1), mmValue(m_graphics, row, 2)};
                 graphic.b = {mmValue(m_graphics, row, 3), mmValue(m_graphics, row, 4)};
-                graphic.radius = std::max<Coord>(0, mmValue(m_graphics, row, 5));
+                // Of an arc the height of its bow, whose sign says to which side it bows.
+                const Coord size = mmValue(m_graphics, row, 5);
+                graphic.radius = graphic.kind == SymbolGraphic::Kind::Arc ? size : std::max<Coord>(0, size);
+                if (graphic.kind == SymbolGraphic::Kind::Text) graphic.text = cell(m_graphics, row, 9).toStdString();
             } else if (const std::optional<std::vector<Point>> corners = cornersFrom(cell(m_graphics, row, 5))) {
                 // The corners as written; when they are not three good pairs, they stay as they were.
                 graphic.points = *corners;
@@ -1515,6 +1643,351 @@ void LibraryEditor::removeSelectedRow() {
     fillRows();
     m_canvas->setSelected(-1);
     markChanged();
+}
+
+// ---- the tools beside the picture ---------------------------------------------------
+
+void LibraryEditor::buildTools(QToolBar* bar) {
+    auto* group = new QActionGroup(bar);
+    using Draw = PartCanvas::Draw;
+    const auto tool = [&](Draw draw, const char* icon, const QString& text) {
+        QAction* action = bar->addAction(Icons::get(QString::fromLatin1(icon)), text);
+        action->setCheckable(true);
+        action->setObjectName(QStringLiteral("libraryTool:%1").arg(static_cast<int>(draw)));
+        group->addAction(action);
+        m_tools[static_cast<int>(draw)] = action;
+        connect(action, &QAction::triggered, this, [this, draw] { startTool(static_cast<int>(draw)); });
+        return action;
+    };
+    tool(Draw::None, "pointer", tr("Select") + QStringLiteral("  (Esc)"))->setChecked(true);
+    tool(Draw::Pin, "sch-hier", tr("Add Pins") + QStringLiteral("  (P)"));
+    bar->addSeparator();
+    tool(Draw::Line, "sch-line", tr("Line") + QStringLiteral("  (L)"));
+    tool(Draw::Rectangle, "sch-rect", tr("Rectangle"));
+    tool(Draw::Circle, "sch-circle", tr("Circle"));
+    tool(Draw::Arc, "sch-arc", tr("Arc"));
+    tool(Draw::Polygon, "sch-polygon", tr("Polygon"));
+    tool(Draw::Text, "sch-text", tr("Text") + QStringLiteral("  (T)"));
+    bar->addSeparator();
+    const auto act = [&](const char* icon, const QString& text, const char* name, auto run) {
+        QAction* action = bar->addAction(Icons::get(QString::fromLatin1(icon)), text, this, run);
+        action->setObjectName(QStringLiteral("libraryAct:") + QLatin1String(name));
+        return action;
+    };
+    act("rotate-360", tr("Rotate") + QStringLiteral("  (R)"), "rotate", [this] { turnSelected(Turn::Left); });
+    act("flip-horizontal", tr("Mirror from Left to Right") + QStringLiteral("  (X)"), "mirrorX", [this] { turnSelected(Turn::MirrorHorizontal); });
+    act("mirror-y", tr("Mirror from Top to Bottom") + QStringLiteral("  (Y)"), "mirrorY", [this] { turnSelected(Turn::MirrorVertical); });
+    act("copy", tr("Duplicate") + QStringLiteral("  (Ctrl+D)"), "duplicate", [this] { duplicateSelected(); });
+    act("trash", tr("Delete") + QStringLiteral("  (Del)"), "delete", [this] { deleteSelected(); });
+    bar->addSeparator();
+    m_patternTool = act("brd-array", tr("Pads in a pattern..."), "pattern", [this] { m_kind == Kind::Footprint ? askPattern() : askBox(); });
+    m_footprintTools.push_back(act("ruler-measure", tr("By IPC-7351..."), "ipc", [this] { askIpc(); }));
+    m_footprintTools.push_back(act("square-rounded", tr("Courtyard"), "courtyard", [this] { makeCourtyard(); }));
+    act("focus-centered", tr("Fit"), "fit", [this] { fit(); });
+}
+
+void LibraryEditor::startTool(int draw) {
+    if (const auto found = m_tools.find(draw); found != m_tools.end()) found->second->setChecked(true);
+    DrawLayer layer = DrawLayer::Silkscreen;
+    bool back = false;
+    parseDrawLayer(m_drawLayerBox->currentText().toStdString(), layer, back);
+    const Coord width = fromMm(layer == DrawLayer::Courtyard ? 0.05 : layer == DrawLayer::Fabrication ? 0.1 : 0.12);
+    if (draw == static_cast<int>(PartCanvas::Draw::Pin)) nextGhost();
+    m_canvas->setDraw(static_cast<PartCanvas::Draw>(draw), layer, back, width);
+    m_canvas->setFocus();
+    showHint();
+}
+
+// The next pin or pad: like the one before it, with the first number that is free.
+void LibraryEditor::nextGhost() {
+    std::set<std::string> taken;
+    for (const Pad& pad : m_footprint.pads) taken.insert(pad.name);
+    for (const SymbolPin& pin : m_symbol.pins) taken.insert(pin.number);
+    int number = 1;
+    while (taken.count(std::to_string(number))) ++number;
+    Pad pad;
+    pad.width = pad.height = fromMm(1.0);
+    if (!m_footprint.pads.empty()) pad = m_footprint.pads.back();
+    pad.name = std::to_string(number);
+    SymbolPin pin;
+    pin.length = kSchematicGrid;
+    if (!m_symbol.pins.empty()) {
+        const SymbolPin& last = m_symbol.pins.back();
+        pin.angle = last.angle, pin.length = last.length, pin.type = last.type;
+    }
+    if (m_canvas->draw() == PartCanvas::Draw::Pin) pin.angle = m_canvas->ghostPin().angle;   // as it was turned
+    pin.number = std::to_string(number);
+    m_canvas->setGhost(pin, pad);
+}
+
+void LibraryEditor::showHint() {
+    if (!m_hint) return;
+    using Draw = PartCanvas::Draw;
+    const bool symbol = m_kind == Kind::Symbol;
+    QString text;
+    switch (m_canvas->draw()) {
+        case Draw::Pin:
+            text = symbol ? tr("Pin %1: a click puts it down, R turns it, Esc ends").arg(QString::fromStdString(m_canvas->ghostPin().number))
+                          : tr("Pad %1: a click puts it down, R turns it, Esc ends").arg(QString::fromStdString(m_canvas->ghostPad().name));
+            break;
+        case Draw::Line: text = tr("Line: a click for each end, Esc ends"); break;
+        case Draw::Rectangle: text = tr("Rectangle: two opposite corners, Esc ends"); break;
+        case Draw::Circle: text = tr("Circle: its middle and a point on it, Esc ends"); break;
+        case Draw::Arc: text = tr("Arc: its start, its end and a point it passes, Esc ends"); break;
+        case Draw::Polygon: text = tr("Polygon: a click for each corner, Enter closes it, Esc ends"); break;
+        case Draw::Text: text = tr("Text: click where it goes, Esc ends"); break;
+        case Draw::None: {
+            const std::size_t count = m_canvas->items().size() + m_canvas->shapes().size();
+            text = count > 1 ? tr("Selected: %1. Drag, R turns, X and Y mirror, Del deletes").arg(count)
+                 : count == 1 ? tr("Drag, R turns, X and Y mirror, E or a double-click edits")
+                              : tr("Click or draw a frame to select, Shift adds; the right button slides the view");
+            break;
+        }
+    }
+    m_hint->setText(text);
+    m_hint->setToolTip(text);
+}
+
+void LibraryEditor::editSelected() {
+    // To the row of what is selected, with the name ready to be typed.
+    const bool pin = !m_canvas->items().empty();
+    if (!pin && m_canvas->shapes().empty()) return;
+    QTableWidget* table = pin ? m_rows : m_graphics;
+    const int row = pin ? *m_canvas->items().begin() : *m_canvas->shapes().begin();
+    if (row >= table->rowCount()) return;
+    const bool text = !pin && (m_kind == Kind::Symbol ? m_symbol.graphics[static_cast<std::size_t>(row)].kind == SymbolGraphic::Kind::Text
+                                                      : m_footprint.graphics[static_cast<std::size_t>(row)].kind == FootprintGraphic::Kind::Text);
+    const int column = pin ? (m_kind == Kind::Symbol ? 1 : 0) : text ? (m_kind == Kind::Symbol ? 9 : 8) : (m_kind == Kind::Symbol ? 1 : 2);
+    m_fieldsScroll->ensureWidgetVisible(table, 0, 0);
+    m_loading = true;
+    table->setCurrentCell(row, column);
+    m_loading = false;
+    table->scrollToItem(table->item(row, column));
+    table->setFocus();
+    table->editItem(table->item(row, column));
+}
+
+void LibraryEditor::selectionMenu(const QPoint& global) {
+    QMenu menu(this);
+    menu.setObjectName(QStringLiteral("libraryMenu"));
+    if (m_canvas->items().empty() && m_canvas->shapes().empty()) {
+        for (const auto& [draw, action] : m_tools) {
+            if (draw != 0) menu.addAction(action);
+        }
+        menu.addSeparator();
+        menu.addAction(m_patternTool);
+        menu.addAction(tr("Select All"), m_canvas, &PartCanvas::selectAll);
+        menu.addAction(findChild<QAction*>(QStringLiteral("libraryAct:fit")));
+    } else {
+        menu.addAction(Icons::get(QStringLiteral("brd-properties")), tr("Edit in the Table") + QStringLiteral("  (E)"), this, &LibraryEditor::editSelected);
+        menu.addSeparator();
+        for (const char* name : {"rotate", "mirrorX", "mirrorY", "duplicate", "delete"}) {
+            menu.addAction(findChild<QAction*>(QStringLiteral("libraryAct:") + QLatin1String(name)));
+        }
+    }
+    menu.exec(global);
+}
+
+namespace {
+
+// A point turned a quarter to the left round another, or mirrored over a line through it.
+Point turnedPoint(Point p, Point middle, LibraryEditor::Turn turn) {
+    const Coord x = p.x - middle.x, y = p.y - middle.y;
+    if (turn == LibraryEditor::Turn::Left) return {middle.x - y, middle.y + x};
+    return turn == LibraryEditor::Turn::MirrorHorizontal ? Point{middle.x - x, p.y} : Point{p.x, middle.y - y};
+}
+
+}  // namespace
+
+bool LibraryEditor::turnSelected(Turn turn) {
+    const std::set<int> items = m_canvas->items(), shapes = m_canvas->shapes();
+    if (items.empty() && shapes.empty()) return false;
+    // Round the middle of what is selected, on the grid; one pin or pad alone round its own place.
+    std::vector<Point> corners;
+    const bool symbol = m_kind == Kind::Symbol;
+    for (int i : items) {
+        if (symbol) {
+            corners.push_back(m_symbol.pins[static_cast<std::size_t>(i)].at);
+            if (items.size() + shapes.size() > 1) corners.push_back(pinInner(m_symbol.pins[static_cast<std::size_t>(i)]));
+        } else {
+            corners.push_back(m_footprint.pads[static_cast<std::size_t>(i)].offset);
+        }
+    }
+    for (int i : shapes) {
+        if (symbol) {
+            const std::vector<Point> own = ctrlboard::core::graphicCorners(m_symbol.graphics[static_cast<std::size_t>(i)]);
+            corners.insert(corners.end(), own.begin(), own.end());
+        } else {
+            const FootprintGraphic& g = m_footprint.graphics[static_cast<std::size_t>(i)];
+            if (g.kind == FootprintGraphic::Kind::Polygon) corners.insert(corners.end(), g.points.begin(), g.points.end());
+            else corners.push_back(g.a);
+            if (g.kind == FootprintGraphic::Kind::Line || g.kind == FootprintGraphic::Kind::Arc) corners.push_back(g.b);
+        }
+    }
+    if (corners.empty()) return false;
+    Point low = corners.front(), high = low;
+    for (Point p : corners) {
+        low = {std::min(low.x, p.x), std::min(low.y, p.y)};
+        high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+    }
+    const Coord grid = m_canvas->grid();
+    const auto snap = [&](Coord v) { return static_cast<Coord>(std::llround(static_cast<double>(v) / static_cast<double>(grid))) * grid; };
+    Point middle = items.size() == 1 && shapes.empty() ? corners.front() : Point{snap((low.x + high.x) / 2), snap((low.y + high.y) / 2)};
+    // Turned again and again it goes round one place: a middle rounded anew each time would let it wander.
+    if (m_turned.items == items && m_turned.shapes == shapes && m_turned.low == low && m_turned.high == high) middle = m_turned.middle;
+    const auto go = [&](Point p) { return turnedPoint(p, middle, turn); };
+    const auto along = [&](Point p) { return turnedPoint(p, {}, turn); };   // a way, not a place
+    const bool mirrored = turn != Turn::Left;
+    {
+        const Point a = go(low), b = go(high);
+        m_turned = {items, shapes, {std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)}, middle};
+    }
+    for (int i : items) {
+        if (symbol) {
+            SymbolPin& pin = m_symbol.pins[static_cast<std::size_t>(i)];
+            pin.at = go(pin.at);
+            const int angle = ((pin.angle % 360) + 360) % 360;
+            pin.angle = turn == Turn::Left ? (angle + 90) % 360 : turn == Turn::MirrorHorizontal ? (540 - angle) % 360 : (360 - angle) % 360;
+            pin.nameShift = along(pin.nameShift);
+            pin.numberShift = along(pin.numberShift);
+        } else {
+            Pad& pad = m_footprint.pads[static_cast<std::size_t>(i)];
+            pad.offset = go(pad.offset);
+            pad.rotation = mirrored ? -pad.rotation : pad.rotation + 90;
+            pad.rotation = std::fmod(std::fmod(pad.rotation, 360) + 360, 360);
+            if (mirrored) {
+                for (Point& p : pad.outline) p = along(p);
+                std::reverse(pad.outline.begin(), pad.outline.end());
+            }
+        }
+    }
+    for (int i : shapes) {
+        if (symbol) {
+            SymbolGraphic& g = m_symbol.graphics[static_cast<std::size_t>(i)];
+            g.a = go(g.a);
+            if (g.kind != SymbolGraphic::Kind::Circle && g.kind != SymbolGraphic::Kind::Text) g.b = go(g.b);
+            for (Point& p : g.points) p = go(p);
+            if (mirrored && g.kind == SymbolGraphic::Kind::Arc) g.radius = -g.radius;
+        } else {
+            FootprintGraphic& g = m_footprint.graphics[static_cast<std::size_t>(i)];
+            g.a = go(g.a);
+            if (g.kind == FootprintGraphic::Kind::Line || g.kind == FootprintGraphic::Kind::Arc) g.b = go(g.b);
+            for (Point& p : g.points) p = go(p);
+            if (mirrored && g.kind == FootprintGraphic::Kind::Arc) g.radius = -g.radius;
+            if (!mirrored && g.kind == FootprintGraphic::Kind::Text) g.rotation = std::fmod(g.rotation + 90, 360);
+        }
+    }
+    fillRows();
+    fillGraphics();
+    m_canvas->setSelection(items, shapes);
+    m_lastStep = 0;   // a step of its own, however quickly one follows another
+    markChanged();
+    return true;
+}
+
+bool LibraryEditor::moveSelectedBy(Point by) {
+    const std::set<int> items = m_canvas->items(), shapes = m_canvas->shapes();
+    if (items.empty() && shapes.empty()) return false;
+    const auto go = [&](Point& p) { p = {p.x + by.x, p.y + by.y}; };
+    for (int i : items) go(m_kind == Kind::Symbol ? m_symbol.pins[static_cast<std::size_t>(i)].at : m_footprint.pads[static_cast<std::size_t>(i)].offset);
+    for (int i : shapes) {
+        if (m_kind == Kind::Symbol) {
+            ctrlboard::core::moveGraphic(m_symbol.graphics[static_cast<std::size_t>(i)], by);
+        } else {
+            FootprintGraphic& g = m_footprint.graphics[static_cast<std::size_t>(i)];
+            go(g.a), go(g.b);
+            for (Point& p : g.points) go(p);
+        }
+    }
+    fillRows();
+    fillGraphics();
+    m_canvas->setSelection(items, shapes);
+    markChanged();
+    return true;
+}
+
+bool LibraryEditor::duplicateSelected() {
+    const std::set<int> items = m_canvas->items(), shapes = m_canvas->shapes();
+    if (items.empty() && shapes.empty()) return false;
+    std::set<std::string> taken;
+    for (const Pad& pad : m_footprint.pads) taken.insert(pad.name);
+    for (const SymbolPin& pin : m_symbol.pins) taken.insert(pin.number);
+    int number = 1;
+    const auto next = [&] {
+        while (!taken.insert(std::to_string(number)).second) ++number;
+        return std::to_string(number);
+    };
+    std::set<int> newItems, newShapes;
+    for (int i : items) {
+        if (m_kind == Kind::Symbol) {
+            SymbolPin pin = m_symbol.pins[static_cast<std::size_t>(i)];
+            pin.number = next();
+            m_symbol.pins.push_back(pin);
+            newItems.insert(static_cast<int>(m_symbol.pins.size()) - 1);
+        } else {
+            Pad pad = m_footprint.pads[static_cast<std::size_t>(i)];
+            if (!pad.name.empty()) pad.name = next();   // a hole without a name stays without one
+            m_footprint.pads.push_back(pad);
+            newItems.insert(static_cast<int>(m_footprint.pads.size()) - 1);
+        }
+    }
+    for (int i : shapes) {
+        if (m_kind == Kind::Symbol) {
+            m_symbol.graphics.push_back(SymbolGraphic(m_symbol.graphics[static_cast<std::size_t>(i)]));
+            newShapes.insert(static_cast<int>(m_symbol.graphics.size()) - 1);
+        } else {
+            m_footprint.graphics.push_back(FootprintGraphic(m_footprint.graphics[static_cast<std::size_t>(i)]));
+            newShapes.insert(static_cast<int>(m_footprint.graphics.size()) - 1);
+        }
+    }
+    m_canvas->setSelection(newItems, newShapes);
+    m_lastStep = 0;
+    // Beside what it was made of, to be dragged from there.
+    const Coord step = m_kind == Kind::Symbol ? kSchematicGrid : fromMm(1.0);
+    return moveSelectedBy({step, -step});
+}
+
+void LibraryEditor::deleteSelected() {
+    const std::set<int> items = m_canvas->items(), shapes = m_canvas->shapes();
+    if (items.empty() && shapes.empty()) return;
+    const auto drop = [](auto& list, const std::set<int>& rows) {
+        for (auto row = rows.rbegin(); row != rows.rend(); ++row) {
+            if (*row >= 0 && *row < static_cast<int>(list.size())) list.erase(list.begin() + *row);
+        }
+    };
+    if (m_kind == Kind::Symbol) {
+        drop(m_symbol.pins, items);
+        drop(m_symbol.graphics, shapes);
+    } else {
+        drop(m_footprint.pads, items);
+        drop(m_footprint.graphics, shapes);
+    }
+    m_canvas->setSelection({}, {});
+    fillRows();
+    fillGraphics();
+    m_loading = true;
+    m_rows->setCurrentCell(-1, -1);
+    m_graphics->setCurrentCell(-1, -1);
+    m_loading = false;
+    m_lastStep = 0;
+    markChanged();
+}
+
+bool LibraryEditor::letGo() {
+    const bool empty = m_kind == Kind::Footprint ? m_footprint.pads.empty() && m_footprint.graphics.empty() : m_symbol.pins.empty() && m_symbol.graphics.empty();
+    if (!m_changed || empty) return true;
+    const QString name = QString::fromStdString(m_kind == Kind::Footprint ? m_footprint.name : m_symbol.name);
+    const auto answer = QMessageBox::question(this, tr("Unsaved Changes"), tr("%1 has changes that are not in your library yet. Save them?").arg(name),
+                                              QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+    if (answer == QMessageBox::Discard) {
+        m_changed = false;
+        return true;
+    }
+    if (answer != QMessageBox::Save) return false;
+    QString error;
+    if (save(&error)) return true;
+    QMessageBox::warning(this, tr("Save to My Library"), error);
+    return false;
 }
 
 void LibraryEditor::addGraphic(SymbolGraphic::Kind kind) {
@@ -2381,10 +2854,63 @@ PartCanvas::PartCanvas(Footprint& footprint, SymbolDef& symbol, QWidget* parent)
     : QWidget(parent), m_footprint(footprint), m_symbol(symbol) {
     setMinimumSize(320, 240);
     setFocusPolicy(Qt::ClickFocus);
+    setMouseTracking(true);
+}
+
+void PartCanvas::setGhost(const SymbolPin& pin, const Pad& pad) {
+    m_ghostPin = pin;
+    m_ghostPad = pad;
+    update();
+}
+
+void PartCanvas::setSelection(std::set<int> items, std::set<int> shapes) {
+    m_items = std::move(items);
+    m_shapes = std::move(shapes);
+    m_selected = m_items.empty() ? -1 : *m_items.begin();
+    m_selectedGraphic = m_shapes.empty() ? -1 : *m_shapes.begin();
+    update();
+    emit selectionChanged();
+}
+
+void PartCanvas::selectAll() {
+    std::set<int> items, shapes;
+    const std::size_t count = m_symbolMode ? m_symbol.pins.size() : m_footprint.pads.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!m_symbolMode || shown(m_symbol.pins[i].unit)) items.insert(static_cast<int>(i));
+    }
+    const std::size_t drawings = m_symbolMode ? m_symbol.graphics.size() : m_footprint.graphics.size();
+    for (std::size_t i = 0; i < drawings; ++i) {
+        if (!m_symbolMode || shown(m_symbol.graphics[i].unit)) shapes.insert(static_cast<int>(i));
+    }
+    setSelection(std::move(items), std::move(shapes));
+}
+
+// The keys of this picture are its own while it has the focus, not commands of the window.
+bool PartCanvas::event(QEvent* event) {
+    if (event->type() == QEvent::ShortcutOverride) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        const bool plain = (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
+        static const std::set<int> own = {Qt::Key_P, Qt::Key_L, Qt::Key_T, Qt::Key_R, Qt::Key_X, Qt::Key_Y, Qt::Key_E, Qt::Key_Delete, Qt::Key_Backspace,
+                                          Qt::Key_Escape, Qt::Key_Left, Qt::Key_Right, Qt::Key_Up, Qt::Key_Down, Qt::Key_Return, Qt::Key_Enter};
+        if ((plain && own.count(key->key())) || (key->modifiers() == Qt::ControlModifier && (key->key() == Qt::Key_D || key->key() == Qt::Key_A))) {
+            event->accept();
+            return true;
+        }
+    }
+    return QWidget::event(event);
+}
+
+void PartCanvas::leaveEvent(QEvent* event) {
+    m_pointerIn = false;
+    if (m_draw == Draw::Pin) update();
+    QWidget::leaveEvent(event);
 }
 
 void PartCanvas::setSymbolMode(bool symbol) {
     m_symbolMode = symbol;
+    m_items.clear();
+    m_shapes.clear();
+    m_selectedGraphic = -1;
     m_selected = -1;
     m_autoFit = true;
     fit();
@@ -2392,12 +2918,24 @@ void PartCanvas::setSymbolMode(bool symbol) {
 
 void PartCanvas::setSelectedGraphic(int index) {
     m_selectedGraphic = index;
+    m_shapes.clear();
+    if (index >= 0) {
+        m_shapes.insert(index);
+        m_items.clear();
+        m_selected = -1;
+    }
     update();
+    emit selectionChanged();
 }
 
 void PartCanvas::setSelected(int index) {
     m_selected = index;
+    m_items.clear();
+    m_shapes.clear();
+    m_selectedGraphic = -1;
+    if (index >= 0) m_items.insert(index);
     update();
+    emit selectionChanged();
 }
 
 QPointF PartCanvas::toScreen(Point point) const {
@@ -2410,6 +2948,10 @@ Point PartCanvas::toPart(QPointF screen) const {
 
 void PartCanvas::fit() {
     double minX = -1e6, minY = -1e6, maxX = 1e6, maxY = 1e6;  // at least the origin and a little around it
+    if (m_symbolMode ? m_symbol.pins.empty() && m_symbol.graphics.empty() : m_footprint.pads.empty() && m_footprint.graphics.empty()) {
+        const double room = m_symbolMode ? 14e6 : 4e6;   // nothing yet: room for a usual part, with the grid in sight
+        minX = minY = -room, maxX = maxY = room;
+    }
     const auto include = [&](double x, double y) {
         minX = std::min(minX, x), maxX = std::max(maxX, x);
         minY = std::min(minY, y), maxY = std::max(maxY, y);
@@ -2515,6 +3057,11 @@ int PartCanvas::hitGraphic(Point point) const {
                 case SymbolGraphic::Kind::Circle: on = onRing(g.a, g.radius); break;
                 case SymbolGraphic::Kind::Arc: on = onPath(ctrlboard::core::arcPoints(g.a, g.b, g.radius), false); break;
                 case SymbolGraphic::Kind::Polygon: on = g.points.size() >= 2 && onPath(g.points, true); break;
+                case SymbolGraphic::Kind::Text: {
+                    const double tall = static_cast<double>(g.radius);
+                    on = std::abs(at.x - static_cast<double>(g.a.x)) <= std::max(tall, tall * 0.32 * static_cast<double>(g.text.size())) && std::abs(at.y - static_cast<double>(g.a.y)) <= tall * 0.7;
+                    break;
+                }
             }
             if (on) return static_cast<int>(i);
         }
@@ -2558,14 +3105,13 @@ void PartCanvas::setDraw(Draw draw, DrawLayer layer, bool back, Coord width) {
     m_arcHasEnd = false;
     m_corners.clear();
     setCursor(draw == Draw::None ? Qt::ArrowCursor : Qt::CrossCursor);
-    setMouseTracking(draw != Draw::None);
     if (draw != Draw::None) setFocus();
     update();
 }
 
 // Pads and drawings of a footprint land on a 0.05 mm grid, those of a symbol on half the grid of the schematic.
 Point PartCanvas::snappedPoint(QPointF screen) const {
-    const Coord grid = m_symbolMode ? kSchematicGrid / 2 : 50'000;
+    const Coord grid = this->grid();
     const Point at = toPart(screen);
     const auto snap = [&](Coord v) { return static_cast<Coord>(std::llround(static_cast<double>(v) / static_cast<double>(grid))) * grid; };
     return {snap(at.x), snap(at.y)};
@@ -2588,6 +3134,42 @@ void PartCanvas::keyPressEvent(QKeyEvent* event) {
         emit drawEnded();
         return;
     }
+    const bool plain = (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
+    if (event->modifiers() == Qt::ControlModifier) {
+        if (event->key() == Qt::Key_D) emit duplicateWanted();
+        else if (event->key() == Qt::Key_A) selectAll();
+        else QWidget::keyPressEvent(event);
+        return;
+    }
+    if (!plain) {
+        QWidget::keyPressEvent(event);
+        return;
+    }
+    if (event->key() == Qt::Key_R && m_draw == Draw::Pin) {
+        m_ghostPin.angle = (m_ghostPin.angle + 90) % 360;
+        m_ghostPad.rotation = std::fmod(m_ghostPad.rotation + 90, 360);
+        update();
+        return;
+    }
+    switch (event->key()) {
+        case Qt::Key_P: emit toolWanted(static_cast<int>(Draw::Pin)); return;
+        case Qt::Key_L: emit toolWanted(static_cast<int>(Draw::Line)); return;
+        case Qt::Key_T: emit toolWanted(static_cast<int>(Draw::Text)); return;
+        case Qt::Key_R: emit turnWanted(0); return;
+        case Qt::Key_X: emit turnWanted(1); return;
+        case Qt::Key_Y: emit turnWanted(2); return;
+        case Qt::Key_E:
+        case Qt::Key_Return:
+        case Qt::Key_Enter: emit editWanted(); return;
+        case Qt::Key_Delete:
+        case Qt::Key_Backspace: emit deleteWanted(); return;
+        case Qt::Key_Left: emit nudgeWanted({-grid(), 0}); return;
+        case Qt::Key_Right: emit nudgeWanted({grid(), 0}); return;
+        case Qt::Key_Up: emit nudgeWanted({0, grid()}); return;
+        case Qt::Key_Down: emit nudgeWanted({0, -grid()}); return;
+        case Qt::Key_Escape: setSelection({}, {}); return;
+        default: break;
+    }
     QWidget::keyPressEvent(event);
 }
 
@@ -2604,6 +3186,12 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
             return;
         }
         const Point at = snappedPoint(event->position());
+        if (m_draw == Draw::Pin || m_draw == Draw::Text) {
+            m_drawTo = at;
+            if (m_draw == Draw::Pin) emit placed(at);
+            else emit textWanted(at);
+            return;
+        }
         if (m_draw == Draw::Polygon) {
             // A corner with each click; a click on the first corner closes the shape.
             if (m_corners.size() >= 3 && at == m_corners.front()) {
@@ -2704,17 +3292,42 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() != Qt::LeftButton) {
+        m_menuFrom = event->button() == Qt::RightButton ? event->pos() : QPoint(-1, -1);
         m_panning = true;
         return;
     }
     const int found = hit(toPart(event->position()));
+    const int shape = found < 0 ? hitGraphic(toPart(event->position())) : -1;
+    m_group = false;
+    if (found < 0 && shape < 0) {
+        // Nothing there: a frame around what is to be selected.
+        m_band = true;
+        m_bandAdds = event->modifiers() & Qt::ShiftModifier;
+        m_bandTo = event->pos();
+        if (!m_bandAdds) setSelection({}, {});
+        return;
+    }
+    if (event->modifiers() & Qt::ShiftModifier) {
+        std::set<int> items = m_items, shapes = m_shapes;
+        std::set<int>& set = found >= 0 ? items : shapes;
+        const int index = found >= 0 ? found : shape;
+        if (!set.erase(index)) set.insert(index);
+        setSelection(std::move(items), std::move(shapes));
+        return;
+    }
+    if (m_items.size() + m_shapes.size() > 1 && (found >= 0 ? m_items.count(found) : m_shapes.count(shape))) {
+        // One of several that are selected: they go together.
+        m_group = true;
+        m_groupFootprint = m_footprint;
+        m_groupSymbol = m_symbol;
+        m_dragging = true;
+        m_dragMoved = false;
+        return;
+    }
     if (found < 0) {
         // No pad or pin there: a drawing is taken by its line and dragged.
-        const int drawing = hitGraphic(toPart(event->position()));
-        if (drawing < 0) {
-            m_panning = true;
-            return;
-        }
+        const int drawing = shape;
+        setSelection({}, {drawing});
         m_dragGraphic = drawing;
         m_dragging = true;
         m_dragMoved = false;
@@ -2722,7 +3335,6 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
             m_symbolGraphicWas = m_symbol.graphics[static_cast<std::size_t>(drawing)];
         } else {
             m_graphicWas = m_footprint.graphics[static_cast<std::size_t>(drawing)];
-            m_selectedGraphic = drawing;
         }
         // With Alt on a polygon: a click on a corner takes it away (three stay at least), a click on a side
         // puts a new corner there.
@@ -2810,7 +3422,7 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
         return;
     }
     m_dragGraphic = -1;
-    m_selected = found;
+    setSelection({found}, {});
     emit picked(found);
     m_dragging = true;
     m_dragMoved = false;
@@ -2916,10 +3528,31 @@ void PartCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
         closePolygon();  // the first click of the pair set the last corner
         return;
     }
+    if (m_draw == Draw::Pin && event->button() == Qt::LeftButton) {
+        mousePressEvent(event);   // clicks that follow quickly put down a pin each
+        return;
+    }
+    if (m_draw == Draw::None && event->button() == Qt::LeftButton && !(m_items.empty() && m_shapes.empty())) {
+        m_dragging = false;
+        emit activated();
+        return;
+    }
     QWidget::mouseDoubleClickEvent(event);
 }
 
 void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
+    m_pointerIn = true;
+    emit pointed(snappedPoint(event->position()));
+    if (m_band) {
+        m_bandTo = event->pos();
+        update();
+        return;
+    }
+    if (m_draw == Draw::Pin && !m_panning) {
+        m_drawTo = snappedPoint(event->position());
+        update();
+        return;
+    }
     if (m_draw != Draw::None && m_drawStarted && !m_panning) {
         m_drawTo = snappedPoint(event->position());
         update();
@@ -2927,6 +3560,8 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
     }
     const QPoint delta = event->pos() - m_from;
     if (m_panning) {
+        if (m_menuFrom.x() >= 0 && (event->pos() - m_menuFrom).manhattanLength() < 4) return;   // still a click
+        m_menuFrom = {-1, -1};
         m_from = event->pos();
         m_autoFit = false;
         m_centreX -= delta.x() / m_scale;
@@ -2940,8 +3575,31 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
     m_dragMoved = true;
     m_autoFit = false;
     // Pads land on a 0.05 mm grid, pins on the 1.27 mm grid of the schematic.
-    const Coord grid = m_symbolMode ? kSchematicGrid / 2 : 50'000;
+    const Coord grid = this->grid();
     const auto snap = [&](Coord v) { return static_cast<Coord>(std::llround(static_cast<double>(v) / static_cast<double>(grid))) * grid; };
+    if (m_group) {
+        const Point by{snap(fromMm(delta.x() / m_scale)), snap(-fromMm(delta.y() / m_scale))};
+        const auto go = [&](Point p) { return Point{p.x + by.x, p.y + by.y}; };
+        for (int i : m_items) {
+            const std::size_t at = static_cast<std::size_t>(i);
+            if (m_symbolMode) m_symbol.pins[at].at = go(m_groupSymbol.pins[at].at);
+            else m_footprint.pads[at].offset = go(m_groupFootprint.pads[at].offset);
+        }
+        for (int i : m_shapes) {
+            const std::size_t at = static_cast<std::size_t>(i);
+            if (m_symbolMode) {
+                m_symbol.graphics[at] = m_groupSymbol.graphics[at];
+                ctrlboard::core::moveGraphic(m_symbol.graphics[at], by);
+            } else {
+                FootprintGraphic g = m_groupFootprint.graphics[at];
+                g.a = go(g.a), g.b = go(g.b);
+                for (Point& p : g.points) p = go(p);
+                m_footprint.graphics[at] = g;
+            }
+        }
+        update();
+        return;
+    }
     if (m_dragGraphic >= 0) {
         // The whole drawing by a step of the grid.
         const Point by{snap(fromMm(delta.x() / m_scale)), snap(-fromMm(delta.y() / m_scale))};
@@ -3011,12 +3669,85 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
     update();
 }
 
-void PartCanvas::mouseReleaseEvent(QMouseEvent*) {
+void PartCanvas::mouseReleaseEvent(QMouseEvent* event) {
     m_panning = false;
+    if (event->button() == Qt::RightButton && m_menuFrom.x() >= 0) {
+        m_menuFrom = {-1, -1};
+        const Point at = toPart(event->position());
+        const int found = hit(at), shape = found < 0 ? hitGraphic(at) : -1;
+        // What is selected already stays so, with all that is selected along with it.
+        if (found >= 0 ? !m_items.count(found) : shape >= 0 ? !m_shapes.count(shape) : true) {
+            setSelection(found >= 0 ? std::set<int>{found} : std::set<int>{}, shape >= 0 ? std::set<int>{shape} : std::set<int>{});
+            if (found >= 0) emit picked(found);
+            if (shape >= 0) emit pickedGraphic(shape);
+        }
+        emit menuWanted(event->globalPosition().toPoint());
+        return;
+    }
+    if (m_band) {
+        m_band = false;
+        const QRectF frame = QRectF(QPointF(m_from), QPointF(event->pos())).normalized();
+        if (frame.width() + frame.height() < 6) {
+            update();
+            return;
+        }
+        // Drawn to the right it takes what is inside as a whole, to the left all that it touches, as elsewhere.
+        const bool whole = event->pos().x() >= m_from.x();
+        const auto takes = [&](const std::vector<QPointF>& corners) {
+            if (corners.empty()) return false;
+            QRectF box(corners.front(), QSizeF(0, 0));
+            for (QPointF p : corners) {
+                box.setLeft(std::min(box.left(), p.x())), box.setRight(std::max(box.right(), p.x()));
+                box.setTop(std::min(box.top(), p.y())), box.setBottom(std::max(box.bottom(), p.y()));
+            }
+            if (whole) return frame.contains(box.topLeft()) && frame.contains(box.bottomRight());
+            return box.left() <= frame.right() && box.right() >= frame.left() && box.top() <= frame.bottom() && box.bottom() >= frame.top();
+        };
+        std::set<int> items = m_bandAdds ? m_items : std::set<int>{}, shapes = m_bandAdds ? m_shapes : std::set<int>{};
+        if (m_symbolMode) {
+            for (std::size_t i = 0; i < m_symbol.pins.size(); ++i) {
+                if (shown(m_symbol.pins[i].unit) && takes({toScreen(m_symbol.pins[i].at), toScreen(pinInner(m_symbol.pins[i]))})) items.insert(static_cast<int>(i));
+            }
+            for (std::size_t i = 0; i < m_symbol.graphics.size(); ++i) {
+                const SymbolGraphic& g = m_symbol.graphics[i];
+                std::vector<QPointF> corners;
+                for (Point p : ctrlboard::core::graphicCorners(g)) corners.push_back(toScreen(p));
+                if (g.kind == SymbolGraphic::Kind::Circle) {
+                    const double r = toMm(g.radius) * m_scale;
+                    corners = {toScreen(g.a) - QPointF(r, r), toScreen(g.a) + QPointF(r, r)};
+                }
+                if (shown(g.unit) && takes(corners)) shapes.insert(static_cast<int>(i));
+            }
+        } else {
+            for (std::size_t i = 0; i < m_footprint.pads.size(); ++i) {
+                const Shape shape = padShape(m_footprint, m_footprint.pads[i]);
+                const auto at = [&](Vec2 p) { return toScreen({static_cast<Coord>(p.x), static_cast<Coord>(p.y)}); };
+                if (takes({at(shape.min()), at(shape.max())})) items.insert(static_cast<int>(i));
+            }
+            for (std::size_t i = 0; i < m_footprint.graphics.size(); ++i) {
+                const FootprintGraphic& g = m_footprint.graphics[i];
+                std::vector<QPointF> corners{toScreen(g.a)};
+                if (g.kind == FootprintGraphic::Kind::Line || g.kind == FootprintGraphic::Kind::Arc) corners.push_back(toScreen(g.b));
+                if (g.kind == FootprintGraphic::Kind::Polygon) {
+                    corners.clear();
+                    for (Point p : g.points) corners.push_back(toScreen(p));
+                }
+                if (g.kind == FootprintGraphic::Kind::Circle) {
+                    const double r = toMm(g.radius) * m_scale;
+                    corners = {toScreen(g.a) - QPointF(r, r), toScreen(g.a) + QPointF(r, r)};
+                }
+                if (takes(corners)) shapes.insert(static_cast<int>(i));
+            }
+        }
+        setSelection(std::move(items), std::move(shapes));
+        return;
+    }
     if (m_dragging) {
         m_dragging = false;
         if (m_dragMoved) {
-            if (m_dragGraphic >= 0) {
+            if (m_group) {
+                emit movedSeveral();
+            } else if (m_dragGraphic >= 0) {
                 emit movedGraphic();
             } else {
                 emit moved();
@@ -3055,10 +3786,11 @@ void PartCanvas::paintEvent(QPaintEvent*) {
     if (m_symbolMode) {
         // Lines as thick as the schematic draws them, at this zoom; never thinner than a pixel.
         const double outline = std::max(1.0, style.symbolWidth * m_scale);
-        const double pinLine = style.pinWidth > 0 ? std::max(1.0, style.pinWidth * m_scale) : outline;
-        for (const SymbolGraphic& graphic : m_symbol.graphics) {
+        for (std::size_t g = 0; g < m_symbol.graphics.size(); ++g) {
+            const SymbolGraphic& graphic = m_symbol.graphics[g];
             if (!shown(graphic.unit)) continue;
-            QPen pen(Appearance::colour(graphic.colour.empty() ? style.symbol : graphic.colour), graphic.width > 0 ? std::max(1.0, toMm(graphic.width) * m_scale) : outline,
+            const bool marked = m_shapes.count(static_cast<int>(g)) > 0;
+            QPen pen(marked ? kAccent : Appearance::colour(graphic.colour.empty() ? style.symbol : graphic.colour), graphic.width > 0 ? std::max(1.0, toMm(graphic.width) * m_scale) : outline,
                      graphic.stroke == SymbolGraphic::Stroke::Dashed ? Qt::DashLine : graphic.stroke == SymbolGraphic::Stroke::Dotted ? Qt::DotLine : Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
             painter.setPen(pen);
             const QPointF a = toScreen(graphic.a), b = toScreen(graphic.b);
@@ -3092,76 +3824,17 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 font.setPixelSize(std::max(1, static_cast<int>(std::lround(toMm(graphic.radius) * m_scale))));
                 painter.save();
                 painter.setFont(font);
-                painter.setPen(Appearance::colour(style.symbol));
+                painter.setPen(marked ? kAccent : Appearance::colour(style.symbol));
                 painter.drawText(QRectF(a - QPointF(500, 200), QSizeF(1000, 400)), Qt::AlignCenter, QString::fromStdString(graphic.text));
                 painter.restore();
             } else {
                 painter.drawEllipse(a, toMm(graphic.radius) * m_scale, toMm(graphic.radius) * m_scale);
             }
         }
-        // The names as large as the schematic writes them, so that what fits the body here fits it on the sheet.
-        QFont nameFont = Appearance::font(9);
-        nameFont.setPixelSize(static_cast<int>(std::lround(std::max(6.0, style.pinNameSize * m_scale))));
-        painter.setFont(nameFont);
-        const double nameIn = std::max(2.0, static_cast<double>(m_symbol.pinNameOffset) / 1e6 * m_scale);   // into the body
         for (std::size_t i = 0; i < m_symbol.pins.size(); ++i) {
-            const SymbolPin& pin = m_symbol.pins[i];
-            if (!shown(pin.unit)) continue;
-            const QPointF from = toScreen(pin.at), to = toScreen(pinInner(pin));
-            const bool selected = static_cast<int>(i) == m_selected;
-            QColor colour = selected ? kAccent : Appearance::colour(style.pin);
-            if (pin.hidden) {
-                colour.setAlpha(110);
-            }
-            painter.setPen(QPen(colour, selected ? pinLine + 1.5 : pinLine, Qt::SolidLine, Qt::FlatCap));
-            painter.drawLine(from, to);
-            // An unseen pin is a faint line only (its number and name come with it when it is picked): those
-            // stacked on a drawn pin (extra grounds, a thermal pad) would write their numbers over its own.
-            if (pin.hidden && !selected) continue;
-            const QColor numberColour = Appearance::colour(style.pinNumber);
-            const QColor nameColour = Appearance::colour(ctrlboard::io::DrawingStyle::orElse(style.pinName, style.text));
-            // The number sits on the pin line, the name inside the body; on a pin that stands both are written upwards.
-            const QString number = QString::fromStdString(pin.number), name = QString::fromStdString(pin.name);
-            // Each moved from its usual place by its own shift, as the schematic draws it.
-            const QPointF nameBy = QPointF(static_cast<double>(pin.nameShift.x), -static_cast<double>(pin.nameShift.y)) / 1e6 * m_scale;
-            const QPointF numberBy = QPointF(static_cast<double>(pin.numberShift.x), -static_cast<double>(pin.numberShift.y)) / 1e6 * m_scale;
-            const QPointF middle = (from + to) / 2 + numberBy;
-            const bool stands = std::abs(from.x() - to.x()) < 0.5;
-            // The number is as large as the schematic writes it and sits just above its own pin line, so
-            // that on close pins it is not taken for the number of the pin above.
-            const double numberPixels = std::max(6.0, style.pinNumberSize * m_scale);
-            const double gap = 0.25 * m_scale;
-            QFont numberFont = painter.font();
-            numberFont.setPixelSize(static_cast<int>(std::lround(numberPixels)));
-            if (stands) {
-                const bool down = to.y() > from.y();      // the body is below the joint
-                painter.save();
-                painter.translate(middle.x() - gap, middle.y());
-                painter.rotate(-90);
-                painter.setPen(numberColour);
-                painter.setFont(numberFont);
-                painter.drawText(QRectF(-100, -numberPixels * 1.3, 200, numberPixels * 1.3), Qt::AlignHCenter | Qt::AlignBottom, number);
-                painter.restore();
-                painter.save();
-                painter.translate(to.x() + nameBy.x(), to.y() + (down ? nameIn : -nameIn) + nameBy.y());
-                painter.rotate(-90);
-                painter.setPen(nameColour);
-                const double tall = nameFont.pixelSize() * 1.4;
-                painter.drawText(QRectF(down ? -100000 : 0, -tall / 2, 100000, tall), (down ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, name);
-                painter.restore();
-            } else {
-                const bool right = to.x() > from.x();     // the body is to the right of the joint
-                painter.setPen(numberColour);
-                const QFont before = painter.font();
-                painter.setFont(numberFont);
-                painter.drawText(QRectF(middle.x() - 100, middle.y() - gap - numberPixels * 1.3, 200, numberPixels * 1.3), Qt::AlignHCenter | Qt::AlignBottom, number);
-                painter.setFont(before);
-                painter.setPen(nameColour);
-                const double tall = nameFont.pixelSize() * 1.4;
-                painter.drawText(QRectF(right ? to.x() + nameIn + nameBy.x() : to.x() - nameIn - 100000 + nameBy.x(), to.y() - tall / 2 + nameBy.y(), 100000, tall),
-                                 (right ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, name);
-            }
+            if (shown(m_symbol.pins[i].unit)) paintPin(painter, m_symbol.pins[i], m_items.count(static_cast<int>(i)) > 0);
         }
+        paintTool(painter);
         return;
     }
 
@@ -3179,7 +3852,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
         if (graphic.back) {
             colour.setAlpha(150);
         }
-        if (static_cast<int>(i) == m_selectedGraphic) {
+        if (m_shapes.count(static_cast<int>(i))) {
             colour = kAccent;
         }
         const QPen pen(colour, std::max(toMm(graphic.width), 0.04), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
@@ -3282,7 +3955,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 painter.drawEllipse(QPointF(toMm(pad.offset.x), toMm(pad.offset.y)), toMm(pad.drill) / 2, toMm(pad.drill) / 2);
             }
         }
-        if (static_cast<int>(i) == m_selected) {
+        if (m_items.count(static_cast<int>(i))) {
             painter.setPen(QPen(Qt::white, 0));
             painter.setBrush(Qt::NoBrush);
             painter.drawRect(QRectF(QPointF(shape.min().x / 1e6, shape.min().y / 1e6), QPointF(shape.max().x / 1e6, shape.max().y / 1e6)).adjusted(-0.08, -0.08, 0.08, 0.08));
@@ -3304,31 +3977,123 @@ void PartCanvas::paintEvent(QPaintEvent*) {
         const QPointF at = toScreen(pad.offset);
         painter.drawText(QRectF(at.x() - 40, at.y() - 10, 80, 20), Qt::AlignCenter, QString::fromStdString(pad.name));
     }
-    // What is being drawn with the mouse, up to the cursor.
-    if (m_draw != Draw::None && m_drawStarted) {
-        painter.resetTransform();
-        painter.setPen(QPen(QColor(255, 157, 60), 1.5, Qt::DashLine));
-        painter.setBrush(Qt::NoBrush);
-        const QPointF from = toScreen(m_drawFrom), to = toScreen(m_drawTo);
-        if (m_draw == Draw::Line) painter.drawLine(from, to);
-        else if (m_draw == Draw::Rectangle) painter.drawRect(QRectF(from, to).normalized());
-        else if (m_draw == Draw::Polygon) {
-            QPolygonF shape;
-            for (Point corner : m_corners) shape << toScreen(corner);
-            shape << to;
-            painter.drawPolyline(shape);
-        } else if (m_draw == Draw::Arc) {
-            if (!m_arcHasEnd) {
-                painter.drawLine(from, to);
-            } else {
-                const Coord bow = ctrlboard::core::arcBow(m_drawFrom, m_arcEnd, m_drawTo);
-                QPolygonF curve;
-                for (Point p : ctrlboard::core::arcPoints(m_drawFrom, m_arcEnd, bow)) curve << toScreen(p);
-                bow != 0 ? painter.drawPolyline(curve) : painter.drawLine(from, toScreen(m_arcEnd));
-            }
+    paintTool(painter);
+}
+
+// One pin with its number and its name, as the schematic draws it. The names are as large as there, so that what fits
+// the body here fits it on the sheet.
+void PartCanvas::paintPin(QPainter& painter, const SymbolPin& pin, bool selected) const {
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const double pinLine = std::max(1.0, (style.pinWidth > 0 ? style.pinWidth : style.symbolWidth) * m_scale);
+    QFont nameFont = Appearance::font(9);
+    nameFont.setPixelSize(static_cast<int>(std::lround(std::max(6.0, style.pinNameSize * m_scale))));
+    painter.setFont(nameFont);
+    const double nameIn = std::max(2.0, static_cast<double>(m_symbol.pinNameOffset) / 1e6 * m_scale);   // into the body
+    const QPointF from = toScreen(pin.at), to = toScreen(pinInner(pin));
+    QColor colour = selected ? kAccent : Appearance::colour(style.pin);
+    if (pin.hidden) {
+        colour.setAlpha(110);
+    }
+    painter.setPen(QPen(colour, selected ? pinLine + 1.5 : pinLine, Qt::SolidLine, Qt::FlatCap));
+    painter.drawLine(from, to);
+    // An unseen pin is a faint line only (its number and name come with it when it is picked): those
+    // stacked on a drawn pin (extra grounds, a thermal pad) would write their numbers over its own.
+    if (pin.hidden && !selected) return;
+    const QColor numberColour = Appearance::colour(style.pinNumber);
+    const QColor nameColour = Appearance::colour(ctrlboard::io::DrawingStyle::orElse(style.pinName, style.text));
+    // The number sits on the pin line, the name inside the body; on a pin that stands both are written upwards.
+    const QString number = QString::fromStdString(pin.number), name = QString::fromStdString(pin.name);
+    // Each moved from its usual place by its own shift, as the schematic draws it.
+    const QPointF nameBy = QPointF(static_cast<double>(pin.nameShift.x), -static_cast<double>(pin.nameShift.y)) / 1e6 * m_scale;
+    const QPointF numberBy = QPointF(static_cast<double>(pin.numberShift.x), -static_cast<double>(pin.numberShift.y)) / 1e6 * m_scale;
+    const QPointF middle = (from + to) / 2 + numberBy;
+    const bool stands = std::abs(from.x() - to.x()) < 0.5;
+    // The number is as large as the schematic writes it and sits just above its own pin line, so
+    // that on close pins it is not taken for the number of the pin above.
+    const double numberPixels = std::max(6.0, style.pinNumberSize * m_scale);
+    const double gap = 0.25 * m_scale;
+    QFont numberFont = painter.font();
+    numberFont.setPixelSize(static_cast<int>(std::lround(numberPixels)));
+    if (stands) {
+        const bool down = to.y() > from.y();      // the body is below the joint
+        painter.save();
+        painter.translate(middle.x() - gap, middle.y());
+        painter.rotate(-90);
+        painter.setPen(numberColour);
+        painter.setFont(numberFont);
+        painter.drawText(QRectF(-100, -numberPixels * 1.3, 200, numberPixels * 1.3), Qt::AlignHCenter | Qt::AlignBottom, number);
+        painter.restore();
+        painter.save();
+        painter.translate(to.x() + nameBy.x(), to.y() + (down ? nameIn : -nameIn) + nameBy.y());
+        painter.rotate(-90);
+        painter.setPen(nameColour);
+        const double tall = nameFont.pixelSize() * 1.4;
+        painter.drawText(QRectF(down ? -100000 : 0, -tall / 2, 100000, tall), (down ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, name);
+        painter.restore();
+    } else {
+        const bool right = to.x() > from.x();     // the body is to the right of the joint
+        painter.setPen(numberColour);
+        const QFont before = painter.font();
+        painter.setFont(numberFont);
+        painter.drawText(QRectF(middle.x() - 100, middle.y() - gap - numberPixels * 1.3, 200, numberPixels * 1.3), Qt::AlignHCenter | Qt::AlignBottom, number);
+        painter.setFont(before);
+        painter.setPen(nameColour);
+        const double tall = nameFont.pixelSize() * 1.4;
+        painter.drawText(QRectF(right ? to.x() + nameIn + nameBy.x() : to.x() - nameIn - 100000 + nameBy.x(), to.y() - tall / 2 + nameBy.y(), 100000, tall),
+                         (right ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, name);
+    }
+}
+
+// What the tool in hand is about to put down, up to the cursor, and the frame that selects.
+void PartCanvas::paintTool(QPainter& painter) const {
+    if (m_band) {
+        painter.setPen(QPen(kAccent, 1, m_bandTo.x() >= m_from.x() ? Qt::SolidLine : Qt::DashLine));
+        QColor inside = kAccent;
+        inside.setAlpha(30);
+        painter.setBrush(inside);
+        painter.drawRect(QRectF(QPointF(m_from), QPointF(m_bandTo)).normalized());
+    }
+    if (m_draw == Draw::Pin && m_pointerIn) {
+        if (m_symbolMode) {
+            SymbolPin pin = m_ghostPin;
+            pin.at = m_drawTo;
+            paintPin(painter, pin, true);
         } else {
-            const double radius = std::hypot(to.x() - from.x(), to.y() - from.y());
-            painter.drawEllipse(from, radius, radius);
+            Pad pad = m_ghostPad;
+            pad.offset = m_drawTo;
+            QPolygonF outline;
+            for (Point p : ctrlboard::core::padCorners(m_footprint, pad, 0)) outline << toScreen(p);
+            QColor colour = kAccent;
+            colour.setAlpha(150);
+            painter.setPen(QPen(kAccent, 1));
+            painter.setBrush(colour);
+            painter.drawPolygon(outline);
+            painter.setPen(Qt::white);
+            painter.drawText(QRectF(toScreen(pad.offset) - QPointF(40, 10), QSizeF(80, 20)), Qt::AlignCenter, QString::fromStdString(pad.name));
         }
+    }
+    if (m_draw == Draw::None || m_draw == Draw::Pin || !m_drawStarted) return;
+    painter.setPen(QPen(QColor(255, 157, 60), 1.5, Qt::DashLine));
+    painter.setBrush(Qt::NoBrush);
+    const QPointF from = toScreen(m_drawFrom), to = toScreen(m_drawTo);
+    if (m_draw == Draw::Line) painter.drawLine(from, to);
+    else if (m_draw == Draw::Rectangle) painter.drawRect(QRectF(from, to).normalized());
+    else if (m_draw == Draw::Polygon) {
+        QPolygonF shape;
+        for (Point corner : m_corners) shape << toScreen(corner);
+        shape << to;
+        painter.drawPolyline(shape);
+    } else if (m_draw == Draw::Arc) {
+        if (!m_arcHasEnd) {
+            painter.drawLine(from, to);
+        } else {
+            const Coord bow = ctrlboard::core::arcBow(m_drawFrom, m_arcEnd, m_drawTo);
+            QPolygonF curve;
+            for (Point p : ctrlboard::core::arcPoints(m_drawFrom, m_arcEnd, bow)) curve << toScreen(p);
+            bow != 0 ? painter.drawPolyline(curve) : painter.drawLine(from, toScreen(m_arcEnd));
+        }
+    } else {
+        const double radius = std::hypot(to.x() - from.x(), to.y() - from.y());
+        painter.drawEllipse(from, radius, radius);
     }
 }

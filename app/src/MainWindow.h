@@ -20,7 +20,6 @@
 #include "ctrlboard/mcp/Session.h"
 #include "Recovery.h"
 
-class QPrinter;
 class QFrame;
 class QToolBar;
 #include "BoardView.h"
@@ -75,9 +74,6 @@ public:
     QString units() const { return m_units; }
     QLabel* positionLabel() const { return m_position; }
     bool writePdf(const QString& path, QString* error = nullptr) const;
-    // Prints the sheets of the schematic, each on a page of its own, as large as the page allows.
-    // Returns the number of pages printed.
-    int printSchematic(QPrinter& printer) const;
     MainWindow();
     ~MainWindow() override;
 
@@ -93,6 +89,9 @@ public:
     bool openFile(const QString& path);
     // The same for a file of any program known here: a board of ctrlBOARD is opened, a project of another one brought in.
     bool openAny(const QString& path);
+    // For work without anybody at the screen (--pdf, --screenshot): no question and no message box, what is wrong
+    // goes to `problem`. Projects of other programs too.
+    bool openQuietly(const QString& path, QString* problem = nullptr);
     bool openInPlace(const QString& path);   // asks first about what is not saved
 
     // Git: a repository cloned from its address into a folder; its files in the project tree; pull, and a
@@ -189,7 +188,7 @@ private:
     // what a ZIP archive holds.
     void showManufacturingFiles(const QString& path);
     void editVariants();
-    void exportPdf();
+    void printOrPdf();
     void addKeepout();
     bool onSchematic() const;
     // The 3D view in its own window has the keys: the commands work on its selection.
@@ -201,6 +200,7 @@ private:
     void askText(ctrlboard::core::Point at);
     void placePower();
     void editSheet();
+    void workMenu(const QPoint& global);   // of the right button, on the board and in the schematic
     // What belongs to which page: a command, a menu or a panel is shown on its pages only, as in KiCad
     // where the schematic, the board and the library each have their own menus.
     // A document is the start page or a file of a project, on a tab beside them.

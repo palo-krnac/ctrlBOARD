@@ -2777,6 +2777,129 @@ TEST_CASE("A wired part that is turned or mirrored keeps its connections, and it
     }
 }
 
+TEST_CASE("The wires of a turned chip are drawn anew round everything else") {
+    // Four pins to the left and four to the right, wired straight to two rows of names; pins 2 and 3 are joined by the
+    // wire that goes on from them.
+    Schematic sheet;
+    SchSymbol chip;
+    chip.symbol.name = "CHIP";
+    chip.reference = "U1";
+    const Coord g = kSchematicGrid;
+    chip.symbol.graphics.push_back(SymbolGraphic{SymbolGraphic::Kind::Rect, {-2 * g, -3 * g}, {2 * g, 3 * g}});
+    for (int i = 0; i < 8; ++i) {
+        SymbolPin pin;
+        pin.number = pin.name = std::to_string(i + 1);
+        const bool left = i < 4;
+        pin.at = {(left ? -3 : 3) * g, (left ? 2 - i : i - 6) * g};
+        pin.angle = left ? 0 : 180;
+        chip.symbol.pins.push_back(pin);
+    }
+    chip.position = {20 * g, 20 * g};
+    sheet.symbols.push_back(chip);
+    for (int i = 0; i < 8; ++i) {
+        const Point pin = pinPosition(chip, chip.symbol.pins[static_cast<std::size_t>(i)]);
+        const Point end{pin.x + (i < 4 ? -8 : 8) * g, pin.y};
+        sheet.wires.push_back({pin, end});
+        if (i != 2) sheet.labels.push_back({"N" + std::to_string(i + 1), end});
+        if (i == 2) sheet.wires.push_back({end, {end.x, end.y + g}});
+    }
+    const auto nets = [&] {
+        std::map<std::string, std::string> net;
+        for (const SchNet& one : findSchematicNets(sheet).nets) {
+            for (const auto& [reference, number] : one.pins) net[number] = one.name;
+        }
+        return net;
+    };
+    const auto was = nets();
+    REQUIRE(was.size() == 8);
+    REQUIRE(was.at("2") == was.at("3"));
+    for (int turn = 1; turn <= 6; ++turn) {
+        SchSymbol& part = sheet.symbols[0];
+        std::vector<Point> before;
+        for (const SymbolPin& pin : part.symbol.pins) before.push_back(pinPosition(part, pin));
+        turnPart(part, turn == 5);
+        followTurnedPins(sheet, 0, before);
+        tidyWires(sheet);
+        CAPTURE(turn);
+        CHECK(nets() == was);
+        // No wire of its own runs through the body.
+        for (const SchWire& wire : sheet.wires) {
+            CHECK((wire.a.x == wire.b.x || wire.a.y == wire.b.y));
+            const Point middle{(wire.a.x + wire.b.x) / 2, (wire.a.y + wire.b.y) / 2};
+            CHECK_FALSE((std::abs(middle.x - part.position.x) < g && std::abs(middle.y - part.position.y) < g));
+        }
+    }
+}
+
+TEST_CASE("Moving, resizing or turning never joins two wires that only came to lie over each other") {
+    // Two sheet boxes side by side, joined by RX and TX on lines one step apart, as in STMBL 5.0.
+    const Coord g = kSchematicGrid;
+    Schematic sheet;
+    SchSheetBox left, right;
+    left.name = "ctrl", right.name = "hv";
+    left.position = {0, 0}, right.position = {20 * g, 0};
+    left.width = right.width = 8 * g;
+    left.height = right.height = 6 * g;
+    left.pins = {{"RX", {8 * g, 3 * g}}, {"TX", {8 * g, 2 * g}}};
+    right.pins = {{"RX", {20 * g, 3 * g}}, {"TX", {20 * g, 2 * g}}};
+    sheet.boxes = {left, right};
+    sheet.wires = {{left.pins[0].at, right.pins[0].at}, {left.pins[1].at, right.pins[1].at}};
+    const Schematic was = sheet;
+    // Which pins of the right box a pin of the left one is joined to, going along the wires.
+    const auto reached = [&](Point from) {
+        std::vector<Point> open{from};
+        std::set<std::pair<Coord, Coord>> seen;
+        const auto touches = [](Point p, const SchWire& w) {
+            return p.x >= std::min(w.a.x, w.b.x) && p.x <= std::max(w.a.x, w.b.x) && p.y >= std::min(w.a.y, w.b.y) && p.y <= std::max(w.a.y, w.b.y);
+        };
+        while (!open.empty()) {
+            const Point p = open.back();
+            open.pop_back();
+            if (!seen.insert({p.x, p.y}).second) continue;
+            for (const SchWire& w : sheet.wires) {
+                if (touches(p, w)) open.push_back(w.a), open.push_back(w.b);
+                for (Point end : {w.a, w.b}) {
+                    for (const SchWire& other : sheet.wires) {
+                        if (seen.count({other.a.x, other.a.y}) && touches(end, other)) open.push_back(end);
+                    }
+                }
+            }
+        }
+        std::string found;
+        for (const SheetPin& pin : sheet.boxes[1].pins) {
+            if (seen.count({pin.at.x, pin.at.y})) found += pin.name + " ";
+        }
+        return found;
+    };
+    const auto check = [&] {
+        CHECK(reached(sheet.boxes[0].pins[0].at) == "RX ");
+        CHECK(reached(sheet.boxes[0].pins[1].at) == "TX ");
+        for (const SchWire& w : sheet.wires) CHECK((w.a.x == w.b.x || w.a.y == w.b.y));
+    };
+    check();
+    SECTION("moved") {
+        const Point by{-5 * g, -9 * g};
+        const auto go = [&](Point p) { return Point{p.x + by.x, p.y + by.y}; };
+        std::vector<Point> moved, fixed;
+        for (SheetPin& pin : sheet.boxes[0].pins) moved.push_back(pin.at), pin.at = go(pin.at);
+        for (const SheetPin& pin : sheet.boxes[1].pins) fixed.push_back(pin.at);
+        sheet.boxes[0].position = go(sheet.boxes[0].position);
+        sheet.wires = stretchWires(was.wires, {}, moved, fixed, by);
+        CHECK(keepJoined(sheet, was, {}, {0}, {}, go));
+        tidyWires(sheet);
+        check();
+        // Joined as it was: nothing to do.
+        CHECK_FALSE(keepJoined(sheet, was, {}, {0}, {}, go));
+    }
+    SECTION("the pins of one edge taken elsewhere") {
+        sheet.boxes[0].pins[0].at = {3 * g, 6 * g};
+        sheet.boxes[0].pins[1].at = {4 * g, 6 * g};
+        CHECK(keepJoined(sheet, was, 0));
+        tidyWires(sheet);
+        check();
+    }
+}
+
 TEST_CASE("Tidying wires never parts a joint where four of them meet") {
     // A cross of four wires, each with an end in the middle; and one going through with two ends on it.
     for (const bool through : {false, true}) {

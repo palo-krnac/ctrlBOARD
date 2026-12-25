@@ -6,11 +6,40 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Schéma: siete a import z KiCadu
 - **Závažná chyba opravená: úprava schémy mohla rozpojiť sieť.** Kde sa v jednom bode stretávali štyri vodiče, prvá úprava ich spojila do dvoch čiar, ktoré sa už len križovali. Týkalo sa to najmä schém z KiCadu. Schémy upravované staršou verziou skontrolujte (Kontrola schémy, F10).
-- **Otočenie a zrkadlenie zapojenej súčiastky** už nespojí jej vodiče nakrátko. Vodiče idú s vývodmi len cestou, ktorá zapojenie nezmení; ak taká nie je, ostanú na mieste a konce sú vyznačené.
+- **Otočenie a zrkadlenie zapojenej súčiastky** už nespojí jej vodiče nakrátko. Vodiče idú s vývodmi, aj pri obvodoch s desiatkami vývodov: program ich nakreslí nanovo okolo značiek a cudzích vodičov, takže zapojenie ostane rovnaké. Len keď otočený vývod dopadne na cudzí vodič, ostanú vodiče na mieste a konce sú vyznačené.
+- **Závažná chyba opravená: posunutie mohlo spojiť dve siete.** Keď sa pri ťahaní súčiastky, rámčeka listu alebo celého výberu dva vodiče zlomili na tom istom mieste, spojili sa. Vodiče sa teraz už počas ťahania vedú tak, aby zapojenie ostalo rovnaké. Vývod položený priamo na cudzí vodič sa s ním ďalej spojí.
+- **Otočenie a zmena veľkosti rámčeka listu** berú vodiče so sebou.
+- **Súčiastka odtiahnutá od vývodu, ktorého sa priamo dotýkala,** s ním ostane spojená vodičom.
+- **Ponuka pravého tlačidla** na doske a v schéme: príkazy pre to, na čo sa kliklo, aj s klávesmi. Zo súčiastky na doske sa dá prejsť na jej značku v schéme a späť. Ťahanie pravým tlačidlom ďalej posúva pohľad.
+- **O list vyššie** ide Alt+Backspace, ako v KiCade.
 - **Označenia a hodnoty z KiCadu** majú pôvodnú veľkosť, natočenie a miesto, takže sa neprekrývajú. Pri otočení idú so súčiastkou. Výška písma sa dá nastaviť vo vlastnostiach súčiastky.
 - **Poznámky** majú veľkosť ako v KiCade a môžu byť tučné a kurzívou.
 - **Obrázky** zo schém KiCadu do verzie 7 majú správnu veľkosť; texty vo vnútri značiek sa už nestratia.
 - Na napájacích značkách z KiCadu sa už neukazuje štvorček voľného konca.
+
+### Editor značiek a puzdier
+- **Nástroje sú pri obrázku**: vývody a plôšky sa kladú klikaním (P), čísla idú samy a R ich otočí ešte pred položením; čiara, obdĺžnik, kruh, oblúk, mnohouholník a text sa kreslia myšou a pri kreslení ich je vidno.
+- **Výber viacerých vecí** rámom alebo so Shiftom; spolu sa posúvajú, otáčajú (R), zrkadlia (X, Y), kopírujú (Ctrl+D) a mažú. Dvojklik alebo E ide na riadok v tabuľke, pravé tlačidlo má ponuku a ťahaním posúva pohľad.
+- **Neuložené zmeny sa nestratia**: pred otvorením inej súčiastky a pred zatvorením programu sa editor opýta.
+- **Opravené:** oblúk značky vyklenutý na druhú stranu sa pri úprave v tabuľke zmenil na čiaru. Text v značke sa dá vybrať a prepísať.
+
+### Ponuka Doska
+- Bola dlhšia než obrazovka. Príkazy sú teraz v skupinách Súčiastky, Vedenie spojov, Rozliata meď, Zakázané oblasti a oblasti s pravidlami a Kresliť; klávesy sa nezmenili.
+
+### Panel, kusovník a tlač
+- **Panel** má živý náhľad a výsledný rozmer; keď sa nedá vyrobiť, hneď povie prečo. Polia, ktoré pre zvolené delenie nič nerobia, sú skryté. Zapísaný panel sa rovno otvorí.
+- **Opravené:** rozliata meď všetkých kópií panela sa mohla kresliť na jednom mieste. Výrobné súbory boli správne.
+- **Kusovník a ceny** (Súbor → Export, Doska → Súčiastky, strom projektu): výrobca, číslo výrobcu, LCSC a číslo dodávateľa sa píšu priamo do tabuľky, naraz pre všetky rovnaké súčiastky, na doske aj v schéme. Bunky sa dajú kopírovať do tabuľkového programu a späť, Ctrl+Z ich vráti. Dá sa ukázať len to, čomu číslo chýba, a vybrať variant osadenia. Uloží kusovník, kusovník pre JLCPCB alebo PCBWay a tabuľku s cenami. Účty dodávateľov sú schované, kým ich netreba.
+- **Varianty osadenia**: hľadanie podľa označenia a hodnoty, zobrazenie len toho, čo sa líši od dosky, vynechanie viacerých vybraných súčiastok naraz a duplikovanie variantu.
+- **Tlač a PDF** (Ctrl+P, aj na doske): náhľad stránok, listy schémy, celá doska, osadzovacie výkresy oboch strán a každá vrstva tak, ako sa vyrobí. Mierka 1:1 až 10:1, farebne alebo čierne na bielom, zadná strana pri pohľade zozadu. Predtým bola v PDF doska len na jednej stránke na čiernom pozadí a vytlačiť sa nedala.
+- **`ctrlBOARD --pdf súbor.pdf projekt`** berie aj projekty KiCadu, EAGLE, Altia a EasyEDA. Predtým pri nich čakal na zatvorenie okna s chybou.
+
+### Ťahanie spojov na hustej doske
+- **Meď je vidno**: počas ťahania spojov texty a obrysy súčiastok stíchnu (Nástroje → Pri ťahaní spojov stlmiť texty a obrysy). Pri výbere je stlmené to, čo patrí druhej strane dosky.
+- **Spoj ide tak ďaleko k myši, ako sa dá**, tak ako v KiCade. Predtým bola na nedostupnom mieste len červená čiara cez prekážky. Nájde aj úzke medzery medzi spojmi.
+- **Šírka nového spoja** z plôšky je taká, akou je nakreslená väčšina siete, keď sa od pravidiel líši.
+- **Autorouter** skúsi siete bez cesty ešte raz na jemnejšej mriežke; jedna sieť na doske s rozliatou meďou trvá asi tretinu času. Dôvody, prečo sieť nevedie, sú v jazyku programu, tak isto pri ladení dĺžky a paneli.
+- **Kvapky (teardrops) z KiCadu** sa pri importe kladú nanovo ako vlastné. Predtým bola každá samostatnou rozliatou plochou v zozname. Kvapky nie sú dlhšie ako 1 mm ani širšie ako 2 mm.
 
 ### Práca na skutočnom projekte
 - **Projekty KiCadu, EAGLE, Altia a EasyEDA** sa otvoria aj dvojklikom („Otvoriť v programe“) a cez Súbor → Otvoriť. Predtým len cez Import alebo pretiahnutím.

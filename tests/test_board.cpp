@@ -1605,6 +1605,31 @@ TEST_CASE("A panel of a board to be broken off tabs with mouse bites") {
     }
 }
 
+TEST_CASE("Each board of a panel has its pour where the board is") {
+    Board board;
+    board.setRectangularOutline(fromMm(20), fromMm(10));
+    const int ground = board.addNet("GND");
+    Zone zone;
+    zone.net = ground;
+    zone.keepIslands = true;
+    board.zones.push_back(zone);
+    fillZones(board);
+    REQUIRE_FALSE(board.zones[0].filled.empty());
+    PanelOptions options;
+    options.gap = fromMm(2);
+    Board panel;
+    REQUIRE(makePanel(board, options, panel).done);
+    REQUIRE(panel.zones.size() == 4);
+    for (const Zone& copy : panel.zones) {
+        Coord left = copy.outline[0].x, right = left, low = copy.outline[0].y, high = low;
+        for (Point p : copy.outline) left = std::min(left, p.x), right = std::max(right, p.x), low = std::min(low, p.y), high = std::max(high, p.y);
+        REQUIRE_FALSE(copy.filled.empty());
+        for (const auto& ring : copy.filled) {
+            for (Point p : ring) REQUIRE((p.x >= left && p.x <= right && p.y >= low && p.y <= high));
+        }
+    }
+}
+
 TEST_CASE("A board that is not a rectangle is put on a panel with a slot milled along its outline") {
     // A round board (a drone flight controller) and an L: tabs from the box round the board to its edge,
     // the holes of each tab on the edge where their own lines meet it.

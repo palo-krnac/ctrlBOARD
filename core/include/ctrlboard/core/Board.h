@@ -511,6 +511,10 @@ public:
     // The board has teardrops and keeps them: they are laid anew whenever tracks, vias or parts change.
     bool teardrops = false;
     int findVariant(const std::string& variantName) const;
+    // Gives the parts with these references a field for the bill of materials ("mpn", "manufacturer", "lcsc"...), on
+    // the board and in the schematic, on whatever sheet they are; an empty text takes the field away. Returns how
+    // many parts changed.
+    int setPartField(const std::vector<std::string>& references, const std::string& fieldName, const std::string& text);
     // The board as it is built in the variant: its bill of materials and placement files are those
     // of the variant. An unknown name gives the board as it is.
     Board withVariant(const std::string& variantName) const;

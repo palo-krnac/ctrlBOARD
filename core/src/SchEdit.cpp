@@ -2,6 +2,8 @@
 
 #include "ctrlboard/core/StrokeFont.h"
 
+#include <functional>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <set>
@@ -259,10 +261,27 @@ void turnPart(SchSymbol& symbol, bool mirror) {
 
 namespace {
 
+// The boxes of other sheets as parts with their pins, so that one sheet alone tells what is joined to them.
+void boxesToParts(Schematic& sheet) {
+    sheet.children.clear();
+    for (const SchSheetBox& box : sheet.boxes) {
+        SchSymbol part;
+        part.symbol.name = "BOX";
+        for (const SheetPin& at : box.pins) {
+            SymbolPin pin;
+            pin.number = pin.name = std::to_string(part.symbol.pins.size() + 1);
+            pin.at = at.at;
+            part.symbol.pins.push_back(pin);
+        }
+        part.reference = "S" + std::to_string(sheet.symbols.size());
+        sheet.symbols.push_back(std::move(part));
+    }
+    sheet.boxes.clear();
+}
+
 // What is joined to what on one sheet: the pins of every net, by the number of their part, and the names given to it.
 std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>> joinedPins(Schematic sheet) {
-    sheet.children.clear();
-    sheet.boxes.clear();
+    boxesToParts(sheet);
     for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
         if (!sheet.symbols[i].symbol.power) sheet.symbols[i].reference = "S" + std::to_string(i);
         sheet.symbols[i].unit = 1;
@@ -276,6 +295,427 @@ std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::strin
     }
     std::sort(all.begin(), all.end());
     return all;
+}
+
+}  // namespace
+
+namespace {
+
+// Draws the wires of a turned part anew, each from its pin to the place that holds the rest of its net, on the grid
+// round everything else: over a wire of another net it goes straight across, it never ends, turns or runs along on one,
+// and touches no other pin or name. Fewest corners first, and not through the bodies of parts where it can be helped.
+class WireFinder {
+public:
+    struct Job {
+        Point from, to;
+        SchWire like;
+        int net = -1;
+    };
+
+    // `nets`: the net of each wire of the sheet; `pins`: every point that joins (pins, names, marks) with its net.
+    WireFinder(const std::vector<SchWire>& wires, const std::vector<int>& nets, const std::vector<std::pair<Point, int>>& points,
+               const std::vector<std::pair<Point, Point>>& bodies, Point origin, Point low, Point high)
+        : m_off{origin.x % kCell, origin.y % kCell}, m_low{cellX(low.x) - kRoom, cellY(low.y) - kRoom} {
+        m_wide = cellX(high.x) + kRoom - static_cast<int>(m_low.x) + 1;
+        m_high = cellY(high.y) + kRoom - static_cast<int>(m_low.y) + 1;
+        if (m_wide <= 0 || m_high <= 0 || m_wide > 400 || m_high > 400) {
+            m_wide = m_high = 0;
+            return;
+        }
+        m_cells.resize(static_cast<std::size_t>(m_wide) * static_cast<std::size_t>(m_high));
+        for (std::size_t w = 0; w < wires.size(); ++w) addWire(wires[w], nets[w]);
+        for (const auto& [at, net] : points) hold(at, net);
+        for (const auto& [from, to] : bodies) {
+            for (int y = std::max(0, cellY(from.y) - static_cast<int>(m_low.y)); y <= std::min(m_high - 1, cellY(to.y) - static_cast<int>(m_low.y)); ++y) {
+                for (int x = std::max(0, cellX(from.x) - static_cast<int>(m_low.x)); x <= std::min(m_wide - 1, cellX(to.x) - static_cast<int>(m_low.x)); ++x) cell(x, y).body = true;
+            }
+        }
+    }
+
+    // The corners of the way, first and last point included; empty when there is none.
+    std::vector<Point> find(const Job& job) {
+        int fx, fy, tx, ty;
+        if (m_wide == 0 || !place(job.from, fx, fy) || !place(job.to, tx, ty)) return {};
+        constexpr int kStep = 2, kTurn = 9, kBody = 24, kCross = 3;
+        const std::size_t states = m_cells.size() * 4;
+        // One set of numbers for all searches; what an earlier one left is known by its mark.
+        m_states.resize(states);
+        ++m_search;
+        const auto at = [&](int state) -> State& {
+            State& found = m_states[static_cast<std::size_t>(state)];
+            if (found.search != m_search) found = {std::numeric_limits<int>::max(), -1, m_search};
+            return found;
+        };
+        // The prices are small whole numbers: what is open lies in a row by price.
+        for (std::vector<int>& row : m_open) row.clear();
+        std::size_t least = 0;
+        const auto push = [&](int price, int state) {
+            const std::size_t row = static_cast<std::size_t>(price);
+            if (row >= m_open.size()) m_open.resize(row + 64);
+            m_open[row].push_back(state);
+            least = std::min(least, row);
+        };
+        const auto state = [&](int x, int y, int way) { return (y * m_wide + x) * 4 + way; };
+        constexpr int dx[4] = {1, 0, -1, 0}, dy[4] = {0, 1, 0, -1};
+        const auto stranger = [&](int net) { return net != -1 && net != job.net; };
+        // The least it can still cost: the length, and a corner unless it lies straight ahead.
+        const auto lower = [&](int x, int y, int way) {
+            const int ox = tx - x, oy = ty - y;
+            const bool ahead = (ox == 0 && oy == 0) || (oy == 0 && ox * dx[way] > 0) || (ox == 0 && oy * dy[way] > 0);
+            return kStep * (std::abs(ox) + std::abs(oy)) + (ahead || (x == fx && y == fy) ? 0 : kTurn);
+        };
+        {
+            // The pin itself may not stand on a wire of another net.
+            const Cell& start = cell(fx, fy);
+            if (stranger(start.level) || stranger(start.upright) || stranger(start.slanted) || start.held==kClosed) return {};
+        }
+        for (int way = 0; way < 4; ++way) {
+            at(state(fx, fy, way)).cost = 0;
+            push(lower(fx, fy, way), state(fx, fy, way));
+        }
+        int reached = -1;
+        while (true) {
+            while (least < m_open.size() && m_open[least].empty()) ++least;
+            if (least >= m_open.size()) break;
+            const int estimate = static_cast<int>(least), now = m_open[least].back();
+            m_open[least].pop_back();
+            const int way = now % 4, x = now / 4 % m_wide, y = now / 4 / m_wide;
+            const int spent = at(now).cost;
+            if (estimate > spent + lower(x, y, way)) continue;
+            if (x == tx && y == ty) {
+                reached = now;
+                break;
+            }
+            const Cell& here = cell(x, y);
+            const bool first = x == fx && y == fy;
+            for (int next = 0; next < 4; ++next) {
+                if (next == (way + 2) % 4 && !first) continue;
+                // A corner on a wire of another net would join it.
+                if (next != way && !first && (stranger(here.level) || stranger(here.upright))) continue;
+                const int nx = x + dx[next], ny = y + dy[next];
+                if (nx < 0 || ny < 0 || nx >= m_wide || ny >= m_high) continue;
+                const Cell& there = cell(nx, ny);
+                // Along a wire of another net.
+                const bool level = dy[next] == 0;
+                const Cell& piece = level ? cell(std::min(x, nx), y) : cell(x, std::min(y, ny));
+                if (stranger(level ? piece.levelOn : piece.uprightOn)) continue;
+                const bool goal = nx == tx && ny == ty;
+                if (stranger(there.held) || stranger(there.slanted) || there.held == kClosed) continue;
+                if (goal && (stranger(there.level) || stranger(there.upright))) continue;
+                int price = spent + kStep;
+                if (next != way && !first) price += kTurn;
+                if (there.body && !goal) price += kBody;
+                if (stranger(there.level) || stranger(there.upright)) price += kCross;
+                const int to = state(nx, ny, next);
+                State& reach = at(to);
+                if (price >= reach.cost) continue;
+                reach.cost = price;
+                reach.back = now;
+                push(price + lower(nx, ny, next), to);
+            }
+        }
+        if (reached < 0) return {};
+        std::vector<Point> way;
+        for (int now = reached; now >= 0; now = at(now).back) {
+            const Point corner{(m_low.x + now / 4 % m_wide) * kCell + m_off.x, (m_low.y + now / 4 / m_wide) * kCell + m_off.y};
+            if (way.size() >= 2) {
+                const Point a = way[way.size() - 2], b = way.back();
+                if ((a.x == b.x && b.x == corner.x) || (a.y == b.y && b.y == corner.y)) way.pop_back();
+            }
+            if (way.empty() || !(way.back() == corner)) way.push_back(corner);
+        }
+        std::reverse(way.begin(), way.end());
+        return way;
+    }
+
+    void addWire(const SchWire& wire, int net) {
+        if (wire.a == wire.b) return;
+        const bool level = wire.a.y == wire.b.y, upright = wire.a.x == wire.b.x;
+        hold(wire.a, net);
+        hold(wire.b, net);
+        if (!level && !upright) {
+            // A slanted wire closes the points it passes; nothing is laid near it.
+            const double length = std::max(std::abs(static_cast<double>(wire.b.x - wire.a.x)), std::abs(static_cast<double>(wire.b.y - wire.a.y)));
+            const int steps = static_cast<int>(length / static_cast<double>(kCell)) + 1;
+            for (int i = 0; i <= steps; ++i) {
+                int x, y;
+                const Point p{wire.a.x + (wire.b.x - wire.a.x) * i / steps, wire.a.y + (wire.b.y - wire.a.y) * i / steps};
+                if (within(p, x, y)) take(cell(x, y).slanted, net);
+            }
+            return;
+        }
+        // Off the grid nothing can meet it but by crossing; the points beside it are closed then.
+        const int row = (level ? cellY(wire.a.y) : cellX(wire.a.x)) - static_cast<int>(level ? m_low.y : m_low.x);
+        const int from = (level ? cellX(std::min(wire.a.x, wire.b.x)) : cellY(std::min(wire.a.y, wire.b.y))) - static_cast<int>(level ? m_low.x : m_low.y);
+        const int to = (level ? cellX(std::max(wire.a.x, wire.b.x)) : cellY(std::max(wire.a.y, wire.b.y))) - static_cast<int>(level ? m_low.x : m_low.y);
+        if (row < 0 || row >= (level ? m_high : m_wide)) return;
+        for (int i = std::max(0, from); i <= std::min(to, (level ? m_wide : m_high) - 1); ++i) {
+            Cell& c = level ? cell(i, row) : cell(row, i);
+            take(level ? c.level : c.upright, net);
+            if (i < to) take(level ? c.levelOn : c.uprightOn, net);
+        }
+    }
+
+private:
+    static constexpr Coord kCell = kSchematicGrid / 2;
+    static constexpr int kRoom = 14;          // cells round what has to be joined
+    static constexpr int kClosed = -2;        // of two nets at once: nobody's
+    struct Cell {
+        int level = -1, upright = -1;         // the net of the wire that passes here, lying or standing
+        int levelOn = -1, uprightOn = -1;     // and of the one that goes on from here to the right, or up
+        int slanted = -1;
+        int held = -1;                        // a pin, a name or the end of a wire
+        bool body = false;
+    };
+    static int cellOf(Coord v) { return static_cast<int>(std::floor(static_cast<double>(v) / static_cast<double>(kCell) + 0.5)); }
+    int cellX(Coord x) const { return cellOf(x - m_off.x); }
+    int cellY(Coord y) const { return cellOf(y - m_off.y); }
+    static void take(int& holder, int net) { holder = holder == -1 || holder == net ? net : kClosed; }
+    Cell& cell(int x, int y) { return m_cells[static_cast<std::size_t>(y) * static_cast<std::size_t>(m_wide) + static_cast<std::size_t>(x)]; }
+    bool within(Point p, int& x, int& y) const {
+        x = cellX(p.x) - static_cast<int>(m_low.x), y = cellY(p.y) - static_cast<int>(m_low.y);
+        return x >= 0 && y >= 0 && x < m_wide && y < m_high;
+    }
+    bool place(Point p, int& x, int& y) const { return (p.x - m_off.x) % kCell == 0 && (p.y - m_off.y) % kCell == 0 && within(p, x, y); }
+    void hold(Point p, int net) {
+        int x, y;
+        if (within(p, x, y)) take(cell(x, y).held, net);
+    }
+
+    Point m_off;   // of the grid: a drawing may lie beside the usual one
+    Point m_low;   // in cells
+    int m_wide = 0, m_high = 0;
+    std::vector<Cell> m_cells;
+    struct State {
+        int cost, back, search;
+    };
+    std::vector<State> m_states;
+    std::vector<std::vector<int>> m_open;
+    int m_search = 0;
+};
+
+// What went to another place, and what goes along with it.
+struct Gone {
+    std::vector<int> symbols, boxes;
+    std::vector<char> whole;   // the wires that go as they are, and where a point of them goes
+    std::function<Point(Point)> go;
+};
+
+// The wires of what was turned or moved are taken off and drawn anew by the finder. The parts stand at their new places
+// already, the wires are still the old ones. False when one of them finds no way, or when what is joined would not be
+// the same.
+bool drawTurnedWires(Schematic& sheet, const Gone& moved, const Schematic& was, const std::vector<Point>& before, const std::vector<Point>& now,
+                     const std::vector<std::pair<std::size_t, std::size_t>>& labels, const std::vector<std::pair<std::size_t, std::size_t>>& marks,
+                     const std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>>& joined) {
+    // The nets as they were; what lies on none of them has one of its own.
+    Schematic flat = was;
+    boxesToParts(flat);
+    const SchConnectivity known = findSchematicNets(flat);
+    std::vector<int> wireNet(sheet.wires.size(), -1);
+    std::map<std::pair<Coord, Coord>, int> pointNet;
+    int nets = 0;
+    for (const SchNet& net : known.nets) {
+        for (int wire : net.wires) {
+            if (wire >= 0 && wire < static_cast<int>(wireNet.size())) wireNet[static_cast<std::size_t>(wire)] = nets;
+        }
+        for (Point at : net.places) pointNet[{at.x, at.y}] = nets;
+        ++nets;
+    }
+    for (int& net : wireNet) {
+        if (net < 0) net = nets++;
+    }
+    const auto netAt = [&](Point p) {
+        if (const auto found = pointNet.find({p.x, p.y}); found != pointNet.end()) return found->second;
+        for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+            if (!sheet.wires[w].bus && on(p, sheet.wires[w].a, sheet.wires[w].b)) return wireNet[w];
+        }
+        return pointNet[{p.x, p.y}] = nets++;
+    };
+    // What holds a line where it is: other parts, names that stay, marks, the pins of sheet boxes.
+    std::vector<std::pair<Point, int>> points;
+    std::set<std::pair<Coord, Coord>> staying;
+    const auto stay = [&](Point p) {
+        points.push_back({p, netAt(p)});
+        staying.insert({p.x, p.y});
+    };
+    for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
+        if (std::find(moved.symbols.begin(), moved.symbols.end(), static_cast<int>(i)) != moved.symbols.end()) continue;
+        for (const SymbolPin& pin : sheet.symbols[i].symbol.pins) stay(pinPosition(sheet.symbols[i], pin));
+    }
+    for (std::size_t l = 0; l < sheet.labels.size(); ++l) {
+        if (std::none_of(labels.begin(), labels.end(), [&](const auto& gone) { return gone.first == l; })) stay(sheet.labels[l].at);
+    }
+    for (std::size_t n = 0; n < sheet.noConnects.size(); ++n) {
+        if (std::none_of(marks.begin(), marks.end(), [&](const auto& gone) { return gone.first == n; })) stay(sheet.noConnects[n]);
+    }
+    for (std::size_t i = 0; i < sheet.boxes.size(); ++i) {
+        if (std::find(moved.boxes.begin(), moved.boxes.end(), static_cast<int>(i)) != moved.boxes.end()) continue;
+        for (const SheetPin& pin : sheet.boxes[i].pins) stay(pin.at);
+    }
+    for (std::size_t p = 0; p < before.size() && p < now.size(); ++p) {
+        if (before[p] == now[p]) stay(before[p]);
+    }
+    // The wires in pieces, cut wherever something joins them, so that a line can be followed from place to place.
+    std::vector<SchWire> wires;
+    std::vector<int> pieceNet;
+    const auto isWhole = [&](std::size_t w) { return w < moved.whole.size() && moved.whole[w]; };
+    {
+        std::set<std::pair<Coord, Coord>> cuts = staying;
+        for (Point p : before) cuts.insert({p.x, p.y});
+        for (const SchWire& wire : sheet.wires) {
+            if (wire.bus) continue;
+            if (isWhole(static_cast<std::size_t>(&wire - sheet.wires.data()))) continue;
+            cuts.insert({wire.a.x, wire.a.y});
+            cuts.insert({wire.b.x, wire.b.y});
+        }
+        for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+            const SchWire& wire = sheet.wires[w];
+            if (isWhole(w)) continue;
+            std::vector<Point> along;
+            if (!wire.bus) {
+                for (const auto& [x, y] : cuts) {
+                    if (const Point q{x, y}; !(q == wire.a) && !(q == wire.b) && on(q, wire.a, wire.b)) along.push_back(q);
+                }
+            }
+            const auto away = [&](Point q) { return std::abs(q.x - wire.a.x) + std::abs(q.y - wire.a.y); };
+            std::sort(along.begin(), along.end(), [&](Point p, Point q) { return away(p) < away(q); });
+            along.push_back(wire.b);
+            Point from = wire.a;
+            for (Point to : along) {
+                SchWire piece = wire;
+                piece.a = from, piece.b = to;
+                wires.push_back(piece);
+                pieceNet.push_back(wireNet[w]);
+                from = to;
+            }
+        }
+    }
+    std::map<std::pair<Coord, Coord>, std::vector<std::size_t>> meet;
+    for (std::size_t w = 0; w < wires.size(); ++w) {
+        if (wires[w].bus || wires[w].a == wires[w].b) continue;
+        meet[{wires[w].a.x, wires[w].a.y}].push_back(w);
+        meet[{wires[w].b.x, wires[w].b.y}].push_back(w);
+    }
+    // Each line from an old place of a pin is taken off up to where something holds it.
+    std::vector<char> gone(wires.size(), 0);
+    std::vector<WireFinder::Job> jobs;
+    for (std::size_t p = 0; p < before.size() && p < now.size(); ++p) {
+        if (before[p] == now[p]) continue;
+        const int net = netAt(before[p]);
+        if (staying.count({before[p].x, before[p].y})) {
+            jobs.push_back({now[p], before[p], SchWire{}, net});   // pin on pin: a wire joins them from now on
+            continue;                                             // what else ends there holds on to the other pin
+        }
+        for (const std::size_t start : meet[{before[p].x, before[p].y}]) {
+            Point at = before[p];
+            std::size_t w = start;
+            while (!gone[w]) {
+                gone[w] = 1;
+                const Point end = wires[w].a == at ? wires[w].b : wires[w].a;
+                const std::vector<std::size_t>& there = meet[{end.x, end.y}];
+                const auto own = std::find(before.begin(), before.end(), end);
+                if (!staying.count({end.x, end.y}) && own != before.end()) {
+                    // From one pin of the part to another one.
+                    const std::size_t other = static_cast<std::size_t>(own - before.begin());
+                    if (other < now.size()) jobs.push_back({now[p], now[other], wires[start], net});
+                    break;
+                }
+                if (staying.count({end.x, end.y}) || there.size() != 2) {
+                    jobs.push_back({now[p], end, wires[start], net});
+                    break;
+                }
+                w = there[0] == w ? there[1] : there[0];
+                at = end;
+            }
+        }
+    }
+    if (jobs.empty()) return false;
+    std::vector<SchWire> left;
+    std::vector<int> leftNet;
+    for (std::size_t w = 0; w < wires.size(); ++w) {
+        if (gone[w]) continue;
+        left.push_back(wires[w]);
+        leftNet.push_back(pieceNet[w]);
+    }
+    for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+        if (!isWhole(w)) continue;
+        SchWire wire = sheet.wires[w];
+        wire.a = moved.go(wire.a);
+        wire.b = moved.go(wire.b);
+        left.push_back(wire);
+        leftNet.push_back(wireNet[w]);
+    }
+    for (std::size_t p = 0; p < now.size() && p < before.size(); ++p) points.push_back({now[p], netAt(before[p])});
+    Point low = jobs.front().from, high = low;
+    for (const WireFinder::Job& job : jobs) {
+        for (Point p : {job.from, job.to}) {
+            low = {std::min(low.x, p.x), std::min(low.y, p.y)};
+            high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+        }
+    }
+    std::vector<std::pair<Point, Point>> bodies;
+    for (const SchSymbol& part : sheet.symbols) {
+        // The line of a pin, from beside its end to the body.
+        for (const SymbolPin& pin : part.symbol.pins) {
+            if (pin.hidden || pin.length < kSchematicGrid) continue;
+            const int turn = ((pin.angle % 360) + 360) % 360;
+            const auto inward = [&](Coord by) {
+                return symbolPoint(part, {pin.at.x + (turn == 0 ? by : turn == 180 ? -by : 0), pin.at.y + (turn == 90 ? by : turn == 270 ? -by : 0)});
+            };
+            const Point p = inward(kSchematicGrid / 2), q = inward(pin.length);
+            bodies.push_back({{std::min(p.x, q.x), std::min(p.y, q.y)}, {std::max(p.x, q.x), std::max(p.y, q.y)}});
+        }
+        if (part.symbol.power || part.symbol.graphics.empty()) continue;
+        Point from = part.position, to = part.position;
+        for (const SymbolGraphic& graphic : part.symbol.graphics) {
+            for (Point corner : graphicCorners(graphic)) {
+                const Point q = symbolPoint(part, corner);
+                from = {std::min(from.x, q.x), std::min(from.y, q.y)};
+                to = {std::max(to.x, q.x), std::max(to.y, q.y)};
+            }
+        }
+        bodies.push_back({from, to});
+    }
+    for (const SchSheetBox& box : sheet.boxes) {
+        // The edges too: a wire leaves a pin straight and does not run along the box.
+        bodies.push_back({box.position, {box.position.x + box.width, box.position.y + box.height}});
+    }
+    const auto length = [](const WireFinder::Job& job) { return std::abs(job.from.x - job.to.x) + std::abs(job.from.y - job.to.y); };
+    std::stable_sort(jobs.begin(), jobs.end(), [&](const auto& a, const auto& b) { return length(a) < length(b); });
+    // Which line is drawn first decides which finds its way: one that finds none goes to the front, and all begin anew.
+    for (int round = 0; round < 8; ++round) {
+        WireFinder finder(left, leftNet, points, bodies, jobs.front().to, low, high);
+        Schematic tried = sheet;
+        tried.wires = left;
+        std::size_t failed = jobs.size();
+        for (std::size_t j = 0; j < jobs.size(); ++j) {
+            if (jobs[j].from == jobs[j].to) continue;
+            const std::vector<Point> way = finder.find(jobs[j]);
+            if (way.size() < 2) {
+                failed = j;
+                break;
+            }
+            for (std::size_t k = 1; k < way.size(); ++k) {
+                const SchWire wire{way[k - 1], way[k], false, jobs[j].like.line};
+                tried.wires.push_back(wire);
+                finder.addWire(wire, jobs[j].net);
+            }
+        }
+        if (failed < jobs.size()) {
+            if (failed == 0) return false;   // it had the sheet for itself
+            std::rotate(jobs.begin(), jobs.begin() + static_cast<std::ptrdiff_t>(failed), jobs.begin() + static_cast<std::ptrdiff_t>(failed) + 1);
+            continue;
+        }
+        for (const auto& [label, pin] : labels) tried.labels[label].at = now[pin];
+        for (const auto& [mark, pin] : marks) tried.noConnects[mark] = now[pin];
+        tidyWires(tried);
+        if (joinedPins(tried) != joined) return false;
+        sheet.wires = std::move(tried.wires);
+        sheet.labels = std::move(tried.labels);
+        sheet.noConnects = std::move(tried.noConnects);
+        return true;
+    }
+    return false;
 }
 
 }  // namespace
@@ -305,7 +745,12 @@ void followTurnedPins(Schematic& sheet, int index, const std::vector<Point>& bef
             if (sheet.noConnects[n] == before[p]) marks.push_back({n, p});
         }
     }
-    if (ends.empty() && labels.empty() && marks.empty()) return;
+    bool onAnother = false;   // a pin that stood right on the pin of another part, with no wire between them
+    for (std::size_t i = 0; i < sheet.symbols.size() && !onAnother; ++i) {
+        if (static_cast<int>(i) == index) continue;
+        for (const SymbolPin& pin : sheet.symbols[i].symbol.pins) onAnother = onAnother || has(before, pinPosition(sheet.symbols[i], pin));
+    }
+    if (ends.empty() && labels.empty() && marks.empty() && !onAnother) return;
     // The sheet as it was, for what was joined then: the pins of the part where they stood.
     Schematic was = sheet;
     {
@@ -316,6 +761,10 @@ void followTurnedPins(Schematic& sheet, int index, const std::vector<Point>& bef
         for (std::size_t p = 0; p < old.symbol.pins.size() && p < before.size(); ++p) old.symbol.pins[p].at = before[p];
     }
     const auto joined = joinedPins(was);
+    // Many wires seldom fit the plain ways below, and trying them on a big sheet takes long.
+    const bool many = ends.size() > 3;
+    const Gone turned{{index}, {}, {}, {}};
+    if (many && drawTurnedWires(sheet, turned, was, before, now, labels, marks, joined)) return;
     // Each wire end goes to its pin round a corner: one of the two there are, or out from the part first and round
     // it. The ways are tried from the plainest on, all ends the same first, then mixed.
     constexpr int kWays = 4;
@@ -405,6 +854,98 @@ void followTurnedPins(Schematic& sheet, int index, const std::vector<Point>& bef
         sheet.noConnects = std::move(tried.noConnects);
         return;
     }
+    if (!many) drawTurnedWires(sheet, turned, was, before, now, labels, marks, joined);
+}
+
+bool keepJoined(Schematic& sheet, const Schematic& was, const std::vector<int>& symbols, const std::vector<int>& boxes, std::vector<char> whole,
+                const std::function<Point(Point)>& go, bool anew) {
+    if (sheet.symbols.size() != was.symbols.size() || sheet.boxes.size() != was.boxes.size() || sheet.labels.size() != was.labels.size() ||
+        sheet.noConnects.size() != was.noConnects.size()) {
+        return false;
+    }
+    const auto joined = joinedPins(was);
+    if (!anew && joinedPins(sheet) == joined) return false;
+    whole.resize(was.wires.size(), 0);
+    // What moves and holds wires: the pins, then the places where something meets a wire that goes as it is.
+    std::vector<Point> before;
+    const auto add = [&](Point p) {
+        if (!has(before, p)) before.push_back(p);
+    };
+    for (int i : symbols) {
+        for (const SymbolPin& pin : was.symbols[static_cast<std::size_t>(i)].symbol.pins) add(pinPosition(was.symbols[static_cast<std::size_t>(i)], pin));
+    }
+    for (int i : boxes) {
+        for (const SheetPin& pin : was.boxes[static_cast<std::size_t>(i)].pins) add(pin.at);
+    }
+    const auto onWhole = [&](Point p) {
+        for (std::size_t w = 0; w < was.wires.size(); ++w) {
+            if (whole[w] && !was.wires[w].bus && on(p, was.wires[w].a, was.wires[w].b)) return true;
+        }
+        return false;
+    };
+    for (std::size_t w = 0; w < was.wires.size(); ++w) {
+        for (Point end : {was.wires[w].a, was.wires[w].b}) {
+            if (was.wires[w].bus) {
+                if (has(before, end)) return false;   // a bus on a pin is left to who draws it
+            } else if (whole[w] || onWhole(end)) {
+                add(end);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < was.symbols.size(); ++i) {
+        if (std::find(symbols.begin(), symbols.end(), static_cast<int>(i)) != symbols.end()) continue;
+        for (const SymbolPin& pin : was.symbols[i].symbol.pins) {
+            if (const Point p = pinPosition(was.symbols[i], pin); onWhole(p)) add(p);
+        }
+    }
+    std::vector<std::pair<std::size_t, std::size_t>> labels, marks;
+    for (std::size_t l = 0; l < was.labels.size(); ++l) {
+        const Point at = was.labels[l].at;
+        if (sheet.labels[l].at == at) {
+            if (onWhole(at)) add(at);   // it stays while its wire goes: a new wire joins them
+            continue;
+        }
+        if (!has(before, at) && !onWhole(at)) return false;   // a name taken to another place on purpose
+        add(at);
+        labels.push_back({l, static_cast<std::size_t>(std::find(before.begin(), before.end(), at) - before.begin())});
+    }
+    for (std::size_t n = 0; n < was.noConnects.size(); ++n) {
+        const Point at = was.noConnects[n];
+        if (sheet.noConnects[n] == at) continue;
+        add(at);
+        marks.push_back({n, static_cast<std::size_t>(std::find(before.begin(), before.end(), at) - before.begin())});
+    }
+    // From one thing that moves to another: as it is.
+    for (std::size_t w = 0; w < was.wires.size(); ++w) {
+        if (!was.wires[w].bus && has(before, was.wires[w].a) && has(before, was.wires[w].b)) whole[w] = 1;
+    }
+    std::vector<Point> now;
+    for (Point p : before) now.push_back(go(p));
+    Schematic tried = sheet;
+    tried.wires = was.wires;
+    if (!drawTurnedWires(tried, Gone{symbols, boxes, whole, go}, was, before, now, labels, marks, joined)) return false;
+    sheet = std::move(tried);
+    return true;
+}
+
+bool keepJoined(Schematic& sheet, const Schematic& was, int box) {
+    const std::size_t at = static_cast<std::size_t>(box);
+    if (box < 0 || at >= sheet.boxes.size() || at >= was.boxes.size() || sheet.boxes[at].pins.size() != was.boxes[at].pins.size()) return false;
+    const auto joined = joinedPins(was);
+    if (joinedPins(sheet) == joined) return false;
+    std::vector<Point> before, now;
+    for (std::size_t p = 0; p < was.boxes[at].pins.size(); ++p) {
+        before.push_back(was.boxes[at].pins[p].at);
+        now.push_back(sheet.boxes[at].pins[p].at);
+    }
+    for (const SchWire& wire : was.wires) {
+        if (wire.bus && (has(before, wire.a) || has(before, wire.b))) return false;
+    }
+    Schematic tried = sheet;
+    tried.wires = was.wires;
+    if (!drawTurnedWires(tried, Gone{{}, {box}, {}, {}}, was, before, now, {}, {}, joined)) return false;
+    sheet = std::move(tried);
+    return true;
 }
 
 int labelDirection(const Schematic& schematic, const SchLabel& label) {
