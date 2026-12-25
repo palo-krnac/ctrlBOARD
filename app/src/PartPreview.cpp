@@ -9,6 +9,7 @@
 #include <QSvgRenderer>
 
 #include "Appearance.h"
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/View3d.h"
@@ -83,6 +84,8 @@ void PartPreview::show(const core::SymbolDef* symbol, const core::Footprint* foo
             const core::Coord minX = box.left, maxX = box.right, minY = box.bottom, maxY = box.top;
             const core::Coord rim = core::fromMm(1.5);
             board.outline = {{minX - rim, minY - rim}, {maxX + rim, minY - rim}, {maxX + rim, maxY + rim}, {minX - rim, maxY + rim}};
+            // An enclosure shows the board it is made for.
+            if (const std::vector<core::Point> drawn = core::isEnclosure(placed) ? core::boardOf(placed) : std::vector<core::Point>{}; !drawn.empty()) board.outline = drawn;
             io::SceneOptions sceneOptions;
             sceneOptions.style = Appearance::style();
             sceneOptions.dimensions = sceneOptions.labels = false;

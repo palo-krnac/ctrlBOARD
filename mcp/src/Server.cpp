@@ -500,7 +500,9 @@ std::shared_ptr<const Mesh3> Session::findModel(const std::string& name, const s
 }
 
 void Session::takeEdges() {
-    const core::EdgeTaken taken = core::outlineFromEdgeDrawings(board);
+    const bool seated = core::seatEnclosures(board);
+    core::EdgeTaken taken = core::outlineFromEdgeDrawings(board);
+    if (seated) taken = core::EdgeOutline;
     if (taken == core::EdgeNothing) return;
     edgeTaken = taken;
     if (!board.zones.empty()) core::fillZones(board);   // the copper keeps away from the new edge
@@ -1884,6 +1886,11 @@ struct Server::Impl {
                         symbolNames.push_back(symbol.name);
                         symbols[symbol.name] = std::move(symbol);
                     }
+                    // Its 3D models are in the file beside it.
+                    std::filesystem::path models = text(args, "path");
+                    models.replace_extension(".ctrlmodels");
+                    std::error_code missing;
+                    if (std::filesystem::exists(models, missing)) session.modelFiles.push_back(std::make_shared<io::ModelFile>(models.string()));
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }
@@ -2385,7 +2392,11 @@ struct Server::Impl {
                 applyFootprintFields(footprint, args);
                 board.footprints.push_back(footprint);
                 session.resolveModels();  // so the answer tells whether the part has a 3D model
-                return footprintJson(board.footprints.back());
+                const bool enclosure = isEnclosure(footprint);
+                if (enclosure) session.takeEdges();
+                json placed = footprintJson(board.footprints.back());
+                if (enclosure) placed["board"] = "The outline of the board is now the largest one that fits this enclosure; its footprint is locked";
+                return placed;
             }});
 
         add("footprint_update", {"Move, turn or flip a placed footprint, or change its value and fields. "

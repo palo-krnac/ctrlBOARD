@@ -2480,5 +2480,8 @@
  "this is a binary DXF: save the drawing as an ASCII DXF or as DWG": "це двійковий DXF: збережіть як текстовий DXF або DWG",
  "Board Shape from DXF or DWG...": "Форма плати з DXF або DWG...",
  "DXF drawing (*.dxf)": "Креслення DXF (*.dxf)",
- "Every layer": "Кожен шар"
+ "Every layer": "Кожен шар",
+ "Outline from the Selected Footprint": "Контур із вибраного посадкового місця",
+ "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Спочатку виберіть посадкове місце, що має на Edge.Cuts форму плати, наприклад корпус.",
+ "Enclosures": "Корпуси"
 }

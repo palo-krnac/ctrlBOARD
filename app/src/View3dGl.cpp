@@ -433,7 +433,8 @@ QImage GlRenderer::render(const Scene& scene, unsigned generation, const Camera&
         drawLines(m_lines, m_lineCount);
         // See-through parts over what is behind them, without hiding each other.
         glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        // The picture itself stays opaque: else what the window showed before is seen through the glass.
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
         drawTriangles(m_glass, m_glassCount);
         glDepthMask(GL_TRUE);

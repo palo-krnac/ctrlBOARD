@@ -2480,5 +2480,8 @@
  "this is a binary DXF: save the drawing as an ASCII DXF or as DWG": "dies ist ein binäres DXF: als ASCII-DXF oder DWG speichern",
  "Board Shape from DXF or DWG...": "Platinenform aus DXF oder DWG...",
  "DXF drawing (*.dxf)": "DXF-Zeichnung (*.dxf)",
- "Every layer": "Jede Lage"
+ "Every layer": "Jede Lage",
+ "Outline from the Selected Footprint": "Umriss aus dem gewählten Footprint",
+ "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Wählen Sie zuerst einen Footprint, der auf Edge.Cuts die Form einer Platine zeichnet, zum Beispiel ein Gehäuse.",
+ "Enclosures": "Gehäuse"
 }
