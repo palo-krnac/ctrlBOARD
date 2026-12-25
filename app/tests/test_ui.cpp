@@ -10890,6 +10890,27 @@ private slots:
             table->item(1, 3)->setText("47k");
             table->item(1, 4)->setText("RC0603FR-0747KL");
             table->item(1, 5)->setText("manufacturer = Yageo; lcsc=C25819");
+            QVERIFY(!dialog->findChild<QLabel*>("hint")->isVisible());
+            // Found by the value of the variant, and only what differs.
+            auto* find = dialog->findChild<QLineEdit*>("find");
+            find->setText("47k");
+            QVERIFY(!table->isRowHidden(1) && table->isRowHidden(0));
+            find->clear();
+            auto* differing = dialog->findChild<QCheckBox*>("differing");
+            differing->setChecked(true);
+            QVERIFY(!table->isRowHidden(0) && !table->isRowHidden(1));
+            table->item(0, 2)->setCheckState(Qt::Checked);
+            differing->setChecked(false);
+            differing->setChecked(true);
+            QVERIFY(table->isRowHidden(0));
+            differing->setChecked(false);
+            // Chosen together, left out together.
+            table->selectAll();
+            table->item(0, 2)->setCheckState(Qt::Unchecked);
+            QCOMPARE(table->item(1, 2)->checkState(), Qt::Unchecked);
+            table->clearSelection();
+            table->item(1, 2)->setCheckState(Qt::Checked);
+            QCOMPARE(table->item(0, 2)->checkState(), Qt::Unchecked);
             dialog->findChild<QCheckBox*>("showVariant")->setChecked(true);
             dialog->accept();
         });

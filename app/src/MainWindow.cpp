@@ -55,6 +55,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QCollator>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
@@ -7307,11 +7308,14 @@ void MainWindow::showProblems(const QStringList& lines, const std::vector<core::
     m_view->setMarkers(places);
 }
 
-bool MainWindow::writePdf(const QString& path, QString* error) const { return Paper(m_session.board, PaperOptions()).writePdf(path, error); }
+bool MainWindow::writePdf(const QString& path, QString* error) const { return Paper(m_session.board.withVariant(m_session.board.shownVariant), PaperOptions()).writePdf(path, error); }
 
 void MainWindow::printOrPdf() {
     const QString name = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
-    PaperDialog dialog(m_session.board, m_schematic->sheetPath(), startFolder() + QLatin1Char('/') + name + QStringLiteral(".pdf"), this);
+    // As it is shown: the parts a variant leaves out are crossed out on the drawings too.
+    core::Board built = m_session.board.withVariant(m_session.board.shownVariant);
+    if (!built.shownVariant.empty()) built.name += " (" + built.shownVariant + ")";
+    PaperDialog dialog(built, m_schematic->sheetPath(), startFolder() + QLatin1Char('/') + name + QStringLiteral(".pdf"), this);
     dialog.exec();
     if (!dialog.written().isEmpty()) statusBar()->showMessage(tr("PDF written: %1").arg(QDir::toNativeSeparators(dialog.written())), 8000);
 }
@@ -7332,11 +7336,29 @@ void MainWindow::editVariants() {
     removeButton->setObjectName(QStringLiteral("remove"));
     top->addWidget(new QLabel(tr("Variant"), &dialog));
     top->addWidget(choice, 1);
+    auto* copyButton = new QPushButton(tr("Duplicate..."), &dialog);
+    copyButton->setObjectName(QStringLiteral("copy"));
     top->addWidget(addButton);
+    top->addWidget(copyButton);
     top->addWidget(removeButton);
     outer->addLayout(top);
+    auto* findRow = new QHBoxLayout;
+    auto* find = new QLineEdit(&dialog);
+    find->setObjectName(QStringLiteral("find"));
+    find->setClearButtonEnabled(true);
+    find->setPlaceholderText(tr("Reference or value"));
+    auto* differing = new QCheckBox(tr("Only what differs from the board"), &dialog);
+    differing->setObjectName(QStringLiteral("differing"));
+    findRow->addWidget(find, 1);
+    findRow->addWidget(differing);
+    outer->addLayout(findRow);
+    auto* hint = new QLabel(tr("A variant is the same board built with other parts: some are left out, some have another value.\nNew... makes the first one."), &dialog);
+    hint->setObjectName(QStringLiteral("hint"));
+    hint->setAlignment(Qt::AlignCenter);
+    outer->addWidget(hint, 1);
     auto* table = new QTableWidget(&dialog);
     table->setObjectName(QStringLiteral("parts"));
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setColumnCount(6);
     table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant"), tr("Part number in this variant"),
                                       tr("Other fields (name=content; ...)")});
@@ -7389,16 +7411,37 @@ void MainWindow::editVariants() {
             }
         }
     };
+    // By their references as people read them: R2 before R10.
+    std::vector<const core::Footprint*> parts;
+    for (const core::Footprint& footprint : m_session.board.footprints) parts.push_back(&footprint);
+    QCollator order;
+    order.setNumericMode(true);
+    std::stable_sort(parts.begin(), parts.end(), [&](const core::Footprint* a, const core::Footprint* b) {
+        return order.compare(QString::fromStdString(a->reference), QString::fromStdString(b->reference)) < 0;
+    });
+    const auto filter = [&] {
+        const QString wanted = find->text().trimmed();
+        for (int row = 0; row < table->rowCount(); ++row) {
+            bool shows = wanted.isEmpty();
+            for (int column : {0, 1, 3}) shows = shows || table->item(row, column)->text().contains(wanted, Qt::CaseInsensitive);
+            if (differing->isChecked()) {
+                const bool leftOut = table->item(row, 2)->flags().testFlag(Qt::ItemIsUserCheckable) && table->item(row, 2)->checkState() != Qt::Checked;
+                shows = shows && (leftOut || !table->item(row, 3)->text().isEmpty() || !table->item(row, 4)->text().isEmpty() || !table->item(row, 5)->text().isEmpty());
+            }
+            table->setRowHidden(row, !shows);
+        }
+    };
     const auto show = [&](int index) {
         keep();
         filling = true;
         shown = index;
         const bool any = index >= 0 && index < static_cast<int>(variants.size());
-        table->setEnabled(any);
-        removeButton->setEnabled(any);
-        table->setRowCount(any ? static_cast<int>(m_session.board.footprints.size()) : 0);
+        hint->setVisible(!any);
+        for (QWidget* widget : std::initializer_list<QWidget*>{table, removeButton, copyButton, find, differing}) widget->setEnabled(any);
+        table->setVisible(any);
+        table->setRowCount(any ? static_cast<int>(parts.size()) : 0);
         for (int row = 0; row < table->rowCount(); ++row) {
-            const core::Footprint& footprint = m_session.board.footprints[static_cast<std::size_t>(row)];
+            const core::Footprint& footprint = *parts[static_cast<std::size_t>(row)];
             const core::Board::Variant& variant = variants[static_cast<std::size_t>(index)];
             const auto fixed = [](const QString& text) {
                 auto* item = new QTableWidgetItem(text);
@@ -7408,7 +7451,7 @@ void MainWindow::editVariants() {
             table->setItem(row, 0, fixed(QString::fromStdString(footprint.reference)));
             table->setItem(row, 1, fixed(QString::fromStdString(footprint.value)));
             auto* placed = new QTableWidgetItem;
-            placed->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+            placed->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
             placed->setCheckState(variant.notPlaced.count(footprint.reference) || footprint.doNotPlace ? Qt::Unchecked : Qt::Checked);
             if (footprint.doNotPlace) placed->setFlags(Qt::NoItemFlags);  // left out on the board itself
             table->setItem(row, 2, placed);
@@ -7425,8 +7468,21 @@ void MainWindow::editVariants() {
             }
             table->setItem(row, 5, new QTableWidgetItem(others.join(QStringLiteral("; "))));
         }
+        filter();
         filling = false;
     };
+    connect(find, &QLineEdit::textChanged, &dialog, filter);
+    connect(differing, &QCheckBox::toggled, &dialog, filter);
+    // A part chosen among others takes them with it: left out or placed all at once.
+    connect(table, &QTableWidget::itemChanged, &dialog, [&](QTableWidgetItem* item) {
+        if (filling || item->column() != 2 || !item->isSelected()) return;
+        filling = true;
+        for (const QModelIndex& index : table->selectionModel()->selectedRows(2)) {
+            QTableWidgetItem* other = table->item(index.row(), 2);
+            if (!table->isRowHidden(index.row()) && other->flags().testFlag(Qt::ItemIsUserCheckable)) other->setCheckState(item->checkState());
+        }
+        filling = false;
+    });
     const auto list = [&](int choose) {
         filling = true;
         choice->clear();
@@ -7439,17 +7495,24 @@ void MainWindow::editVariants() {
     connect(choice, &QComboBox::currentIndexChanged, &dialog, [&](int index) {
         if (!filling) show(index);
     });
-    connect(addButton, &QPushButton::clicked, &dialog, [&] {
+    const auto make = [&](bool copy) {
         bool ok = false;
         const QString name = QInputDialog::getText(&dialog, tr("Assembly Variants"), tr("Name of the variant:"), QLineEdit::Normal, QString(), &ok).trimmed();
         if (!ok || name.isEmpty()) return;
         for (const core::Board::Variant& variant : variants) {
-            if (variant.name == name.toStdString()) return;
+            if (variant.name != name.toStdString()) continue;
+            QMessageBox::information(&dialog, tr("Assembly Variants"), tr("There is a variant of this name already."));
+            return;
         }
         keep();
-        variants.push_back({name.toStdString(), {}, {}});
+        core::Board::Variant made;
+        if (copy && shown >= 0) made = variants[static_cast<std::size_t>(shown)];
+        made.name = name.toStdString();
+        variants.push_back(std::move(made));
         list(static_cast<int>(variants.size()) - 1);
-    });
+    };
+    connect(addButton, &QPushButton::clicked, &dialog, [&] { make(false); });
+    connect(copyButton, &QPushButton::clicked, &dialog, [&] { make(true); });
     connect(removeButton, &QPushButton::clicked, &dialog, [&] {
         if (shown < 0 || shown >= static_cast<int>(variants.size())) return;
         variants.erase(variants.begin() + shown);

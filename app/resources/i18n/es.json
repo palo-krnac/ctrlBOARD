@@ -2439,5 +2439,10 @@
  "Save PDF": "Guardar PDF",
  "Page %1 of %2 – %3": "Página %1 de %2 – %3",
  "the scale does not fit this page": "la escala no cabe en esta página",
- "The printer could not be started.": "No se pudo iniciar la impresora."
+ "The printer could not be started.": "No se pudo iniciar la impresora.",
+ "Duplicate...": "Duplicar...",
+ "Reference or value": "Referencia o valor",
+ "Only what differs from the board": "Solo lo que difiere de la placa",
+ "A variant is the same board built with other parts: some are left out, some have another value.\nNew... makes the first one.": "Una variante es la misma placa montada de otra forma: unos componentes se omiten y otros cambian de valor.\nNuevo... crea la primera.",
+ "There is a variant of this name already.": "Ya existe una variante con ese nombre."
 }

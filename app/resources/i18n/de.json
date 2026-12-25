@@ -2439,5 +2439,10 @@
  "Save PDF": "PDF speichern",
  "Page %1 of %2 – %3": "Seite %1 von %2 – %3",
  "the scale does not fit this page": "der Maßstab passt nicht auf diese Seite",
- "The printer could not be started.": "Der Drucker konnte nicht gestartet werden."
+ "The printer could not be started.": "Der Drucker konnte nicht gestartet werden.",
+ "Duplicate...": "Duplizieren...",
+ "Reference or value": "Bezeichner oder Wert",
+ "Only what differs from the board": "Nur Abweichungen von der Platine",
+ "A variant is the same board built with other parts: some are left out, some have another value.\nNew... makes the first one.": "Eine Variante ist dieselbe Platine, anders bestückt: manche Teile fehlen, manche haben einen anderen Wert.\nNeu... legt die erste an.",
+ "There is a variant of this name already.": "Eine Variante dieses Namens gibt es schon."
 }
