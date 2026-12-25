@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <string>
@@ -16,6 +17,32 @@ namespace ctrlboard::io {
 
 // Writes the models under their names. Throws std::runtime_error.
 void writeModelFile(const std::string& path, const std::map<std::string, std::shared_ptr<const core::Mesh3>>& models);
+
+// Puts such a file together one model at a time, so that thousands of models need not be in memory at once: each is
+// packed and set aside in a file beside `path` (with the ending .part, gone when the work is done).
+class ModelFileWriter {
+public:
+    explicit ModelFileWriter(const std::string& path);
+    ~ModelFileWriter();
+    ModelFileWriter(const ModelFileWriter&) = delete;
+    ModelFileWriter& operator=(const ModelFileWriter&) = delete;
+
+    // Sets the model aside. What comes back stands for it: its source and size, without triangles.
+    std::shared_ptr<const core::Mesh3> add(const core::Mesh3& mesh);
+    // Writes the file with the models under their names, each one that add() gave. Throws std::runtime_error.
+    void write(const std::map<std::string, std::shared_ptr<const core::Mesh3>>& models);
+
+private:
+    struct Place {
+        std::shared_ptr<const core::Mesh3> stands;  // kept, so that its address stays its own
+        std::uint64_t offset = 0;
+        std::uint32_t size = 0;
+    };
+    std::string m_path;
+    std::fstream m_aside;
+    std::uint64_t m_end = 0;
+    std::map<const core::Mesh3*, Place> m_places;
+};
 
 class ModelFile {
 public:

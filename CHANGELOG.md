@@ -18,6 +18,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Číta aj** elipsy, krivky (spline), bloky vrátane opakovaných a zrkadlených a čiary nakreslené dvakrát.
 - **Čiary na vrstvu**: výkres sa dá vložiť aj ako kresba, napríklad na Dwgs.User alebo potlač.
 
+### Balíky knižníc
+- **Prevod veľkej knižnice s 3D modelmi** drží v pamäti len jeden model, nie všetky: tlmivky Würth potrebujú 0,5 GB namiesto vyše 5 GB. Na tom padal balík Würth Elektronik pri vydaní.
+
 ## 0.8.0 – 2026-12-25
 
 ### Schéma: siete a import z KiCadu

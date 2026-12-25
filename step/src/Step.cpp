@@ -686,6 +686,7 @@ std::shared_ptr<const core::Mesh3> ModelFinder::find(const std::string& named, c
         }
     }
     if (!model) ++m_unreadable;
+    if (model && m_keep) model = m_keep(*model);
     m_read[key] = model;
     return model;
 }

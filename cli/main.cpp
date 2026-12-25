@@ -72,7 +72,7 @@ ctrlboard::core::Board importProject(const std::string& path, ctrlboard::io::Kic
 
 // Converts every KiCad footprint and symbol under the given paths into one library file.
 void writeLibraryWithModels(const std::string& output, std::vector<ctrlboard::core::Footprint> footprints,
-                            const std::vector<ctrlboard::core::SymbolDef>& symbols);
+                            const std::vector<ctrlboard::core::SymbolDef>& symbols, ctrlboard::io::ModelFileWriter* aside = nullptr);
 
 // Where the desktop program keeps the user's libraries: installed library
 // packs and the user's own parts. Empty when the home folder is not known.
@@ -96,6 +96,7 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
                  const std::map<std::string, std::string>& fields, bool onlyUsedFootprints,
                  const std::vector<std::string>& models, bool preferAltium) {
     std::unique_ptr<ctrlboard::step::ModelFinder> finder;
+    std::unique_ptr<ctrlboard::io::ModelFileWriter> aside;  // the models: thousands of them do not fit in memory
     if (!models.empty()) {
         if (!ctrlboard::step::available()) {
             std::cerr << "This build of ctrlBOARD cannot read STEP files (it was made without Open CASCADE)\n";
@@ -105,6 +106,13 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
         for (std::size_t i = 1; i < models.size(); ++i) {
             finder->addFolder(models[i]);
         }
+        try {
+            aside = std::make_unique<ctrlboard::io::ModelFileWriter>(std::filesystem::path(output).replace_extension(".ctrlmodels").string());
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+        finder->onRead([&aside](const ctrlboard::core::Mesh3& mesh) { return aside->add(mesh); });
     }
     namespace fs = std::filesystem;
     using namespace ctrlboard;
@@ -285,7 +293,7 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
         footprintList.push_back(std::move(footprint));
     }
     try {
-        writeLibraryWithModels(output, footprintList, symbolList);
+        writeLibraryWithModels(output, footprintList, symbolList, aside.get());
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
@@ -306,9 +314,10 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
 }
 
 // Writes a library and, beside it, the file with the 3D models of its
-// footprints. In the library the footprints only name their models.
+// footprints. In the library the footprints only name their models. `aside` holds
+// the models when they were set aside as they were read.
 void writeLibraryWithModels(const std::string& output, std::vector<ctrlboard::core::Footprint> footprints,
-                            const std::vector<ctrlboard::core::SymbolDef>& symbols) {
+                            const std::vector<ctrlboard::core::SymbolDef>& symbols, ctrlboard::io::ModelFileWriter* aside) {
     using namespace ctrlboard;
     std::map<std::string, std::shared_ptr<const core::Mesh3>> models;
     std::map<const core::Mesh3*, std::string> names;
@@ -334,6 +343,8 @@ void writeLibraryWithModels(const std::string& output, std::vector<ctrlboard::co
     if (models.empty()) {
         std::error_code error;
         std::filesystem::remove(beside, error);
+    } else if (aside) {
+        aside->write(models);
     } else {
         io::writeModelFile(beside.string(), models);
     }

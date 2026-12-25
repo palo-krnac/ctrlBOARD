@@ -2592,6 +2592,33 @@ TEST_CASE("A damaged model file is refused before anything is taken from it", "[
     std::filesystem::remove(path);
 }
 
+TEST_CASE("Models set aside one at a time make the same file", "[io]") {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("ctrlboard_aside_" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(folder);
+    const auto part = [](float size) {
+        Mesh3 mesh;
+        mesh.vertices = {0, 0, 0, size, 0, 0, 0, size, 0};
+        mesh.colours = {0x102030};
+        mesh.source = "part.step";
+        return finishMesh(mesh);
+    };
+    const auto small = part(1), large = part(5);
+    const std::string whole = (folder / "whole.ctrlmodels").string(), piece = (folder / "piece.ctrlmodels").string();
+    io::writeModelFile(whole, {{"a", large}, {"b", small}});
+    {
+        io::ModelFileWriter writer(piece);
+        const auto first = writer.add(*small), unused = writer.add(*part(9)), second = writer.add(*large);
+        CHECK(first->triangles() == 0);
+        CHECK(first->source == "part.step");
+        CHECK(second->max[0] == 5.0f);
+        writer.write({{"a", second}, {"b", first}});
+    }
+    CHECK(io::readTextFile(piece) == io::readTextFile(whole));
+    CHECK(io::ModelFile(piece).load("a")->max[0] == 5.0f);
+    CHECK_FALSE(std::filesystem::exists(piece + ".part"));
+    std::filesystem::remove_all(folder);
+}
+
 TEST_CASE("Models with corners that are none do not get in", "[checked]") {
     // As text, and as binary.
     const auto stl = [](const std::string& x) { return "solid a\nfacet normal 0 0 1\nouter loop\nvertex " + x + " 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n"; };
