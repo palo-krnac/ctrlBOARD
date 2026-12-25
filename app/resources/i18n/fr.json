@@ -2483,5 +2483,7 @@
  "Every layer": "Toutes les couches",
  "Outline from the Selected Footprint": "Contour de l’empreinte sélectionnée",
  "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Sélectionnez d’abord une empreinte qui dessine la forme d’une carte sur Edge.Cuts, un boîtier par exemple.",
- "Enclosures": "Boîtiers"
+ "Enclosures": "Boîtiers",
+ "Checks that the KiCad project ignores are ignored here too: %1.": "Les contrôles ignorés par le projet KiCad sont ignorés ici aussi : %1.",
+ "Findings the KiCad project lists as in order that are reported again here: %1.": "Constats que le projet KiCad tient pour corrects et qui sont signalés à nouveau ici : %1."
 }

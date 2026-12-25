@@ -1953,7 +1953,13 @@ static Schematic readKicadSchematic(const std::string& path, KicadProjectReport*
     return schematic;
 }
 
-static void readKicadBoard(const std::string& text, Board& board, KicadProjectReport* report) {
+// What the project file beside a board refers to: the footprints by their numbers, places in KiCad's own coordinates.
+struct KicadPlaces {
+    std::map<std::string, std::size_t> footprints;
+    double minX = 0, maxY = 0;
+};
+
+static void readKicadBoard(const std::string& text, Board& board, KicadProjectReport* report, KicadPlaces* places = nullptr) {
     const Node root = Parser(text).parse("board");
     if (root.head() != "kicad_pcb") {
         throw std::runtime_error("This is not a KiCad board");
@@ -2171,6 +2177,7 @@ static void readKicadBoard(const std::string& text, Board& board, KicadProjectRe
         if (minX > 1e299) minX = 0, maxY = 0;
     }
     const auto place = [&](Vec2 p) { return Point{checkedCoord(p.x - minX), checkedCoord(maxY - p.y)}; };
+    if (places) places->minX = minX, places->maxY = maxY;
     // KiCad's grid origin, where the grid of the board runs through.
     if (const Node* setup = root.child("setup")) {
         if (const Node* origin = setup->child("grid_origin")) board.gridOrigin = place(plain(*origin));
@@ -2391,18 +2398,28 @@ static void readKicadBoard(const std::string& text, Board& board, KicadProjectRe
             }
             // The 3D model the footprint names and how it sits: read later from the libraries or from KiCad's
             // model folders (step::kicadModels), as a part on the back turned half round as its pads are.
-            if (const Node* model = item.child("model")) {
-                part.modelName = model->value(0);
+            for (const Node& model : item.items) {
+                if (model.head() != "model" || model.value(0).empty()) continue;
+                const Node* hide = model.child("hide");   // (model "..." hide ...) or (hide yes)
+                if ((hide && hide->value(0) != "no") || std::any_of(model.items.begin() + 2, model.items.end(), [](const Node& n) { return !n.isList && n.text == "hide"; })) continue;
+                ModelPlacement placement;
                 const auto three = [&](const char* name, double* into) {
-                    const Node* group = model->child(name);
+                    const Node* group = model.child(name);
                     const Node* xyz = group ? group->child("xyz") : nullptr;
                     if (xyz) {
                         for (std::size_t i = 0; i < 3; ++i) into[i] = xyz->number(i);
                     }
                 };
-                three("offset", part.modelPlacement.offset);
-                three("rotate", part.modelPlacement.rotate);
-                three("scale", part.modelPlacement.scale);
+                three("offset", placement.offset);
+                three("rotate", placement.rotate);
+                three("scale", placement.scale);
+                if (part.modelName.empty()) part.modelName = model.value(0), part.modelPlacement = placement;
+                else part.furtherModels.push_back({model.value(0), placement});
+            }
+            if (places) {
+                for (const char* number : {"uuid", "tstamp"}) {
+                    if (const Node* own = item.child(number)) places->footprints[own->value(0)] = board.footprints.size();
+                }
             }
             board.footprints.push_back(part);
             if (report) ++report->footprints;
@@ -2551,7 +2568,7 @@ namespace {
 
 // The design rules of a KiCad 6 project and later, in its .kicad_pro (JSON): the board's smallest
 // sizes and the net classes - Default for the board, the others with the nets they hold.
-void readKicadProjectRules(const std::string& text, Board& board, KicadProjectReport* report) {
+void readKicadProjectRules(const std::string& text, Board& board, KicadProjectReport* report, const KicadPlaces& places) {
     nlohmann::json project;
     try {
         project = nlohmann::json::parse(text);
@@ -2576,6 +2593,47 @@ void readKicadProjectRules(const std::string& text, Board& board, KicadProjectRe
     mm(limits, "min_hole_clearance", rules.holeClearance);
     mm(limits, "min_copper_edge_clearance", rules.edgeClearance);
     mm(limits, "min_silk_clearance", rules.silkClearance);
+
+    // How heavy each finding is to the maker of the board, and what he looked at and found in order.
+    static const std::pair<const char*, const char*> kinds[] = {
+        {"clearance", "clearance"}, {"shorting_items", "short"}, {"unconnected_items", "unconnected"}, {"copper_edge_clearance", "edge_clearance"},
+        {"invalid_outline", "open_outline"}, {"hole_clearance", "hole_clearance"}, {"track_width", "track_width"}, {"via_diameter", "via_diameter"},
+        {"drill_out_of_range", "via_drill"}, {"drill_out_of_range", "hole_size"}, {"annular_width", "annular_ring"}, {"hole_to_hole", "hole_to_hole"},
+        {"hole_near_hole", "hole_to_hole"}, {"courtyards_overlap", "courtyard_overlap"}, {"silk_over_copper", "silk_over_pad"},
+        {"track_dangling", "dangling_track"}, {"items_not_allowed", "keepout"}, {"items_not_allowed", "keepout_part"},
+        {"skew_out_of_range", "diff_pair_skew"}, {"length_out_of_range", "length_group"}, {"diff_pair_gap_out_of_range", "diff_pair_gap"},
+        {"diff_pair_uncoupled_length_too_long", "diff_pair_uncoupled"}, {"solder_mask_bridge", "mask_bridge"}};
+    const nlohmann::json weights = design.value("rule_severities", nlohmann::json::object());
+    int silent = 0;
+    for (const auto& [kicad, ours] : kinds) {
+        if (!weights.is_object() || !weights.contains(kicad) || !weights[kicad].is_string()) continue;
+        const std::string weight = weights[kicad].get<std::string>();
+        if (weight == "error") rules.severity[ours] = Severity::Error;
+        else if (weight == "warning") rules.severity[ours] = Severity::Warning;
+        else if (weight == "ignore") rules.severity[ours] = Severity::Ignore, ++silent;
+    }
+    if (silent > 0 && report) report->notes.push_back("Checks that the KiCad project ignores are ignored here too: " + std::to_string(silent) + ".");
+    // "courtyards_overlap|x|y|footprint|footprint": the two footprints say where our finding stands; the end of a track
+    // is a place of its own. The others are found elsewhere by our check, and are reported again.
+    int left = 0;
+    for (const nlohmann::json& entry : design.value("drc_exclusions", nlohmann::json::array())) {
+        const nlohmann::json& words = entry.is_array() && !entry.empty() ? entry[0] : entry;
+        if (!words.is_string()) continue;
+        std::vector<std::string> parts;
+        std::istringstream line(words.get<std::string>());
+        for (std::string part; std::getline(line, part, '|');) parts.push_back(part);
+        if (parts.size() < 5) continue;
+        const auto a = places.footprints.find(parts[3]), b = places.footprints.find(parts[4]);
+        if (parts[0] == "courtyards_overlap" && a != places.footprints.end() && b != places.footprints.end()) {
+            const Point p = board.footprints[a->second].position, q = board.footprints[b->second].position;
+            rules.excluded.push_back({"courtyard_overlap", {(p.x + q.x) / 2, (p.y + q.y) / 2}});
+        } else if (parts[0] == "track_dangling" || parts[0] == "via_dangling") {
+            rules.excluded.push_back({"dangling_track", {checkedCoord(std::strtod(parts[1].c_str(), nullptr) - places.minX), checkedCoord(places.maxY - std::strtod(parts[2].c_str(), nullptr))}});
+        } else {
+            ++left;
+        }
+    }
+    if (left > 0 && report) report->notes.push_back("Findings the KiCad project lists as in order that are reported again here: " + std::to_string(left) + ".");
 
     const nlohmann::json settings = project.value("net_settings", nlohmann::json::object());
     std::map<std::string, NetClass> others;
@@ -2645,9 +2703,11 @@ Board importKicadProject(const std::string& path, KicadProjectReport* report) {
     Board board;
     board.name = given.stem().string();
     if (fs::exists(pcb)) {
-        importKicadBoard(readFile(pcb), board, report);
+        KicadPlaces places;
+        const std::string text = readFile(pcb);
+        intoBoard(board, report, [&](Board& made, KicadProjectReport* told) { readKicadBoard(text, made, told, &places); });
         if (fs::exists(base.string() + ".kicad_pro")) {
-            readKicadProjectRules(readFile(base.string() + ".kicad_pro"), board, report);
+            readKicadProjectRules(readFile(base.string() + ".kicad_pro"), board, report, places);
             // The copper keeps the clearances of the project, not those it was read with.
             if (board.teardrops) addTeardrops(board);
             fillZones(board);

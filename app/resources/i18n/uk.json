@@ -2483,5 +2483,7 @@
  "Every layer": "Кожен шар",
  "Outline from the Selected Footprint": "Контур із вибраного посадкового місця",
  "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Спочатку виберіть посадкове місце, що має на Edge.Cuts форму плати, наприклад корпус.",
- "Enclosures": "Корпуси"
+ "Enclosures": "Корпуси",
+ "Checks that the KiCad project ignores are ignored here too: %1.": "Перевірки, які проєкт KiCad ігнорує, ігноруються й тут: %1.",
+ "Findings the KiCad project lists as in order that are reported again here: %1.": "Зауваження, які в проєкті KiCad позначено як прийнятні й про які тут повідомляється знову: %1."
 }

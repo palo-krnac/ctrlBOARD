@@ -2483,5 +2483,7 @@
  "Every layer": "Ogni layer",
  "Outline from the Selected Footprint": "Contorno dal footprint selezionato",
  "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Selezionare prima un footprint che disegna la forma di una scheda su Edge.Cuts, per esempio un contenitore.",
- "Enclosures": "Contenitori"
+ "Enclosures": "Contenitori",
+ "Checks that the KiCad project ignores are ignored here too: %1.": "I controlli ignorati dal progetto KiCad sono ignorati anche qui: %1.",
+ "Findings the KiCad project lists as in order that are reported again here: %1.": "Segnalazioni che il progetto KiCad dà per corrette e che qui vengono riportate di nuovo: %1."
 }

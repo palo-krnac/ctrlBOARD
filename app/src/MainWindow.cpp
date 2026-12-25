@@ -6446,7 +6446,8 @@ bool MainWindow::importKicadProject(const QString& path) {
     if (kicad && report.footprints > 0) text += QStringLiteral("\n") + tr("3D models: %1 of %2 parts.").arg(modelled).arg(report.footprints);
     QStringList notes;
     for (const std::string& note : report.notes) {
-        notes << QStringLiteral("• ") + tr(note.c_str());
+        const QString said = tr(note.c_str());
+        notes << QStringLiteral("• ") + (said == QString::fromStdString(note) ? findings::inLanguage(note) : said);   // with a number in it
     }
     QMessageBox box(QMessageBox::Information, title, text, QMessageBox::Ok, this);
     if (!notes.isEmpty()) {
