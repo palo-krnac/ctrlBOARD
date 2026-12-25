@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
@@ -152,33 +153,62 @@ std::shared_ptr<const core::Mesh3> unpack(const std::string& blob, const std::st
 }  // namespace
 
 void writeModelFile(const std::string& path, const std::map<std::string, std::shared_ptr<const core::Mesh3>>& models) {
-    std::string index, blobs;
-    std::vector<std::string> packed;
-    std::uint64_t indexSize = 8 + 4;
-    for (const auto& [name, mesh] : models) {
-        packed.push_back(pack(*mesh));
-        indexSize += 2 + name.size() + 8 + 4;
-    }
-    std::uint64_t offset = indexSize;
-    std::size_t i = 0;
-    for (const auto& [name, mesh] : models) {
-        put<std::uint16_t>(index, static_cast<std::uint16_t>(name.size()));
-        index += name;
-        put<std::uint64_t>(index, offset);
-        put<std::uint32_t>(index, static_cast<std::uint32_t>(packed[i].size()));
-        offset += packed[i].size();
-        ++i;
-    }
-    std::ofstream out(path, std::ios::binary);
+    ModelFileWriter writer(path);
+    std::map<std::string, std::shared_ptr<const core::Mesh3>> named;
+    for (const auto& [name, mesh] : models) named[name] = writer.add(*mesh);
+    writer.write(named);
+}
+
+ModelFileWriter::ModelFileWriter(const std::string& path)
+    : m_path(path), m_aside(path + ".part", std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc) {
+    if (!m_aside) throw std::runtime_error("Cannot write " + path);
+}
+
+ModelFileWriter::~ModelFileWriter() {
+    m_aside.close();
+    std::remove((m_path + ".part").c_str());
+}
+
+std::shared_ptr<const core::Mesh3> ModelFileWriter::add(const core::Mesh3& mesh) {
+    const std::string packed = pack(mesh);
+    m_aside.write(packed.data(), static_cast<std::streamsize>(packed.size()));
+    if (!m_aside) throw std::runtime_error("Cannot write " + m_path);
+    auto stands = std::make_shared<core::Mesh3>();
+    stands->source = mesh.source;
+    std::copy(mesh.min, mesh.min + 3, stands->min);
+    std::copy(mesh.max, mesh.max + 3, stands->max);
+    m_places[stands.get()] = {stands, m_end, static_cast<std::uint32_t>(packed.size())};
+    m_end += packed.size();
+    return stands;
+}
+
+void ModelFileWriter::write(const std::map<std::string, std::shared_ptr<const core::Mesh3>>& models) {
+    std::uint64_t offset = 8 + 4;
+    for (const auto& [name, mesh] : models) offset += 2 + name.size() + 8 + 4;
     std::string head(kMagic, 8);
     put<std::uint32_t>(head, static_cast<std::uint32_t>(models.size()));
-    out << head << index;
-    for (const std::string& blob : packed) {
-        out << blob;
+    for (const auto& [name, mesh] : models) {
+        const std::uint32_t size = m_places.at(mesh.get()).size;
+        put<std::uint16_t>(head, static_cast<std::uint16_t>(name.size()));
+        head += name;
+        put<std::uint64_t>(head, offset);
+        put<std::uint32_t>(head, size);
+        offset += size;
     }
-    if (!out) {
-        throw std::runtime_error("Cannot write " + path);
+    std::ofstream out(m_path, std::ios::binary);
+    out << head;
+    m_aside.flush();
+    std::string blob;
+    for (const auto& [name, mesh] : models) {
+        const Place& place = m_places.at(mesh.get());
+        blob.resize(place.size);
+        m_aside.seekg(static_cast<std::streamoff>(place.offset));
+        m_aside.read(blob.data(), static_cast<std::streamsize>(blob.size()));
+        out.write(blob.data(), static_cast<std::streamsize>(blob.size()));
     }
+    m_aside.seekp(0, std::ios::end);
+    out.close();
+    if (!m_aside || !out) throw std::runtime_error("Cannot write " + m_path);
 }
 
 ModelFile::ModelFile(const std::string& path) : m_path(path) {

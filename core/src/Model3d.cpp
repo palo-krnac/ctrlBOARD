@@ -1,4 +1,6 @@
 #include "ctrlboard/core/Model3d.h"
+
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/Copper.h"
 
@@ -820,7 +822,9 @@ std::vector<Collision> findCollisions(const Board& board) {
                     }
                     return false;
                 };
-                hit = (a.model && shapeHits(a, b)) || (b.model && shapeHits(b, a));
+                // An enclosure is meant to have the others inside it: only its walls, floor and lid count.
+                const bool boxA = a.model && isEnclosure(*a.model), boxB = b.model && isEnclosure(*b.model);
+                hit = (a.model && !boxB && shapeHits(a, b)) || (b.model && !boxA && shapeHits(b, a));
             }
             if (hit) {
                 found.push_back({a.name, b.name, at});

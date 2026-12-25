@@ -29,8 +29,28 @@ struct OutlineSize {
 OutlineSize outlineSize(const std::vector<Point>& outline);
 
 // Lines, arcs, circles and polygons drawn on Edge.Cuts that close into rings become the outline of the board (the
-// ring around all others) and its cutouts, and are drawings no more. False when nothing closes yet.
-bool outlineFromEdgeDrawings(Board& board);
+// ring around all others) and its cutouts, and are drawings no more. Ends within 0.01 mm are one place.
+// A ring drawn inside the board there is cuts an opening into it, unless the outline is still the one a new board
+// starts with (Board::presetOutline), or the parts and tracks of the board lie inside the ring: then it is the outline.
+enum EdgeTaken { EdgeNothing = 0, EdgeOpening = 1, EdgeOutline = 2 };   // EdgeNothing: nothing closes yet
+EdgeTaken outlineFromEdgeDrawings(Board& board);
+// The ends of the lines and arcs on Edge.Cuts that meet no other: where the outline is still open.
+std::vector<Point> openEdgeEnds(const Board& board);
+// A box the board goes into: a footprint of the category "Enclosures". It has the holes for the standoffs, on Edge.Cuts
+// the largest board that fits, and for its 3D model the box, drawn as glass so that the board is seen in it.
+bool isEnclosure(const Footprint& footprint);
+// The board a footprint draws: its largest closed ring on Edge.Cuts, in the place of the footprint. For an enclosure
+// that already gave its shape the same ring, then on Dwgs.User. Empty when there is none.
+std::vector<Point> boardOf(const Footprint& footprint);
+// That ring becomes the outline of the board. False when there is none; `trouble` as from replaceOutline().
+bool outlineFromFootprint(Board& board, int footprint, std::string* trouble = nullptr);
+// Enclosures that came to the board since: put in the middle of it when they stand beside it, their shape taken for the
+// outline and they locked, for the holes and the edge belong together. The ring stays with them on Dwgs.User, so that
+// the outline may be changed. True when there was one.
+bool seatEnclosures(Board& board);
+
+// An opening becomes the outline of the board, the openings inside it stay. What replaceOutline() says.
+std::string outlineFromCutout(Board& board, int cutout);
 
 // ---- card-edge connectors --------------------------------------------------------
 // Gold fingers on a tab of the board that goes into a socket. In the coordinates of the footprint the tab points

@@ -91,6 +91,7 @@
 #include "ctrlboard/io/GerberView.h"
 #include "LibraryEditor.h"
 #include "BomCost.h"
+#include "CadImport.h"
 #include "Paper.h"
 #include "MainWindow.h"
 #include "Git.h"
@@ -11457,6 +11458,108 @@ private slots:
         for (const char* name : {"CTRLBOARD_SUPPLIER_FARNELL_URL", "CTRLBOARD_SUPPLIER_TME_URL", "CTRLBOARD_SUPPLIER_DIGIKEY_URL"}) qunsetenv(name);
     }
 
+    void whatIsDrawnOnEdgeCutsIsTheBoard() {
+        QSettings().setValue("board/drawLayer", "F.SilkS");
+        MainWindow window;
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Board& board = window.session().board;
+        QVERIFY(board.outlineIsPreset());   // the 100 x 80 mm nobody asked for
+        auto* view = window.findChild<BoardView*>();
+        auto* layers = window.findChild<QTreeWidget*>("layerList");
+        const auto rowOf = [&](const QString& name) {
+            for (int i = 0; i < layers->topLevelItemCount(); ++i) if (layers->topLevelItem(i)->text(1) == name) return layers->topLevelItem(i);
+            return static_cast<QTreeWidgetItem*>(nullptr);
+        };
+        // Edge.Cuts is chosen in the panel, then the line tool: it draws there, and the panel goes on saying so.
+        QTest::mouseClick(layers->viewport(), Qt::LeftButton, Qt::NoModifier, [&] { layers->scrollToItem(rowOf("Edge.Cuts")); return layers->visualItemRect(rowOf("Edge.Cuts")).center(); }());
+        QCOMPARE(layers->currentItem()->text(1), QString("Edge.Cuts"));
+        window.findChild<QAction*>("cmd:Draw a Line")->trigger();
+        QCOMPARE(view->drawingLayer(), DrawLayer::Edge);
+        QCOMPARE(layers->currentItem()->text(1), QString("Edge.Cuts"));
+        QCOMPARE(window.findChild<QComboBox*>("drawLayer")->currentText(), QString("Edge.Cuts"));
+        // A smaller board drawn inside the preset one is the board, no opening in it.
+        for (Point p : {Point{fromMm(20), fromMm(20)}, Point{fromMm(70), fromMm(20)}, Point{fromMm(70), fromMm(50)}, Point{fromMm(20), fromMm(50)}}) view->drawTo(p);
+        QCOMPARE(board.drawings.size(), std::size_t{3});
+        QCOMPARE(ctrlboard::core::openEdgeEnds(board).size(), std::size_t{2});
+        view->drawTo({fromMm(20), fromMm(20)});
+        QVERIFY(board.drawings.empty());
+        QVERIFY(board.cutouts.empty());
+        QCOMPARE(ctrlboard::core::outlineSize(board.outline).width(), fromMm(50));
+        QCOMPARE(ctrlboard::core::outlineSize(board.outline).height(), fromMm(30));
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Outline);
+        // A line of another layer that is put on Edge.Cuts counts as well: here a circle, now an opening.
+        FootprintGraphic circle;
+        circle.kind = FootprintGraphic::Kind::Circle;
+        circle.layer = DrawLayer::Drawings;
+        circle.a = {fromMm(40), fromMm(35)};
+        circle.radius = fromMm(4);
+        board.drawings.push_back(circle);
+        window.session().notify();
+        QCOMPARE(board.drawings.size(), std::size_t{1});
+        window.session().checkpoint();
+        board.drawings[0].layer = DrawLayer::Edge;
+        window.session().notify();
+        QCOMPARE(board.cutouts.size(), std::size_t{1});
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Cutout);
+        window.findChild<QAction*>("cmd:Make the Cutout the Outline")->trigger();
+        QVERIFY(board.cutouts.empty());
+        QCOMPARE(ctrlboard::core::outlineSize(board.outline).width(), fromMm(8));
+        QVERIFY(window.session().undo());
+        QCOMPARE(board.cutouts.size(), std::size_t{1});
+        // A copper layer chosen again is the one worked on.
+        QTest::mouseClick(layers->viewport(), Qt::LeftButton, Qt::NoModifier, [&] { layers->scrollToItem(rowOf("B.Cu")); return layers->visualItemRect(rowOf("B.Cu")).center(); }());
+        QCOMPARE(layers->currentItem()->text(1), QString("B.Cu"));
+        QCOMPARE(view->activeLayer(), 1);
+    }
+
+    void theShapeOfTheBoardComesFromACadDrawing() {
+        const std::string text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
+                                 "0\nLWPOLYLINE\n8\nEDGE\n70\n1\n10\n100\n20\n100\n10\n160\n20\n100\n10\n160\n20\n140\n10\n100\n20\n140\n"
+                                 "0\nCIRCLE\n8\nHOLES\n10\n110\n20\n110\n40\n2\n0\nLINE\n8\nNOTES\n10\n0\n20\n0\n11\n5\n21\n5\n0\nENDSEC\n0\nEOF\n";
+        Board board;
+        board.setRectangularOutline(fromMm(100), fromMm(80));
+        CadImportDialog dialog(board, ctrlboard::io::readCad(text), "case.dxf");
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        auto* said = dialog.findChild<QLabel*>("said");
+        auto* ok = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+        QVERIFY2(said->text().contains(QLocale().toString(60.0, 'f', 2)) && ok->isEnabled(), qPrintable(said->text()));
+        Board made = dialog.result();
+        QCOMPARE(made.cutouts.size(), std::size_t{1});
+        QCOMPARE(ctrlboard::core::outlineSize(made.outline).low, (Point{0, 0}));
+        dialog.findChild<QComboBox*>("place")->setCurrentIndex(2);
+        QTRY_COMPARE(ctrlboard::core::outlineSize(dialog.shapes().loops.front()).low, (Point{fromMm(20), fromMm(20)}));
+        dialog.findChild<QComboBox*>("place")->setCurrentIndex(1);
+        QTRY_COMPARE(ctrlboard::core::outlineSize(dialog.shapes().loops.front()).low, (Point{fromMm(100), fromMm(100)}));
+        // The unit by hand, without the layer of the holes.
+        auto* unit = dialog.findChild<QComboBox*>("unit");
+        unit->setCurrentIndex(unit->findData(25.4));
+        auto* layers = dialog.findChild<QListWidget*>("cadLayers");
+        QCOMPARE(layers->count(), 3);
+        layers->item(1)->setCheckState(Qt::Unchecked);   // HOLES
+        QTRY_COMPARE(dialog.shapes().loops.size(), std::size_t{1});
+        QCOMPARE(ctrlboard::core::outlineSize(dialog.result().outline).width(), fromMm(60 * 25.4));
+        // As lines on a layer: one shape and one line, nothing of the outline changes.
+        dialog.findChild<QComboBox*>("target")->setCurrentIndex(1);
+        QTRY_VERIFY(!dialog.shapes().open.empty());
+        made = dialog.result();
+        QCOMPARE(made.outline, board.outline);
+        QCOMPARE(made.drawings.size(), std::size_t{2});
+        for (int i = 0; i < 3; ++i) layers->item(i)->setCheckState(Qt::Unchecked);
+        QTRY_VERIFY(!ok->isEnabled());
+        // An outline that is 0.2 mm open round a closed hole: the outline is the board, not the hole.
+        const auto line = [](const char* x0, const char* y0, const char* x1, const char* y1) {
+            return std::string("0\nLINE\n8\nA\n10\n") + x0 + "\n20\n" + y0 + "\n11\n" + x1 + "\n21\n" + y1 + "\n";
+        };
+        const std::string open = "0\nSECTION\n2\nENTITIES\n" + line("0", "0", "50", "0") + line("50", "0", "50", "30") + line("50", "30", "0", "30") + line("0", "30", "0", "0.2") +
+                                 "0\nCIRCLE\n8\nA\n10\n10\n20\n10\n40\n2\n0\nENDSEC\n0\nEOF\n";
+        CadImportDialog second(board, ctrlboard::io::readCad(open), "open.dxf");
+        QCOMPARE(ctrlboard::core::outlineSize(second.result().outline).width(), fromMm(50));
+        QCOMPARE(second.result().cutouts.size(), std::size_t{1});
+    }
+
     void partNumbersAreTypedIntoTheBillOfMaterials() {
         ctrlboard::mcp::Session session;
         Board& board = session.board;
@@ -11991,9 +12094,15 @@ private slots:
         QCOMPARE(board.drawings.size(), std::size_t(2));
         QCOMPARE(outlineSize(board.outline).width(), fromMm(100));
         for (const auto& [x, y] : std::vector<std::pair<int, int>>{{20, 60}, {20, 20}}) QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, x, y));
-        // Inside the board there was: an opening. Around it, it would be the new outline.
+        // It takes the place of the outline a new board starts with. The next shape inside it is an opening.
+        QCOMPARE(outlineSize(board.outline).width(), fromMm(70));
+        QVERIFY(board.cutouts.empty() && board.drawings.empty());
+        QTest::keyClick(view, Qt::Key_Escape);
+        window.findChild<QAction*>("cmd:Draw a Line")->trigger();
+        for (const auto& [x, y] : std::vector<std::pair<int, int>>{{40, 30}, {60, 30}, {60, 40}, {40, 30}}) QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, x, y));
         QCOMPARE(board.cutouts.size(), std::size_t(1));
         QVERIFY(board.drawings.empty());
+        QCOMPARE(outlineSize(board.outline).width(), fromMm(70));
         QTest::keyClick(view, Qt::Key_Escape);
         QVERIFY(!strip->isVisible());
         QSettings().remove("board/drawLayer");

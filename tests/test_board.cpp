@@ -2776,3 +2776,14 @@ TEST_CASE("An open group picks what is inside it, takes new groups into itself, 
     CHECK(board.groupParents.count(inner) == 0);
     CHECK(board.groupParents.at(made) == outer);
 }
+
+TEST_CASE("Placeholders among other words of a footprint's text are filled in") {
+    ctrlboard::core::Footprint part;
+    part.reference = "Q3", part.value = "BC549B", part.fields["mpn"] = "BC549BTA";
+    ctrlboard::core::FootprintGraphic text;
+    const auto filled = [&](const char* words) { text.text = words; return ctrlboard::core::graphicText(part, text); };
+    CHECK(filled("3x${VALUE}") == "3xBC549B");
+    CHECK(filled("${REFERENCE}: ${mpn} (${VALUE})") == "Q3: BC549BTA (BC549B)");
+    CHECK(filled("${SHEETNAME} 5${") == "${SHEETNAME} 5${");
+    CHECK(filled("${VALUE}") == "BC549B");
+}

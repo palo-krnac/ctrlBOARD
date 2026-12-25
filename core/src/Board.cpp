@@ -1418,7 +1418,22 @@ std::string graphicText(const Footprint& footprint, const FootprintGraphic& grap
     if (graphic.text == "${VALUE}" || graphic.text == "%V") {
         return footprint.value.empty() ? footprint.name : footprint.value;
     }
-    return graphic.text;
+    // Among other words, as "3x${VALUE}" beside three parts alike; fields of the part by their names as well.
+    std::string filled;
+    std::size_t from = 0;
+    for (std::size_t open; (open = graphic.text.find("${", from)) != std::string::npos;) {
+        const std::size_t close = graphic.text.find('}', open);
+        if (close == std::string::npos) break;
+        const std::string name = graphic.text.substr(open + 2, close - open - 2);
+        const auto field = footprint.fields.find(name);
+        filled += graphic.text.substr(from, open - from);
+        if (name == "REFERENCE") filled += footprint.reference.empty() ? "REF**" : footprint.reference;
+        else if (name == "VALUE") filled += footprint.value.empty() ? footprint.name : footprint.value;
+        else if (field != footprint.fields.end()) filled += field->second;
+        else filled += graphic.text.substr(open, close + 1 - open);
+        from = close + 1;
+    }
+    return filled + graphic.text.substr(from);
 }
 
 std::vector<Board::StackLayer> defaultStackup(int copperLayers, Coord thickness) {
