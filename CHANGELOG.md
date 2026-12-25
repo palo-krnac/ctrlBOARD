@@ -25,6 +25,20 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Diery bez medi** majú na doske tenký okraj, predtým neboli vidieť.
 - Opravené: cez priehľadné telesá v 3D presvital predošlý obraz dosky.
 
+### Príklad ZX Spectrum
+- **Sizif-512** (Súbor → Príklady): klon ZX Spectrum so skutočným Z80 do pôvodnej krabice 48K, schéma aj doska prenesené z KiCadu, s 3D modelmi.
+
+### Import z KiCadu
+- **Závažnosti a výnimky kontroly** sa preberajú z projektu: čo autor označil ako skontrolované alebo ako upozornenie, je tak aj tu.
+- **Viac 3D modelov jedného puzdra**, napríklad čip v pätici; doteraz sa bral len prvý.
+- **Modely premenované v KiCade 10** (Male/Pins, Female/Socket, Kathode/Cathode) sa nájdu aj pre staršie projekty.
+- **Text s hodnotou uprostred** („3x${VALUE}“) sa na doske vypíše celý, aj s ostatnými poľami súčiastky.
+
+### Kontrola a 3D
+- **Spoj, ktorý končí vo vyliatej medi** svojej siete, sa už nehlási ako končiaci v ničom.
+- **Odstup od dier bez medi** má rovnakú toleranciu ako KiCad (0,005 mm).
+- **Plné tvary potlače** (logá, nápisy) sú v 3D plné, predtým mali len obrys.
+
 ### Balíky knižníc
 - **Prevod veľkej knižnice s 3D modelmi** drží v pamäti len jeden model, nie všetky: tlmivky Würth potrebujú 0,5 GB namiesto vyše 5 GB. Na tom padal balík Würth Elektronik pri vydaní.
 

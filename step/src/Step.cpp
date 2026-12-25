@@ -646,6 +646,14 @@ std::shared_ptr<const core::Mesh3> ModelFinder::find(const std::string& named, c
             break;
         }
     }
+    if (!m_files.count(name) && !m_vrml.count(name)) {
+        // Named as in an older KiCad: version 10 gave some of its models other names.
+        std::string newer = name;
+        for (const auto& [was, is] : {std::pair<const char*, const char*>{"kathode", "cathode"}, {"_male_", "_pins_"}, {"_female_", "_socket_"}}) {
+            if (const std::size_t at = newer.find(was); at != std::string::npos) newer.replace(at, std::string(was).size(), is);
+        }
+        if (m_files.count(newer) || m_vrml.count(newer)) name = newer;
+    }
     const auto solid = m_files.find(name), drawn = m_vrml.find(name);
     if (solid == m_files.end() && drawn == m_vrml.end()) {
         ++m_missing;
@@ -739,6 +747,7 @@ int kicadModels(core::Board& board, const std::vector<std::string>& folders) {
 int kicadModels(core::Board& board, ModelFinder& finder) {
     if (finder.filesFound() == 0) return 0;
     int given = 0;
+    std::map<std::vector<std::shared_ptr<const core::Mesh3>>, std::shared_ptr<const core::Mesh3>> together;   // parts alike share it
     std::map<const core::Mesh3*, std::shared_ptr<const core::Mesh3>> turned;   // one turned copy for all the parts on the back alike
     for (core::Footprint& footprint : board.footprints) {
         if (footprint.model || !namesKicadModel(footprint.modelName)) continue;
@@ -747,7 +756,32 @@ int kicadModels(core::Board& board, ModelFinder& finder) {
         std::copy(footprint.modelPlacement.rotate, footprint.modelPlacement.rotate + 3, placement.rotate);
         std::copy(footprint.modelPlacement.scale, footprint.modelPlacement.scale + 3, placement.scale);
         std::shared_ptr<const core::Mesh3> model = finder.find(footprint.modelName, placement);
-        if (!model) continue;
+        // The others it names, the chip in its socket: one solid with the first.
+        std::vector<std::shared_ptr<const core::Mesh3>> all;
+        if (model) all.push_back(model);
+        for (const core::Footprint::FurtherModel& further : footprint.furtherModels) {
+            Placement there;
+            std::copy(further.placement.offset, further.placement.offset + 3, there.offset);
+            std::copy(further.placement.rotate, further.placement.rotate + 3, there.rotate);
+            std::copy(further.placement.scale, further.placement.scale + 3, there.scale);
+            if (auto one = finder.find(further.name, there)) all.push_back(std::move(one));
+        }
+        if (all.empty()) continue;
+        if (all.size() == 1) {
+            model = all.front();
+        } else {
+            auto& joined = together[all];
+            if (!joined) {
+                core::Mesh3 mesh;
+                for (const auto& one : all) {
+                    mesh.vertices.insert(mesh.vertices.end(), one->vertices.begin(), one->vertices.end());
+                    mesh.colours.insert(mesh.colours.end(), one->colours.begin(), one->colours.end());
+                    mesh.source += (mesh.source.empty() ? "" : " + ") + one->source;
+                }
+                joined = core::finishMesh(std::move(mesh));
+            }
+            model = joined;
+        }
         if (footprint.side == core::Side::Back) {
             auto& copy = turned[model.get()];
             if (!copy) copy = core::fittedMesh(*model, 180, false);
@@ -755,6 +789,7 @@ int kicadModels(core::Board& board, ModelFinder& finder) {
         }
         footprint.model = model;
         footprint.modelName.clear();   // its own model now, kept with the board
+        footprint.furtherModels.clear();
         ++given;
     }
     return given;

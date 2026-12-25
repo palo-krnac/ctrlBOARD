@@ -2483,5 +2483,7 @@
  "Every layer": "Todas las capas",
  "Outline from the Selected Footprint": "Contorno de la huella seleccionada",
  "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Seleccione primero una huella que dibuje la forma de una placa en Edge.Cuts, por ejemplo una caja.",
- "Enclosures": "Cajas"
+ "Enclosures": "Cajas",
+ "Checks that the KiCad project ignores are ignored here too: %1.": "Las comprobaciones que el proyecto de KiCad ignora también se ignoran aquí: %1.",
+ "Findings the KiCad project lists as in order that are reported again here: %1.": "Avisos que el proyecto de KiCad da por buenos y que aquí se notifican de nuevo: %1."
 }

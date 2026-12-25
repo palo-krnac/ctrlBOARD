@@ -602,6 +602,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
             } else if (g.kind == FootprintGraphic::Kind::Arc) {
                 for (std::size_t i = 1; i < placed.points.size(); ++i) ribbon(placed.points[i - 1], placed.points[i], g.width, placed.back);
             } else if (g.kind == FootprintGraphic::Kind::Circle) {
+                if (g.filled) build.disc({toMm(placed.points[0].x), toMm(placed.points[0].y)}, toMm(g.radius), placed.back ? -0.025 : top + 0.025, ink, 0);
                 Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
                 const int sides = Builder::sidesFor(toMm(g.radius));
                 for (int i = 1; i <= sides; ++i) {
@@ -612,6 +613,16 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
                     previous = next;
                 }
             } else if (g.kind == FootprintGraphic::Kind::Polygon) {
+                if (g.filled && placed.points.size() >= 3) {
+                    std::vector<Vec2> corners;
+                    for (const Point& p : placed.points) corners.push_back({toMm(p.x), toMm(p.y)});
+                    const double z = placed.back ? -0.025 : top + 0.025;
+                    const std::vector<int> cut = triangulate(corners);
+                    for (std::size_t i = 0; i + 2 < cut.size(); i += 3) {
+                        const auto at = [&](std::size_t k) { const Vec2 p = corners[static_cast<std::size_t>(cut[i + k])]; return Vec3{p.x, p.y, z}; };
+                        build.triangle(at(0), at(1), at(2), ink, 0);
+                    }
+                }
                 for (std::size_t i = 0; i < placed.points.size(); ++i) {
                     ribbon(placed.points[i], placed.points[(i + 1) % placed.points.size()], g.width, placed.back);
                 }

@@ -8,6 +8,8 @@ namespace {
 
 // Tried in this order: of two that would both fit, the one that says more stands first.
 const char* const kSentences[] = {
+    QT_TRANSLATE_NOOP("Findings", "Checks that the KiCad project ignores are ignored here too: %1."),
+    QT_TRANSLATE_NOOP("Findings", "Findings the KiCad project lists as in order that are reported again here: %1."),
     QT_TRANSLATE_NOOP("Findings", "%1 (%2) and %3 (%4) are touching, rule is %5"),
     QT_TRANSLATE_NOOP("Findings", "%1 (%2) and %3 (%4) are %5 apart, rule is %6"),
     QT_TRANSLATE_NOOP("Findings", "%1 is outside the board outline"),

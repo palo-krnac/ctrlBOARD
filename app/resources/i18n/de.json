@@ -2483,5 +2483,7 @@
  "Every layer": "Jede Lage",
  "Outline from the Selected Footprint": "Umriss aus dem gewählten Footprint",
  "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Wählen Sie zuerst einen Footprint, der auf Edge.Cuts die Form einer Platine zeichnet, zum Beispiel ein Gehäuse.",
- "Enclosures": "Gehäuse"
+ "Enclosures": "Gehäuse",
+ "Checks that the KiCad project ignores are ignored here too: %1.": "Prüfungen, die das KiCad-Projekt ignoriert, werden auch hier ignoriert: %1.",
+ "Findings the KiCad project lists as in order that are reported again here: %1.": "Befunde, die das KiCad-Projekt als in Ordnung führt und die hier wieder gemeldet werden: %1."
 }
