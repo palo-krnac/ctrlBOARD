@@ -2,6 +2,22 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Obrys dosky ako v KiCade
+- **Čo je nakreslené na Edge.Cuts, je doska.** Vrstva vybraná v paneli Vrstvy platí aj pre kreslenie; doteraz sa napriek nej kreslilo na F.SilkS. Len čo sa čiary uzavrú, sú obrysom s rozmermi, ďalšie tvary vo vnútri sú výrezy. Platí to aj pre kresbu, ktorú na Edge.Cuts presuniete, vložíte alebo ju tam nakreslí agent.
+- **Prvý nakreslený tvar nahradí predvolený obrys 100 x 80 mm** novej dosky. Doteraz sa menší tvar vo vnútri bral ako výrez. Tvar okolo súčiastok a spojov je vždy obrys.
+- **Neuzavreté konce** sú označené červeným krúžkom a kontrola pravidiel povie, kde a aká veľká je medzera. Konce do 0,01 mm sa spoja samy.
+- **Šikmá čiara** sa dá dotiahnuť na koniec inej čiary aj vtedy, keď leží na mriežke; predtým ju odtiahol uhol 45°.
+- **Spraviť z výrezu obrys dosky**: v ponuke pravého tlačidla na výreze.
+- **Nová doska** otvorí rovno dosku, neostane na úvodnej stránke.
+
+### Tvar dosky z DXF a DWG
+- **DWG** z AutoCADu R13 až po najnovšie (2018 a novšie verzie) sa číta priamo, bez ďalšieho programu. Staršie treba uložiť ako DXF.
+- **Okno importu** s náhľadom: vrstvy výkresu, jednotka, umiestnenie, spojenie medzier a výsledný rozmer s počtom výrezov. Nájdete ho v ponuke obrysu dosky, v Súbor → Import a stačí aj pretiahnuť súbor do okna.
+- **Číta aj** elipsy, krivky (spline), bloky vrátane opakovaných a zrkadlených a čiary nakreslené dvakrát.
+- **Čiary na vrstvu**: výkres sa dá vložiť aj ako kresba, napríklad na Dwgs.User alebo potlač.
+
 ## 0.8.0 – 2026-12-25
 
 ### Schéma: siete a import z KiCadu

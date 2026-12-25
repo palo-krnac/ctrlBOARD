@@ -33,7 +33,8 @@
 #include "Plugins.h"
 
 #include "ctrlboard/core/Arrange.h"
-#include "ctrlboard/io/Dxf.h"
+#include "CadImport.h"
+#include "ctrlboard/io/CadDrawing.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/SchEdit.h"
@@ -200,6 +201,7 @@ MainWindow::MainWindow() {
     setAcceptDrops(true);  // a board or a project of another program dropped on the window is opened, as in KiCad
     m_session.board.name = tr("Untitled").toStdString();
     m_session.board.setRectangularOutline(fromMm(100), fromMm(80));
+    m_session.board.presetOutline = m_session.board.outline;
     m_session.board.schematic.sheet.paper = "A4";   // a new project: an A4 sheet with a title block as KiCad draws it
     m_session.board.schematic.frame = core::builtinFrame("Standard");
     m_saved = io::writeBoard(m_session.board);
@@ -806,7 +808,6 @@ void MainWindow::buildActions() {
     QMenu* fromKicad = import->addMenu(QStringLiteral("KiCad"));
     QMenu* fromEagle = import->addMenu(QStringLiteral("EAGLE"));
     QMenu* fromRouter = import->addMenu(tr("External Router (Specctra)"));
-    QMenu* fromDxf = import->addMenu(tr("CAD Drawing (DXF)"));
     // Library packs are unpacked into this folder; the program reads them at the next start.
     add(file, nullptr, "folder-open", QT_TR_NOOP("My Libraries Folder"), {}, [this] {
         const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
@@ -1124,32 +1125,11 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Export DXF"), findings::inLanguage(error.what()));
         }
     });
-    add(fromDxf, nullptr, "import", QT_TR_NOOP("Import Outline from DXF..."), {}, [this] {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Import Outline from DXF"), startFolder(), tr("DXF drawing (*.dxf)"));
+    add(import, nullptr, "brd-outline", QT_TR_NOOP("Board Shape from DXF or DWG..."), {}, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Board Shape from DXF or DWG"), startFolder(), tr("CAD drawings (*.dxf *.dwg *.DXF *.DWG)"));
         if (path.isEmpty()) return;
-        try {
-            io::DxfOutline drawing = io::readDxfOutline(io::readTextFile(path.toStdString()));
-            // A drawing with several layers: which one holds the outline is asked, every layer is the first choice.
-            if (drawing.layers.size() > 1) {
-                QStringList choices{tr("Every layer")};
-                for (const std::string& layer : drawing.layers) choices << QString::fromStdString(layer);
-                bool ok = false;
-                const QString chosen = QInputDialog::getItem(this, tr("Import Outline from DXF"), tr("Layer with the outline of the board:"), choices, 0, false, &ok);
-                if (!ok) return;
-                if (chosen != choices.first()) drawing = io::readDxfOutline(io::readTextFile(path.toStdString()), chosen.toStdString());
-            }
-            core::Board changed = m_session.board;
-            const int cutouts = io::applyDxfOutline(changed, drawing);
-            if (!changed.zones.empty()) core::fillZones(changed);
-            m_session.checkpoint();
-            m_session.board = changed;
-            m_session.notify();
-            QString message = tr("Outline of %1 corners and %2 cut-outs taken from the drawing.").arg(changed.outline.size()).arg(cutouts);
-            if (drawing.open > 0 || drawing.skipped > 0) message += QLatin1Char(' ') + tr("Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).").arg(drawing.open).arg(drawing.skipped);
-            statusBar()->showMessage(message, 15000);
-        } catch (const std::exception& error) {
-            QMessageBox::warning(this, tr("Import Outline from DXF"), findings::inLanguage(error.what()));
-        }
+        keepFolder(path);
+        importCad(path);
     });
     add(exportMenu, nullptr, "sch-part", QT_TR_NOOP("Pins for the Firmware (board.h)..."), {}, [this] { showPinHeader(this, m_session.board); });
     add(exportMenu, nullptr, "export", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
@@ -1938,6 +1918,20 @@ void MainWindow::buildActions() {
         add(shape, nullptr, "sch-polygon", QT_TR_NOOP("Outline of an Own Shape"), {}, [this] { startDrawing(Kind::Polygon, Target::Outline); });
         shape->addSeparator();
         add(shape, nullptr, "brd-outline", QT_TR_NOOP("Size and Shape of the Board..."), {}, [this] { editOutline(-1); });
+        shape->addAction(findChild<QAction*>(QStringLiteral("cmd:Board Shape from DXF or DWG...")));
+        add(shape, nullptr, "brd-outline", QT_TR_NOOP("Make the Cutout the Outline"), {}, [this] {
+            const BoardView::Selection picked = m_view->selection();
+            if (onSchematic() || onLibrary() || picked.kind != BoardView::Selection::Kind::Cutout) {
+                statusBar()->showMessage(tr("Pick the cutout that is to be the outline of the board first."), 8000);
+                return;
+            }
+            m_session.checkpoint();
+            const std::string trouble = core::outlineFromCutout(m_session.board, picked.index);
+            if (!m_session.board.zones.empty()) core::fillZones(m_session.board);
+            m_view->select({BoardView::Selection::Kind::Outline, 0});
+            m_session.notify();
+            if (!trouble.empty()) statusBar()->showMessage(findings::inLanguage(trouble), 12000);
+        });
         QMenu* cut = board->addMenu(Icons::get(QStringLiteral("brd-cutout")), tr("Cutout in the Board"));
         cut->setObjectName(QStringLiteral("cutoutMenu"));
         add(cut, nullptr, "sch-rect", QT_TR_NOOP("Rectangular Cutout"), {}, [this] { startDrawing(Kind::Rect, Target::Cutout); });
@@ -2975,7 +2969,7 @@ void MainWindow::buildActions() {
     only(command("SPICE Model from the Library..."), S);
     // File: what is made for the maker of the board, or from the schematic.
     for (const char* name : {"Fabrication Files...", "Export STEP...", "Export for an External Router (DSN)...", "Export DXF...", "Gerber Viewer...",
-                             "Make a Panel...", "Import Tracks of an External Router (SES)...", "Import Outline from DXF..."}) {
+                             "Make a Panel...", "Import Tracks of an External Router (SES)...", "Board Shape from DXF or DWG..."}) {
         only(command(name), B);
     }
     only(command("Export PDF..."), both);
@@ -2984,7 +2978,6 @@ void MainWindow::buildActions() {
     only(command("Print..."), both);
     only(exportMenu->menuAction(), both);
     only(fromRouter->menuAction(), B);
-    only(fromDxf->menuAction(), B);
     // Edit: the selection of a drawing; arranging parts is for the board.
     for (const char* name : {"Find...", "Properties...", "Rotate", "Flip / Mirror", "Delete"}) only(command(name), both);
     for (const char* name : {"Lock / Unlock", "Group", "Ungroup", "Enter Group", "Leave Group", "Add to a Group...", "Create Array..."}) only(command(name), B);
@@ -3131,10 +3124,7 @@ void MainWindow::showDrawStrip() {
         row->addWidget(new QLabel(tr("Line width"), m_drawStrip));
         row->addWidget(wide);
         connect(layer, &QComboBox::activated, this, [this](int index) {
-            const BoardView::DrawRow& one = BoardView::drawRows()[static_cast<std::size_t>(index)];
-            m_view->setDrawingLayer(one.layer, one.back);
-            m_view->setDrawRowVisible(index, true);   // what is drawn is to be seen
-            QSettings().setValue(QStringLiteral("board/drawLayer"), BoardView::drawRowName(one));
+            chooseDrawLayer(index);
             m_view->setFocus();
         });
         connect(wide, &QDoubleSpinBox::valueChanged, this, [this](double value) {
@@ -3149,7 +3139,13 @@ void MainWindow::showDrawStrip() {
         const BoardView::DrawRow& one = BoardView::drawRows()[i];
         if (one.layer == m_view->drawingLayer() && one.back == m_view->drawingBack()) {
             layer->setCurrentIndex(static_cast<int>(i));
-            m_view->setDrawRowVisible(static_cast<int>(i), true);
+            const bool hidden = !m_view->drawRowVisible(static_cast<int>(i));
+            if (hidden) m_view->setDrawRowVisible(static_cast<int>(i), true);   // what is drawn is to be seen
+            if (hidden || m_drawRow != static_cast<int>(i)) {
+                m_drawRow = static_cast<int>(i);
+                m_layerSeen = m_view->activeLayer();
+                refreshLayers();
+            }
         }
     }
     auto* wide = m_drawStrip->findChild<QDoubleSpinBox*>(QStringLiteral("drawWidth"));
@@ -3158,6 +3154,18 @@ void MainWindow::showDrawStrip() {
     m_drawStrip->adjustSize();
     m_drawStrip->show();
     m_drawStrip->raise();
+}
+
+// The layer lines are drawn on: from the panel of the layers or from the strip, the two say the same.
+void MainWindow::chooseDrawLayer(int row) {
+    if (row < 0 || row >= static_cast<int>(BoardView::drawRows().size())) return;
+    const BoardView::DrawRow& one = BoardView::drawRows()[static_cast<std::size_t>(row)];
+    m_drawRow = row;
+    m_layerSeen = m_view->activeLayer();
+    m_view->setDrawingLayer(one.layer, one.back);
+    QSettings().setValue(QStringLiteral("board/drawLayer"), BoardView::drawRowName(one));
+    showDrawStrip();
+    refreshLayers();
 }
 
 void MainWindow::editOutline(int cutout) {
@@ -3316,7 +3324,8 @@ void MainWindow::buildPanels() {
         } else if (!foreignProject(path).isEmpty()) {
             openForeign(path);     // KiCad, EAGLE, Altium, EasyEDA: as a board of ctrlBOARD
         } else {
-            openDocument(path);    // everything else on a tab of its own
+            if (path.endsWith(QStringLiteral(".dxf"), Qt::CaseInsensitive) || path.endsWith(QStringLiteral(".dwg"), Qt::CaseInsensitive)) importCad(path);   // the shape of the board
+            else openDocument(path);    // everything else on a tab of its own
         }
     });
 
@@ -3332,6 +3341,8 @@ void MainWindow::buildPanels() {
     m_layers->setMinimumSize(120, 40);   // every panel can be made as small or as large as the others leave room for
     m_pagePanels.push_back({dock(tr("Layers"), m_layers, Qt::RightDockWidgetArea), OnBoard});
     connect(m_layers, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int column) {
+        // A drawing layer is chosen for what is drawn: Edge.Cuts, and the line tool draws the edge of the board.
+        if (column != 0 && m_layers->indexOfTopLevelItem(item) >= m_session.board.copperLayers) chooseDrawLayer(m_layers->indexOfTopLevelItem(item) - m_session.board.copperLayers);
         if (column == 0) {
             // The copper layers come first, the drawing layers of the footprints after them.
             const int row = m_layers->indexOfTopLevelItem(item);
@@ -3346,6 +3357,7 @@ void MainWindow::buildPanels() {
     });
     m_layerBar = new LayerBar(m_view);
     connect(m_layerBar, &LayerBar::activeChosen, this, [this](int layer) {
+        m_drawRow = -1;
         m_view->changeLayer(layer);   // while a track is drawn: a via to that layer
         if (!m_view->layerVisible(layer)) m_view->setLayerVisible(layer, true);
         refreshLayers();
@@ -3361,7 +3373,10 @@ void MainWindow::buildPanels() {
     connect(m_layers, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         // Tracks are drawn on copper only: a drawing layer does not become the active one.
         if (!m_refreshing && item && m_layers->indexOfTopLevelItem(item) < m_session.board.copperLayers) {
+            m_drawRow = -1;
             m_view->changeLayer(m_layers->indexOfTopLevelItem(item));   // while a track is drawn: a via to that layer
+        } else if (!m_refreshing && item) {
+            chooseDrawLayer(m_layers->indexOfTopLevelItem(item) - m_session.board.copperLayers);   // with the arrow keys
         }
     });
 
@@ -3611,6 +3626,7 @@ void MainWindow::buildPanels() {
 void MainWindow::sessionChanged() {
     if (auto* power = findChild<PowerWindow*>(QStringLiteral("powerWindow"))) power->boardChanged();
     m_view->boardChanged();
+    if (const core::EdgeTaken taken = std::exchange(m_session.edgeTaken, core::EdgeNothing); taken != core::EdgeNothing) m_view->edgeBecame(taken);
     if (m_view3dWindow && m_view3dWindow->isVisible()) {
         m_view3dWindow->boardChanged();
     }
@@ -3891,7 +3907,10 @@ void MainWindow::refreshLayers(bool rebuild) {
         const bool visible = row < board.copperLayers ? m_view->layerVisible(row) : m_view->drawRowVisible(row - board.copperLayers);
         m_layers->topLevelItem(row)->setIcon(0, Icons::forTree(visible ? "eye" : "circle"));
     }
-    m_layers->setCurrentItem(m_layers->topLevelItem(m_view->activeLayer()));
+    // The layer that is worked on: the drawing layer chosen last, until a copper layer is chosen or another is active.
+    if (m_view->activeLayer() != m_layerSeen) m_drawRow = -1;
+    m_layerSeen = m_view->activeLayer();
+    m_layers->setCurrentItem(m_layers->topLevelItem(m_drawRow >= 0 && board.copperLayers + m_drawRow < rows ? board.copperLayers + m_drawRow : m_view->activeLayer()));
     if (m_layerBar) {
         std::vector<LayerBar::Layer> chips;
         for (int layer = 0; layer < board.copperLayers; ++layer) {
@@ -4556,6 +4575,8 @@ void MainWindow::newBoard() {
     board.name = name->text().toStdString();
     board.copperLayers = layers->value();
     board.setRectangularOutline(fromMm(width->value()), fromMm(height->value()));
+    // The size nobody touched is only a start: the first shape drawn on Edge.Cuts or imported is the board.
+    if (width->value() == 100 && height->value() == 80) board.presetOutline = board.outline;
     board.schematic.sheet.paper = "A4";   // a new schematic starts on an A4 sheet; Sheet and Frame changes it
     board.schematic.frame = core::builtinFrame("Standard");
     m_session.board = board;
@@ -4567,6 +4588,7 @@ void MainWindow::newBoard() {
     m_view->select({});
     m_session.notify();
     m_view->fit();
+    showWork();
 }
 
 void MainWindow::open() {
@@ -5827,6 +5849,11 @@ void MainWindow::defaultPanelSizes() {
 }
 
 // What a dropped file is: a board of ctrlBOARD, a project of another program, or nothing to open.
+static bool isCadDrawing(const QString& path) {
+    const QString ending = QFileInfo(path).suffix().toLower();
+    return ending == QStringLiteral("dxf") || ending == QStringLiteral("dwg");
+}
+
 static QString droppedFile(const QMimeData* data) {
     if (!data || !data->hasUrls() || data->urls().size() != 1) return {};
     const QString path = data->urls().front().toLocalFile();
@@ -5834,7 +5861,7 @@ static QString droppedFile(const QMimeData* data) {
     static const QStringList known = {QStringLiteral("ctrlboard"), QStringLiteral("kicad_pro"), QStringLiteral("kicad_sch"), QStringLiteral("kicad_pcb"),
                                       QStringLiteral("pro"),       QStringLiteral("sch"),       QStringLiteral("brd"),       QStringLiteral("prjpcb"),
                                       QStringLiteral("schdoc"),    QStringLiteral("pcbdoc"),    QStringLiteral("epro"),      QStringLiteral("epro2")};
-    if (known.contains(ending)) return path;
+    if (known.contains(ending) || isCadDrawing(path)) return path;
     // JSON and ZIP are of anything: only those of EasyEDA are boards.
     const bool maybe = ending == QStringLiteral("json") || ending == QStringLiteral("zip");
     return maybe && !io::easyEdaProject(path.toStdString()).empty() ? path : QString();
@@ -5844,10 +5871,45 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
     if (!droppedFile(event->mimeData()).isEmpty()) event->acceptProposedAction();
 }
 
+// The shape of the board, or lines on a layer, from a drawing of a mechanical CAD program.
+void MainWindow::importCad(const QString& path) {
+    io::CadDrawing drawing;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    try {
+        drawing = io::readCad(io::readTextFile(path.toStdString()));
+    } catch (const std::exception& error) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::warning(this, tr("Board Shape from DXF or DWG"), findings::inLanguage(error.what()));
+        return;
+    }
+    QApplication::restoreOverrideCursor();
+    if (drawing.pieces.empty()) {
+        QMessageBox::information(this, tr("Board Shape from DXF or DWG"), tr("There are no lines in the drawing that could be read."));
+        return;
+    }
+    showPage(m_boardPage);
+    if (m_view->is3d()) m_view->set3d(false);
+    CadImportDialog dialog(m_session.board, std::move(drawing), QFileInfo(path).fileName(), this);
+    if (dialog.exec() != QDialog::Accepted) return;
+    QString note;
+    core::Board changed = dialog.result(&note);
+    m_session.checkpoint();
+    m_session.board = std::move(changed);
+    m_view->select({});
+    m_session.notify();
+    m_view->fit();
+    if (!note.isEmpty()) QMessageBox::information(this, tr("Board Shape from DXF or DWG"), note);
+}
+
 void MainWindow::dropEvent(QDropEvent* event) {
     const QString path = droppedFile(event->mimeData());
     if (path.isEmpty()) return;
     event->acceptProposedAction();
+    if (isCadDrawing(path)) {
+        keepFolder(path);
+        importCad(path);   // into the board that is open
+        return;
+    }
     if (!confirmDiscard()) return;
     keepFolder(path);
     openAny(path);
@@ -8154,6 +8216,8 @@ void MainWindow::workMenu(const QPoint& global) {
                 }
             }
             if (copper) put({"Select Connection", "Tune Length of the Selected Track...", "Straighten Tracks"});
+            if (picked.kind == Kind::Cutout) put({"Make the Cutout the Outline"});
+            if (picked.kind == Kind::Outline) put({"Board Shape from DXF or DWG..."});
             if (parts) put({"Fan Out Selected Part"});
             put({"", "Rotate", "Flip / Mirror", "Move Exactly...", "Lock / Unlock", "Group", "Ungroup", "", "Cut", "Copy", "Paste", "Duplicate", "Delete", "",
                  "Zoom to Selection"});

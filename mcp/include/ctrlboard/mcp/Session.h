@@ -8,6 +8,7 @@
 
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/io/ModelFile.h"
 
 namespace ctrlboard::mcp {
@@ -115,8 +116,13 @@ public:
     // since they were laid last. Called after every edit.
     void refreshTeardrops();
     std::size_t teardropsFor = 0;  // what the copper looked like when the teardrops were laid
+    // What is drawn on Edge.Cuts is the edge of the board, whatever drew it (the mouse, a paste, a change of the
+    // layer, an agent): closed lines become the outline or an opening. What was taken stays here until it is read.
+    core::EdgeTaken edgeTaken = core::EdgeNothing;
+    void takeEdges();
     void notify() {
         core::repeatSheets(board.schematic, editedSheet);
+        takeEdges();
         core::refreshLayerDimensions(board);
         refreshTeardrops();
         resolveModels();

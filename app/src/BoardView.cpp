@@ -1121,8 +1121,9 @@ Point BoardView::drawPoint(Point cursor, bool freeAngle) const {
     for (Point corner : m_drawPoints) {
         if (std::hypot(static_cast<double>(corner.x - cursor.x), static_cast<double>(corner.y - cursor.y)) < reach) return corner;
     }
-    const Point found = caught(cursor);
-    if (!(found == onGrid)) return found;   // something there to land on
+    bool landed = false;
+    const Point found = caught(cursor, &landed);
+    if (landed || !(found == onGrid)) return found;   // something there to land on, also when it lies on the grid
     if (m_drawKind == DrawKind::Dimension && m_drawPoints.size() >= 2) return onGrid;   // the height of a dimension
     const bool angled = (m_drawKind == DrawKind::Line || m_drawKind == DrawKind::Polygon) && !m_drawPoints.empty() && !freeAngle;
     if (!angled) return onGrid;
@@ -1137,7 +1138,7 @@ Point BoardView::drawPoint(Point cursor, bool freeAngle) const {
     return {from.x + (dx < 0 ? -along : along), from.y + (dy < 0 ? -along : along)};
 }
 
-Point BoardView::caught(Point point) const {
+Point BoardView::caught(Point point, bool* landed) const {
     const Board& board = m_session.board;
     // Eight pixels of the window, in nanometres.
     const double reach = m_scale > 0 ? 8.0 / m_scale * 1e6 : 0;
@@ -1148,6 +1149,7 @@ Point BoardView::caught(Point point) const {
         if (away < nearest) {
             nearest = away;
             best = candidate;
+            if (landed) *landed = true;
         }
     };
     for (Point corner : board.outline) offer(corner);
@@ -2116,14 +2118,10 @@ void BoardView::drawClick(Point point) {
         // On the layer of the board's edge: as soon as the lines close, they are the outline or an opening.
         m_session.checkpoint();
         board.addGroupedDrawings(made);
-        if (ctrlboard::core::outlineFromEdgeDrawings(board)) {
+        if (const ctrlboard::core::EdgeTaken taken = ctrlboard::core::outlineFromEdgeDrawings(board); taken != ctrlboard::core::EdgeNothing) {
             m_drawPoints.clear();
-            m_selection = {Selection::Kind::Outline, 0};
-            m_group.clear();
-            emit selectionChanged();
             finishEdit();
-            emit hint(tr("The lines are closed: they are the outline of the board now."));
-            update();
+            edgeBecame(taken);
             return;
         }
         m_selection = {Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1};
@@ -2149,7 +2147,20 @@ void BoardView::drawFinish() {
     if (m_drawPoints.size() >= 3 && (m_drawTarget != DrawTarget::Layer || m_drawLayer == DrawLayer::Edge)) {
         const std::vector<Point> ring = std::move(m_drawPoints);
         m_drawPoints.clear();
-        shapeDrawn(ring);
+        if (m_drawTarget != DrawTarget::Layer) {
+            shapeDrawn(ring);
+            return;
+        }
+        FootprintGraphic drawing;
+        drawing.kind = FootprintGraphic::Kind::Polygon;
+        drawing.layer = DrawLayer::Edge;
+        drawing.points = ring;
+        m_session.checkpoint();
+        m_session.board.drawings.push_back(drawing);
+        const ctrlboard::core::EdgeTaken taken = ctrlboard::core::outlineFromEdgeDrawings(m_session.board);
+        finishEdit();
+        if (taken != ctrlboard::core::EdgeNothing) edgeBecame(taken);
+        update();
         return;
     }
     if (m_drawPoints.size() >= 3) {
@@ -2167,6 +2178,19 @@ void BoardView::drawFinish() {
         finishEdit();
     }
     m_drawPoints.clear();
+    update();
+}
+
+// Lines on Edge.Cuts have closed: what they are now is picked, and said.
+void BoardView::edgeBecame(int taken) {
+    const bool outline = taken == ctrlboard::core::EdgeOutline;
+    m_group.clear();
+    m_selection = {outline ? Selection::Kind::Outline : Selection::Kind::Cutout, outline ? 0 : static_cast<int>(m_session.board.cutouts.size()) - 1};
+    emit selectionChanged();
+    const ctrlboard::core::OutlineSize size = ctrlboard::core::outlineSize(outline ? m_session.board.outline : m_session.board.cutouts.back());
+    const auto length = [](Coord value) { return QLocale().toString(ctrlboard::core::toMm(value), 'f', 2); };
+    emit hint((outline ? tr("The outline of the board is closed: %1 x %2 mm.") : tr("An opening cut out of the board: %1 x %2 mm. The right button makes it the outline."))
+                  .arg(length(size.width()), length(size.height())));
     update();
 }
 
@@ -5129,6 +5153,13 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(QColor(0x4c, 0xc2, 0xff));
         for (Point corner : *corners) painter.drawRect(QRectF(mm(corner) - QPointF(half, half), QSizeF(2 * half, 2 * half)));
         painter.setBrush(Qt::NoBrush);
+    }
+    // Where an outline on Edge.Cuts is still open.
+    for (const Point end : ctrlboard::core::openEdgeEnds(m_session.board)) {
+        const double pixel = pixelsToNm(1) / 1e6;
+        painter.setPen(QPen(QColor(0xff, 0x4d, 0x4f), 1.6 * pixel));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(mm(end), 6 * pixel, 6 * pixel);
     }
     if (m_tool == Tool::Draw && !m_drawPoints.empty()) {
         const QPointF first = mm(m_drawPoints[0]), now = mm(drawPoint(m_cursor, QGuiApplication::keyboardModifiers() & Qt::ControlModifier));

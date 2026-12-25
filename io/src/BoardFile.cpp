@@ -1015,6 +1015,7 @@ std::string writeBoard(const Board& board) {
         j["stackup"].push_back(entry);
     }
     j["outline"] = json::array();
+    if (board.outlineIsPreset()) j["outline_preset"] = true;
     for (Point p : board.outline) j["outline"].push_back(point(p));
     j["rules"] = {{"clearance", board.rules.clearance}, {"track_width", board.rules.trackWidth},
                   {"via_diameter", board.rules.viaDiameter}, {"via_drill", board.rules.viaDrill},
@@ -1325,6 +1326,7 @@ Board readBoard(const std::string& text) {
             throw std::runtime_error("A board has 1 to 32 copper layers");
         }
         for (const json& p : j.value("outline", json::array())) board.outline.push_back(toPoint(p));
+        if (j.value("outline_preset", false)) board.presetOutline = board.outline;
         if (j.contains("rules")) {
             const json& r = j["rules"];
             Rules& rules = board.rules;
