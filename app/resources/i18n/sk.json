@@ -2549,5 +2549,8 @@
  "this is a binary DXF: save the drawing as an ASCII DXF or as DWG": "toto je binárny DXF: uložte výkres ako textový (ASCII) DXF alebo ako DWG",
  "Board Shape from DXF or DWG...": "Tvar dosky z DXF alebo DWG...",
  "DXF drawing (*.dxf)": "Výkres DXF (*.dxf)",
- "Every layer": "Všetky vrstvy"
+ "Every layer": "Všetky vrstvy",
+ "Outline from the Selected Footprint": "Obrys z označeného puzdra",
+ "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Najprv označte puzdro, ktoré má na Edge.Cuts nakreslený tvar dosky, napríklad krabičku.",
+ "Enclosures": "Krabičky"
 }

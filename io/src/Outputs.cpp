@@ -1161,6 +1161,8 @@ bool isBareHole(const Footprint& footprint) {
     return !footprint.pads.empty() && footprint.value.empty() &&
            std::all_of(footprint.pads.begin(), footprint.pads.end(), [](const Pad& pad) { return pad.type == PadType::Mechanical; });
 }
+// Nothing for the machine that places parts: those, and the enclosure, which is bought but put on by hand.
+bool isNotPlaced(const Footprint& footprint) { return isBareHole(footprint) || isEnclosure(footprint); }
 }  // namespace
 
 namespace {
@@ -1686,7 +1688,7 @@ std::vector<const Footprint*> placedParts(const Board& board) {
     for (const Footprint& footprint : board.footprints) {
         const bool surfaceMount = std::any_of(footprint.pads.begin(), footprint.pads.end(),
                                               [](const Pad& pad) { return pad.type == PadType::Smd; });
-        if (surfaceMount && !footprint.doNotPlace && !isFiducial(footprint) && !isBareHole(footprint)) {
+        if (surfaceMount && !footprint.doNotPlace && !isFiducial(footprint) && !isNotPlaced(footprint)) {
             parts.push_back(&footprint);
         }
     }
@@ -1747,7 +1749,7 @@ bool throughHole(const Footprint& footprint) {
 std::string pcbwayBom(const Board& board) {
     std::map<std::tuple<std::string, std::string, std::string, std::string, std::string>, std::vector<std::string>> groups;
     for (const Footprint& footprint : board.footprints) {
-        if (isFiducial(footprint) || footprint.pads.empty() || isBareHole(footprint)) continue;
+        if (isFiducial(footprint) || footprint.pads.empty() || isNotPlaced(footprint)) continue;
         // A part not placed: a row of its own, keyed by its reference.
         groups[{footprint.doNotPlace ? footprint.reference : std::string(), footprint.value, footprint.name, field(footprint, "package"), field(footprint, "mpn")}].push_back(footprint.reference);
     }
@@ -1774,7 +1776,7 @@ std::string pcbwayBom(const Board& board) {
 std::string pcbwayPlacement(const Board& board) {
     std::vector<const Footprint*> parts;
     for (const Footprint& footprint : board.footprints) {
-        if (!footprint.doNotPlace && !isFiducial(footprint) && !footprint.pads.empty() && !isBareHole(footprint)) parts.push_back(&footprint);
+        if (!footprint.doNotPlace && !isFiducial(footprint) && !footprint.pads.empty() && !isNotPlaced(footprint)) parts.push_back(&footprint);
     }
     std::sort(parts.begin(), parts.end(), [](const Footprint* a, const Footprint* b) { return splitReference(a->reference) < splitReference(b->reference); });
     std::ostringstream out;
@@ -1804,7 +1806,7 @@ std::string bomCsv(const Board& board, const std::string& maker) {
     };
     std::map<std::tuple<std::string, std::string, std::string>, std::vector<std::string>> groups;
     for (const Footprint& footprint : board.footprints) {
-        if (footprint.doNotPlace || isFiducial(footprint) || footprint.pads.empty() || isBareHole(footprint)) continue;
+        if (footprint.doNotPlace || isFiducial(footprint) || footprint.pads.empty() || isNotPlaced(footprint)) continue;
         groups[{footprint.value, footprint.name, lcsc(footprint)}].push_back(footprint.reference);
     }
     std::vector<std::pair<std::tuple<std::string, std::string, std::string>, std::vector<std::string>>> rows(groups.begin(), groups.end());

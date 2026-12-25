@@ -242,6 +242,73 @@ EdgeTaken outlineFromEdgeDrawings(Board& board) {
     return inside ? EdgeOpening : EdgeOutline;
 }
 
+bool isEnclosure(const Footprint& footprint) {
+    const auto category = footprint.fields.find("category");
+    return category != footprint.fields.end() && category->second == "Enclosures";
+}
+
+namespace {
+bool drawsBoard(const Footprint& footprint, DrawLayer layer) {
+    return std::any_of(footprint.graphics.begin(), footprint.graphics.end(),
+                       [&](const FootprintGraphic& g) { return g.layer == layer && g.kind != FootprintGraphic::Kind::Text; });
+}
+}  // namespace
+
+std::vector<Point> boardOf(const Footprint& footprint) {
+    const DrawLayer layer = isEnclosure(footprint) && !drawsBoard(footprint, DrawLayer::Edge) ? DrawLayer::Drawings : DrawLayer::Edge;
+    // Its drawings on a board of their own, where they close as those of a board do.
+    Board alone;
+    alone.outline.clear();
+    for (const FootprintGraphic& graphic : footprint.graphics) {
+        if (graphic.layer != layer || graphic.kind == FootprintGraphic::Kind::Text) continue;
+        const bool ring = graphic.kind == FootprintGraphic::Kind::Circle || graphic.kind == FootprintGraphic::Kind::Polygon;
+        std::vector<Point> way = graphic.kind == FootprintGraphic::Kind::Circle    ? circleOutline(graphic.a, graphic.radius)
+                                 : graphic.kind == FootprintGraphic::Kind::Polygon ? graphic.points
+                                                                                   : graphicPath(graphic);
+        for (Point& p : way) p = footprintPoint(footprint, p);
+        FootprintGraphic drawing;
+        drawing.layer = DrawLayer::Edge;
+        if (ring) {
+            drawing.kind = FootprintGraphic::Kind::Polygon;
+            drawing.points = way;
+            alone.drawings.push_back(drawing);
+            continue;
+        }
+        drawing.kind = FootprintGraphic::Kind::Line;
+        for (std::size_t i = 1; i < way.size(); ++i) {
+            drawing.a = way[i - 1], drawing.b = way[i];
+            alone.drawings.push_back(drawing);
+        }
+    }
+    return outlineFromEdgeDrawings(alone) == EdgeNothing ? std::vector<Point>{} : alone.outline;
+}
+
+bool outlineFromFootprint(Board& board, int footprint, std::string* trouble) {
+    if (footprint < 0 || footprint >= static_cast<int>(board.footprints.size())) return false;
+    const std::vector<Point> ring = boardOf(board.footprints[static_cast<std::size_t>(footprint)]);
+    if (ring.empty()) return false;
+    const std::string said = replaceOutline(board, ring);
+    if (trouble) *trouble = said;
+    return true;
+}
+
+bool seatEnclosures(Board& board) {
+    bool any = false;
+    for (std::size_t i = 0; i < board.footprints.size(); ++i) {
+        if (!isEnclosure(board.footprints[i]) || !drawsBoard(board.footprints[i], DrawLayer::Edge)) continue;
+        Footprint& footprint = board.footprints[i];
+        if (board.outline.size() >= 3 && !insidePolygon(toVec(footprint.position), board.outline)) {
+            const OutlineSize size = outlineSize(board.outline);
+            footprint.position = {(size.low.x + size.high.x) / 2, (size.low.y + size.high.y) / 2};
+        }
+        any = outlineFromFootprint(board, static_cast<int>(i)) || any;
+        for (FootprintGraphic& graphic : footprint.graphics) if (graphic.layer == DrawLayer::Edge) graphic.layer = DrawLayer::Drawings;
+        footprint.locked = true;
+        if (const auto mpn = footprint.fields.find("mpn"); footprint.value.empty() && mpn != footprint.fields.end()) footprint.value = mpn->second;   // for the bill of materials
+    }
+    return any;
+}
+
 // ---- card-edge connectors --------------------------------------------------------
 
 EdgeConnector pciExpress(int lanes) {
