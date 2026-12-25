@@ -3,19 +3,26 @@
 #include "BomCost.h"
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QComboBox>
 #include <QDate>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QEventLoop>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -24,14 +31,17 @@
 #include <QRegularExpression>
 #include <QPushButton>
 #include <QSettings>
+#include <QShortcut>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTimer>
+#include <QToolButton>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
 #include <set>
 
 #include "ctrlboard/io/BoardFile.h"
@@ -62,20 +72,39 @@ std::map<std::string, double> readRates(const QString& text) {
     return rates;
 }
 
+enum Column { References, Value, Package, Needed, Manufacturer, Mpn, Lcsc, SupplierPn, Supplier, Bought, PriceFrom, UnitPrice, LineTotal, Note, Columns };
+
+// The field a column writes; nullptr where nothing is typed.
+const char* fieldOf(int column) {
+    switch (column) {
+    case Manufacturer: return "manufacturer";
+    case Mpn: return "mpn";
+    case Lcsc: return "lcsc";
+    case SupplierPn: return "supplier_pn";
+    default: return nullptr;
+    }
+}
+
 }  // namespace
 
 BomCostDialog::BomCostDialog(mcp::Session& session, QWidget* parent) : QDialog(parent), m_session(session) {
     setObjectName(QStringLiteral("bomCost"));
-    setWindowTitle(tr("Cost of the Parts"));
+    setWindowTitle(tr("Bill of Materials and Prices"));
     QSettings stored;
     auto* column = new QVBoxLayout(this);
-    auto* form = new QFormLayout;
+    auto* top = new QHBoxLayout;
+    column->addLayout(top);
+    // What is set once: currencies and the accounts at the suppliers. Out of the way of the table until asked for.
+    auto* accounts = new QWidget(this);
+    accounts->setObjectName(QStringLiteral("accounts"));
+    auto* form = new QFormLayout(accounts);
+    form->setContentsMargins(0, 0, 0, 0);
     m_boards = new QSpinBox(this);
     m_boards->setObjectName(QStringLiteral("boards"));
     m_boards->setRange(1, 1000000);
     m_boards->setValue(stored.value(QStringLiteral("cost/boards"), 10).toInt());
-    form->addRow(tr("Boards"), m_boards);
-    auto* spares = new QHBoxLayout;
+    top->addWidget(new QLabel(tr("Boards"), this));
+    top->addWidget(m_boards);
     m_sparePercent = new QDoubleSpinBox(this);
     m_sparePercent->setObjectName(QStringLiteral("sparePercent"));
     m_sparePercent->setRange(0, 100);
@@ -87,9 +116,39 @@ BomCostDialog::BomCostDialog(mcp::Session& session, QWidget* parent) : QDialog(p
     m_spareMinimum->setPrefix(tr("at least "));
     m_spareMinimum->setSuffix(tr(" pieces"));
     m_spareMinimum->setValue(stored.value(QStringLiteral("cost/spareMinimum"), 0).toInt());
-    spares->addWidget(m_sparePercent);
-    spares->addWidget(m_spareMinimum);
-    form->addRow(tr("Spares for the assembler, a line"), spares);
+    top->addSpacing(12);
+    top->addWidget(new QLabel(tr("Spares for the assembler, a line"), this));
+    top->addWidget(m_sparePercent);
+    top->addWidget(m_spareMinimum);
+    if (!m_session.board.variants.empty()) {
+        m_variant = new QComboBox(this);
+        m_variant->setObjectName(QStringLiteral("bomVariant"));
+        m_variant->addItem(tr("the board as it is"));
+        for (const core::Board::Variant& variant : m_session.board.variants) m_variant->addItem(QString::fromStdString(variant.name), QString::fromStdString(variant.name));
+        m_variant->setCurrentIndex(std::max(0, m_variant->findData(QString::fromStdString(m_session.board.shownVariant))));
+        m_variant->setToolTip(tr("Part numbers are typed for the board as it is; those of a variant are set in Assembly Variants"));
+        top->addSpacing(12);
+        top->addWidget(new QLabel(tr("Variant"), this));
+        top->addWidget(m_variant);
+        connect(m_variant, &QComboBox::currentIndexChanged, this, &BomCostDialog::recompute);
+    }
+    top->addStretch(1);
+    m_missing = new QCheckBox(tr("Only lines without a part number"), this);
+    m_missing->setObjectName(QStringLiteral("missingOnly"));
+    top->addWidget(m_missing);
+    connect(m_missing, &QCheckBox::toggled, this, &BomCostDialog::filterLines);
+    m_accounts = new QToolButton(this);
+    m_accounts->setObjectName(QStringLiteral("showAccounts"));
+    m_accounts->setText(tr("Suppliers and currencies"));
+    m_accounts->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_accounts->setArrowType(Qt::RightArrow);
+    m_accounts->setCheckable(true);
+    top->addWidget(m_accounts);
+    accounts->hide();
+    connect(m_accounts, &QToolButton::toggled, this, [this, accounts](bool on) {
+        accounts->setVisible(on);
+        m_accounts->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
+    });
     m_currency = new QLineEdit(stored.value(QStringLiteral("cost/currency"), QStringLiteral("EUR")).toString(), this);
     m_currency->setObjectName(QStringLiteral("currency"));
     m_currency->setMaxLength(3);
@@ -136,14 +195,39 @@ BomCostDialog::BomCostDialog(mcp::Session& session, QWidget* parent) : QDialog(p
     m_country->setMaxLength(2);
     m_country->setToolTip(tr("Two letters: the country whose prices and stock TME and DigiKey give"));
     form->addRow(tr("Country of delivery"), m_country);
-    column->addLayout(form);
+    column->addWidget(accounts);
 
     m_table = new QTableWidget(this);
     m_table->setObjectName(QStringLiteral("lines"));
-    m_table->setColumnCount(10);
-    m_table->setHorizontalHeaderLabels({tr("References"), tr("Value"), tr("MPN"), tr("Needed"), tr("Supplier"), tr("Bought"),
-                                        tr("Price from"), tr("Unit price"), tr("Line total"), tr("Note")});
-    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_table->setColumnCount(Columns);
+    m_table->setHorizontalHeaderLabels({tr("References"), tr("Value"), tr("Footprint"), tr("Needed"), tr("Manufacturer"), tr("MPN"), tr("LCSC"), tr("Supplier's number"),
+                                        tr("Supplier"), tr("Bought"), tr("Price from"), tr("Unit price"), tr("Line total"), tr("Note")});
+    for (int typedColumn : {Manufacturer, Mpn, Lcsc, SupplierPn}) {
+        m_table->horizontalHeaderItem(typedColumn)->setToolTip(tr("Type here: it goes to every part of the line, on the board and in the schematic.\nCells can be copied from and pasted to a spreadsheet."));
+    }
+    m_table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
+    connect(m_table, &QTableWidget::itemChanged, this, &BomCostDialog::typed);
+    const auto key = [this](const QKeySequence& keys, const std::function<void()>& what) {
+        auto* shortcut = new QShortcut(keys, m_table);
+        shortcut->setContext(Qt::WidgetShortcut);
+        connect(shortcut, &QShortcut::activated, this, what);
+    };
+    key(QKeySequence::Copy, [this] { copyCells(); });
+    key(QKeySequence::Paste, [this] { pasteCells(); });
+    key(QKeySequence::Undo, [this] { takeBack(true); });
+    key(QKeySequence::Redo, [this] { takeBack(false); });
+    key(QKeySequence::Delete, [this] {
+        // The cells chosen are emptied, all in one step.
+        std::vector<std::pair<int, const char*>> cells;
+        for (const QTableWidgetItem* item : m_table->selectedItems()) {
+            if (fieldOf(item->column()) && item->flags().testFlag(Qt::ItemIsEditable) && !item->text().isEmpty()) cells.push_back({item->row(), fieldOf(item->column())});
+        }
+        if (cells.empty()) return;
+        m_session.checkpoint();
+        for (const auto& [row, name] : cells) m_session.board.setPartField(m_references[static_cast<std::size_t>(row)], name, {});
+        m_session.notify();
+        recompute();
+    });
     m_table->horizontalHeader()->setStretchLastSection(true);
     m_table->verticalHeader()->hide();
     column->addWidget(m_table, 1);
@@ -159,7 +243,13 @@ BomCostDialog::BomCostDialog(mcp::Session& session, QWidget* parent) : QDialog(p
     auto* import = new QPushButton(tr("Import Offers..."), this);
     import->setObjectName(QStringLiteral("importOffers"));
     auto* exportList = new QPushButton(tr("Export Offers..."), this);
-    auto* save = new QPushButton(tr("Save Table..."), this);
+    auto* save = new QPushButton(tr("Save"), this);
+    save->setObjectName(QStringLiteral("saveBom"));
+    auto* kinds = new QMenu(save);
+    const std::pair<const char*, QString> files[] = {{"", tr("Bill of Materials...")}, {"jlcpcb", tr("Bill of Materials for JLCPCB...")},
+                                                     {"pcbway", tr("Bill of Materials for PCBWay...")}, {"prices", tr("Table with Prices...")}};
+    for (const auto& [kind, title] : files) kinds->addAction(title, this, [this, name = QString::fromLatin1(kind)] { saveTable(name); });
+    save->setMenu(kinds);
     auto* close = new QPushButton(tr("Close"), this);
     buttons->addWidget(fetch);
     buttons->addWidget(import);
@@ -171,7 +261,8 @@ BomCostDialog::BomCostDialog(mcp::Session& session, QWidget* parent) : QDialog(p
     connect(fetch, &QPushButton::clicked, this, [this] { fetchFromSuppliers(); });
     connect(import, &QPushButton::clicked, this, &BomCostDialog::importOffers);
     connect(exportList, &QPushButton::clicked, this, &BomCostDialog::exportOffers);
-    connect(save, &QPushButton::clicked, this, &BomCostDialog::saveTable);
+    // Enter ends the typing of a number; it must not close the window or ask the suppliers.
+    for (QPushButton* button : {fetch, import, exportList, save, close}) button->setAutoDefault(false);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
     for (QSpinBox* box : {m_boards, m_spareMinimum}) connect(box, &QSpinBox::valueChanged, this, &BomCostDialog::recompute);
     connect(m_sparePercent, &QDoubleSpinBox::valueChanged, this, &BomCostDialog::recompute);
@@ -188,11 +279,11 @@ BomCostDialog::BomCostDialog(mcp::Session& session, QWidget* parent) : QDialog(p
             kept.setValue(QStringLiteral("cost/") + line->objectName(), line->text().trimmed());
         }
     });
-    resize(1100, 680);
+    resize(1180, 680);
     recompute();
 }
 
-void BomCostDialog::recompute() {
+core::CostOptions BomCostDialog::options() const {
     core::CostOptions options;
     options.boards = m_boards->value();
     options.sparePercent = m_sparePercent->value();
@@ -200,48 +291,208 @@ void BomCostDialog::recompute() {
     options.currency = m_currency->text().trimmed().toUpper().toStdString();
     if (options.currency.empty()) options.currency = "EUR";
     options.rates = readRates(m_rates->text());
-    const core::BomCost cost = io::costBom(m_session.board, m_session.board.offers, options);
+    return options;
+}
+
+core::Board BomCostDialog::listed() const {
+    const std::string variant = m_variant ? m_variant->currentData().toString().toStdString() : std::string();
+    core::Board board = m_session.board.withVariant(variant);
+    if (!board.footprints.empty()) return board;
+    // Nothing on the board yet: the parts of the schematic, the units of one part once.
+    std::set<std::string> seen;
+    const std::function<void(const core::Schematic&)> gather = [&](const core::Schematic& sheet) {
+        for (const core::SchSymbol& symbol : sheet.symbols) {
+            if (symbol.symbol.power || symbol.reference.empty() || symbol.reference.front() == '#' || !seen.insert(symbol.reference).second) continue;
+            core::Footprint part;
+            part.reference = symbol.reference;
+            part.value = symbol.value;
+            part.name = symbol.footprint;
+            part.fields = symbol.fields;
+            part.doNotPlace = symbol.doNotPlace;
+            part.pads.emplace_back();   // a footprint without a pad counts as a drawing
+            board.footprints.push_back(std::move(part));
+        }
+        for (const core::Schematic& child : sheet.children) gather(child);
+    };
+    gather(board.schematic);
+    return board;
+}
+
+void BomCostDialog::recompute() {
+    const core::Board board = listed();
+    const core::BomCost cost = io::costBom(board, m_session.board.offers, options());
+    // A variant has part numbers of its own (Assembly Variants): here those of the board are typed.
+    const bool editable = !m_variant || m_variant->currentIndex() == 0;
+    std::map<std::string, const core::Footprint*> parts;
+    int left = 0;
+    for (const core::Footprint& footprint : board.footprints) {
+        parts[footprint.reference] = &footprint;
+        left += footprint.doNotPlace;
+    }
+    m_filling = true;
+    m_references.clear();
     m_table->setRowCount(static_cast<int>(cost.lines.size()));
     for (int row = 0; row < static_cast<int>(cost.lines.size()); ++row) {
         const core::CostLine& line = cost.lines[static_cast<std::size_t>(row)];
+        m_references.push_back(line.references);
         QStringList references;
         for (const std::string& reference : line.references) references << QString::fromStdString(reference);
         const auto put = [&](int column, const QString& text, bool right = false) {
             auto* item = new QTableWidgetItem(text);
             if (right) item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            if (!editable || !fieldOf(column)) item->setFlags(item->flags() & ~Qt::ItemIsEditable);
             m_table->setItem(row, column, item);
         };
-        put(0, references.join(QStringLiteral(" ")));
-        put(1, QString::fromStdString(line.value));
-        put(2, QString::fromStdString(line.mpn.empty() ? line.supplierPn : line.mpn));
-        put(3, QString::number(line.needed), true);
+        put(References, references.join(QStringLiteral(" ")));
+        put(Value, QString::fromStdString(line.value));
+        put(Package, QString::fromStdString(line.footprint));
+        put(Manufacturer, QString::fromStdString(line.manufacturer));
+        put(Mpn, QString::fromStdString(line.mpn));
+        // The lines are not parted by the LCSC number: where the parts of one differ, all of them are shown.
+        QStringList lcsc;
+        for (const std::string& reference : line.references) {
+            const auto part = parts.find(reference);
+            if (part == parts.end()) continue;
+            const auto number = part->second->fields.find("lcsc");
+            if (number != part->second->fields.end() && !number->second.empty() && !lcsc.contains(QString::fromStdString(number->second))) lcsc << QString::fromStdString(number->second);
+        }
+        put(Lcsc, lcsc.join(QLatin1Char(' ')));
+        put(SupplierPn, QString::fromStdString(line.supplierPn));
+        put(Needed, QString::number(line.needed), true);
         if (line.purchase && line.offer) {
             QStringList notes;
             if (line.purchase->moreForLess) notes << tr("more pieces bought: they cost less in all");
             if (line.purchase->shortOfStock) notes << tr("short of stock (%1 in stock)").arg(line.offer->stock);
             if (!line.offer->fetched.empty()) notes << tr("prices of %1").arg(QString::fromStdString(line.offer->fetched));
-            put(4, QString::fromStdString(line.offer->supplier + (line.offer->sku.empty() ? "" : " " + line.offer->sku)));
-            put(5, QString::number(line.purchase->quantity), true);
-            put(6, QString::number(line.purchase->priceFrom), true);
-            put(7, money(line.purchase->unitPrice) + QStringLiteral(" ") + QString::fromStdString(line.offer->currency), true);
-            put(8, money(line.total), true);
-            put(9, notes.join(QStringLiteral("; ")));
+            put(Supplier, QString::fromStdString(line.offer->supplier + (line.offer->sku.empty() ? "" : " " + line.offer->sku)));
+            put(Bought, QString::number(line.purchase->quantity), true);
+            put(PriceFrom, QString::number(line.purchase->priceFrom), true);
+            put(UnitPrice, money(line.purchase->unitPrice) + QStringLiteral(" ") + QString::fromStdString(line.offer->currency), true);
+            put(LineTotal, money(line.total), true);
+            put(Note, notes.join(QStringLiteral("; ")));
         } else {
-            for (int column = 4; column < 9; ++column) put(column, QString());
-            put(9, tr(line.note.c_str()));
+            for (int column = Supplier; column < Note; ++column) put(column, QString());
+            put(Note, tr(line.note.c_str()));
         }
     }
+    m_filling = false;
+    // Without a single offer the columns of the prices only take room.
+    for (int column = Supplier; column < Note; ++column) m_table->setColumnHidden(column, m_session.board.offers.empty());
     m_table->resizeColumnsToContents();
-    // A long list of references leaves room for the prices; the whole of it is in the tip of its cell.
-    m_table->setColumnWidth(0, std::min(m_table->columnWidth(0), 260));
-    for (int row = 0; row < m_table->rowCount(); ++row) {
-        if (QTableWidgetItem* item = m_table->item(row, 0)) item->setToolTip(item->text());
+    // A long list of references leaves room for the rest; the whole of it is in the tip of its cell.
+    for (const auto& [column, widest] : {std::pair{int(References), 220}, std::pair{int(Value), 220}, std::pair{int(Package), 200}}) {
+        m_table->setColumnWidth(column, std::min(m_table->columnWidth(column), widest));
+        for (int row = 0; row < m_table->rowCount(); ++row) {
+            if (QTableWidgetItem* item = m_table->item(row, column)) item->setToolTip(item->text());
+        }
     }
+    // Room to type into.
+    for (int column : {int(Manufacturer), int(Mpn), int(Lcsc), int(SupplierPn)}) m_table->setColumnWidth(column, std::max(m_table->columnWidth(column), column == Lcsc ? 90 : 130));
+    filterLines();
     const QString currency = QString::fromStdString(cost.currency);
-    QString summary = tr("%1 boards: %2 %3, one board %4 %3.").arg(cost.boards).arg(money(cost.total), currency, money(cost.perBoard));
+    int pieces = 0;
+    for (const core::CostLine& line : cost.lines) pieces += line.perBoard;
+    QString summary = tr("%1 lines, %2 parts on a board.").arg(cost.lines.size()).arg(pieces);
+    if (left > 0) summary += QStringLiteral(" ") + tr("Not placed and left out: %1.").arg(left);
+    if (cost.unpriced < static_cast<int>(cost.lines.size())) {
+        summary += QStringLiteral(" ") + tr("%1 boards: %2 %3, one board %4 %3.").arg(cost.boards).arg(money(cost.total), currency, money(cost.perBoard));
+    }
     if (cost.unpriced > 0) summary += QStringLiteral(" ") + tr("%1 lines have no price and are not counted.").arg(cost.unpriced);
     if (cost.shortOfStock > 0) summary += QStringLiteral(" ") + tr("%1 lines are short of stock at the cheapest supplier.").arg(cost.shortOfStock);
     m_summary->setText(summary);
+}
+
+void BomCostDialog::filterLines() {
+    for (int row = 0; row < m_table->rowCount(); ++row) {
+        bool numbered = false;
+        for (int column : {int(Mpn), int(Lcsc), int(SupplierPn)}) numbered = numbered || !m_table->item(row, column)->text().isEmpty();
+        m_table->setRowHidden(row, m_missing->isChecked() && numbered);
+    }
+}
+
+void BomCostDialog::typed(QTableWidgetItem* item) {
+    const char* name = item ? fieldOf(item->column()) : nullptr;
+    if (m_filling || !name || item->row() >= static_cast<int>(m_references.size())) return;
+    const int column = item->column();
+    const std::vector<std::string> references = m_references[static_cast<std::size_t>(item->row())];
+    const std::string text = item->text().trimmed().toStdString();
+    m_session.checkpoint();
+    if (m_session.board.setPartField(references, name, text) == 0) {
+        m_session.forgetCheckpoint();
+        return;
+    }
+    m_session.notify();
+    // The table is made anew once the cell has finished its editing; the line may join another one then.
+    QTimer::singleShot(0, this, [this, column, reference = references.front()] {
+        recompute();
+        for (std::size_t row = 0; row < m_references.size(); ++row) {
+            const auto& own = m_references[row];
+            if (std::find(own.begin(), own.end(), reference) != own.end()) m_table->setCurrentCell(static_cast<int>(row), column);
+        }
+    });
+}
+
+void BomCostDialog::copyCells() {
+    // As a spreadsheet takes it: tabs between the cells, a line for each row, from corner to corner of what is chosen.
+    int left = Columns, right = -1, top = m_table->rowCount(), bottom = -1;
+    for (const QTableWidgetItem* item : m_table->selectedItems()) {
+        left = std::min(left, item->column()), right = std::max(right, item->column());
+        top = std::min(top, item->row()), bottom = std::max(bottom, item->row());
+    }
+    QStringList lines;
+    for (int row = top; row <= bottom; ++row) {
+        if (m_table->isRowHidden(row)) continue;
+        QStringList cells;
+        for (int column = left; column <= right; ++column) {
+            if (!m_table->isColumnHidden(column)) cells << (m_table->item(row, column)->isSelected() ? m_table->item(row, column)->text() : QString());
+        }
+        lines << cells.join(QLatin1Char('\t'));
+    }
+    if (!lines.isEmpty()) QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+}
+
+void BomCostDialog::pasteCells() {
+    QString text = QApplication::clipboard()->text();
+    text.remove(QLatin1Char('\r'));
+    while (text.endsWith(QLatin1Char('\n'))) text.chop(1);
+    if (text.isEmpty() || m_table->currentRow() < 0 || (m_variant && m_variant->currentIndex() > 0)) return;
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    const auto cell = [](const QString& line, int column) { return line.split(QLatin1Char('\t')).value(column).trimmed(); };
+    std::vector<std::tuple<int, const char*, std::string>> cells;
+    if (lines.size() == 1 && !text.contains(QLatin1Char('\t'))) {
+        // One text for all the cells chosen.
+        for (const QTableWidgetItem* item : m_table->selectedItems()) {
+            if (fieldOf(item->column())) cells.push_back({item->row(), fieldOf(item->column()), text.trimmed().toStdString()});
+        }
+    } else {
+        int row = m_table->currentRow(), first = m_table->currentColumn();
+        for (const QTableWidgetItem* item : m_table->selectedItems()) row = std::min(row, item->row()), first = std::min(first, item->column());
+        for (const QString& line : lines) {
+            while (row < m_table->rowCount() && m_table->isRowHidden(row)) ++row;
+            if (row >= m_table->rowCount()) break;
+            for (int k = 0; k <= line.count(QLatin1Char('\t')); ++k) {
+                if (fieldOf(first + k)) cells.push_back({row, fieldOf(first + k), cell(line, k).toStdString()});
+            }
+            ++row;
+        }
+    }
+    if (cells.empty()) return;
+    m_session.checkpoint();
+    int changed = 0;
+    for (const auto& [row, name, value] : cells) changed += m_session.board.setPartField(m_references[static_cast<std::size_t>(row)], name, value);
+    if (changed == 0) {
+        m_session.forgetCheckpoint();
+        return;
+    }
+    m_session.notify();
+    recompute();
+}
+
+void BomCostDialog::takeBack(bool undo) {
+    if (undo ? m_session.undo() : m_session.redo()) {
+        m_session.notify();
+        recompute();
+    }
 }
 
 int BomCostDialog::fetchFromMouser() {
@@ -537,6 +788,7 @@ int BomCostDialog::fetchFromSuppliers() {
     if (!m_tmeToken->text().trimmed().isEmpty() && !m_tmeSecret->text().trimmed().isEmpty()) any = true, found += fetchFromTme();
     if (!m_digikeyId->text().trimmed().isEmpty() && !m_digikeySecret->text().trimmed().isEmpty()) any = true, found += fetchFromDigikey();
     if (!any) {
+        m_accounts->setChecked(true);
         QMessageBox::information(this, tr("Prices from Suppliers"), tr("Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey."));
     }
     return found;
@@ -597,20 +849,24 @@ void BomCostDialog::exportOffers() {
     }
 }
 
-void BomCostDialog::saveTable() {
-    const QString path = QFileDialog::getSaveFileName(this, tr("Save Table"), inLastFolder(QStringLiteral("cost.xlsx")), tr("Workbooks (*.xlsx);;Tables (*.csv)"));
+void BomCostDialog::saveTable(const QString& kind) {
+    const bool prices = kind == QStringLiteral("prices");
+    const bool ours = prices || kind.isEmpty();   // a maker takes the table as it is told, as CSV
+    QString name = QString::fromStdString(m_session.board.name);
+    if (m_variant && m_variant->currentIndex() > 0) name += QLatin1Char('-') + m_variant->currentText();
+    name += prices ? QStringLiteral("-cost") : QStringLiteral("-bom") + (kind.isEmpty() ? QString() : QLatin1Char('-') + kind);
+    name.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]+")), QStringLiteral("_"));
+    QString chosen;
+    QString path = QFileDialog::getSaveFileName(this, tr("Save"), inLastFolder(name + (ours ? QStringLiteral(".xlsx") : QStringLiteral(".csv"))),
+                                                ours ? tr("Workbooks (*.xlsx);;Tables (*.csv)") : tr("Tables (*.csv)"), &chosen);
     if (path.isEmpty()) return;
-    core::CostOptions options;
-    options.boards = m_boards->value();
-    options.sparePercent = m_sparePercent->value();
-    options.spareMinimum = m_spareMinimum->value();
-    options.currency = m_currency->text().trimmed().toUpper().toStdString();
-    if (options.currency.empty()) options.currency = "EUR";
-    options.rates = readRates(m_rates->text());
-    const std::string table = io::bomCostCsv(io::costBom(m_session.board, m_session.board.offers, options));
+    if (QFileInfo(path).suffix().isEmpty()) path += chosen.contains(QStringLiteral("csv")) || !ours ? QStringLiteral(".csv") : QStringLiteral(".xlsx");
+    const core::Board board = listed();
+    const std::string table = prices ? io::bomCostCsv(io::costBom(board, m_session.board.offers, options())) : io::bomCsv(board, kind.toStdString());
     try {
-        io::writeTextFile(path.toStdString(), path.endsWith(QStringLiteral(".xlsx"), Qt::CaseInsensitive) ? io::xlsxFromCsv(table, "Cost") : table);
+        io::writeTextFile(path.toStdString(), path.endsWith(QStringLiteral(".xlsx"), Qt::CaseInsensitive) ? io::xlsxFromCsv(table, prices ? "Cost" : "BOM") : table);
+        m_summary->setText(tr("Written: %1").arg(QDir::toNativeSeparators(path)));
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Save Table"), findings::inLanguage(error.what()));
+        QMessageBox::warning(this, tr("Save"), findings::inLanguage(error.what()));
     }
 }

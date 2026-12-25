@@ -1,6 +1,6 @@
 #pragma once
 
-// The costing of a board: what its parts cost for a batch of boards, from the offers of suppliers kept with
+// The bill of materials of a board, with the part numbers typed right into it, and its costing: what its parts cost for a batch of boards, from the offers of suppliers kept with
 // the board (prices by quantity, stock, minimum and step), each line bought where it costs least in all.
 // Offers come from a table (any supplier, by hand) or from Mouser's search API with the user's key.
 
@@ -10,12 +10,15 @@
 #include <string>
 #include <vector>
 
+#include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Pricing.h"
 
 namespace ctrlboard::mcp {
 class Session;
 }
 
+class QCheckBox;
+class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
@@ -23,6 +26,8 @@ class QNetworkAccessManager;
 class QNetworkRequest;
 class QSpinBox;
 class QTableWidget;
+class QTableWidgetItem;
+class QToolButton;
 
 class BomCostDialog : public QDialog {
     Q_OBJECT
@@ -50,7 +55,17 @@ private:
     void keep(const std::vector<ctrlboard::core::Offer>& found);
     void importOffers();
     void exportOffers();
-    void saveTable();
+    // Writes the bill of materials ("" ours, "jlcpcb", "pcbway") or, with "prices", the costing.
+    void saveTable(const QString& kind);
+    // The board the table is of: the chosen variant, or the schematic alone while nothing is on the board.
+    ctrlboard::core::Board listed() const;
+    ctrlboard::core::CostOptions options() const;
+    // A field typed into a line goes to all its parts, on the board and in the schematic.
+    void typed(QTableWidgetItem* item);
+    void copyCells();
+    void pasteCells();
+    void takeBack(bool undo);
+    void filterLines();
     ctrlboard::mcp::Session& m_session;
     QSpinBox* m_boards = nullptr;
     QDoubleSpinBox* m_sparePercent = nullptr;
@@ -66,6 +81,11 @@ private:
     QLineEdit* m_digikeySecret = nullptr;
     QLineEdit* m_country = nullptr;
     QTableWidget* m_table = nullptr;
+    QComboBox* m_variant = nullptr;
+    QCheckBox* m_missing = nullptr;   // only the lines without a part number
+    QToolButton* m_accounts = nullptr;
+    bool m_filling = false;
+    std::vector<std::vector<std::string>> m_references;   // of each row
     QLabel* m_summary = nullptr;
     QNetworkAccessManager* m_network = nullptr;
 };

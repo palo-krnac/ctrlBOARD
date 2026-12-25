@@ -3,6 +3,7 @@
 #include "Findings.h"
 
 #include "BomCost.h"
+#include "Paper.h"
 #include <QScrollBar>
 #include <QLocale>
 #include <mutex>
@@ -74,8 +75,6 @@
 #include <QProgressDialog>
 #include <QSvgRenderer>
 #include <QPdfWriter>
-#include <QPrintDialog>
-#include <QPrinter>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -872,7 +871,7 @@ void MainWindow::buildActions() {
     QMenu* exportMenu = file->addMenu(Icons::get(QStringLiteral("export")), tr("Export"));
     exportMenu->setObjectName(QStringLiteral("exportMenu"));
     QAction* fabrication = add(exportMenu, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
-    add(exportMenu, nullptr, "", QT_TR_NOOP("Cost of the Parts..."), {}, [this] {
+    add(exportMenu, nullptr, "sch-table", QT_TR_NOOP("Bill of Materials and Prices..."), {}, [this] {
         BomCostDialog dialog(m_session, this);
         dialog.exec();
     });
@@ -887,12 +886,28 @@ void MainWindow::buildActions() {
         }
         viewer->show();
     });
-    add(exportMenu, nullptr, "pdf", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
+    add(exportMenu, nullptr, "pdf", QT_TR_NOOP("Export PDF..."), {}, [this] { printOrPdf(); });
     add(file, nullptr, "layout-grid", QT_TR_NOOP("Make a Panel..."), {}, [this] {
+        mcp::Session shownPanel;   // what the picture shows; it must outlive the picture
         QDialog dialog(this);
         dialog.setObjectName(QStringLiteral("panel"));
         dialog.setWindowTitle(tr("Make a Panel"));
-        auto* form = new QFormLayout(&dialog);
+        auto* row = new QHBoxLayout(&dialog);
+        auto* form = new QFormLayout;
+        row->addLayout(form);
+        auto* side = new QVBoxLayout;
+        row->addLayout(side, 1);
+        auto* picture = new BoardView(shownPanel, &dialog);
+        picture->setObjectName(QStringLiteral("panelPicture"));
+        picture->setAttribute(Qt::WA_TransparentForMouseEvents);
+        picture->setFocusPolicy(Qt::NoFocus);
+        picture->setMinimumSize(420, 340);
+        side->addWidget(picture, 1);
+        auto* size = new QLabel(&dialog);
+        size->setObjectName(QStringLiteral("panelSize"));
+        size->setWordWrap(true);
+        size->setMinimumHeight(size->fontMetrics().lineSpacing() * 2);
+        side->addWidget(size);
         auto* columns = new QSpinBox(&dialog);
         auto* rows = new QSpinBox(&dialog);
         for (QSpinBox* count : {columns, rows}) {
@@ -941,10 +956,20 @@ void MainWindow::buildActions() {
         form->addRow(note);
         const auto showParting = [=](int index) {
             const bool tabs = index == 1;
-            for (QWidget* field : std::initializer_list<QWidget*>{tabWidth, tabCount, biteDrill, biteSpacing}) field->setEnabled(tabs);
+            for (QWidget* field : std::initializer_list<QWidget*>{tabWidth, tabCount, biteDrill, biteSpacing}) {
+                field->setEnabled(tabs);
+                form->setRowVisible(field, tabs);   // of no use with V-cuts
+            }
             gapLabel->setText(tabs ? tr("Slot milled round each board") : tr("Waste strip between the boards"));
             railLabel->setText(tabs ? tr("Frame round the panel") : tr("Strip along the bottom and the top"));
-            if (tabs && gap->value() < 1) gap->setValue(2);
+            // Room for the cutter; back at V-cuts the boards lie side by side again, unless a gap was typed.
+            if (tabs && gap->value() < 1) {
+                gap->setProperty("before", gap->value());
+                gap->setValue(2);
+            } else if (!tabs && gap->property("before").isValid()) {
+                if (gap->value() == 2) gap->setValue(gap->property("before").toDouble());
+                gap->setProperty("before", QVariant());
+            }
             note->setText(tabs ? tr("The panel is written to a file of its own and this board stays as it is.\n"
                                     "The boards hang on tabs across the slot; each tab has a row of holes along the board edge,\n"
                                     "moved along it where the holes would come near copper.")
@@ -970,25 +995,55 @@ void MainWindow::buildActions() {
                 }
             }
         }
+        auto* openIt = new QCheckBox(tr("Open the panel when it is written"), &dialog);
+        openIt->setObjectName(QStringLiteral("openPanel"));
+        openIt->setToolTip(tr("The files for the maker are written from the panel, so it has to be open for that"));
+        openIt->setChecked(true);
+        form->addRow(openIt);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         form->addRow(buttons);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        if (dialog.exec() != QDialog::Accepted) return;
         core::PanelOptions options;
-        options.columns = columns->value();
-        options.rows = rows->value();
-        options.gap = fromMm(gap->value());
-        options.rail = fromMm(rail->value());
-        options.fiducials = marks->isChecked();
-        options.toolingHole = holes->isChecked() ? fromMm(holeSize->value()) : 0;
-        options.parting = parting->currentIndex() == 1 ? core::PanelOptions::Parting::Tabs : core::PanelOptions::Parting::VCut;
-        options.tabWidth = fromMm(tabWidth->value());
-        options.tabsPerEdge = tabCount->value();
-        options.biteDrill = fromMm(biteDrill->value());
-        options.biteSpacing = fromMm(biteSpacing->value());
         core::Board panel;
-        const core::PanelResult made = core::makePanel(m_session.board, options, panel);
+        core::PanelResult made;
+        const auto make = [&] {
+            options.columns = columns->value();
+            options.rows = rows->value();
+            options.gap = fromMm(gap->value());
+            options.rail = fromMm(rail->value());
+            options.fiducials = marks->isChecked();
+            options.toolingHole = holes->isChecked() ? fromMm(holeSize->value()) : 0;
+            options.parting = parting->currentIndex() == 1 ? core::PanelOptions::Parting::Tabs : core::PanelOptions::Parting::VCut;
+            options.tabWidth = fromMm(tabWidth->value());
+            options.tabsPerEdge = tabCount->value();
+            options.biteDrill = fromMm(biteDrill->value());
+            options.biteSpacing = fromMm(biteSpacing->value());
+            panel = {};
+            made = core::makePanel(m_session.board, options, panel);
+            buttons->button(QDialogButtonBox::Ok)->setEnabled(made.done);
+            size->setText(made.done ? tr("%1 boards, %2 x %3 mm").arg(made.boards).arg(core::toMm(made.width), 0, 'f', 2).arg(core::toMm(made.height), 0, 'f', 2)
+                                    : findings::inLanguage(made.reason));
+            // What cannot be made keeps the last picture, dimmed, beside the reason.
+            picture->setEnabled(made.done);
+            if (!made.done) return;
+            shownPanel.board = panel;
+            shownPanel.notify();
+            picture->fit();
+        };
+        // A moment after the last change: a full board many times over takes longer than a key.
+        auto* soon = new QTimer(&dialog);
+        soon->setSingleShot(true);
+        soon->setInterval(120);
+        connect(soon, &QTimer::timeout, &dialog, make);
+        for (QSpinBox* box : dialog.findChildren<QSpinBox*>()) connect(box, &QSpinBox::valueChanged, soon, qOverload<>(&QTimer::start));
+        for (QDoubleSpinBox* box : dialog.findChildren<QDoubleSpinBox*>()) connect(box, &QDoubleSpinBox::valueChanged, soon, qOverload<>(&QTimer::start));
+        for (QCheckBox* box : {marks, holes}) connect(box, &QCheckBox::toggled, soon, qOverload<>(&QTimer::start));
+        connect(parting, &QComboBox::currentIndexChanged, soon, qOverload<>(&QTimer::start));
+        soon->start();
+        dialog.resize(900, 520);
+        if (dialog.exec() != QDialog::Accepted) return;
+        make();   // with what was typed last
         if (!made.done) {
             QMessageBox::warning(this, tr("Make a Panel"), findings::inLanguage(made.reason));
             return;
@@ -1009,6 +1064,7 @@ void MainWindow::buildActions() {
                 statusBar()->showMessage(statusBar()->currentMessage() + QStringLiteral(" — ") +
                                              tr("tabs made narrower to keep their holes clear of the copper: %1").arg(made.narrowTabs), 12000);
             }
+            if (openIt->isChecked()) openAny(path);
         } catch (const std::exception& error) {
             QMessageBox::warning(this, tr("Make a Panel"), findings::inLanguage(error.what()));
         }
@@ -1106,20 +1162,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Export SPICE Netlist"), findings::inLanguage(error.what()));
         }
     });
-    add(file, nullptr, "printer", QT_TR_NOOP("Print the Schematic..."), QKeySequence::Print, [this] {
-        if (m_session.board.schematic.empty()) {
-            QMessageBox::information(this, tr("Print the Schematic"), tr("The schematic is empty."));
-            return;
-        }
-        QPrinter printer(QPrinter::HighResolution);
-        printer.setDocName(QString::fromStdString(m_session.board.name));
-        printer.setPageOrientation(QPageLayout::Landscape);
-        QPrintDialog dialog(&printer, this);
-        dialog.setWindowTitle(tr("Print the Schematic"));
-        if (dialog.exec() == QDialog::Accepted) {
-            statusBar()->showMessage(tr("Printed: %1 pages.").arg(printSchematic(printer)), 8000);
-        }
-    });
+    add(file, nullptr, "printer", QT_TR_NOOP("Print..."), QKeySequence::Print, [this] { printOrPdf(); });
     file->addSeparator();
     add(file, nullptr, "settings", QT_TR_NOOP("Settings..."), QKeySequence(Qt::CTRL | Qt::Key_Comma), [this] { editSettings(); });
     file->addSeparator();
@@ -2867,6 +2910,57 @@ void MainWindow::buildActions() {
         only(command(name), both);
     }
     only(command("Bus Aliases..."), S);
+    // The menu of the board in groups by what is being done: in one list it was taller than the screen. What a later
+    // command forgets to name here is still there, at the end.
+    {
+        std::vector<QAction*> rest;
+        for (QAction* action : board->actions()) {
+            if (!action->isSeparator()) rest.push_back(action);
+            board->removeAction(action);
+        }
+        const auto take = [&](QMenu* into, QAction* action) {
+            if (!action) return;
+            into->addAction(action);
+            rest.erase(std::remove(rest.begin(), rest.end(), action), rest.end());
+        };
+        const auto fill = [&](QMenu* into, std::initializer_list<const char*> names) {
+            for (const char* name : names) {
+                if (*name) take(into, command(name));
+                else into->addSeparator();
+            }
+        };
+        const auto group = [&](const char* icon, const QString& name, const char* objectName, std::initializer_list<const char*> names) {
+            QMenu* menu = board->addMenu(Icons::get(QString::fromLatin1(icon)), name);
+            menu->setObjectName(QString::fromLatin1(objectName));
+            fill(menu, names);
+        };
+        fill(board, {"Update from Schematic", "Update the Schematic from the Board", ""});
+        fill(board, {"Place Part..."});
+        group("brd-part", tr("Parts"), "partsMenu",
+              {"Number New Parts", "Number All Parts Again", "Number Parts...", "", "Place Parts Automatically", "Automatic Placement May Turn Parts",
+               "Automatic Placement May Use the Other Side", "", "Move to the Board Edge...", "Move Texts off the Pads", "", "Bill of Materials and Prices...", "Assembly Variants...", "Placement Rotations..."});
+        board->addSeparator();
+        fill(board, {"Autoroute"});
+        group("brd-track", tr("Routing"), "routingMenu",
+              {"Route a Differential Pair", "Route Several Tracks at Once", "Fan Out Selected Part", "", "Route Differential Pair Automatically...", "Route with an External Router...", "",
+               "Tune Length with the Mouse", "Tune Length of the Selected Track...", "Match Lengths of Nets...", "", "Straighten Tracks", "Round Track Corners...",
+               "Add Teardrops", "Remove Teardrops", "", "Remove All Tracks"});
+        group("brd-pour", tr("Copper Pours"), "poursMenu", {"Draw a Copper Pour", "Add Copper Pour...", "", "Copper Pours..."});
+        group("brd-keepout", tr("Keepouts and Areas with Rules"), "areasMenu",
+              {"Draw Keepout Area", "Add Keepout Area...", "Draw an Area with Its Own Rules", "", "Remove Keepout Areas"});
+        board->addSeparator();
+        for (const char* name : {"outlineMenu", "cutoutMenu", "drawMenu"}) {
+            QMenu* menu = findChild<QMenu*>(QString::fromLatin1(name));
+            take(board, menu->menuAction());
+            if (menu->objectName() == QStringLiteral("drawMenu")) {
+                fill(menu, {"", "Add Text or Drawing...", "Draw on a Layer...", "Add Dimension on a Layer...", "Logo from a Picture..."});
+            }
+        }
+        fill(board, {"Screw Holes...", "Edge Connector (PCI Express)...", ""});
+        fill(board, {"Check Rules", "Currents and Heat...", "Calculators...", "", "Board Setup..."});
+        rest.erase(std::remove(rest.begin(), rest.end(), command("Bus Aliases...")), rest.end());   // of the schematic alone
+        for (QAction* action : std::vector<QAction*>(rest)) board->addAction(action);
+    }
     only(command("Align Items to Grid"), S);
     only(command("Break Wire"), S);
     only(command("Get and Move Footprint..."), B);
@@ -2886,7 +2980,7 @@ void MainWindow::buildActions() {
     only(command("Export PDF..."), both);
     only(command("Export SPICE Netlist..."), S);
     only(command("Pins for the Firmware (board.h)..."), both);
-    only(command("Print the Schematic..."), S);
+    only(command("Print..."), both);
     only(exportMenu->menuAction(), both);
     only(fromRouter->menuAction(), B);
     only(fromDxf->menuAction(), B);
@@ -3609,7 +3703,7 @@ void MainWindow::refreshSheets() {
     // What is made from it: a click gives the dialog of that output.
     QTreeWidgetItem* outputs = item(project, tr("Outputs"), QStringLiteral("file-export"), ProjectItem::Group, QStringLiteral("outputs"));
     for (const auto& [command, icon] : std::initializer_list<std::pair<const char*, const char*>>{
-             {"Fabrication Files...", "file-export"}, {"Export PDF...", "pdf"}, {"Print the Schematic...", "printer"}}) {
+             {"Fabrication Files...", "file-export"}, {"Bill of Materials and Prices...", "sch-table"}, {"Export PDF...", "pdf"}, {"Print...", "printer"}}) {
         QAction* action = findChild<QAction*>(QStringLiteral("cmd:") + QLatin1String(command));
         if (!action) continue;
         QTreeWidgetItem* output = item(outputs, action->text().remove(QLatin1Char('&')), QString::fromLatin1(icon), ProjectItem::Output, QString());
@@ -4687,6 +4781,25 @@ static core::Board readForeign(const QString& path, io::KicadProjectReport* repo
     }
     if (fromKicad) *fromKicad = true;
     return io::importKicadProject(path.toStdString(), report);
+}
+
+bool MainWindow::openQuietly(const QString& path, QString* problem) {
+    const bool own = QFileInfo(path).suffix().compare(QStringLiteral("ctrlboard"), Qt::CaseInsensitive) == 0 || !QFileInfo::exists(path);
+    try {
+        m_session.board = own ? io::loadBoard(path.toStdString()) : readForeign(path, nullptr);
+    } catch (const std::exception& error) {
+        if (problem) *problem = findings::inLanguage(error.what());
+        return false;
+    }
+    m_session.undoStack.clear();
+    m_session.redoStack.clear();
+    if (own) m_path = path;
+    m_saved = io::writeBoard(m_session.board);
+    m_view->select({});
+    m_schematic->openSheet({});
+    m_session.notify();
+    m_view->fit();
+    return true;
 }
 
 QString MainWindow::convertProject(const QString& project, QString* problem, const QString& which) {
@@ -7194,106 +7307,13 @@ void MainWindow::showProblems(const QStringList& lines, const std::vector<core::
     m_view->setMarkers(places);
 }
 
-int MainWindow::printSchematic(QPrinter& printer) const {
-    const ctrlboard::core::Schematic& root = m_session.board.schematic;
-    const std::vector<std::vector<int>> paths = ctrlboard::core::sheetPaths(root);
-    QPainter painter;
-    int printed = 0, number = 0;
-    // On paper the drawing is black on white whatever the colours of the screen.
-    ctrlboard::io::DrawingStyle style = ctrlboard::io::drawingStyle("classic");
-    style.paper = "#ffffff";
-    const auto globals = ctrlboard::core::globalNameSheets(root);
-    for (const std::vector<int>& sheetPath : paths) {
-        const ctrlboard::core::Schematic* sheet = root.sheetAt(sheetPath);
-        ++number;
-        if (!sheet) continue;
-        QSvgRenderer renderer(QByteArray::fromStdString(
-            ctrlboard::io::renderSchematicSvg(*sheet, style, m_session.board.name, number, static_cast<int>(paths.size()), &globals)));
-        if (!renderer.isValid()) continue;
-        if (printed == 0) {
-            if (!painter.begin(&printer)) return 0;
-        } else {
-            printer.newPage();
-        }
-        // As large as the page allows, in its proportions, in the middle.
-        const QSizeF size = renderer.viewBoxF().isValid() ? renderer.viewBoxF().size() : QSizeF(renderer.defaultSize());
-        const QRectF page = printer.pageRect(QPrinter::DevicePixel);
-        const double scale = std::min(page.width() / size.width(), page.height() / size.height());
-        const QSizeF drawn(size.width() * scale, size.height() * scale);
-        renderer.render(&painter, QRectF((page.width() - drawn.width()) / 2, (page.height() - drawn.height()) / 2, drawn.width(), drawn.height()));
-        ++printed;
-    }
-    if (printed > 0) painter.end();
-    return printed;
-}
+bool MainWindow::writePdf(const QString& path, QString* error) const { return Paper(m_session.board, PaperOptions()).writePdf(path, error); }
 
-bool MainWindow::writePdf(const QString& path, QString* error) const {
-    // The pages: the sheets of the schematic in their order, then the board.
-    std::vector<std::string> pages;   // pictures whose view box is in millimetres: a page is as large as its picture
-    const ctrlboard::core::Schematic& root = m_session.board.schematic;
-    const std::vector<std::vector<int>> paths = ctrlboard::core::sheetPaths(root);
-    int number = 0;
-    const auto globals = ctrlboard::core::globalNameSheets(root);
-    for (const std::vector<int>& sheetPath : paths) {
-        const ctrlboard::core::Schematic* sheet = root.sheetAt(sheetPath);
-        ++number;
-        if (sheet && !(sheet->symbols.empty() && sheet->wires.empty() && paths.size() == 1)) {
-            pages.push_back(ctrlboard::io::renderSchematicSvg(*sheet, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()), &globals));
-        }
-    }
-    ctrlboard::io::SvgOptions options;
-    options.style = Appearance::style();
-    options.airwires = false;
-    pages.push_back(ctrlboard::io::renderSvg(m_session.board, options));
-
-    QPdfWriter writer(path);
-    writer.setTitle(QString::fromStdString(m_session.board.name));
-    writer.setCreator(QStringLiteral("ctrlBOARD"));
-    writer.setResolution(600);
-    QPainter painter;
-    bool first = true;
-    for (const std::string& svg : pages) {
-        QSvgRenderer renderer(QByteArray::fromStdString(svg));
-        if (!renderer.isValid()) {
-            continue;
-        }
-        const QSizeF size = (renderer.viewBoxF().isValid() ? renderer.viewBoxF().size() : QSizeF(renderer.defaultSize()));
-        writer.setPageLayout(QPageLayout(QPageSize(size, QPageSize::Millimeter), QPageLayout::Portrait, QMarginsF(0, 0, 0, 0), QPageLayout::Millimeter));
-        if (first) {
-            if (!painter.begin(&writer)) {
-                if (error) {
-                    *error = tr("The file cannot be written: %1").arg(path);
-                }
-                return false;
-            }
-            first = false;
-        } else {
-            writer.newPage();
-        }
-        renderer.render(&painter, QRectF(0, 0, writer.width(), writer.height()));
-    }
-    if (first) {
-        if (error) {
-            *error = tr("There is nothing to put on a page.");
-        }
-        return false;
-    }
-    painter.end();
-    return true;
-}
-
-void MainWindow::exportPdf() {
-    QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
-    const QString path = QFileDialog::getSaveFileName(this, tr("Export PDF"), startFolder() + QLatin1Char('/') + suggested + QStringLiteral(".pdf"), tr("PDF (*.pdf)"));
-    if (path.isEmpty()) {
-        return;
-    }
-    QString error;
-    if (!writePdf(path, &error)) {
-        QMessageBox::warning(this, tr("Export PDF"), error);
-        return;
-    }
-    statusBar()->showMessage(tr("PDF written: %1").arg(QDir::toNativeSeparators(path)), 8000);
+void MainWindow::printOrPdf() {
+    const QString name = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+    PaperDialog dialog(m_session.board, m_schematic->sheetPath(), startFolder() + QLatin1Char('/') + name + QStringLiteral(".pdf"), this);
+    dialog.exec();
+    if (!dialog.written().isEmpty()) statusBar()->showMessage(tr("PDF written: %1").arg(QDir::toNativeSeparators(dialog.written())), 8000);
 }
 
 // Assembly variants: for each, which parts are left out and which have another value.

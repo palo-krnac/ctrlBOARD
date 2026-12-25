@@ -23,6 +23,16 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Neuložené zmeny sa nestratia**: pred otvorením inej súčiastky a pred zatvorením programu sa editor opýta.
 - **Opravené:** oblúk značky vyklenutý na druhú stranu sa pri úprave v tabuľke zmenil na čiaru. Text v značke sa dá vybrať a prepísať.
 
+### Ponuka Doska
+- Bola dlhšia než obrazovka. Príkazy sú teraz v skupinách Súčiastky, Vedenie spojov, Rozliata meď, Zakázané oblasti a oblasti s pravidlami a Kresliť; klávesy sa nezmenili.
+
+### Panel, kusovník a tlač
+- **Panel** má živý náhľad a výsledný rozmer; keď sa nedá vyrobiť, hneď povie prečo. Polia, ktoré pre zvolené delenie nič nerobia, sú skryté. Zapísaný panel sa rovno otvorí.
+- **Opravené:** rozliata meď všetkých kópií panela sa mohla kresliť na jednom mieste. Výrobné súbory boli správne.
+- **Kusovník a ceny** (Súbor → Export, Doska → Súčiastky, strom projektu): výrobca, číslo výrobcu, LCSC a číslo dodávateľa sa píšu priamo do tabuľky, naraz pre všetky rovnaké súčiastky, na doske aj v schéme. Bunky sa dajú kopírovať do tabuľkového programu a späť, Ctrl+Z ich vráti. Dá sa ukázať len to, čomu číslo chýba, a vybrať variant osadenia. Uloží kusovník, kusovník pre JLCPCB alebo PCBWay a tabuľku s cenami. Účty dodávateľov sú schované, kým ich netreba.
+- **Tlač a PDF** (Ctrl+P, aj na doske): náhľad stránok, listy schémy, celá doska, osadzovacie výkresy oboch strán a každá vrstva tak, ako sa vyrobí. Mierka 1:1 až 10:1, farebne alebo čierne na bielom, zadná strana pri pohľade zozadu. Predtým bola v PDF doska len na jednej stránke na čiernom pozadí a vytlačiť sa nedala.
+- **`ctrlBOARD --pdf súbor.pdf projekt`** berie aj projekty KiCadu, EAGLE, Altia a EasyEDA. Predtým pri nich čakal na zatvorenie okna s chybou.
+
 ### Ťahanie spojov na hustej doske
 - **Meď je vidno**: počas ťahania spojov texty a obrysy súčiastok stíchnu (Nástroje → Pri ťahaní spojov stlmiť texty a obrysy). Pri výbere je stlmené to, čo patrí druhej strane dosky.
 - **Spoj ide tak ďaleko k myši, ako sa dá**, tak ako v KiCade. Predtým bola na nedostupnom mieste len červená čiara cez prekážky. Nájde aj úzke medzery medzi spojmi.
