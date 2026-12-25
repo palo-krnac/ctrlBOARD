@@ -2,7 +2,7 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## Nevydané
+## 0.8.0 – 2026-12-25
 
 ### Schéma: siete a import z KiCadu
 - **Závažná chyba opravená: úprava schémy mohla rozpojiť sieť.** Kde sa v jednom bode stretávali štyri vodiče, prvá úprava ich spojila do dvoch čiar, ktoré sa už len križovali. Týkalo sa to najmä schém z KiCadu. Schémy upravované staršou verziou skontrolujte (Kontrola schémy, F10).
