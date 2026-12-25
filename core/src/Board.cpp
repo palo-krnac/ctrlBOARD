@@ -13,6 +13,7 @@
 #include <map>
 #include <stdexcept>
 #include <cstdio>
+#include <functional>
 
 namespace ctrlboard::core {
 
@@ -990,6 +991,37 @@ int Board::findVariant(const std::string& variantName) const {
         }
     }
     return -1;
+}
+
+int Board::setPartField(const std::vector<std::string>& references, const std::string& fieldName, const std::string& text) {
+    if (fieldName.empty()) return 0;
+    const std::set<std::string> wanted(references.begin(), references.end());
+    std::set<std::string> changed;
+    const auto give = [&](std::map<std::string, std::string>& fields, const std::string& reference) {
+        const auto had = fields.find(fieldName);
+        if (text.empty() ? had == fields.end() : had != fields.end() && had->second == text) return;
+        if (text.empty()) fields.erase(had);
+        else fields[fieldName] = text;
+        changed.insert(reference);
+    };
+    std::set<std::string> drawn;
+    const std::function<void(Schematic&)> sheet = [&](Schematic& on) {
+        for (SchSymbol& symbol : on.symbols) {
+            if (symbol.symbol.power || !wanted.count(symbol.reference)) continue;
+            give(symbol.fields, symbol.reference);
+            drawn.insert(symbol.reference);
+        }
+        for (Schematic& child : on.children) sheet(child);
+    };
+    sheet(schematic);
+    for (Footprint& footprint : footprints) {
+        if (!wanted.count(footprint.reference)) continue;
+        give(footprint.fields, footprint.reference);
+        // As if the board had just been brought in line with the schematic.
+        if (!text.empty() && drawn.count(footprint.reference)) footprint.schematicFields.insert(fieldName);
+        else footprint.schematicFields.erase(fieldName);
+    }
+    return static_cast<int>(changed.size());
 }
 
 Board Board::withVariant(const std::string& variantName) const {

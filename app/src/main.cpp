@@ -78,8 +78,17 @@ int main(int argc, char* argv[]) {
         // unsaved work: it tells what came with it.
         const QString file = parser.positionalArguments().first();
         const bool own = QFileInfo(file).suffix().compare(QStringLiteral("ctrlboard"), Qt::CaseInsensitive) == 0 || !QFileInfo::exists(file);
-        if (own || parser.isSet(screenshot) || parser.isSet(pdf)) window.openFile(file);
-        else foreign = file;
+        if (parser.isSet(screenshot) || parser.isSet(pdf)) {
+            QString problem;
+            if (!window.openQuietly(file, &problem)) {
+                qCritical("%s", qPrintable(problem));
+                return 1;
+            }
+        } else if (own) {
+            window.openFile(file);
+        } else {
+            foreign = file;
+        }
     }
     if (parser.isSet(schematic)) {
         window.showSchematic();
