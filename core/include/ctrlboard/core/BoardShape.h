@@ -29,8 +29,15 @@ struct OutlineSize {
 OutlineSize outlineSize(const std::vector<Point>& outline);
 
 // Lines, arcs, circles and polygons drawn on Edge.Cuts that close into rings become the outline of the board (the
-// ring around all others) and its cutouts, and are drawings no more. False when nothing closes yet.
-bool outlineFromEdgeDrawings(Board& board);
+// ring around all others) and its cutouts, and are drawings no more. Ends within 0.01 mm are one place.
+// A ring drawn inside the board there is cuts an opening into it, unless the outline is still the one a new board
+// starts with (Board::presetOutline), or the parts and tracks of the board lie inside the ring: then it is the outline.
+enum EdgeTaken { EdgeNothing = 0, EdgeOpening = 1, EdgeOutline = 2 };   // EdgeNothing: nothing closes yet
+EdgeTaken outlineFromEdgeDrawings(Board& board);
+// The ends of the lines and arcs on Edge.Cuts that meet no other: where the outline is still open.
+std::vector<Point> openEdgeEnds(const Board& board);
+// An opening becomes the outline of the board, the openings inside it stay. What replaceOutline() says.
+std::string outlineFromCutout(Board& board, int cutout);
 
 // ---- card-edge connectors --------------------------------------------------------
 // Gold fingers on a tab of the board that goes into a socket. In the coordinates of the footprint the tab points

@@ -187,7 +187,7 @@ public:
     // Where a dimension catches on: the corner of the outline, the middle or a corner of a pad, a via
     // within a few pixels of the point; else the point on the grid.
     ctrlboard::core::Point drawPoint(ctrlboard::core::Point cursor, bool freeAngle) const;
-    ctrlboard::core::Point caught(ctrlboard::core::Point point) const;
+    ctrlboard::core::Point caught(ctrlboard::core::Point point, bool* landed = nullptr) const;
     // The areas closed to parts that a selected footprint stands in; they light up while it is dragged.
     std::vector<int> keepoutsUnderSelection() const;
 
@@ -723,6 +723,9 @@ private:
     void paintPowerMap(QPainter& painter);
     void paintPowerScale(QPainter& painter);
     void shapeDrawn(const std::vector<ctrlboard::core::Point>& ring);   // with a target that is no layer
+public:
+    void edgeBecame(int taken);   // core::EdgeTaken: lines on Edge.Cuts are the outline or an opening now
+private:
     void dragCornerTo(ctrlboard::core::Point point, bool alone);
     void paintBoardSize(QPainter& painter);
     std::vector<ctrlboard::core::Point> m_dragRing;   // the cutout being dragged, as it was

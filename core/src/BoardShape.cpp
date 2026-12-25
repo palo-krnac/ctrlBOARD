@@ -132,7 +132,54 @@ OutlineSize outlineSize(const std::vector<Point>& outline) {
     return size;
 }
 
-bool outlineFromEdgeDrawings(Board& board) {
+namespace {
+// Ends of lines on Edge.Cuts this near to each other are one place.
+constexpr Coord kEdgeJoin = 10'000;
+bool joined(Point a, Point b) { return std::abs(a.x - b.x) <= kEdgeJoin && std::abs(a.y - b.y) <= kEdgeJoin; }
+bool edgeLine(const FootprintGraphic& drawing) {
+    return drawing.layer == DrawLayer::Edge && (drawing.kind == FootprintGraphic::Kind::Line || drawing.kind == FootprintGraphic::Kind::Arc);
+}
+
+// Does the board itself lie in the ring: has it parts or copper, and the middle of all of it inside?
+bool holdsTheBoard(const Board& board, const std::vector<Point>& ring) {
+    bool any = false;
+    const auto in = [&](Point p) { any = true; return insidePolygon(toVec(p), ring); };
+    for (const Footprint& part : board.footprints) {
+        for (const Pad& pad : part.pads) if (!in(padPosition(part, pad))) return false;
+    }
+    for (const Track& track : board.tracks) if (!in(track.a) || !in(track.b)) return false;
+    for (const Via& via : board.vias) if (!in(via.position)) return false;
+    return any;
+}
+}  // namespace
+
+std::vector<Point> openEdgeEnds(const Board& board) {
+    std::vector<Point> ends;
+    for (const FootprintGraphic& drawing : board.drawings) {
+        if (edgeLine(drawing) && !joined(drawing.a, drawing.b)) ends.push_back(drawing.a), ends.push_back(drawing.b);
+    }
+    std::vector<Point> open;
+    for (std::size_t i = 0; i < ends.size(); ++i) {
+        bool met = false;
+        for (std::size_t k = 0; k < ends.size() && !met; ++k) met = k != i && joined(ends[i], ends[k]);
+        if (!met) open.push_back(ends[i]);
+    }
+    return open;
+}
+
+std::string outlineFromCutout(Board& board, int cutout) {
+    if (cutout < 0 || cutout >= static_cast<int>(board.cutouts.size())) return {};
+    const std::vector<Point> ring = board.cutouts[static_cast<std::size_t>(cutout)];
+    board.cutouts.erase(board.cutouts.begin() + cutout);
+    const std::string trouble = replaceOutline(board, ring);
+    // An opening beside the new board opens nothing any more.
+    std::erase_if(board.cutouts, [&](const std::vector<Point>& other) {
+        return std::none_of(other.begin(), other.end(), [&](Point p) { return insidePolygon(toVec(p), board.outline); });
+    });
+    return trouble;
+}
+
+EdgeTaken outlineFromEdgeDrawings(Board& board) {
     struct Piece {
         std::vector<Point> way;
         std::vector<std::size_t> drawings;
@@ -149,8 +196,7 @@ bool outlineFromEdgeDrawings(Board& board) {
             open.push_back({graphicPath(drawing), {i}});
         }
     }
-    // Ends within a micrometre are one place.
-    const auto same = [](Point a, Point b) { return std::abs(a.x - b.x) <= 1000 && std::abs(a.y - b.y) <= 1000; };
+    const auto same = joined;
     while (!open.empty()) {
         Piece chain = std::move(open.back());
         open.pop_back();
@@ -174,11 +220,12 @@ bool outlineFromEdgeDrawings(Board& board) {
                      tidy(piece.way);
                      return piece.way.size() < 3 || std::abs(area(piece.way)) < 1e10;   // a hundredth of a square millimetre
                  }), closed.end());
-    if (closed.empty()) return false;
+    if (closed.empty()) return EdgeNothing;
     std::sort(closed.begin(), closed.end(), [](const Piece& a, const Piece& b) { return std::abs(area(a.way)) > std::abs(area(b.way)); });
     // Drawn inside the board there is, it is an opening in it; around or beside it, it is the new outline.
     std::size_t first = 0;
-    const bool inside = board.outline.size() >= 3 && std::abs(area(closed[0].way)) < std::abs(area(board.outline)) &&
+    const bool inside = board.outline.size() >= 3 && !board.outlineIsPreset() && !holdsTheBoard(board, closed[0].way) &&
+                        std::abs(area(closed[0].way)) < std::abs(area(board.outline)) &&
                         std::all_of(closed[0].way.begin(), closed[0].way.end(), [&](Point p) { return insidePolygon(toVec(p), board.outline); });
     if (!inside) {
         replaceOutline(board, closed[0].way);
@@ -192,7 +239,7 @@ bool outlineFromEdgeDrawings(Board& board) {
         if (!used.count(i)) left.push_back(board.drawings[i]);
     }
     board.drawings = std::move(left);
-    return true;
+    return inside ? EdgeOpening : EdgeOutline;
 }
 
 // ---- card-edge connectors --------------------------------------------------------

@@ -136,6 +136,73 @@ TEST_CASE("Lines drawn on Edge.Cuts that close become the outline and its cutout
     REQUIRE(outlineSize(board.outline).circle);
 }
 
+TEST_CASE("The first shape on Edge.Cuts takes the place of the outline a new board starts with") {
+    Board board;
+    board.setRectangularOutline(fromMm(100), fromMm(80));
+    board.presetOutline = board.outline;
+    REQUIRE(board.outlineIsPreset());
+    const auto circle = [](double x, double y, double radius) {
+        FootprintGraphic drawing;
+        drawing.kind = FootprintGraphic::Kind::Circle;
+        drawing.layer = DrawLayer::Edge;
+        drawing.a = {fromMm(x), fromMm(y)};
+        drawing.radius = fromMm(radius);
+        return drawing;
+    };
+    // It is kept through a file.
+    Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(read.outlineIsPreset());
+    board.drawings.push_back(circle(50, 40, 20));
+    REQUIRE(outlineFromEdgeDrawings(board) == EdgeOutline);
+    REQUIRE(outlineSize(board.outline).circle);
+    REQUIRE_FALSE(board.outlineIsPreset());
+    // The next one inside is an opening, and an opening can be made the outline.
+    board.drawings.push_back(circle(50, 40, 5));
+    REQUIRE(outlineFromEdgeDrawings(board) == EdgeOpening);
+    REQUIRE(board.cutouts.size() == 1);
+    board.cutouts.push_back(rectangleOutline({fromMm(60), fromMm(38)}, {fromMm(64), fromMm(42)}));
+    REQUIRE(outlineFromCutout(board, 0).empty());
+    REQUIRE(outlineSize(board.outline).width() == fromMm(10));
+    REQUIRE(board.cutouts.empty());   // the other one lay beside it
+
+    // Round the parts of a board it is no opening: they would fall out.
+    Board made;
+    made.setRectangularOutline(fromMm(100), fromMm(80));
+    Footprint part = basicFootprints().at("R_0603");
+    part.position = {fromMm(50), fromMm(40)};
+    made.footprints.push_back(part);
+    made.drawings.push_back(circle(50, 40, 20));
+    REQUIRE(outlineFromEdgeDrawings(made) == EdgeOutline);
+    REQUIRE(made.cutouts.empty());
+}
+
+TEST_CASE("Where lines on Edge.Cuts do not meet is told") {
+    Board board;
+    const auto line = [&](double x0, double y0, double x1, double y1) {
+        FootprintGraphic drawing;
+        drawing.layer = DrawLayer::Edge;
+        drawing.a = {fromMm(x0), fromMm(y0)}, drawing.b = {fromMm(x1), fromMm(y1)};
+        board.drawings.push_back(drawing);
+    };
+    line(0, 0, 60, 0), line(60, 0, 60, 40), line(60, 40, 0, 40), line(0, 40, 0, 0.3);
+    REQUIRE(outlineFromEdgeDrawings(board) == EdgeNothing);
+    REQUIRE(openEdgeEnds(board).size() == 2);
+    const auto report = ctrlboard::drc::check(board);
+    int told = 0;
+    for (const auto& violation : report.violations) {
+        if (violation.type != "open_outline") continue;
+        ++told;
+        REQUIRE(violation.actualMm > 0.299);
+        REQUIRE(violation.actualMm < 0.301);
+    }
+    REQUIRE(told == 2);
+    // A hundredth of a millimetre is no gap.
+    board.drawings.back().b = {0, fromMm(0.009)};
+    REQUIRE(openEdgeEnds(board).empty());
+    REQUIRE(outlineFromEdgeDrawings(board) == EdgeOutline);
+    REQUIRE(board.drawings.empty());
+}
+
 TEST_CASE("PCI Express edge connectors by the specification") {
     const std::map<int, int> positions = {{1, 18}, {4, 32}, {8, 49}, {16, 82}};
     const std::map<int, double> widths = {{1, 20.3}, {4, 34.3}, {8, 51.3}, {16, 84.3}};

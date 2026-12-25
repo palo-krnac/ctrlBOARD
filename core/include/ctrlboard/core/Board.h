@@ -659,6 +659,10 @@ public:
     int findLayer(const std::string& layerName) const;
 
     void setRectangularOutline(Coord width, Coord height);
+    // The outline a new board was given without being asked for. While the outline is still this one, the first shape
+    // drawn or read takes its place; any other outline is one somebody chose.
+    std::vector<Point> presetOutline;
+    bool outlineIsPreset() const { return !presetOutline.empty() && presetOutline == outline; }
 };
 
 // Board position of a pad.

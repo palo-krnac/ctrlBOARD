@@ -320,6 +320,7 @@ const std::vector<CheckType>& checkTypes() {
         {"unconnected", "Pads of one net are not joined", Severity::Error},
         {"edge_clearance", "Copper is too close to the board edge", Severity::Error},
         {"outside_board", "Copper lies outside the board", Severity::Error},
+        {"open_outline", "Lines on Edge.Cuts do not close into an outline", Severity::Error},
         {"hole_clearance", "Copper is too close to a hole without copper", Severity::Error},
         {"track_width", "A track is narrower than the minimum", Severity::Error},
         {"via_drill", "A via drill is smaller than the minimum", Severity::Error},
@@ -465,6 +466,16 @@ Report check(const core::Board& board) {
                                 mm(clearance);
             report.violations.push_back(violation);
         }
+    }
+
+    // Lines of an outline that is not closed: they are no edge of the board yet.
+    const std::vector<Point> openEnds = core::openEdgeEnds(board);
+    for (const Point end : openEnds) {
+        double gap = 1e300;
+        for (const Point other : openEnds) {
+            if (!(other == end)) gap = std::min(gap, std::hypot(static_cast<double>(other.x - end.x), static_cast<double>(other.y - end.y)));
+        }
+        add("open_outline", "a line on Edge.Cuts ends without meeting another, the nearest open end is " + mm(gap < 1e299 ? gap : 0) + " away", end, -1, gap < 1e299 ? gap / 1e6 : 0, 0);
     }
 
     // Copper against the board edge.
