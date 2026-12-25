@@ -2480,5 +2480,8 @@
  "this is a binary DXF: save the drawing as an ASCII DXF or as DWG": "c'est un DXF binaire : enregistrez en DXF ASCII ou DWG",
  "Board Shape from DXF or DWG...": "Forme du circuit depuis DXF ou DWG...",
  "DXF drawing (*.dxf)": "Dessin DXF (*.dxf)",
- "Every layer": "Toutes les couches"
+ "Every layer": "Toutes les couches",
+ "Outline from the Selected Footprint": "Contour de l’empreinte sélectionnée",
+ "Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example.": "Sélectionnez d’abord une empreinte qui dessine la forme d’une carte sur Edge.Cuts, un boîtier par exemple.",
+ "Enclosures": "Boîtiers"
 }

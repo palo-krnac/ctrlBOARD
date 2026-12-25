@@ -1932,6 +1932,20 @@ void MainWindow::buildActions() {
             m_session.notify();
             if (!trouble.empty()) statusBar()->showMessage(findings::inLanguage(trouble), 12000);
         });
+        add(shape, nullptr, "brd-outline", QT_TR_NOOP("Outline from the Selected Footprint"), {}, [this] {
+            const BoardView::Selection picked = m_view->selection();
+            const bool part = !onSchematic() && !onLibrary() && picked.kind == BoardView::Selection::Kind::Footprint;
+            if (!part || core::boardOf(m_session.board.footprints[static_cast<std::size_t>(picked.index)]).empty()) {
+                statusBar()->showMessage(tr("Pick a footprint that draws the shape of a board on Edge.Cuts first, an enclosure for example."), 8000);
+                return;
+            }
+            m_session.checkpoint();
+            std::string trouble;
+            core::outlineFromFootprint(m_session.board, picked.index, &trouble);
+            if (!m_session.board.zones.empty()) core::fillZones(m_session.board);
+            m_session.notify();
+            if (!trouble.empty()) statusBar()->showMessage(findings::inLanguage(trouble), 12000);
+        });
         QMenu* cut = board->addMenu(Icons::get(QStringLiteral("brd-cutout")), tr("Cutout in the Board"));
         cut->setObjectName(QStringLiteral("cutoutMenu"));
         add(cut, nullptr, "sch-rect", QT_TR_NOOP("Rectangular Cutout"), {}, [this] { startDrawing(Kind::Rect, Target::Cutout); });
@@ -6736,7 +6750,7 @@ void MainWindow::placeFootprint() {
     const auto freeReference = [&](const core::Footprint& footprint) {
         static const std::map<std::string, std::string> letters = {{"Resistors", "R"}, {"Capacitors", "C"}, {"Inductors", "L"}, {"Diodes", "D"},
             {"Connectors", "J"}, {"Crystals", "Y"}, {"Fuses", "F"}, {"Switches and relays", "SW"}, {"Test points and marks", "TP"},
-            {"Transformers", "T"}, {"Transistor packages", "Q"}};
+            {"Transformers", "T"}, {"Transistor packages", "Q"}, {"Enclosures", "MP"}};
         const auto known = letters.find(core::footprintCategory(footprint));
         const std::string letter = known == letters.end() ? "U" : known->second;
         const core::Schematic all = core::flattenSchematic(m_session.board.schematic);
@@ -6789,7 +6803,8 @@ void MainWindow::placeFootprint() {
         core::fillZones(m_session.board);
     }
     m_session.notify();
-    if (m_view->pickUpAtCursor({index})) m_view->setFocus();
+    // An enclosure is not carried about: the board has taken its shape around the place it stands in.
+    if (!core::isEnclosure(part) && m_view->pickUpAtCursor({index})) m_view->setFocus();
 }
 
 void MainWindow::addPour() {
@@ -8219,6 +8234,7 @@ void MainWindow::workMenu(const QPoint& global) {
             if (picked.kind == Kind::Cutout) put({"Make the Cutout the Outline"});
             if (picked.kind == Kind::Outline) put({"Board Shape from DXF or DWG..."});
             if (parts) put({"Fan Out Selected Part"});
+            if (picked.kind == Kind::Footprint && !core::boardOf(m_session.board.footprints[static_cast<std::size_t>(picked.index)]).empty()) put({"Outline from the Selected Footprint"});
             put({"", "Rotate", "Flip / Mirror", "Move Exactly...", "Lock / Unlock", "Group", "Ungroup", "", "Cut", "Copy", "Paste", "Duplicate", "Delete", "",
                  "Zoom to Selection"});
         }

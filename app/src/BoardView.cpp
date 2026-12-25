@@ -151,6 +151,17 @@ QPolygonF outlineOf(const Shape& shape) {
     return outline;
 }
 
+// A hole without copper: there is nothing round it to be seen by, so it gets a thin rim, as in KiCad. As wide at any
+// zoom: the picture is kept and drawn again at another one.
+void drawBareHole(QPainter& painter, const Shape& hole, const QColor& canvas) {
+    QPen rim(QColor(0x1a, 0xc4, 0xd2), 1.4);
+    rim.setCosmetic(true);
+    painter.setPen(rim);
+    painter.setBrush(canvas);
+    painter.drawPolygon(outlineOf(hole));
+    painter.setBrush(Qt::NoBrush);
+}
+
 bool isConvex(const QPolygonF& outline) {
     int sign = 0;
     const int n = static_cast<int>(outline.size());
@@ -4258,7 +4269,7 @@ void BoardView::drawMoving(QPainter& painter, const std::vector<CopperItem>& cop
         const Footprint& footprint = board.footprints[static_cast<std::size_t>(f)];
         for (const Pad& pad : footprint.pads) {
             if (pad.type != PadType::Mechanical || pad.drill <= 0) continue;
-            drawShape(painter, Shape::circle(toVec(padPosition(footprint, pad)), static_cast<double>(pad.drill) / 2), canvas);
+            drawBareHole(painter, Shape::circle(toVec(padPosition(footprint, pad)), static_cast<double>(pad.drill) / 2), canvas);
         }
     }
     for (const PlacedGraphic& placed : drawings) {
@@ -4478,7 +4489,7 @@ void BoardView::drawBoardOver(QPainter& over, const Board& kept, const std::vect
         }
     }
     for (const Shape& hole : mechanicalHoles(kept)) {
-        drawShape(over, hole, canvas);
+        drawBareHole(over, hole, canvas);
     }
 
     for (const PlacedGraphic& placed : drawings) drawPlacedGraphic(over, placed);

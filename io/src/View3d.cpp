@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <limits>
 
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Zones.h"
 
@@ -632,13 +633,15 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         const std::uint32_t id = pickId(Pick::Footprint, static_cast<int>(i));
         const Mesh3& m = *footprint.model;
         const bool smooth = m.normals.size() == m.vertices.size();
+        // A box around the board is of glass: what is in it is what is looked at.
+        const float opacity = isEnclosure(footprint) ? 0.28f : 1.0f;
         // Directions turn with the part but do not move: the difference of two placed points.
         const Vec3 origin = modelPoint(board, footprint, {0, 0, 0});
         const auto direction = [&](const float* n) { return sub(modelPoint(board, footprint, {n[0], n[1], n[2]}), origin); };
         for (std::size_t t = 0; t < m.triangles(); ++t) {
             const float* v = &m.vertices[t * 9];
             build.triangle(modelPoint(board, footprint, {v[0], v[1], v[2]}), modelPoint(board, footprint, {v[3], v[4], v[5]}),
-                           modelPoint(board, footprint, {v[6], v[7], v[8]}), tint(m.colours[t], id), id);
+                           modelPoint(board, footprint, {v[6], v[7], v[8]}), tint(m.colours[t], id), id, opacity);
             if (smooth) {
                 Triangle& added = scene.triangles.back();
                 const float* n = &m.normals[t * 9];
