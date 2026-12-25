@@ -70,6 +70,7 @@
     <file alias="file-export.svg">icons/file-export.svg</file>
     <file alias="file-plus.svg">icons/file-plus.svg</file>
     <file alias="flip-vertical.svg">icons/flip-vertical.svg</file>
+    <file alias="mirror-y.svg">icons/mirror-y.svg</file>
     <file alias="focus-centered.svg">icons/focus-centered.svg</file>
     <file alias="folder-open.svg">icons/folder-open.svg</file>
     <file alias="layout-grid.svg">icons/layout-grid.svg</file>
