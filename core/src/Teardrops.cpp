@@ -60,13 +60,15 @@ int addTeardrops(Board& board) {
                 }
             }
             const double width = static_cast<double>(track.width);
-            const double reach = half - width / 2;     // how far sideways a strand may end and stay in the pad
+            // As in KiCad no longer than 1 mm and no wider than 2 mm: on a large pad more would only take room.
+            const double most = std::min(half, 1e6);
+            const double reach = most - width / 2;     // how far sideways a strand may end and stay in the pad
             if (reach < width * 0.2) {
                 continue;  // the track is about as wide as the pad already
             }
             // The strands start on the track, one pad width away from the pad middle, and fan out to its width.
             const double ux = static_cast<double>(other.x - at.x) / length, uy = static_cast<double>(other.y - at.y) / length;
-            const double back = std::min(length, std::hypot(middle.x - static_cast<double>(at.x), middle.y - static_cast<double>(at.y)) + 2 * half);
+            const double back = std::min(length, std::hypot(middle.x - static_cast<double>(at.x), middle.y - static_cast<double>(at.y)) + half + most);
             const Point from{at.x + static_cast<Coord>(std::llround(ux * back)), at.y + static_cast<Coord>(std::llround(uy * back))};
             const int perSide = std::max(1, static_cast<int>(std::ceil(reach / (width * 0.45))));
             std::vector<Track> fan;

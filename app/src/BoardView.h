@@ -84,6 +84,7 @@ public:
     // When a net is drawn anew the old way goes, as in Altium and KiCad.
     void setRemoveOldWay(bool on) { m_removeOldWay = on; }
     // The box beside the mouse while drawing: net, width, length, how far to the pad.
+    void setCalmRouting(bool on) { m_calmRouting = on; update(); }   // texts and outlines fade while tracks are drawn
     void setRouteFactsShown(bool on) { m_routeFactsShown = on; update(); }
     QStringList routeFacts() const;
     bool isDragging() const { return m_dragging; } // the mouse is moving something
@@ -313,6 +314,8 @@ signals:
     void dimensionActivated(int index);
     // A footprint, a track or a via was double-clicked: show what it is.
     void itemActivated();
+    // The right button was clicked, not dragged; what lies there is selected. The menu goes to this place of the screen.
+    void menuWanted(const QPoint& global);
     // A copper pour was just drawn with the mouse (its index): its window is to open.
     void pourDrawn(int index);
     void textWanted(ctrlboard::core::Point at);   // the place of a new text was clicked
@@ -441,6 +444,11 @@ private:
 
     double pixelsToNm(double pixels) const;
 
+    bool m_calmRouting = true;
+    bool calm() const;
+    bool facesBack() const;
+    double presence(ctrlboard::core::DrawLayer layer, bool back) const;
+    QPoint m_menuFrom{-1, -1};  // where the right button went down, while it may still be a click
     Selection hit(ctrlboard::core::Point point) const;
     std::vector<Selection> hitsAt(ctrlboard::core::Point point) const;
 public:

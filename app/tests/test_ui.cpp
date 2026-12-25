@@ -91,6 +91,7 @@
 #include "ctrlboard/io/GerberView.h"
 #include "LibraryEditor.h"
 #include "BomCost.h"
+#include "Paper.h"
 #include "MainWindow.h"
 #include "Git.h"
 #include "IconChoice.h"
@@ -361,12 +362,16 @@ private slots:
         view->select({});
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 15, 3));
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Drawing);
+        // On a grid coarser than a pixel of the smallest window: the mouse goes by whole pixels.
+        const auto fine = view->grid();
+        view->setGrid(fromMm(0.5));
         const QPoint from = at(*view, 15, 3), to = at(*view, 15, 5);
         QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, from);
         QTest::mouseMove(view, (from + to) / 2);
         QTest::mouseMove(view, to);
         QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, to);
         QCOMPARE(board.drawings[0].a.y, fromMm(5));
+        view->setGrid(fine);
         QCOMPARE(board.drawings[0].b, (Point{fromMm(18), fromMm(5)}));
         // Its window changes it: the end goes to (20, 5).
         QTimer::singleShot(0, &window, [&] {
@@ -2207,6 +2212,19 @@ private slots:
             QCOMPARE(gap->value(), 2.0);       // a slot needs room for the cutter
             parting->setCurrentIndex(0);
             QVERIFY(!bites->isEnabled());
+            QVERIFY(!bites->isVisible());      // of no use with V-cuts
+            // The picture and the size follow what is set; what cannot be made says why.
+            auto* size = dialog->findChild<QLabel*>("panelSize");
+            auto* ok = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            QVERIFY(size && dialog->findChild<QWidget*>("panelPicture"));
+            QTRY_VERIFY2(size->text().contains("40.00") && size->text().contains("30.00"), qPrintable(size->text()));
+            QVERIFY(ok->isEnabled());
+            parting->setCurrentIndex(1);
+            tabWidth->setValue(20);
+            QTRY_VERIFY(!ok->isEnabled());
+            QVERIFY(!size->text().isEmpty());
+            tabWidth->setValue(5);
+            QTRY_VERIFY(ok->isEnabled());
             seen = true;
             dialog->reject();
         });
@@ -3144,6 +3162,90 @@ private slots:
         QVERIFY(editor.footprint().pads[2].width > editor.footprint().pads[0].width);
     }
 
+    // A symbol made with the mouse and the keys alone: pins put down by clicks, a body, all of it framed and turned.
+    void aSymbolIsDrawnWithTheToolsBesideThePicture() {
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1500, 900);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        editor.setKind(LibraryEditor::Kind::Symbol);
+        editor.startNew(QStringLiteral("CHIP"));
+        PartCanvas* canvas = editor.canvas();
+        const Coord g = kSchematicGrid;
+        const auto at = [&](Point p) { return canvas->toScreen(p).toPoint(); };
+        const auto click = [&](Point p, Qt::KeyboardModifiers keys = Qt::NoModifier) { QTest::mouseClick(canvas, Qt::LeftButton, keys, at(p)); };
+        QTest::keyClick(canvas, Qt::Key_P);
+        QCOMPARE(canvas->draw(), PartCanvas::Draw::Pin);
+        click({-4 * g, 0});
+        click({-4 * g, -g});
+        QTest::keyClick(canvas, Qt::Key_R);
+        QTest::keyClick(canvas, Qt::Key_R);
+        click({3 * g, 0});
+        QTest::keyClick(canvas, Qt::Key_Escape);
+        QCOMPARE(canvas->draw(), PartCanvas::Draw::None);
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(3));
+        QCOMPARE(editor.symbol().pins[1].number, std::string("2"));
+        QCOMPARE(editor.symbol().pins[1].at, (Point{-4 * g, -g}));
+        QCOMPARE(editor.symbol().pins[2].angle, 180);
+        auto* rectangle = editor.findChild<QAction*>(QStringLiteral("libraryTool:2"));
+        QVERIFY(rectangle);
+        rectangle->trigger();
+        click({-3 * g, g});
+        click({2 * g, -2 * g});
+        QTest::keyClick(canvas, Qt::Key_Escape);
+        QCOMPARE(editor.symbol().graphics.size(), std::size_t(1));
+
+        // A frame around everything takes it all; four turns bring it back to where it was.
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, at({-5 * g, 2 * g}));
+        QTest::mouseMove(canvas, at({0, 0}));
+        QTest::mouseMove(canvas, at({4 * g, -3 * g}));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, at({4 * g, -3 * g}));
+        QCOMPARE(canvas->items().size(), std::size_t(3));
+        QCOMPARE(canvas->shapes().size(), std::size_t(1));
+        const SymbolDef before = editor.symbol();
+        QTest::keyClick(canvas, Qt::Key_R);
+        QCOMPARE(editor.symbol().pins[0].angle, 90);
+        for (int i = 0; i < 3; ++i) QTest::keyClick(canvas, Qt::Key_R);
+        for (std::size_t i = 0; i < 3; ++i) {
+            QCOMPARE(editor.symbol().pins[i].at, before.pins[i].at);
+            QCOMPARE(editor.symbol().pins[i].angle, before.pins[i].angle);
+        }
+        // Dragged by one of them, all go.
+        const Point grip{-3 * g - g / 2, 0};
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, at(grip));
+        QTest::mouseMove(canvas, at({grip.x, g}));
+        QTest::mouseMove(canvas, at({grip.x, 2 * g}));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, at({grip.x, 2 * g}));
+        QCOMPARE(editor.symbol().pins[2].at, (Point{3 * g, 2 * g}));
+        QCOMPARE(editor.symbol().graphics[0].a.y, 3 * g);
+        // One alone, mirrored and copied: the copy gets the next free number.
+        QTest::keyClick(canvas, Qt::Key_Escape);
+        canvas->setSelected(0);
+        QTest::keyClick(canvas, Qt::Key_X);
+        QCOMPARE(editor.symbol().pins[0].angle, 180);
+        QTest::keyClick(canvas, Qt::Key_D, Qt::ControlModifier);
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(4));
+        QCOMPARE(editor.symbol().pins[3].number, std::string("4"));
+        QTest::keyClick(canvas, Qt::Key_Delete);
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(3));
+        // With nothing selected the key takes nothing.
+        QTest::keyClick(canvas, Qt::Key_Escape);
+        QTest::keyClick(canvas, Qt::Key_Delete);
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(3));
+        QVERIFY(editor.undo());
+        QCOMPARE(editor.symbol().pins.size(), std::size_t(4));
+
+        // An arc that bows to the other side keeps its bow when something else is written in the tables.
+        editor.addGraphic(SymbolGraphic::Kind::Arc);
+        const int row = editor.graphicsTable()->rowCount() - 1;
+        editor.graphicsTable()->item(row, 5)->setText(QStringLiteral("-1.27"));
+        QCOMPARE(editor.symbol().graphics.back().radius, fromMm(-1.27));
+        editor.table()->item(0, 1)->setText(QStringLiteral("VCC"));
+        QCOMPARE(editor.symbol().graphics.back().radius, fromMm(-1.27));
+        QCOMPARE(editor.symbol().pins[0].name, std::string("VCC"));
+    }
+
     void footprintsAndSymbolsAreMadeInTheLibraryEditor() {
         QTemporaryDir folder;
         const QString file = folder.filePath("own.ctrllib");
@@ -4005,6 +4107,78 @@ private slots:
         QVERIFY(onPin);
         QVERIFY(farStays);
         QCOMPARE(schematic.labels.back().at, farEnd);  // the net name at the far end stays with it
+    }
+
+    // STMBL 5.0: two sheet boxes joined by RX and TX one step apart. Dragged down past the other wire, the two bends
+    // came to lie over each other and joined RX with TX.
+    void aDraggedSheetBoxDoesNotJoinItsWires() {
+        ctrlboard::mcp::Session drawn;
+        Schematic& sheet = drawn.board.schematic;
+        const Coord g = kSchematicGrid;
+        SchSheetBox left, right;
+        left.name = "ctrl", right.name = "hv";
+        left.position = {20 * g, 20 * g}, right.position = {40 * g, 20 * g};
+        left.width = right.width = 8 * g;
+        left.height = right.height = 6 * g;
+        left.pins = {{"RX", {28 * g, 23 * g}}, {"TX", {28 * g, 22 * g}}};
+        right.pins = {{"RX", {40 * g, 23 * g}}, {"TX", {40 * g, 22 * g}}};
+        sheet.addSheet(left);
+        sheet.addSheet(right);
+        sheet.wires = {{left.pins[0].at, right.pins[0].at}, {left.pins[1].at, right.pins[1].at}};
+        const auto apart = [&] {
+            // No end of a wire that starts at RX lies on one that starts at TX.
+            std::vector<char> side(sheet.wires.size(), 0);
+            const auto spread = [&](Point from, char mark) {
+                std::vector<Point> open{from};
+                while (!open.empty()) {
+                    const Point p = open.back();
+                    open.pop_back();
+                    for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+                        const SchWire& wire = sheet.wires[w];
+                        const bool on = p.x >= std::min(wire.a.x, wire.b.x) && p.x <= std::max(wire.a.x, wire.b.x) && p.y >= std::min(wire.a.y, wire.b.y) && p.y <= std::max(wire.a.y, wire.b.y);
+                        if (!on || (side[w] & mark)) continue;
+                        side[w] = static_cast<char>(side[w] | mark);
+                        open.push_back(wire.a);
+                        open.push_back(wire.b);
+                    }
+                }
+            };
+            spread(sheet.boxes[0].pins[0].at, 1);
+            spread(sheet.boxes[0].pins[1].at, 2);
+            return std::none_of(side.begin(), side.end(), [](char s) { return s == 3 || s == 0; });
+        };
+        QVERIFY(apart());
+        SchematicView view(drawn);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const QPoint from = view.toScreen({24 * g, 21 * g}).toPoint(), to = view.toScreen({19 * g, 12 * g}).toPoint();
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(&view, (from + to) / 2);
+        QVERIFY(apart());
+        QTest::mouseMove(&view, to);
+        QVERIFY(apart());
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, to);
+        QCOMPARE(sheet.boxes[0].position, (Point{15 * g, 11 * g}));
+        QVERIFY(apart());
+        // Turned, its wires go along too.
+        view.rotateSelected();
+        QVERIFY(apart());
+        drawn.undo();
+        drawn.undo();
+        QCOMPARE(sheet.wires.size(), std::size_t(2));
+
+        // The right button: a click selects and asks for the menu, a drag slides the sheet and asks for nothing.
+        QSignalSpy menu(&view, &SchematicView::menuWanted);
+        view.select({});
+        const QPoint box = view.toScreen({24 * g, 21 * g}).toPoint();
+        QTest::mouseClick(&view, Qt::RightButton, Qt::NoModifier, box);
+        QCOMPARE(menu.count(), 1);
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Sheet);
+        QTest::mousePress(&view, Qt::RightButton, Qt::NoModifier, box);
+        QTest::mouseMove(&view, box + QPoint(60, 20));
+        QTest::mouseRelease(&view, Qt::RightButton, Qt::NoModifier, box + QPoint(60, 20));
+        QCOMPARE(menu.count(), 1);
     }
 
     void altClickInTheSchematicListsWhatIsUnderTheCursor() {
@@ -7660,14 +7834,117 @@ private slots:
         QVERIFY(content.startsWith("%PDF"));
         QVERIFY(content.size() > 2000);
 
-        // The schematic is printed sheet by sheet; here into a file in place of a printer.
+        // Without anybody at the screen what is wrong is told, not shown in a window nobody can close.
+        QFile broken(folder.filePath(QStringLiteral("broken.kicad_pcb")));
+        QVERIFY(broken.open(QIODevice::WriteOnly));
+        broken.write("nothing");
+        broken.close();
+        QString problem;
+        QVERIFY(!window.openQuietly(broken.fileName(), &problem));
+        QVERIFY(!problem.isEmpty());
+        QVERIFY(!window.openQuietly(folder.filePath(QStringLiteral("none.ctrlboard")), &problem));
+        // On a printer, here into a file in its place: every sheet of the schematic and the pages of the board.
         QPrinter printer(QPrinter::HighResolution);
         printer.setOutputFormat(QPrinter::PdfFormat);
         printer.setOutputFileName(folder.filePath(QStringLiteral("print.pdf")));
         printer.setPageSize(QPageSize(QPageSize::A4));
-        printer.setPageOrientation(QPageLayout::Landscape);
-        QCOMPARE(window.printSchematic(printer), ctrlboard::core::countSheets(window.session().board.schematic));
+        PaperOptions sheets;
+        sheets.board.clear();
+        QCOMPARE(Paper(window.session().board, sheets).count(), 0);   // nothing drawn, no empty sheet
+        window.session().board.schematic.wires.push_back({{0, 0}, {fromMm(20), 0}});
+        const Paper onlySheets(window.session().board, sheets);
+        QCOMPARE(onlySheets.print(printer), ctrlboard::core::countSheets(window.session().board.schematic));
         QVERIFY(QFileInfo(folder.filePath(QStringLiteral("print.pdf"))).size() > 2000);
+    }
+
+    // What a page looks like, at `perMm` pixels for a millimetre.
+    static QImage pageOf(const Paper& paper, int page, double perMm) {
+        const QSizeF size = paper.size(page);
+        QImage image((size * perMm).toSize(), QImage::Format_RGB32);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        painter.scale(perMm, perMm);
+        paper.paint(painter, page, size, 10);
+        return image;
+    }
+    // The room of everything that is not white, above the line at the foot, in millimetres.
+    static QRectF inkOf(const QImage& image, double perMm) {
+        int left = image.width(), right = -1, top = image.height(), bottom = -1;
+        for (int y = 0; y < image.height() - static_cast<int>(17 * perMm); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (qGray(image.pixel(x, y)) > 200) continue;
+                left = std::min(left, x), right = std::max(right, x), top = std::min(top, y), bottom = std::max(bottom, y);
+            }
+        }
+        return {left / perMm, top / perMm, (right - left + 1) / perMm, (bottom - top + 1) / perMm};
+    }
+
+    void theBoardIsPrintedLayerByLayerInItsTrueSize() {
+        Board board;
+        board.setRectangularOutline(fromMm(60), fromMm(30));
+        board.name = "Paper";
+        for (int i = 0; i < 2; ++i) {
+            Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            part.reference = i == 0 ? "R1" : "R2";
+            part.side = i == 0 ? ctrlboard::core::Side::Front : ctrlboard::core::Side::Back;
+            part.position = {fromMm(10), fromMm(8)};
+            board.footprints.push_back(part);
+        }
+        PaperOptions options;
+        options.board = {"all", "assembly-front", "assembly-back", "F_Cu", "B_Cu", "Edge_Cuts"};
+        options.scale = 1;
+        options.colours = PaperOptions::Colours::Black;
+        const Paper paper(board, options);
+        QCOMPARE(paper.count(), 6);   // no schematic, so no sheets
+        QCOMPARE(paper.size(0), QSizeF(297, 210));   // a wide board on a wide page
+        // One to one: the outline is 60 x 30 mm on the paper.
+        const double perMm = 8;
+        const QRectF outline = inkOf(pageOf(paper, 5, perMm), perMm);
+        QVERIFY2(std::abs(outline.width() - 60) < 0.5 && std::abs(outline.height() - 30) < 0.5, qPrintable(QString("%1 x %2").arg(outline.width()).arg(outline.height())));
+        // The part lies left on the front, and on the back - seen from there - right.
+        const auto inkLeft = [&](const Paper& of, int page) {
+            const QImage image = pageOf(of, page, perMm);
+            const double middle = image.width() / 2.0;
+            int left = 0, right = 0;
+            for (int y = static_cast<int>(outline.top() * perMm) + 8; y < outline.bottom() * perMm - 8; ++y) {
+                for (int x = static_cast<int>(outline.left() * perMm) + 8; x < outline.right() * perMm - 8; ++x) (x < middle ? left : right) += qGray(image.pixel(x, y)) < 128;
+            }
+            return left - right;
+        };
+        QVERIFY(inkLeft(paper, 3) > 0);
+        QVERIFY(inkLeft(paper, 4) < 0);
+        QVERIFY(inkLeft(paper, 1) > 0);
+        QVERIFY(inkLeft(paper, 2) < 0);
+        options.mirrorBack = false;
+        QVERIFY(inkLeft(Paper(board, options), 4) > 0);
+        // As large as the page allows; and what does not fit is made to.
+        options.scale = 0;
+        QVERIFY(Paper(board, options).scaleOf(0, {277, 190}) > 4);
+        options.scale = 10;
+        QVERIFY(Paper(board, options).scaleOf(0, {277, 190}) < 5);
+        QTemporaryDir folder;
+        QString error;
+        QVERIFY2(paper.writePdf(folder.filePath("layers.pdf"), &error), qPrintable(error));
+        QVERIFY(!Paper(Board(), PaperOptions()).writePdf(folder.filePath("none.pdf"), &error));
+        QVERIFY(!error.isEmpty());
+
+        // The window: pages to turn, and only what is chosen.
+        PaperDialog dialog(board, {}, folder.filePath("out.pdf"));
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        auto* pages = dialog.findChild<QListWidget*>("boardPages");
+        QVERIFY(pages && pages->count() == 3 + 2 + 7);
+        for (int i = 0; i < pages->count(); ++i) pages->item(i)->setCheckState(i < 3 ? Qt::Checked : Qt::Unchecked);
+        QTRY_COMPARE(dialog.pages(), 3);
+        dialog.findChild<QToolButton*>("nextPage")->click();
+        QVERIFY(dialog.findChild<QLabel*>("pageTitle")->text().contains("2"));
+        for (int i = 0; i < 3; ++i) pages->item(i)->setCheckState(Qt::Unchecked);
+        QTRY_COMPARE(dialog.pages(), 0);
+        QVERIFY(!dialog.findChild<QPushButton*>("savePdf")->isEnabled());
+        pages->item(0)->setCheckState(Qt::Checked);
+        pages->item(1)->setCheckState(Qt::Checked);
+        pages->item(2)->setCheckState(Qt::Checked);
+        QTRY_COMPARE(dialog.pages(), 3);
     }
 
     void aPartIsShownAsSymbolFootprintAnd3dBeforeItIsPlaced() {
@@ -8983,7 +9260,7 @@ private slots:
         for (const char* name : {"Fabrication Files...", "Gerber Viewer...", "Lock / Unlock", "Create Array...", "3D", "Autoroute", "Update from Schematic", "Check Rules"}) {
             QVERIFY2(command(name)->isVisible(), name);
         }
-        for (const char* name : {"Print the Schematic...", "Net Name", "Bus Aliases...", "Sheet and Frame...", "Export SPICE Netlist..."}) {
+        for (const char* name : {"Net Name", "Bus Aliases...", "Sheet and Frame...", "Export SPICE Netlist..."}) {
             QVERIFY2(!command(name)->isVisible(), name);
         }
         QVERIFY(layers->isVisible() && nets->isVisible() && properties->isVisible() && sheets->isVisible());  // the project panel is on every page
@@ -8992,7 +9269,7 @@ private slots:
         window.showSchematic();
         QVERIFY(menu("Schematic")->isVisible() && menu("Tools")->isVisible());
         QVERIFY(!menu("Board")->isVisible() && !menu("3D")->isVisible());
-        for (const char* name : {"Print the Schematic...", "Net Name", "Bus Aliases...", "Sheet and Frame...", "Update from Schematic", "Check Rules",
+        for (const char* name : {"Net Name", "Bus Aliases...", "Sheet and Frame...", "Update from Schematic", "Check Rules",
                                  "Place Part...", "Number New Parts", "Export PDF...", "Rotate", "Find..."}) {
             QVERIFY2(command(name)->isVisible(), name);
         }
@@ -10613,6 +10890,27 @@ private slots:
             table->item(1, 3)->setText("47k");
             table->item(1, 4)->setText("RC0603FR-0747KL");
             table->item(1, 5)->setText("manufacturer = Yageo; lcsc=C25819");
+            QVERIFY(!dialog->findChild<QLabel*>("hint")->isVisible());
+            // Found by the value of the variant, and only what differs.
+            auto* find = dialog->findChild<QLineEdit*>("find");
+            find->setText("47k");
+            QVERIFY(!table->isRowHidden(1) && table->isRowHidden(0));
+            find->clear();
+            auto* differing = dialog->findChild<QCheckBox*>("differing");
+            differing->setChecked(true);
+            QVERIFY(!table->isRowHidden(0) && !table->isRowHidden(1));
+            table->item(0, 2)->setCheckState(Qt::Checked);
+            differing->setChecked(false);
+            differing->setChecked(true);
+            QVERIFY(table->isRowHidden(0));
+            differing->setChecked(false);
+            // Chosen together, left out together.
+            table->selectAll();
+            table->item(0, 2)->setCheckState(Qt::Unchecked);
+            QCOMPARE(table->item(1, 2)->checkState(), Qt::Unchecked);
+            table->clearSelection();
+            table->item(1, 2)->setCheckState(Qt::Checked);
+            QCOMPARE(table->item(0, 2)->checkState(), Qt::Unchecked);
             dialog->findChild<QCheckBox*>("showVariant")->setChecked(true);
             dialog->accept();
         });
@@ -11159,6 +11457,74 @@ private slots:
         for (const char* name : {"CTRLBOARD_SUPPLIER_FARNELL_URL", "CTRLBOARD_SUPPLIER_TME_URL", "CTRLBOARD_SUPPLIER_DIGIKEY_URL"}) qunsetenv(name);
     }
 
+    void partNumbersAreTypedIntoTheBillOfMaterials() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        for (int i = 1; i <= 3; ++i) {
+            Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            part.reference = "R" + std::to_string(i);
+            part.value = i < 3 ? "10k" : "1k";
+            part.doNotPlace = false;
+            board.footprints.push_back(part);
+        }
+        ctrlboard::core::SchSymbol symbol;
+        symbol.reference = "R2";
+        symbol.value = "10k";
+        ctrlboard::core::Schematic inner;
+        inner.symbols.push_back(symbol);
+        symbol.reference = "R1";
+        board.schematic.symbols.push_back(symbol);
+        board.schematic.addSheet({});
+        board.schematic.children[0].symbols = inner.symbols;
+        BomCostDialog dialog(session);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        QVERIFY(!dialog.findChild<QWidget*>("accounts")->isVisible());
+        auto* lines = dialog.findChild<QTableWidget*>("lines");
+        QCOMPARE(lines->rowCount(), 2);
+        QVERIFY(lines->isColumnHidden(10));   // no offers: no prices to show
+        QVERIFY(!lines->item(0, 1)->flags().testFlag(Qt::ItemIsEditable));
+        // Typed once, it goes to both parts of the line, on the board and on whatever sheet they are.
+        lines->setCurrentCell(0, 5);
+        lines->setFocus();
+        QTest::keyClick(lines, Qt::Key_R);   // opens the cell
+        auto* cell = qobject_cast<QLineEdit*>(QApplication::focusWidget());
+        QVERIFY(cell);
+        cell->clear();
+        QTest::keyClicks(cell, "RC0603-10K");
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Return);
+        QTRY_COMPARE(board.footprints[0].fields["mpn"], std::string("RC0603-10K"));
+        QCOMPARE(board.footprints[1].fields["mpn"], std::string("RC0603-10K"));
+        QCOMPARE(board.footprints[2].fields.count("mpn"), std::size_t(0));
+        QCOMPARE(board.schematic.symbols[0].fields["mpn"], std::string("RC0603-10K"));
+        QCOMPARE(board.schematic.children[0].symbols[0].fields["mpn"], std::string("RC0603-10K"));
+        QVERIFY(dialog.isVisible());   // Enter ended the typing, not the window
+        QTRY_COMPARE(lines->currentRow(), 0);
+        // Only what is still missing.
+        dialog.findChild<QCheckBox*>("missingOnly")->setChecked(true);
+        QVERIFY(lines->isRowHidden(0) && !lines->isRowHidden(1));
+        dialog.findChild<QCheckBox*>("missingOnly")->setChecked(false);
+        // Two rows from a spreadsheet, and one step to take them back.
+        QApplication::clipboard()->setText("Yageo\tA1\tC1\r\nVishay\tA2\tC2\r\n");
+        lines->clearSelection();
+        lines->setCurrentCell(0, 4);
+        QTest::keySequence(lines, QKeySequence::Paste);
+        QCOMPARE(board.footprints[0].fields["manufacturer"], std::string("Yageo"));
+        QCOMPARE(board.footprints[1].fields["lcsc"], std::string("C1"));
+        QCOMPARE(board.footprints[2].fields["mpn"], std::string("A2"));
+        QCOMPARE(lines->item(1, 6)->text(), QString("C2"));
+        QTest::keySequence(lines, QKeySequence::Undo);
+        QCOMPARE(board.footprints[0].fields["mpn"], std::string("RC0603-10K"));
+        QCOMPARE(board.footprints[2].fields.count("lcsc"), std::size_t(0));
+        QCOMPARE(lines->item(0, 5)->text(), QString("RC0603-10K"));
+        // Nothing on the board yet: the parts of the schematic are listed.
+        board.footprints.clear();
+        dialog.recompute();
+        QCOMPARE(lines->rowCount(), 1);
+        QCOMPARE(lines->item(0, 0)->text(), QString("R1 R2"));
+    }
+
     void thePartsArePricedWithQuantityDiscounts() {
         MainWindow window;
         Board board;
@@ -11186,7 +11552,7 @@ private slots:
         window.session().notify();
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QAction* action = window.findChild<QAction*>("cmd:Cost of the Parts...");
+        QAction* action = window.findChild<QAction*>("cmd:Bill of Materials and Prices...");
         QVERIFY(action);
         QTimer::singleShot(0, [] {
             auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -11200,15 +11566,15 @@ private slots:
             QCOMPARE(lines->rowCount(), 2);
             QCOMPARE(lines->item(0, 0)->text(), QString("R1 R2 R3 R4"));
             QCOMPARE(lines->item(0, 3)->text(), QString("80"));
-            QCOMPARE(lines->item(0, 5)->text(), QString("100"));
-            QVERIFY(lines->item(0, 9)->text().contains("cost less in all"));
-            QVERIFY(lines->item(1, 9)->text().contains("part number"));
+            QCOMPARE(lines->item(0, 9)->text(), QString("100"));
+            QVERIFY(lines->item(0, 13)->text().contains("cost less in all"));
+            QVERIFY(lines->item(1, 13)->text().contains("part number"));
             const QString summary = dialog->findChild<QLabel*>("summary")->text();
             QVERIFY(summary.contains(QLocale().toString(0.8, 'f', 4)));
             QVERIFY(summary.contains("1 lines have no price"));
             // Two boards: 8 pieces at 0.09 = 0.72 < 100 x 0.008 = 0.80.
             dialog->findChild<QSpinBox*>("boards")->setValue(2);
-            QCOMPARE(lines->item(0, 5)->text(), QString("8"));
+            QCOMPARE(lines->item(0, 9)->text(), QString("8"));
             dialog->accept();
         });
         action->trigger();

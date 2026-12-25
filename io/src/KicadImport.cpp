@@ -1,5 +1,6 @@
 #include "ctrlboard/io/KicadImport.h"
 
+#include "ctrlboard/core/Teardrops.h"
 #include "ctrlboard/core/Checked.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/OutlineFont.h"
@@ -2455,6 +2456,12 @@ static void readKicadBoard(const std::string& text, Board& board, KicadProjectRe
                 if (point.head() == "xy") outline.push_back(place(raw(point)));
             }
             if (outline.size() < 3) continue;
+            // KiCad keeps every teardrop as a zone of its own and makes them anew when the board changes; so are ours,
+            // out of tracks. As pours they would fill the list of pours and stay behind when a track goes.
+            if (const Node* attributes = item.child("attr"); attributes && attributes->child("teardrop")) {
+                board.teardrops = true;
+                continue;
+            }
             std::vector<std::string> layers;
             if (const Node* layer = item.child("layer")) layers.push_back(layer->value(0));
             if (const Node* several = item.child("layers")) {
@@ -2532,6 +2539,10 @@ static void readKicadBoard(const std::string& text, Board& board, KicadProjectRe
             if (pad.net != 0 || pad.name.empty() || pad.type == PadType::Mechanical) continue;
             if (const auto found = netOf.find(pad.name); found != netOf.end()) pad.net = found->second;
         }
+    }
+    if (board.teardrops) {
+        addTeardrops(board);
+        note("Teardrops were laid anew.");
     }
     fillZones(board);
 }
@@ -2635,7 +2646,12 @@ Board importKicadProject(const std::string& path, KicadProjectReport* report) {
     board.name = given.stem().string();
     if (fs::exists(pcb)) {
         importKicadBoard(readFile(pcb), board, report);
-        if (fs::exists(base.string() + ".kicad_pro")) readKicadProjectRules(readFile(base.string() + ".kicad_pro"), board, report);
+        if (fs::exists(base.string() + ".kicad_pro")) {
+            readKicadProjectRules(readFile(base.string() + ".kicad_pro"), board, report);
+            // The copper keeps the clearances of the project, not those it was read with.
+            if (board.teardrops) addTeardrops(board);
+            fillZones(board);
+        }
     } else if (report) {
         report->notes.push_back("The project has no board file; the board is empty.");
     }

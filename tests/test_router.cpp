@@ -3076,3 +3076,31 @@ TEST_CASE("The search that keeps every direction lays within the rules too, and 
     }
     CHECK(corners[1] <= corners[0] * 1.2);
 }
+
+TEST_CASE("A track drawn by hand goes as far towards the mouse as there is a way") {
+    // A pad inside a closed ring of another net: the mouse is outside, where no way leads.
+    Board board;
+    board.outline = {{0, 0}, {fromMm(30), 0}, {fromMm(30), fromMm(30)}, {0, fromMm(30)}};
+    board.nets = {{""}, {"IN"}, {"RING"}};
+    const Coord low = fromMm(10), high = fromMm(20), width = fromMm(0.25);
+    for (const auto& [a, b] : {std::pair{Point{low, low}, Point{high, low}}, std::pair{Point{high, low}, Point{high, high}}, std::pair{Point{high, high}, Point{low, high}},
+                               std::pair{Point{low, high}, Point{low, low}}}) {
+        board.tracks.push_back({2, 0, a, b, width});
+    }
+    const Point from{fromMm(15), fromMm(15)}, mouse{fromMm(26), fromMm(16)};
+    route::HandOptions options;
+    options.walk = true;
+    options.width = width;
+    const route::HandWay way = route::handWay(board, 1, 0, from, mouse, options);
+    REQUIRE(way.clear);
+    REQUIRE(way.points.size() >= 2);
+    CHECK(way.points.front() == from);
+    // Up to the ring, as near as the clearance lets it, and level with the mouse.
+    CHECK(toMm(way.points.back().x) > 19.3);
+    CHECK(toMm(way.points.back().x) < 20);
+    CHECK(std::abs(toMm(way.points.back().y) - 16) < 0.1);
+    for (std::size_t i = 1; i < way.points.size(); ++i) CHECK(route::trackIsClear(board, 1, 0, way.points[i - 1], way.points[i], width));
+    // To a pad nothing but the pad will do.
+    options.landing = true;
+    CHECK_FALSE(route::handWay(board, 1, 0, from, mouse, options).clear);
+}

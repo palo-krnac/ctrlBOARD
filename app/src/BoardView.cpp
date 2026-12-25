@@ -1485,6 +1485,7 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
             bundleFinish();
             return;
         }
+        m_menuFrom = event->button() == Qt::RightButton && m_tool == Tool::Select && !busy() ? event->pos() : QPoint(-1, -1);
         m_panning = true;
         m_panFrom = event->pos();
         return;
@@ -1903,6 +1904,20 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
 void BoardView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
         m_panning = false;
+    }
+    if (event->button() == Qt::RightButton && m_menuFrom.x() >= 0) {
+        const bool click = (event->pos() - m_menuFrom).manhattanLength() < 4;
+        m_menuFrom = {-1, -1};
+        if (!click || m_3d) return;
+        // What is selected already stays so, with everything that is selected along with it.
+        const Selection found = hit(toBoard(event->position()));
+        const auto among = [&](const std::vector<int>& set) { return std::find(set.begin(), set.end(), found.index) != set.end(); };
+        const bool there = found.kind != Selection::Kind::None &&
+                           ((found.kind == m_selection.kind && found.index == m_selection.index) || (found.kind == Selection::Kind::Footprint && among(m_group)) ||
+                            (found.kind == Selection::Kind::Track && among(selectedTracks())) || (found.kind == Selection::Kind::Via && among(selectedVias())));
+        if (!there) select(found);
+        emit menuWanted(event->globalPosition().toPoint());
+        return;
     }
     if (event->button() == Qt::LeftButton) {
         m_orbiting = false;
@@ -3210,9 +3225,26 @@ void BoardView::routeClick(Point cursor) {
         }
         m_routeStartLayer = m_activeLayer;
         // On from the end of a track it is as wide as that one (as in Altium); a narrowed bit beside a pad is no guide.
+        const Coord own = board.trackWidthOn(m_routeNet, m_activeLayer);
+        bool goesOn = false;
+        const bool anchorIsPad = std::any_of(board.footprints.begin(), board.footprints.end(), [&](const Footprint& part) {
+            return std::any_of(part.pads.begin(), part.pads.end(), [&](const Pad& pad) { return pad.net == m_routeNet && padPosition(part, pad) == m_routeLast; });
+        });
+        std::map<Coord, double> lengths;   // of the net, by width
         for (const Track& track : board.tracks) {
-            if (track.net != m_routeNet || track.layer != m_activeLayer || !(track.a == m_routeLast || track.b == m_routeLast)) continue;
-            if (track.width != board.trackWidthOn(m_routeNet, m_activeLayer) && track.width != board.rules.neckWidthUsed()) m_routeWidth = track.width;
+            if (track.net != m_routeNet || track.teardrop || (track.width == board.rules.neckWidthUsed() && track.width != own)) continue;
+            lengths[track.width] += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+            if (track.layer != m_activeLayer || !(track.a == m_routeLast || track.b == m_routeLast)) continue;
+            if (anchorIsPad) continue;   // a stub in the pad is no guide
+            goesOn = true;
+            m_routeWidth = track.width == own ? 0 : track.width;
+        }
+        // Out of a pad or a via of a net that is drawn otherwise than its rules say, as on many boards from another program:
+        // as wide as most of the net.
+        double whole = 0;
+        for (const auto& [width, length] : lengths) whole += length;
+        if (!goesOn && whole > 0 && lengths[own] < whole / 5) {
+            m_routeWidth = std::max_element(lengths.begin(), lengths.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->first;
         }
         setHighlightedNet(m_routeNet);
         emit hint(tr("/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely."));
@@ -3745,7 +3777,7 @@ void BoardView::tuneMove(Point cursor) {
         emit hint(tr("%1 is %2 mm, as long as %3 mm already. Esc ends.").arg(net).arg(now / 1e6, 0, 'f', 3).arg(toMm(m_tuneLength), 0, 'f', 3));
     } else {
         emit hint(tr("%1: %2 mm of %3 mm - %4. Move the mouse further from the track (higher bumps) or to its other side.")
-                      .arg(net).arg(now / 1e6, 0, 'f', 3).arg(toMm(m_tuneLength), 0, 'f', 3).arg(QString::fromStdString(result.reason)));
+                      .arg(net).arg(now / 1e6, 0, 'f', 3).arg(toMm(m_tuneLength), 0, 'f', 3).arg(findings::inLanguage(result.reason)));
     }
     update();
 }
@@ -4041,13 +4073,30 @@ const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, std
     return m_copperPicture;
 }
 
+bool BoardView::calm() const {
+    return m_calmRouting && (m_tool == Tool::Route || m_tool == Tool::Pair || m_tool == Tool::Tune || m_tool == Tool::Bundle);
+}
+
+bool BoardView::facesBack() const { return m_flipped || (m_activeLayer > 0 && m_activeLayer == m_session.board.copperLayers - 1); }
+
+// How strongly a drawing that is no copper is seen, 0 to 1. What belongs to the side that is not worked on is faint,
+// and while tracks are drawn everything is: on a dense board the texts would hide the copper.
+double BoardView::presence(DrawLayer layer, bool back) const {
+    if (layer == DrawLayer::Edge) return 1;
+    if (calm()) return 0.16;
+    const bool sided = layer == DrawLayer::Silkscreen || layer == DrawLayer::Fabrication || layer == DrawLayer::Courtyard || layer == DrawLayer::Adhesive ||
+                       layer == DrawLayer::Paste || layer == DrawLayer::Mask;
+    if (!sided || back == facesBack()) return 1;
+    return layer == DrawLayer::Silkscreen ? 0.5 : 0.22;
+}
+
 // A drawing of a footprint or of the board in its place: lines, arcs, circles and polygons; texts are drawn apart.
 void BoardView::drawPlacedGraphic(QPainter& painter, const PlacedGraphic& placed) const {
     const FootprintGraphic& g = *placed.graphic;
     if (g.kind == FootprintGraphic::Kind::Text) return;
     if (!graphicVisible(placed)) return;
     QColor colour = drawRowColour({placed.graphic->layer, placed.back, false});
-    if (placed.back) colour.setAlpha(150);
+    colour.setAlphaF(static_cast<float>(presence(placed.graphic->layer, placed.back)));
     const QPen pen(colour, std::max(toMm(g.width), 0.05), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
     if (g.kind == FootprintGraphic::Kind::Line) {
         painter.setPen(pen);
@@ -4212,6 +4261,7 @@ std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const
     mix(devicePixelRatioF());
     mix(m_highlightedNet);
     mix(m_activeLayer);
+    mix(calm() ? 1 : 0);
     mix(m_gridVisible ? 1 : 0);
     mix(static_cast<double>(m_grid));
     mix(static_cast<double>(m_session.board.gridOrigin.x));
@@ -4545,15 +4595,12 @@ std::vector<BoardView::Label> BoardView::boardLabels(const Board& board, const s
         if (label.strokes.isEmpty()) continue;
         label.pen = toMm(textPenWidth(g));
         // Notes that are not printed on the board (values on the fabrication layer, comments) stay behind what is made:
-        // a fine pen, and those of the back in a quieter colour.
+        // a fine pen.
         const bool made = g.layer == DrawLayer::Silkscreen || g.layer == DrawLayer::Mask || g.layer == DrawLayer::Paste || g.layer == DrawLayer::Adhesive;
         if (!made && g.font.empty()) label.pen = std::min(label.pen, label.height * 0.07);
         label.colour = Appearance::colour(g.layer == DrawLayer::Silkscreen ? (placed.back ? style.silkBack : style.silk)
                                           : g.layer == DrawLayer::Fabrication ? style.fab : style.drawing);
-        if (!made && placed.back) {
-            const QColor ground = Appearance::colour(style.canvas);
-            label.colour = QColor((label.colour.red() + ground.red()) / 2, (label.colour.green() + ground.green()) / 2, (label.colour.blue() + ground.blue()) / 2);
-        }
+        label.colour.setAlphaF(static_cast<float>(presence(g.layer, placed.back)));
         labels.push_back(std::move(label));
     }
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {

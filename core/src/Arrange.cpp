@@ -1365,6 +1365,7 @@ PanelResult makePanelWith(const Board& board, const PanelOptions& options, Board
                 // A pour over the whole board is a pour over this copy of it.
                 zone.outline = zone.outline.empty() ? movedAll(board.outline) : movedAll(zone.outline);
                 for (auto& [from, to] : zone.fill) from = moved(from), to = moved(to);
+                for (std::vector<Point>& ring : zone.filled) ring = movedAll(ring);
                 panel.zones.push_back(std::move(zone));
             }
             for (Keepout keepout : board.keepouts) {
