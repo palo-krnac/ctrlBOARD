@@ -2245,17 +2245,39 @@ static void readKicadBoard(const std::string& text, Board& board, KicadProjectRe
         for (const Node& item : root.items) {
             const std::string& kind = item.head();
             if (kind.rfind("gr_", 0) != 0) continue;
-            const Node* layer = item.child("layer");
-            if (!layer || layer->value(0) == "Edge.Cuts") continue;
-            Node copy = item;
-            copy.items[0].text = "fp_" + kind.substr(3);
-            if (kind == "gr_text") {
-                // (gr_text "words" ...) reads like (fp_text user "words" ...).
-                Node user;
-                user.text = "user";
-                copy.items.insert(copy.items.begin() + 1, user);
+            // KiCad 9 draws a shape on copper and its mask in one: (layers "F.Cu" "F.Mask"), as gold fingers are.
+            std::vector<std::string> on;
+            for (const char* which : {"layer", "layers"}) {
+                if (const Node* named = item.child(which)) {
+                    for (std::size_t i = 1; i < named->items.size(); ++i) if (!named->items[i].isList) on.push_back(named->items[i].text);
+                }
             }
-            shapes.items.push_back(copy);
+            for (const std::string& name : on) {
+                if (name == "Edge.Cuts" || name == "knockout") continue;
+                Node copy = item;
+                copy.items[0].text = "fp_" + kind.substr(3);
+                for (Node& child : copy.items) {
+                    if (child.head() != "layer" && child.head() != "layers") continue;
+                    child.items.resize(2);
+                    child.items[0].text = "layer", child.items[1].text = name;
+                }
+                if (name.rfind("User.", 0) == 0) {
+                    // The maker's own layers are one here, always seen: an area filled on them would hide the board.
+                    std::erase_if(copy.items, [](const Node& child) { return child.head() == "fill"; });
+                    Node fill, word, no;
+                    fill.isList = true;
+                    word.text = "fill", no.text = "no";
+                    fill.items = {word, no};
+                    copy.items.push_back(fill);
+                }
+                if (kind == "gr_text") {
+                    // (gr_text "words" ...) reads like (fp_text user "words" ...).
+                    Node user;
+                    user.text = "user";
+                    copy.items.insert(copy.items.begin() + 1, user);
+                }
+                shapes.items.push_back(copy);
+            }
         }
         // readFootprintGraphics turned Y up around the origin; here the origin is the board's corner.
         const auto moved = [&](Point p) { return place(Vec2{static_cast<double>(p.x), -static_cast<double>(p.y)}); };
