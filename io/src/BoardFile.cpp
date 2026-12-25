@@ -277,11 +277,14 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
     if (table && footprint.model) result["model"] = table->nameOf(footprint.model);
     else if (!footprint.modelName.empty()) result["model"] = footprint.modelName;  // read from a model file when needed
     else if (footprint.model) result["model"] = footprint.model->source;
-    if (!footprint.modelPlacement.identity()) {
-        const ModelPlacement& p = footprint.modelPlacement;
-        result["model_placement"] = {{"offset", {p.offset[0], p.offset[1], p.offset[2]}},
-                                     {"rotate", {p.rotate[0], p.rotate[1], p.rotate[2]}},
-                                     {"scale", {p.scale[0], p.scale[1], p.scale[2]}}};
+    const auto placed = [](const ModelPlacement& p) {
+        return json{{"offset", {p.offset[0], p.offset[1], p.offset[2]}}, {"rotate", {p.rotate[0], p.rotate[1], p.rotate[2]}}, {"scale", {p.scale[0], p.scale[1], p.scale[2]}}};
+    };
+    if (!footprint.modelPlacement.identity()) result["model_placement"] = placed(footprint.modelPlacement);
+    for (const Footprint::FurtherModel& further : footprint.furtherModels) {
+        json entry = {{"model", further.name}};
+        if (!further.placement.identity()) entry["model_placement"] = placed(further.placement);
+        result["further_models"].push_back(entry);
     }
     return result;
 }
@@ -308,16 +311,24 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
             if (found != table->models.end()) footprint.model = found->second;
         }
     }
-    if (j.contains("model_placement") && j["model_placement"].is_object()) {
+    const auto placementIn = [](const json& owner, ModelPlacement& placement) {
+        if (!owner.contains("model_placement") || !owner["model_placement"].is_object()) return;
+        const json& from = owner["model_placement"];
         const auto three = [&](const char* key, double* into) {
-            const json& from = j["model_placement"];
             if (from.contains(key) && from[key].is_array() && from[key].size() == 3) {
                 for (std::size_t i = 0; i < 3; ++i) into[i] = from[key][i].get<double>();
             }
         };
-        three("offset", footprint.modelPlacement.offset);
-        three("rotate", footprint.modelPlacement.rotate);
-        three("scale", footprint.modelPlacement.scale);
+        three("offset", placement.offset);
+        three("rotate", placement.rotate);
+        three("scale", placement.scale);
+    };
+    placementIn(j, footprint.modelPlacement);
+    for (const json& entry : j.value("further_models", json::array())) {
+        Footprint::FurtherModel further;
+        further.name = entry.value("model", "");
+        placementIn(entry, further.placement);
+        if (!further.name.empty()) footprint.furtherModels.push_back(further);
     }
     for (const json& entry : j.at("pads")) {
         Pad pad;
@@ -1015,6 +1026,7 @@ std::string writeBoard(const Board& board) {
         j["stackup"].push_back(entry);
     }
     j["outline"] = json::array();
+    if (board.outlineIsPreset()) j["outline_preset"] = true;
     for (Point p : board.outline) j["outline"].push_back(point(p));
     j["rules"] = {{"clearance", board.rules.clearance}, {"track_width", board.rules.trackWidth},
                   {"via_diameter", board.rules.viaDiameter}, {"via_drill", board.rules.viaDrill},
@@ -1325,6 +1337,7 @@ Board readBoard(const std::string& text) {
             throw std::runtime_error("A board has 1 to 32 copper layers");
         }
         for (const json& p : j.value("outline", json::array())) board.outline.push_back(toPoint(p));
+        if (j.value("outline_preset", false)) board.presetOutline = board.outline;
         if (j.contains("rules")) {
             const json& r = j["rules"];
             Rules& rules = board.rules;

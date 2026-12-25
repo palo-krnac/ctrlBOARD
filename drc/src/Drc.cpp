@@ -320,6 +320,7 @@ const std::vector<CheckType>& checkTypes() {
         {"unconnected", "Pads of one net are not joined", Severity::Error},
         {"edge_clearance", "Copper is too close to the board edge", Severity::Error},
         {"outside_board", "Copper lies outside the board", Severity::Error},
+        {"open_outline", "Lines on Edge.Cuts do not close into an outline", Severity::Error},
         {"hole_clearance", "Copper is too close to a hole without copper", Severity::Error},
         {"track_width", "A track is narrower than the minimum", Severity::Error},
         {"via_drill", "A via drill is smaller than the minimum", Severity::Error},
@@ -467,6 +468,16 @@ Report check(const core::Board& board) {
         }
     }
 
+    // Lines of an outline that is not closed: they are no edge of the board yet.
+    const std::vector<Point> openEnds = core::openEdgeEnds(board);
+    for (const Point end : openEnds) {
+        double gap = 1e300;
+        for (const Point other : openEnds) {
+            if (!(other == end)) gap = std::min(gap, std::hypot(static_cast<double>(other.x - end.x), static_cast<double>(other.y - end.y)));
+        }
+        add("open_outline", "a line on Edge.Cuts ends without meeting another, the nearest open end is " + mm(gap < 1e299 ? gap : 0) + " away", end, -1, gap < 1e299 ? gap / 1e6 : 0, 0);
+    }
+
     // Copper against the board edge.
     if (board.outline.size() >= 3) {
         const double edge = static_cast<double>(board.rules.edgeClearance);
@@ -540,7 +551,7 @@ Report check(const core::Board& board) {
                     continue;
                 }
                 const double gap = core::distance(item.shape, hole);
-                if (gap + kTolerance < holeGap) {
+                if (gap + kClearanceSlack < holeGap) {
                     add("hole_clearance",
                         core::describe(board, item) + " is " + mm(gap) + " from a hole without copper, rule is " + mm(holeGap),
                         centreOf(hole), item.layer, gap / 1e6, holeGap / 1e6);
@@ -1045,17 +1056,11 @@ Report check(const core::Board& board) {
         }
         for (Point end : {track.a, track.b}) {
             const Shape tip = Shape::circle(core::toVec(end), 0);
-            bool held = false;
-            for (const CopperItem& item : items) {
-                if (item.net != track.net || item.kind == CopperItem::Kind::Zone || !item.onLayer(track.layer) ||
-                    (item.kind == CopperItem::Kind::Track && item.index == static_cast<int>(t))) {
-                    continue;
-                }
-                if (core::distance(tip, item.shape) <= kTolerance) {
-                    held = true;
-                    break;
-                }
-            }
+            // Poured copper of the net holds an end as well: a stub that brings a pad to the pour.
+            const bool held = std::any_of(items.begin(), items.end(), [&](const CopperItem& item) {
+                return item.net == track.net && item.onLayer(track.layer) && !(item.kind == CopperItem::Kind::Track && item.index == static_cast<int>(t)) &&
+                       core::distance(tip, item.shape) <= kTolerance;
+            });
             if (!held) {
                 add("dangling_track", "track " + std::to_string(t) + " of " + board.nets[track.net].name + " ends on nothing", end, track.layer, 0, 0);
             }

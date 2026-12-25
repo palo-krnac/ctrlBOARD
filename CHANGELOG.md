@@ -2,6 +2,46 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Obrys dosky ako v KiCade
+- **Čo je nakreslené na Edge.Cuts, je doska.** Vrstva vybraná v paneli Vrstvy platí aj pre kreslenie; doteraz sa napriek nej kreslilo na F.SilkS. Len čo sa čiary uzavrú, sú obrysom s rozmermi, ďalšie tvary vo vnútri sú výrezy. Platí to aj pre kresbu, ktorú na Edge.Cuts presuniete, vložíte alebo ju tam nakreslí agent.
+- **Prvý nakreslený tvar nahradí predvolený obrys 100 x 80 mm** novej dosky. Doteraz sa menší tvar vo vnútri bral ako výrez. Tvar okolo súčiastok a spojov je vždy obrys.
+- **Neuzavreté konce** sú označené červeným krúžkom a kontrola pravidiel povie, kde a aká veľká je medzera. Konce do 0,01 mm sa spoja samy.
+- **Šikmá čiara** sa dá dotiahnuť na koniec inej čiary aj vtedy, keď leží na mriežke; predtým ju odtiahol uhol 45°.
+- **Spraviť z výrezu obrys dosky**: v ponuke pravého tlačidla na výreze.
+- **Nová doska** otvorí rovno dosku, neostane na úvodnej stránke.
+
+### Tvar dosky z DXF a DWG
+- **DWG** z AutoCADu R13 až po najnovšie (2018 a novšie verzie) sa číta priamo, bez ďalšieho programu. Staršie treba uložiť ako DXF.
+- **Okno importu** s náhľadom: vrstvy výkresu, jednotka, umiestnenie, spojenie medzier a výsledný rozmer s počtom výrezov. Nájdete ho v ponuke obrysu dosky, v Súbor → Import a stačí aj pretiahnuť súbor do okna.
+- **Číta aj** elipsy, krivky (spline), bloky vrátane opakovaných a zrkadlených a čiary nakreslené dvakrát.
+- **Čiary na vrstvu**: výkres sa dá vložiť aj ako kresba, napríklad na Dwgs.User alebo potlač.
+
+### Krabičky
+- **Knižnica Hammond 1551V** (`fab_HAMMOND`): všetkých 21 vetraných krabičiek, teda 7 veľkostí (40 x 40 až 80 x 80 mm, okrúhle 45, 60 a 80 mm) v čiernej, sivej a bielej. Každá má tvar najväčšej dosky s výrezmi pre západky, štyri diery na skrutky a 3D model nakreslený podľa rozmerov výkresov Hammond.
+- **Krabička dá doske tvar.** Vložte ju cez Vložiť puzdro alebo ju nakreslite v schéme: doska dostane jej obrys a diery a krabička sa zamkne. Obrys môžete potom zmenšiť; späť ho vráti „Obrys z označeného puzdra“ v ponuke pravého tlačidla. To funguje pri každom puzdre s tvarom dosky na Edge.Cuts.
+- **V 3D je krabička priehľadná** a kontrola kolízií povie, či súčiastka narazí do steny alebo krytu. V kusovníku je, v súbore pre osadzovací automat nie.
+- **Diery bez medi** majú na doske tenký okraj, predtým neboli vidieť.
+- Opravené: cez priehľadné telesá v 3D presvital predošlý obraz dosky.
+
+### Príklad ZX Spectrum
+- **Sizif-512** (Súbor → Príklady): klon ZX Spectrum so skutočným Z80 do pôvodnej krabice 48K, schéma aj doska prenesené z KiCadu, s 3D modelmi.
+
+### Import z KiCadu
+- **Závažnosti a výnimky kontroly** sa preberajú z projektu: čo autor označil ako skontrolované alebo ako upozornenie, je tak aj tu.
+- **Viac 3D modelov jedného puzdra**, napríklad čip v pätici; doteraz sa bral len prvý.
+- **Modely premenované v KiCade 10** (Male/Pins, Female/Socket, Kathode/Cathode) sa nájdu aj pre staršie projekty.
+- **Text s hodnotou uprostred** („3x${VALUE}“) sa na doske vypíše celý, aj s ostatnými poľami súčiastky.
+
+### Kontrola a 3D
+- **Spoj, ktorý končí vo vyliatej medi** svojej siete, sa už nehlási ako končiaci v ničom.
+- **Odstup od dier bez medi** má rovnakú toleranciu ako KiCad (0,005 mm).
+- **Plné tvary potlače** (logá, nápisy) sú v 3D plné, predtým mali len obrys.
+
+### Balíky knižníc
+- **Prevod veľkej knižnice s 3D modelmi** drží v pamäti len jeden model, nie všetky: tlmivky Würth potrebujú 0,5 GB namiesto vyše 5 GB. Na tom padal balík Würth Elektronik pri vydaní.
+
 ## 0.8.0 – 2026-12-25
 
 ### Schéma: siete a import z KiCadu

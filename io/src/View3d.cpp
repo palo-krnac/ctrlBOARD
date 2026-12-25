@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <limits>
 
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Zones.h"
 
@@ -601,6 +602,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
             } else if (g.kind == FootprintGraphic::Kind::Arc) {
                 for (std::size_t i = 1; i < placed.points.size(); ++i) ribbon(placed.points[i - 1], placed.points[i], g.width, placed.back);
             } else if (g.kind == FootprintGraphic::Kind::Circle) {
+                if (g.filled) build.disc({toMm(placed.points[0].x), toMm(placed.points[0].y)}, toMm(g.radius), placed.back ? -0.025 : top + 0.025, ink, 0);
                 Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
                 const int sides = Builder::sidesFor(toMm(g.radius));
                 for (int i = 1; i <= sides; ++i) {
@@ -611,6 +613,16 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
                     previous = next;
                 }
             } else if (g.kind == FootprintGraphic::Kind::Polygon) {
+                if (g.filled && placed.points.size() >= 3) {
+                    std::vector<Vec2> corners;
+                    for (const Point& p : placed.points) corners.push_back({toMm(p.x), toMm(p.y)});
+                    const double z = placed.back ? -0.025 : top + 0.025;
+                    const std::vector<int> cut = triangulate(corners);
+                    for (std::size_t i = 0; i + 2 < cut.size(); i += 3) {
+                        const auto at = [&](std::size_t k) { const Vec2 p = corners[static_cast<std::size_t>(cut[i + k])]; return Vec3{p.x, p.y, z}; };
+                        build.triangle(at(0), at(1), at(2), ink, 0);
+                    }
+                }
                 for (std::size_t i = 0; i < placed.points.size(); ++i) {
                     ribbon(placed.points[i], placed.points[(i + 1) % placed.points.size()], g.width, placed.back);
                 }
@@ -632,13 +644,15 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         const std::uint32_t id = pickId(Pick::Footprint, static_cast<int>(i));
         const Mesh3& m = *footprint.model;
         const bool smooth = m.normals.size() == m.vertices.size();
+        // A box around the board is of glass: what is in it is what is looked at.
+        const float opacity = isEnclosure(footprint) ? 0.28f : 1.0f;
         // Directions turn with the part but do not move: the difference of two placed points.
         const Vec3 origin = modelPoint(board, footprint, {0, 0, 0});
         const auto direction = [&](const float* n) { return sub(modelPoint(board, footprint, {n[0], n[1], n[2]}), origin); };
         for (std::size_t t = 0; t < m.triangles(); ++t) {
             const float* v = &m.vertices[t * 9];
             build.triangle(modelPoint(board, footprint, {v[0], v[1], v[2]}), modelPoint(board, footprint, {v[3], v[4], v[5]}),
-                           modelPoint(board, footprint, {v[6], v[7], v[8]}), tint(m.colours[t], id), id);
+                           modelPoint(board, footprint, {v[6], v[7], v[8]}), tint(m.colours[t], id), id, opacity);
             if (smooth) {
                 Triangle& added = scene.triangles.back();
                 const float* n = &m.normals[t * 9];

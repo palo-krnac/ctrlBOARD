@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <set>
@@ -14,11 +15,14 @@
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/Geometry.h"
+#include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/ModelFile.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/mcp/Server.h"
+#include "ctrlboard/mcp/Session.h"
 
 using namespace ctrlboard;
 using namespace ctrlboard::core;
@@ -134,6 +138,73 @@ TEST_CASE("Lines drawn on Edge.Cuts that close become the outline and its cutout
     board.drawings.push_back(hole);
     REQUIRE(outlineFromEdgeDrawings(board));
     REQUIRE(outlineSize(board.outline).circle);
+}
+
+TEST_CASE("The first shape on Edge.Cuts takes the place of the outline a new board starts with") {
+    Board board;
+    board.setRectangularOutline(fromMm(100), fromMm(80));
+    board.presetOutline = board.outline;
+    REQUIRE(board.outlineIsPreset());
+    const auto circle = [](double x, double y, double radius) {
+        FootprintGraphic drawing;
+        drawing.kind = FootprintGraphic::Kind::Circle;
+        drawing.layer = DrawLayer::Edge;
+        drawing.a = {fromMm(x), fromMm(y)};
+        drawing.radius = fromMm(radius);
+        return drawing;
+    };
+    // It is kept through a file.
+    Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(read.outlineIsPreset());
+    board.drawings.push_back(circle(50, 40, 20));
+    REQUIRE(outlineFromEdgeDrawings(board) == EdgeOutline);
+    REQUIRE(outlineSize(board.outline).circle);
+    REQUIRE_FALSE(board.outlineIsPreset());
+    // The next one inside is an opening, and an opening can be made the outline.
+    board.drawings.push_back(circle(50, 40, 5));
+    REQUIRE(outlineFromEdgeDrawings(board) == EdgeOpening);
+    REQUIRE(board.cutouts.size() == 1);
+    board.cutouts.push_back(rectangleOutline({fromMm(60), fromMm(38)}, {fromMm(64), fromMm(42)}));
+    REQUIRE(outlineFromCutout(board, 0).empty());
+    REQUIRE(outlineSize(board.outline).width() == fromMm(10));
+    REQUIRE(board.cutouts.empty());   // the other one lay beside it
+
+    // Round the parts of a board it is no opening: they would fall out.
+    Board made;
+    made.setRectangularOutline(fromMm(100), fromMm(80));
+    Footprint part = basicFootprints().at("R_0603");
+    part.position = {fromMm(50), fromMm(40)};
+    made.footprints.push_back(part);
+    made.drawings.push_back(circle(50, 40, 20));
+    REQUIRE(outlineFromEdgeDrawings(made) == EdgeOutline);
+    REQUIRE(made.cutouts.empty());
+}
+
+TEST_CASE("Where lines on Edge.Cuts do not meet is told") {
+    Board board;
+    const auto line = [&](double x0, double y0, double x1, double y1) {
+        FootprintGraphic drawing;
+        drawing.layer = DrawLayer::Edge;
+        drawing.a = {fromMm(x0), fromMm(y0)}, drawing.b = {fromMm(x1), fromMm(y1)};
+        board.drawings.push_back(drawing);
+    };
+    line(0, 0, 60, 0), line(60, 0, 60, 40), line(60, 40, 0, 40), line(0, 40, 0, 0.3);
+    REQUIRE(outlineFromEdgeDrawings(board) == EdgeNothing);
+    REQUIRE(openEdgeEnds(board).size() == 2);
+    const auto report = ctrlboard::drc::check(board);
+    int told = 0;
+    for (const auto& violation : report.violations) {
+        if (violation.type != "open_outline") continue;
+        ++told;
+        REQUIRE(violation.actualMm > 0.299);
+        REQUIRE(violation.actualMm < 0.301);
+    }
+    REQUIRE(told == 2);
+    // A hundredth of a millimetre is no gap.
+    board.drawings.back().b = {0, fromMm(0.009)};
+    REQUIRE(openEdgeEnds(board).empty());
+    REQUIRE(outlineFromEdgeDrawings(board) == EdgeOutline);
+    REQUIRE(board.drawings.empty());
 }
 
 TEST_CASE("PCI Express edge connectors by the specification") {
@@ -438,4 +509,127 @@ TEST_CASE("The outline, screw holes and edge connectors over MCP", "[mcp]") {
     call(server, "board_outline_set", {{"shape", "circle"}, {"x", 50}, {"y", 30}, {"diameter", 6}, {"cutout", true}});
     call(server, "board_outline_set", {{"shape", "polygon"}, {"points", json::array({json::array({0, 0}), json::array({5, 5})})}}, true);
     call(server, "undo", json::object());
+}
+
+TEST_CASE("An enclosure of the library gives the board its shape and holes") {
+    std::vector<Footprint> footprints;
+    std::vector<SymbolDef> symbols;
+    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/ctrlLIBRARY/fab_HAMMOND";
+    ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
+    ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
+    REQUIRE(footprints.size() == 21);
+    REQUIRE(symbols.size() == 21);
+    struct Type { const char* name; double boardX, boardY, holesX, holesY, sizeX, sizeY; };
+    // As written on the drawings of Hammond.
+    const Type types[] = {{"1551V1", 34, 34, 23, 23, 40, 40},   {"1551V2", 74, 34, 58, 23, 80, 40}, {"1551V3", 54, 54, 29, 38, 60, 60},
+                          {"1551V4", 74, 74, 49, 58, 80, 80},   {"1551V11", 39, 39, 20, 20, 45, 45}, {"1551V12", 54, 54, 30, 30, 60, 60},
+                          {"1551V13", 73.5, 73.5, 45, 45, 80, 80}};
+    for (const Type& type : types) {
+        for (const char* colour : {"BK", "GY", "WH"}) {
+            CAPTURE(type.name, colour);
+            const std::string name = std::string("Hammond_") + type.name + colour;
+            const auto found = std::find_if(footprints.begin(), footprints.end(), [&](const Footprint& f) { return f.name == name; });
+            REQUIRE(found != footprints.end());
+            REQUIRE(isEnclosure(*found));
+            Board board;
+            board.setRectangularOutline(fromMm(100), fromMm(80));
+            Footprint box = *found;
+            box.reference = "MP1";
+            box.model = models.load(box.modelName);
+            REQUIRE(box.model);
+            box.position = {fromMm(300), 0};   // beside the board, as parts from the schematic come: it goes to its middle
+            board.footprints.push_back(box);
+            REQUIRE(seatEnclosures(board));
+            REQUIRE(board.footprints[0].locked);
+            REQUIRE(board.footprints[0].position == Point{fromMm(50), fromMm(40)});
+            const OutlineSize size = outlineSize(board.outline);
+            // The notches of the round boards do not reach their sides, but the top and the bottom.
+            REQUIRE(std::abs(toMm(size.width()) - type.boardX) < 0.02);
+            REQUIRE(toMm(size.height()) <= type.boardY + 0.001);
+            REQUIRE(toMm(size.height()) > type.boardY - 1.7);
+            REQUIRE(box.pads.size() == 4);
+            for (const Pad& pad : box.pads) {
+                REQUIRE(std::abs(std::abs(toMm(pad.offset.x)) - type.holesX / 2) < 1e-6);
+                REQUIRE(std::abs(std::abs(toMm(pad.offset.y)) - type.holesY / 2) < 1e-6);
+            }
+            const Mesh3& mesh = *box.model;
+            REQUIRE(std::abs(mesh.max[0] - mesh.min[0] - type.sizeX) < 0.05);
+            REQUIRE(std::abs(mesh.max[1] - mesh.min[1] - type.sizeY) < 0.05);
+            REQUIRE(std::abs(mesh.max[2] - mesh.min[2] - 20.3) < 0.05);
+            // Once is enough: the outline may be changed after that. It can be asked for again.
+            REQUIRE_FALSE(seatEnclosures(board));
+            const auto shape = board.outline;
+            board.outline = rectangleOutline({fromMm(40), fromMm(30)}, {fromMm(60), fromMm(50)});
+            REQUIRE_FALSE(seatEnclosures(board));
+            REQUIRE(outlineFromFootprint(board, 0));
+            REQUIRE(board.outline == shape);
+            for (const auto& violation : ctrlboard::drc::check(board).violations) {
+                CAPTURE(violation.type, violation.message);
+                REQUIRE(violation.severity != core::Severity::Error);
+            }
+        }
+    }
+}
+
+TEST_CASE("A part fits into an enclosure or runs into its cover") {
+    std::vector<Footprint> footprints;
+    std::vector<SymbolDef> symbols;
+    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/ctrlLIBRARY/fab_HAMMOND";
+    ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
+    ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
+    Board board;
+    board.setRectangularOutline(fromMm(100), fromMm(80));
+    Footprint box = *std::find_if(footprints.begin(), footprints.end(), [](const Footprint& f) { return f.name == "Hammond_1551V3BK"; });
+    box.reference = "MP1", box.position = {fromMm(50), fromMm(40)}, box.model = models.load(box.modelName);
+    board.footprints.push_back(box);
+    seatEnclosures(board);
+    const auto part = [](float height) {
+        Mesh3 mesh;
+        const float s = 4;
+        for (const auto& [ax, ay, bx, by] : {std::array<float, 4>{-s, -s, s, -s}, {s, -s, s, s}, {s, s, -s, s}, {-s, s, -s, -s}}) {
+            for (float v : {ax, ay, 0.f, bx, by, 0.f, bx, by, height, ax, ay, 0.f, bx, by, height, ax, ay, height}) mesh.vertices.push_back(v);
+        }
+        mesh.colours.assign(mesh.vertices.size() / 9, 0x202020);
+        return finishMesh(mesh);
+    };
+    Footprint tall = basicFootprints().at("R_0603");
+    tall.reference = "C1", tall.position = {fromMm(50), fromMm(40)};
+    tall.model = part(9.0f);
+    board.footprints.push_back(tall);
+    REQUIRE(findCollisions(board).empty());          // 9.7 mm are free above the board
+    board.footprints[1].model = part(10.5f);
+    REQUIRE(findCollisions(board).size() == 1);
+}
+
+TEST_CASE("An enclosure drawn in the schematic comes to the board with its shape") {
+    mcp::Session session;
+    mcp::Server server(session);
+    call(server, "board_new", {{"name", "box"}, {"width", 100}, {"height", 80}});
+    call(server, "library_open", {{"path", CTRLBOARD_TEST_DATA "/../../libraries/ctrlLIBRARY/fab_HAMMOND.ctrllib"}});
+    call(server, "sch_place", {{"symbol", "1551V11WH"}, {"reference", "MP1"}, {"x", 50}, {"y", 50}});
+    call(server, "sch_to_board", json::object());
+    const Board& board = session.board;
+    REQUIRE(board.footprints.size() == 1);
+    REQUIRE(board.footprints[0].model);
+    REQUIRE(board.footprints[0].locked);
+    REQUIRE(std::abs(toMm(outlineSize(board.outline).width()) - 39) < 0.02);
+    REQUIRE(insidePolygon(toVec(board.footprints[0].position), board.outline));
+    // Once more: nothing moves and nothing is taken again.
+    const auto outline = board.outline;
+    call(server, "sch_to_board", json::object());
+    REQUIRE(board.outline == outline);
+    REQUIRE(board.footprints.size() == 1);
+    // Placed by an agent, and through a file.
+    call(server, "board_new", {{"name", "box"}, {"width", 100}, {"height", 80}});
+    const json placed = call(server, "footprint_place", {{"reference", "MP1"}, {"footprint", "Hammond_1551V2GY"}, {"x", 50}, {"y", 40}});
+    REQUIRE(placed.contains("board"));
+    REQUIRE(outlineSize(board.outline).width() == fromMm(74));
+    REQUIRE(outlineSize(board.outline).height() == fromMm(34));
+    // Something to buy, nothing for the machine that places parts.
+    REQUIRE(call(server, "export_bom", json::object()).dump().find("1551V2GY") != std::string::npos);
+    REQUIRE(call(server, "export_placement", json::object()).dump().find("MP1") == std::string::npos);
+    const Board read = io::readBoard(io::writeBoard(board));
+    REQUIRE(read.outline == board.outline);
+    REQUIRE(isEnclosure(read.footprints[0]));
+    REQUIRE(boardOf(read.footprints[0]) == board.outline);
 }

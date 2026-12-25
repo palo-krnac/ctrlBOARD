@@ -56,7 +56,7 @@
 #include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/EasyEdaImport.h"
 #include "ctrlboard/io/AltiumImport.h"
-#include "ctrlboard/io/Dxf.h"
+#include "ctrlboard/io/CadDrawing.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Shove.h"
@@ -497,6 +497,15 @@ std::shared_ptr<const Mesh3> Session::findModel(const std::string& name, const s
         }
     }
     return nullptr;
+}
+
+void Session::takeEdges() {
+    const bool seated = core::seatEnclosures(board);
+    core::EdgeTaken taken = core::outlineFromEdgeDrawings(board);
+    if (seated) taken = core::EdgeOutline;
+    if (taken == core::EdgeNothing) return;
+    edgeTaken = taken;
+    if (!board.zones.empty()) core::fillZones(board);   // the copper keeps away from the new edge
 }
 
 void Session::refreshTeardrops() {
@@ -1877,6 +1886,11 @@ struct Server::Impl {
                         symbolNames.push_back(symbol.name);
                         symbols[symbol.name] = std::move(symbol);
                     }
+                    // Its 3D models are in the file beside it.
+                    std::filesystem::path models = text(args, "path");
+                    models.replace_extension(".ctrlmodels");
+                    std::error_code missing;
+                    if (std::filesystem::exists(models, missing)) session.modelFiles.push_back(std::make_shared<io::ModelFile>(models.string()));
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }
@@ -2378,7 +2392,11 @@ struct Server::Impl {
                 applyFootprintFields(footprint, args);
                 board.footprints.push_back(footprint);
                 session.resolveModels();  // so the answer tells whether the part has a 3D model
-                return footprintJson(board.footprints.back());
+                const bool enclosure = isEnclosure(footprint);
+                if (enclosure) session.takeEdges();
+                json placed = footprintJson(board.footprints.back());
+                if (enclosure) placed["board"] = "The outline of the board is now the largest one that fits this enclosure; its footprint is locked";
+                return placed;
             }});
 
         add("footprint_update", {"Move, turn or flip a placed footprint, or change its value and fields. "
@@ -3348,6 +3366,13 @@ struct Server::Impl {
                     throw ToolError("'kind' is text, line, arc, rect, circle or polygon");
                 }
                 board.drawings.push_back(drawing);
+                if (drawing.layer == DrawLayer::Edge) {
+                    // Closed, it is no drawing any more.
+                    session.takeEdges();
+                    const EdgeTaken taken = std::exchange(session.edgeTaken, EdgeNothing);
+                    if (taken != EdgeNothing) return json{{"became", taken == EdgeOutline ? "outline" : "cutout"}, {"drawings", board.drawings.size()}};
+                    return json{{"index", board.drawings.size() - 1}, {"drawings", board.drawings.size()}, {"open_ends", openEdgeEnds(board).size()}};
+                }
                 return json{{"index", board.drawings.size() - 1}, {"drawings", board.drawings.size()}};
             }});
 
@@ -4255,22 +4280,26 @@ struct Server::Impl {
             {{"path", str("File to write. Leave out to get the DXF text back.")}}, {}, false,
             [this](const json& args) { return deliver(args, "dxf", io::boardDxf(board)); }});
 
-        add("import_dxf", {"Take the outline of the board from a DXF drawing of a mechanical CAD program: lines, polylines, arcs "
-                           "and circles are joined into closed shapes, the largest becomes the outline and the shapes inside it "
-                           "the cut-outs. Units follow the drawing ($INSUNITS). The outline the board had is replaced; parts "
+        add("import_dxf", {"Take the outline of the board from a DXF or DWG drawing of a mechanical CAD program: lines, polylines, arcs, "
+                           "circles, ellipses and splines, also in blocks, are joined into closed shapes, the largest becomes the outline and the shapes inside it "
+                           "the cut-outs. Units follow the drawing. The outline the board had is replaced; parts "
                            "and tracks stay where they are - run drc_check afterwards.",
-            {{"path", str("The drawing (.dxf)")}, {"layer", str("Only the shapes of this layer. Leave out for every layer.")}}, {"path"}, true,
+            {{"path", str("The drawing (.dxf, .dwg)")}, {"layer", str("Only the shapes of this layer. Leave out for every layer.")},
+             {"join", num("Ends of lines this near to each other are joined, mm. Default 0.01.")}}, {"path"}, true,
             [this](const json& args) {
                 try {
-                    const io::DxfOutline drawing = io::readDxfOutline(io::readTextFile(text(args, "path")), args.value("layer", std::string()));
+                    io::CadOptions options;
+                    if (const std::string layer = args.value("layer", std::string()); !layer.empty()) options.layers = {layer};
+                    if (args.contains("join")) options.join = std::clamp<Coord>(length(args, "join"), 1000, fromMm(5));
+                    const io::CadOutline drawing = io::outlineOf(io::readCad(io::readTextFile(text(args, "path"))), options);
                     if (drawing.loops.empty()) {
                         json layers = json::array();
                         for (const std::string& layer : drawing.layers) layers.push_back(layer);
                         throw ToolError("the drawing has no closed shape" + std::string(args.contains("layer") ? " on that layer" : "") + "; layers with shapes: " + layers.dump());
                     }
-                    const int cutouts = io::applyDxfOutline(board, drawing);
+                    const int cutouts = io::applyOutline(board, drawing);
                     if (!board.zones.empty()) core::fillZones(board);
-                    return json{{"corners", board.outline.size()}, {"cutouts", cutouts}, {"open_pieces", drawing.open}, {"not_read", drawing.skipped}, {"layers", drawing.layers}};
+                    return json{{"corners", board.outline.size()}, {"cutouts", cutouts}, {"open_pieces", drawing.open.size()}, {"not_read", drawing.skipped}, {"layers", drawing.layers}};
                 } catch (const ToolError&) {
                     throw;
                 } catch (const std::exception& error) {

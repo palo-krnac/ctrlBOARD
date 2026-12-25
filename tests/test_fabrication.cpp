@@ -7,11 +7,14 @@
 #include <fstream>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <set>
 
 #include <map>
 #include <string>
 
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/core/BoardShape.h"
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/io/Fabrication.h"
@@ -21,7 +24,7 @@
 #include <cstdio>
 #include <sstream>
 #include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/io/Dxf.h"
+#include "ctrlboard/io/CadDrawing.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/drc/Drc.h"
@@ -470,18 +473,20 @@ TEST_CASE("The board as DXF for a mechanical CAD program") {
     REQUIRE(dxf.find("$INSUNITS\n70\n4\n") != std::string::npos);
 
     // And back: the outline and the cut-out come out of the drawing again, the drills stay on their layer.
-    const io::DxfOutline back = io::readDxfOutline(dxf, "Edge.Cuts");
+    io::CadOptions edge;
+    edge.layers = {"Edge.Cuts"};
+    const io::CadOutline back = io::outlineOf(io::readDxf(dxf), edge);
     REQUIRE(back.loops.size() == 2);
-    REQUIRE(back.open == 0);
+    REQUIRE(back.open.empty());
     Board fresh;
-    REQUIRE(io::applyDxfOutline(fresh, back) == 1);
+    REQUIRE(io::applyOutline(fresh, back) == 1);
     REQUIRE(fresh.outline.size() == board.outline.size());
     REQUIRE(fresh.cutouts.size() == 1);
     REQUIRE(fresh.cutouts[0].size() == 3);
     for (const Point& corner : board.outline) {
         REQUIRE(std::find(fresh.outline.begin(), fresh.outline.end(), corner) != fresh.outline.end());
     }
-    REQUIRE(io::readDxfOutline(dxf).loops.size() > 2);  // every layer: the drills and drawn circles are shapes too
+    REQUIRE(io::outlineOf(io::readDxf(dxf)).loops.size() > 2);  // every layer: the drills and drawn circles are shapes too
 }
 
 TEST_CASE("The outline of a board is read from a DXF drawing of a mechanical CAD program") {
@@ -494,7 +499,7 @@ TEST_CASE("The outline of a board is read from a DXF drawing of a mechanical CAD
         return std::array<double, 4>{toMm(x0), toMm(y0), toMm(x1), toMm(y1)};
     };
     // A rounded rectangle 2 x 1 inch as one closed polyline with bulges, a round hole and a slot of two
-    // lines and two arcs; a spline is not read and a stray line closes nothing.
+    // lines and two arcs; a text is not read and a stray line closes nothing.
     const double b = 0.41421356;  // a quarter circle
     std::ostringstream dxf;
     dxf << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
@@ -507,15 +512,15 @@ TEST_CASE("The outline of a board is read from a DXF drawing of a mechanical CAD
         << "0\nLINE\n8\nOUTLINE\n10\n1.6\n20\n0.6\n11\n1.2\n21\n0.6\n"
         << "0\nARC\n8\nOUTLINE\n10\n1.2\n20\n0.5\n40\n0.1\n50\n90\n51\n270\n"
         << "0\nLINE\n8\nNOTES\n10\n5\n20\n5\n11\n6\n21\n5\n"
-        << "0\nSPLINE\n8\nOUTLINE\n10\n0\n20\n0\n"
+        << "0\nTEXT\n8\nOUTLINE\n10\n0\n20\n0\n"
         << "0\nENDSEC\n0\nEOF\n";
-    const io::DxfOutline drawing = io::readDxfOutline(dxf.str());
+    const io::CadOutline drawing = io::outlineOf(io::readCad(dxf.str()));
     REQUIRE(drawing.loops.size() == 3);
-    REQUIRE(drawing.open == 1);
+    REQUIRE(drawing.open.size() == 1);
     REQUIRE(drawing.skipped == 1);
     REQUIRE(drawing.layers == std::vector<std::string>{"NOTES", "OUTLINE"});
     Board board;
-    REQUIRE(io::applyDxfOutline(board, drawing) == 2);
+    REQUIRE(io::applyOutline(board, drawing) == 2);
     // Inches became millimetres; the rounded corners stay inside the box and off its corners.
     const auto whole = box(board.outline);
     REQUIRE(whole[0] == Catch::Approx(0).margin(0.001));
@@ -533,10 +538,12 @@ TEST_CASE("The outline of a board is read from a DXF drawing of a mechanical CAD
     REQUIRE(round[2] - round[0] == Catch::Approx(6.35).margin(0.01));
     REQUIRE(round[3] - round[1] == Catch::Approx(6.35).margin(0.02));
     // Asked for one layer only, the other is not read; no closed shape is an error, and so is a text that is no DXF.
-    REQUIRE(io::readDxfOutline(dxf.str(), "NOTES").loops.empty());
+    io::CadOptions notes;
+    notes.layers = {"NOTES"};
+    REQUIRE(io::outlineOf(io::readDxf(dxf.str()), notes).loops.empty());
     Board none;
-    REQUIRE_THROWS(io::applyDxfOutline(none, io::readDxfOutline(dxf.str(), "NOTES")));
-    REQUIRE_THROWS(io::readDxfOutline("hello\nworld\n"));
+    REQUIRE_THROWS(io::applyOutline(none, io::outlineOf(io::readDxf(dxf.str()), notes)));
+    REQUIRE_THROWS(io::readCad("hello\nworld\n"));
 }
 
 TEST_CASE("The board goes out to another autorouter as a Specctra design and its tracks come back") {
@@ -1709,4 +1716,96 @@ TEST_CASE("The copper in the Gerber files is the copper of the board, read by an
     CHECK(regions > 20);
     CHECK(onCopper > 5000);
     CHECK(arcs > 10);
+}
+
+TEST_CASE("Blocks, splines, ellipses and gaps of a CAD drawing") {
+    using ctrlboard::core::toMm;
+    const std::string head = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nLAYER\n2\nHELP\n70\n1\n62\n7\n0\nENDSEC\n"
+                             "0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nHOLE\n10\n1\n20\n1\n0\nCIRCLE\n8\n0\n10\n1\n20\n1\n40\n2\n0\nENDBLK\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n";
+    const std::string tail = "0\nENDSEC\n0\nEOF\n";
+    const auto line = [](double x0, double y0, double x1, double y1) {
+        std::ostringstream text;
+        text << "0\nLINE\n8\nEDGE\n10\n" << x0 << "\n20\n" << y0 << "\n11\n" << x1 << "\n21\n" << y1 << "\n";
+        return text.str();
+    };
+    // A board whose corner is 0.2 mm open, one side drawn twice, and a block put there three times in a row, twice as large.
+    const std::string board = line(0, 0, 60, 0) + line(60, 0, 60, 40) + line(60, 40, 60, 0) + line(60, 40, 0, 40) + line(0, 39.9, 0, 0.2);
+    const std::string holes = "0\nINSERT\n8\nHOLES\n2\nHOLE\n10\n10\n20\n20\n41\n2\n42\n2\n70\n3\n44\n20\n";
+    const io::CadDrawing drawing = io::readCad(head + board + holes + tail);
+    REQUIRE(drawing.hidden == std::set<std::string>{"HELP"});
+    REQUIRE(drawing.unit == 1);
+    io::CadOptions options;
+    REQUIRE(io::outlineOf(drawing, options).loops.size() == 3);   // the holes alone
+    options.join = fromMm(0.25);
+    const io::CadOutline closed = io::outlineOf(drawing, options);
+    REQUIRE(closed.loops.size() == 4);
+    REQUIRE(closed.open.empty());
+    REQUIRE(closed.layers == std::vector<std::string>{"EDGE", "HOLES"});   // layer 0 of a block is the layer it is put on
+    Board made;
+    REQUIRE(io::applyOutline(made, closed) == 3);
+    REQUIRE(made.outline.size() <= 7);
+    const auto size = core::outlineSize(made.cutouts[0]);
+    REQUIRE(toMm(size.width()) == Catch::Approx(8).margin(0.02));
+    std::set<int> places;
+    for (const auto& cutout : made.cutouts) places.insert(static_cast<int>(std::lround(toMm(core::outlineSize(cutout).low.x + core::outlineSize(cutout).high.x) / 2)));
+    REQUIRE(places == std::set<int>{10, 30, 50});
+    // Half an ellipse and the line that closes it; a circle drawn as a rational spline.
+    const std::string half = "0\nELLIPSE\n8\nA\n10\n0\n20\n0\n11\n20\n21\n0\n40\n0.5\n41\n0\n42\n3.14159265358979\n" + line(-20, 0, 20, 0);
+    const auto dome = io::outlineOf(io::readCad(head + half + tail));
+    REQUIRE(dome.loops.size() == 1);
+    REQUIRE(toMm(core::outlineSize(dome.loops[0]).height()) == Catch::Approx(10).margin(0.02));
+    std::string round = "0\nSPLINE\n8\nA\n70\n8\n71\n2\n72\n12\n73\n9\n";
+    for (const char* knot : {"0", "0", "0", "1", "1", "2", "2", "3", "3", "4", "4", "4"}) round += std::string("40\n") + knot + "\n";
+    const int xs[] = {10, 10, 0, -10, -10, -10, 0, 10, 10}, ys[] = {0, 10, 10, 10, 0, -10, -10, -10, 0};
+    for (int i = 0; i < 9; ++i) round += "10\n" + std::to_string(xs[i]) + "\n20\n" + std::to_string(ys[i]) + "\n41\n" + (i % 2 ? "0.70710678118655" : "1") + "\n";
+    const auto circle = io::outlineOf(io::readCad(head + round + tail));
+    REQUIRE(circle.loops.size() == 1);
+    for (const Point& p : circle.loops[0]) REQUIRE(std::hypot(toMm(p.x), toMm(p.y)) == Catch::Approx(10).margin(0.001));
+}
+
+TEST_CASE("DWG drawings of AutoCAD 2000 to 2018") {
+    // Drawings of the tests of LibreDWG, see data/dwg/README.md; what is in them is known from their DXF twins.
+    struct Known {
+        const char* file;
+        double unit;
+        std::size_t pieces, loops, open;
+        double left, bottom, right, top;   // in the unit of the drawing
+    };
+    for (const Known& known : std::vector<Known>{{"2000-constraints.dwg", 25.4, 2, 1, 1, 3.760, 13.916, 13.467, 20.759},
+             {"2004-constraints.dwg", 25.4, 2, 1, 1, 3.760, 13.916, 13.467, 20.759},
+             {"2007-donut.dwg", 25.4, 1, 1, 0, 23.346, 0.612, 28.346, 5.612},
+             {"2010-polyline.dwg", 25.4, 1, 0, 1, 9.005, 2.212, 20.783, 14.727},
+             {"2013-constraints.dwg", 25.4, 2, 1, 1, 3.760, 13.916, 13.467, 20.759},
+             {"2018-constraints.dwg", 25.4, 2, 1, 1, 3.760, 13.916, 13.467, 20.759}}) {
+        INFO(known.file);
+        const std::string bytes = io::readTextFile(std::string(CTRLBOARD_TEST_DATA) + "/dwg/" + known.file);
+        const io::CadDrawing drawing = io::readCad(bytes);
+        REQUIRE(drawing.unit == Catch::Approx(known.unit));
+        REQUIRE(drawing.pieces.size() == known.pieces);
+        double left = 1e9, bottom = 1e9, right = -1e9, top = -1e9;
+        for (const io::CadPiece& piece : drawing.pieces) {
+            for (const io::CadPoint& p : piece.way(0.0001)) left = std::min(left, p.x), right = std::max(right, p.x), bottom = std::min(bottom, p.y), top = std::max(top, p.y);
+        }
+        CHECK(left == Catch::Approx(known.left).margin(0.002));
+        CHECK(bottom == Catch::Approx(known.bottom).margin(0.002));
+        CHECK(right == Catch::Approx(known.right).margin(0.002));
+        CHECK(top == Catch::Approx(known.top).margin(0.002));
+        const io::CadOutline shapes = io::outlineOf(drawing);
+        CHECK(shapes.loops.size() == known.loops);
+        CHECK(shapes.open.size() == known.open);
+        // Cut short or damaged it is refused or read in part; it never goes on beyond its end.
+        for (std::size_t part : {std::size_t{6}, std::size_t{0x90}, bytes.size() / 3, bytes.size() - 40}) {
+            try {
+                (void)io::readCad(bytes.substr(0, part));
+            } catch (const std::runtime_error&) {
+            }
+        }
+        std::string damaged = bytes;
+        for (std::size_t i = 0x80; i < damaged.size(); i += 997) damaged[i] = static_cast<char>(damaged[i] ^ 0x55);
+        try {
+            (void)io::readCad(damaged);
+        } catch (const std::runtime_error&) {
+        }
+    }
+    REQUIRE_THROWS_WITH(io::readCad("AC1009" + std::string(400, '\0')), Catch::Matchers::ContainsSubstring("older"));
 }

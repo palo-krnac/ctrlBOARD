@@ -23,6 +23,7 @@ add_library(ctrlboard_ui STATIC
   src/SimulationWindow.cpp
   src/TransistorLoss.cpp
   src/BomCost.cpp
+  src/CadImport.cpp
   src/Paper.cpp
   src/LibraryPacks.h
   src/LibraryPacks.cpp

@@ -300,6 +300,8 @@ private:
     QFrame* m_drawStrip = nullptr;    // the layer and the line width while something is drawn on a layer
     void startDrawing(BoardView::DrawKind kind, BoardView::DrawTarget target);
     void showDrawStrip();
+    void chooseDrawLayer(int row);
+    void importCad(const QString& path);
     void editOutline(int cutout);     // the window for the exact shape; -1: the board itself
     QStringList netNamesOffered() const;
     std::string m_lastLabel;  // the name given last; the next one offered is the one after it (D0, D1, ...)
@@ -334,6 +336,8 @@ private:
     // The board is as in its file (saved, opened, new): no copy for recovery is needed.
     void boardInFile();
     bool m_refreshing = false;
+    int m_drawRow = -1;     // the drawing layer chosen in the panel of the layers; -1 = a copper layer
+    int m_layerSeen = 0;    // the active copper layer when the panel was filled last
 
     QAction* m_undo = nullptr;
     QAction* m_redo = nullptr;

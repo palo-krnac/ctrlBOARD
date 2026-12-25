@@ -1,8 +1,10 @@
 #pragma once
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ctrlboard/core/Board.h"
@@ -55,6 +57,9 @@ public:
     // The model, or nothing when there is no such STEP file or it cannot be
     // read. A model read once is shared by every footprint that names it.
     std::shared_ptr<const core::Mesh3> find(const std::string& named, const Placement& placement = {});
+    // What becomes of a model once it is read, before it is kept: a program that goes through thousands of them sets
+    // each aside in a file and keeps only what stands for it.
+    void onRead(std::function<std::shared_ptr<const core::Mesh3>(const core::Mesh3&)> keep) { m_keep = std::move(keep); }
     // The name of the first file whose name starts like this, or "".
     std::string nameStartingWith(const std::string& start) const;
     int filesFound() const { return static_cast<int>(m_files.size() + m_vrml.size()); }
@@ -65,6 +70,7 @@ private:
     std::map<std::string, std::string> m_files;  // lower-case name without ending -> path
     std::map<std::string, std::string> m_vrml;   // the same for the VRML files
     std::map<std::string, std::shared_ptr<const core::Mesh3>> m_read;
+    std::function<std::shared_ptr<const core::Mesh3>(const core::Mesh3&)> m_keep;
     int m_missing = 0;
     int m_unreadable = 0;
 };
