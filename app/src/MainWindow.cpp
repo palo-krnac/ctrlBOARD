@@ -9,7 +9,10 @@
 #include <mutex>
 #include <chrono>
 #include "LengthBox.h"
+#include "Enclosures.h"
 #include "LayerBar.h"
+#include "TearOff.h"
+#include "View3dBar.h"
 #include "Git.h"
 #include "IconChoice.h"
 #include <QProgressBar>
@@ -216,6 +219,7 @@ MainWindow::MainWindow() {
     m_schematic = new SchematicView(m_session, this);
     m_tabs = new QTabWidget(this);
     m_tabs->setDocumentMode(true);
+    m_tabs->tabBar()->setDrawBase(false);   // no bright line beside the tabs
     // The board has its tools down its left side too; they are filled in once the menus exist.
     m_boardPage = new QWidget(this);
     auto* boardRow = new QHBoxLayout(m_boardPage);
@@ -270,6 +274,17 @@ MainWindow::MainWindow() {
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, &MainWindow::closeTab);
     m_tabs->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tabs->tabBar(), &QWidget::customContextMenuRequested, this, &MainWindow::tabMenu);
+    // Pulled out of the bar with the mouse a tab becomes a window where it is let go: on the second monitor.
+    m_tabs->tabBar()->setToolTip(tr("Pull a tab out with the mouse to have it in its own window, on another monitor for example"));
+    new TearOff(m_tabs->tabBar(), [this](QPoint at) {
+        const int index = m_tabs->tabBar()->tabAt(at);
+        return index < 0 || m_tabs->widget(index) == m_start ? QString() : m_tabs->tabText(index);
+    }, [this](QPoint pressed, QPoint where) {
+        QWidget* page = m_tabs->widget(m_tabs->tabBar()->tabAt(pressed));
+        if (!page) return;
+        if (qobject_cast<DocumentPage*>(page)) detachDocument(page, &where);
+        else detachPageTo(page, where);
+    });
     updateTabs();
     setCentralWidget(m_tabs);
     buildActions();
@@ -2761,6 +2776,7 @@ void MainWindow::buildActions() {
 
     QMenu* solid = menuBar()->addMenu(tr("3D"));
     add(solid, nullptr, "box", QT_TR_NOOP("Insert Enclosure..."), {}, [this] { insertEnclosure(); });
+    add(solid, nullptr, "windows", QT_TR_NOOP("Boards in the Enclosure..."), {}, [this] { enclosureBoards(); });
     add(solid, nullptr, "cube", QT_TR_NOOP("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
     // Two clicks in the 3D view: from what, to what.
     add(solid, bar, "dimensions", QT_TR_NOOP("Dimension"), QKeySequence(Qt::Key_D), [this] {
@@ -2830,6 +2846,28 @@ void MainWindow::buildActions() {
         }
         m_session.notify();
         statusBar()->showMessage(tr("Models added: %1. Parts still without a model: %2.").arg(given).arg(without), 10000);
+    });
+    solid->addSeparator();
+    // How it is looked at: the same as in the corner of the 3D view.
+    const auto in3d = [this] {
+        if (!in3dWindow()) {
+            showPage(m_boardPage);
+            m_view->set3d(true);
+        }
+        return activeView();
+    };
+    QMenu* sides = solid->addMenu(tr("Look"));
+    sides->setObjectName(QStringLiteral("view3dSidesMenu"));
+    for (const View3dBar::Side& side : View3dBar::sides()) {
+        add(sides, nullptr, "", side.name, {}, [in3d, side] {
+            BoardView* view = in3d();
+            view->setViewAngle(side.yaw, side.pitch);
+            view->fit();
+        });
+    }
+    add(solid, nullptr, "section", QT_TR_NOOP("Section"), {}, [in3d] {
+        BoardView* view = in3d();
+        View3dBar::toggleSection(view, !view->section().on);
     });
     solid->addSeparator();
     add(solid, nullptr, "brd-collide", QT_TR_NOOP("Check Collisions"), QKeySequence(Qt::Key_F11), [this] { checkCollisions(); });
@@ -3212,6 +3250,31 @@ void MainWindow::buildPanels() {
     m_sheets->setMinimumSize(120, 40);
     m_sheets->setIconSize(QSize(16, 16));
     m_pagePanels.push_back({dock(tr("Project"), m_sheets, Qt::LeftDockWidgetArea), OnAll});
+    // A document pulled out of the tree opens where it is let go, as a tab does. That is how 3D gets there, too.
+    const auto pageOf = [this](QPoint at) -> std::pair<QString, QWidget*> {
+        const QTreeWidgetItem* item = m_sheets->itemAt(at);
+        if (!item) return {};
+        switch (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt())) {
+            case ProjectItem::Sheet: return {tr("Schematic"), m_schematicPage};
+            case ProjectItem::Board: return {tr("Board"), m_boardPage};
+            case ProjectItem::Library: return {tr("Library"), m_library};
+            case ProjectItem::View3d: return {tr("3D"), nullptr};
+            default: return {};
+        }
+    };
+    new TearOff(m_sheets->viewport(), [pageOf](QPoint at) { return pageOf(at).first; }, [this, pageOf](QPoint pressed, QPoint where) {
+        const auto [title, page] = pageOf(pressed);
+        if (title.isEmpty()) return;
+        if (page) {
+            detachPageTo(page, where);
+            return;
+        }
+        if (m_view->is3d()) m_view->set3d(false);   // the board goes on beside it in 2D
+        open3dWindow();
+        m_view3dWindow->showNormal();
+        m_view3dWindow->resize(1100, 760);
+        windowAt(m_view3dWindow, where);
+    });
     connect(m_sheets, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) {
         switch (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt())) {
             case ProjectItem::Sheet: {
@@ -3370,6 +3433,7 @@ void MainWindow::buildPanels() {
         }
     });
     m_layerBar = new LayerBar(m_view);
+    new View3dBar(m_view);
     connect(m_layerBar, &LayerBar::activeChosen, this, [this](int layer) {
         m_drawRow = -1;
         m_view->changeLayer(layer);   // while a track is drawn: a via to that layer
@@ -4639,6 +4703,7 @@ bool MainWindow::openFile(const QString& path) {
     m_view->select({});
     m_gitRoot = git::topLevel(path);
     refreshGit();
+    readNeighbours();
     m_session.notify();
     m_view->fit();
     rememberRecentBoard(path);
@@ -4831,6 +4896,7 @@ bool MainWindow::openQuietly(const QString& path, QString* problem) {
     m_session.undoStack.clear();
     m_session.redoStack.clear();
     if (own) m_path = path;
+    readNeighbours();
     m_saved = io::writeBoard(m_session.board);
     m_view->select({});
     m_schematic->openSheet({});
@@ -4918,14 +4984,10 @@ void MainWindow::showWork() {
 }
 
 void MainWindow::updateTabs() {
-    bool more = false;
     QTabBar* bar = m_tabs->tabBar();
     for (int i = 0; i < m_tabs->count(); ++i) {
         const QWidget* page = m_tabs->widget(i);
-        if (page != m_boardPage && page != m_schematicPage && page != m_library) {
-            more = true;
-            continue;
-        }
+        if (page != m_boardPage && page != m_schematicPage && page != m_library) continue;
         // The three pages of the board stay: no button to close them.
         for (const auto side : {QTabBar::LeftSide, QTabBar::RightSide}) {
             if (QWidget* button = bar->tabButton(i, side)) {
@@ -4934,7 +4996,7 @@ void MainWindow::updateTabs() {
             }
         }
     }
-    bar->setVisible(more);
+    bar->setVisible(m_tabs->count() > 0);
 }
 
 void MainWindow::closeTab(int index) {
@@ -4985,15 +5047,7 @@ void MainWindow::tabMenu(const QPoint& where) {
     if (chosen == apart && own) {
         detachPage(page);
     } else if (chosen == apart) {
-        const QString title = m_tabs->tabText(index);
-        m_tabs->removeTab(index);
-        updateTabs();
-        page->setParent(this, Qt::Window);
-        page->setAttribute(Qt::WA_DeleteOnClose);
-        page->setWindowTitle(QStringLiteral("%1 — ctrlBOARD").arg(title));
-        page->resize(1000, 720);
-        page->show();
-        keepOnScreen(page);
+        detachDocument(page);
     } else if (chosen == close) {
         closeTab(index);
     } else if (chosen == others) {
@@ -5001,6 +5055,52 @@ void MainWindow::tabMenu(const QPoint& where) {
             if (qobject_cast<DocumentPage*>(m_tabs->widget(i))) closeTab(i);
         }
     }
+}
+
+void MainWindow::detachDocument(QWidget* page, const QPoint* where) {
+    const int index = m_tabs->indexOf(page);
+    if (index < 0) return;
+    const QString title = m_tabs->tabText(index);
+    m_tabs->removeTab(index);
+    updateTabs();
+    page->setParent(this, Qt::Window);
+    page->setAttribute(Qt::WA_DeleteOnClose);
+    page->setWindowTitle(QStringLiteral("%1 — ctrlBOARD").arg(title));
+    page->resize(1000, 720);
+    if (where) {
+        windowAt(page, *where);
+        return;
+    }
+    page->show();
+    keepOnScreen(page);
+}
+
+// A window at the place it was dropped: on the monitor of the main window as large as it is, with its title under the
+// mouse; on another monitor it fills that.
+void MainWindow::windowAt(QWidget* window, QPoint where) {
+    const QScreen* target = QGuiApplication::screenAt(where);
+    if (!target) target = screen();
+    const QRect room = target->availableGeometry();
+    window->showNormal();
+    if (target != screen()) {
+        window->setGeometry(room.adjusted(40, 60, -40, -40));   // the size it goes back to
+        window->showMaximized();
+    } else {
+        window->resize(window->size().boundedTo(room.size() - QSize(16, 48)));
+        window->move(where - QPoint(std::min(120, window->width() / 2), 10));
+        window->show();
+        keepOnScreen(window);
+    }
+    window->raise();
+    window->activateWindow();
+}
+
+void MainWindow::detachPageTo(QWidget* page, QPoint where) {
+    detachPage(page);
+    if (!page->isWindow()) return;
+    page->showNormal();
+    page->resize(1100, 760);
+    windowAt(page, where);
 }
 
 // Where a file or folder really lies: git names a folder behind a link by its true place, the window by the link.
@@ -7711,6 +7811,7 @@ void MainWindow::detachPage(QWidget* page) {
     const QString title = m_tabs->tabText(index);
     page->setProperty("tabTitle", title);
     m_tabs->removeTab(index);
+    if (m_tabs->indexOf(m_boardPage) >= 0) m_tabs->setCurrentWidget(m_boardPage);   // the work, not whatever tab was beside it
     updateTabs();
     page->setParent(this, Qt::Window);
     page->setWindowTitle(QStringLiteral("%1 — ctrlBOARD").arg(title));
@@ -7976,6 +8077,7 @@ void MainWindow::open3dWindow() {
         m_view3dWindow->setObjectName(QStringLiteral("view3dWindow"));
         m_view3dWindow->setWindowTitle(QStringLiteral("3D — ctrlBOARD"));
         m_view3dWindow->setNavigation(Settings::load());
+        new View3dBar(m_view3dWindow);
         m_view3dWindow->set3d(true);
         m_view3dWindow->resize(1100, 760);
         // The commands of the main window answer to their keys here too, and work on what is selected here.
@@ -8024,6 +8126,8 @@ void MainWindow::keepOnScreen(QWidget* window) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    // Back from another program, or from another window of this one: the boards beside this one may be new.
+    if (event->type() == QEvent::WindowActivate && (watched == this || watched == m_view3dWindow)) readNeighbours();
     if (event->type() == QEvent::Show) {
         if (auto* dialog = qobject_cast<QDialog*>(watched); dialog && dialog->isWindow()) {
             keepOnScreen(dialog);
@@ -9018,40 +9122,71 @@ std::string freeName(const core::Board& board, const QString& wanted) {
 
 void MainWindow::insertEnclosure() {
     core::Board& board = m_session.board;
-    if (board.outline.size() < 3) {
-        QMessageBox::information(this, tr("Insert Enclosure"), tr("The board needs an outline first."));
+    enclosures::Choice choice;
+    if (!enclosures::choose(this, m_session, board.outline.size() >= 3, choice)) return;
+    if (choice.own) {
+        m_session.checkpoint();
+        board.parts.push_back(core::makeEnclosure(board, freeName(board, tr("enclosure")), fromMm(choice.gap), fromMm(choice.wall),
+                                                  fromMm(choice.height), fromMm(choice.standoff)));
+        board.parts.back().lid = choice.lid;
+        m_session.notify();
+        m_view->set3d(true);
+        m_view->select({BoardView::Selection::Kind::Part, static_cast<int>(board.parts.size()) - 1});
         return;
     }
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Insert Enclosure"));
-    auto* form = new QFormLayout(&dialog);
-    auto* gap = lengthBox(0.5, 0, 100);
-    auto* wall = lengthBox(2, 0.2, 50);
-    auto* height = lengthBox(25, 1, 1000, 1);
-    auto* standoff = lengthBox(3, 0, 200, 0.5);
-    form->addRow(tr("Room around the board"), gap);
-    form->addRow(tr("Wall thickness"), wall);
-    form->addRow(tr("Outer height"), height);
-    form->addRow(tr("Board above the floor"), standoff);
-    auto* lid = new QCheckBox(tr("With a lid"), &dialog);
-    lid->setObjectName(QStringLiteral("lid"));
-    form->addRow(lid);
-    form->addRow(new QLabel(tr("A tray open at the top, made to fit the board. It is seen in the 3D view only\n"
-                               "and never reaches the manufacturing files."), &dialog));
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
+    const auto found = m_session.library.find(choice.footprint);
+    if (found == m_session.library.end()) return;
     m_session.checkpoint();
-    board.parts.push_back(core::makeEnclosure(board, freeName(board, tr("enclosure")), fromMm(gap->value()),
-                                              fromMm(wall->value()), fromMm(height->value()), fromMm(standoff->value())));
-    board.parts.back().lid = lid->isChecked();
+    // Another enclosure takes the place of the one the board was in, and its name.
+    core::Footprint box = found->second;
+    const core::OutlineSize size = core::outlineSize(board.outline);
+    box.position = {(size.low.x + size.high.x) / 2, (size.low.y + size.high.y) / 2};
+    if (const int old = core::enclosureFootprint(board); old >= 0) {
+        box.reference = board.footprints[static_cast<std::size_t>(old)].reference;
+        board.footprints.erase(board.footprints.begin() + old);
+    } else {
+        box.reference = core::freeReference(board, "MP");
+    }
+    board.footprints.push_back(box);
+    const int index = static_cast<int>(board.footprints.size()) - 1;
+    std::string trouble;
+    if (!box.places.empty()) (void)core::takePlace(board, index, choice.place, &trouble);
+    m_session.resolveModels();
     m_session.notify();
     m_view->set3d(true);
-    m_view->select({BoardView::Selection::Kind::Part, static_cast<int>(board.parts.size()) - 1});
+    m_view->fit();
+    if (!trouble.empty()) statusBar()->showMessage(findings::inLanguage(trouble), 12000);
+    else if (box.places.size() > 1) statusBar()->showMessage(tr("This enclosure takes more boards: 3D > Boards in the Enclosure."), 12000);
+}
+
+void MainWindow::enclosureBoards() {
+    const int index = core::enclosureFootprint(m_session.board);
+    if (index < 0 || m_session.board.footprints[static_cast<std::size_t>(index)].places.size() < 2) {
+        QMessageBox::information(this, tr("Boards in the Enclosure"),
+                                 index < 0 ? tr("The board is in no enclosure of the library. Insert one first (3D > Insert Enclosure).")
+                                           : tr("This enclosure has a place for one board only."));
+        return;
+    }
+    // The others are named from the folder of this one, so it must have one.
+    if (m_path.isEmpty() && !save()) return;
+    enclosures::editBoards(this, m_session, index, m_path, [this](const QString& path) { openInPlace(path); });
+}
+
+void MainWindow::readNeighbours() {
+    const auto pictures = [this] {
+        std::vector<const core::Mesh3*> all;
+        for (const core::Footprint& footprint : m_session.board.footprints) {
+            for (const core::EnclosureNeighbour& other : footprint.neighbours) all.push_back(other.mesh.get());
+        }
+        return all;
+    };
+    const auto before = pictures();
+    if (before.empty() || m_path.isEmpty()) return;
+    const std::vector<std::string> missing = io::readNeighbours(m_session.board, QFileInfo(m_path).absolutePath().toStdString());
+    if (!missing.empty()) statusBar()->showMessage(tr("Boards of the enclosure that cannot be read: %1").arg(QString::fromStdString(missing.front())), 8000);
+    if (pictures() == before) return;
+    m_view->boardChanged();
+    if (m_view3dWindow && m_view3dWindow->isVisible()) m_view3dWindow->boardChanged();
 }
 
 void MainWindow::insertStl() {

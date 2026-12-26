@@ -49,6 +49,17 @@ bool outlineFromFootprint(Board& board, int footprint, std::string* trouble = nu
 // the outline may be changed. True when there was one.
 bool seatEnclosures(Board& board);
 
+// Puts the board into another place of its enclosure: the outline, the openings and the screw holes of that place
+// become those of the board. A neighbour that was there goes. False when there is no such place.
+bool takePlace(Board& board, int footprint, int place, std::string* trouble = nullptr);
+// A new, empty board for another place of the enclosure: its shape and holes there, the rules, layers and thickness of
+// this board. `file` is what this board is called; it and its other neighbours are the neighbours of the new one.
+Board boardForPlace(const Board& board, int footprint, int place, const std::string& file);
+// Boards in one enclosure buy it once: whether that is another of them, the one at an earlier place.
+bool boughtWithNeighbour(const Footprint& enclosure);
+// The enclosure of the board, -1 when it is in none.
+int enclosureFootprint(const Board& board);
+
 // An opening becomes the outline of the board, the openings inside it stay. What replaceOutline() says.
 std::string outlineFromCutout(Board& board, int cutout);
 

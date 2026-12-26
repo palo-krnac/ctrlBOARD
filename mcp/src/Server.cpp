@@ -1220,6 +1220,69 @@ struct Server::Impl {
                 return summary();
             }});
 
+        add("enclosure_boards", {"The enclosure this board is in and the places for boards it has (an enclosure of the library with several places, for "
+                                 "example apra_449-360-50; put it on the board with footprint_place). Without arguments it only tells. The other boards are files of "
+                                 "their own; they are drawn in render_3d and looked at by mech_collisions.",
+            {{"take", str("Name of the place this board moves to: it gets the shape and the holes of that place")},
+             {"place", str("Name of the place to put another board to, or to empty")},
+             {"file", str("The .ctrlboard file of the board at that place, from `folder`; an empty text empties the place")},
+             {"create", boolean("Write a new, empty board of the right shape to `file` first. Default false.")},
+             {"this_file", str("With create: the file name this board has, so that the new one shows it")},
+             {"folder", str("The folder the files are named from, that of this board")}},
+            {}, true, [this](const json& args) {
+                const int index = enclosureFootprint(board);
+                if (index < 0) throw ToolError("The board is in no enclosure of the library");
+                const auto box = [&]() -> Footprint& { return board.footprints[static_cast<std::size_t>(index)]; };
+                const auto find = [&](const std::string& name) {
+                    for (std::size_t i = 0; i < box().places.size(); ++i) {
+                        if (box().places[i].name == name) return static_cast<int>(i);
+                    }
+                    throw ToolError("This enclosure has no place '" + name + "'");
+                };
+                const std::string folder = args.value("folder", std::string("."));
+                std::string trouble;
+                if (args.contains("take")) {
+                    (void)takePlace(board, index, find(text(args, "take")), &trouble);
+                    if (!board.zones.empty()) fillZones(board);
+                }
+                if (args.contains("place")) {
+                    const std::string name = text(args, "place"), file = args.value("file", std::string());
+                    const int at = find(name);
+                    if (at == box().place) throw ToolError("This board is at '" + name + "' itself");
+                    if (args.value("create", false)) {
+                        if (file.empty()) throw ToolError("Say in which file the new board is to be: file");
+                        const std::filesystem::path given(file), path = given.is_absolute() ? given : std::filesystem::path(folder) / given;
+                        if (std::filesystem::exists(path)) throw ToolError("The file '" + path.string() + "' is there already");
+                        Board made = boardForPlace(board, index, at, args.value("this_file", std::string("board.ctrlboard")));
+                        made.name = path.stem().string();
+                        try {
+                            io::saveBoard(made, path.string());
+                        } catch (const std::exception& error) {
+                            throw ToolError(error.what());
+                        }
+                    }
+                    std::erase_if(box().neighbours, [&](const EnclosureNeighbour& other) { return other.place == name; });
+                    if (!file.empty()) box().neighbours.push_back({name, file, nullptr});
+                }
+                const std::vector<std::string> missing = io::readNeighbours(board, folder);
+                json places = json::array();
+                for (std::size_t i = 0; i < box().places.size(); ++i) {
+                    const EnclosurePlace& place = box().places[i];
+                    json entry = {{"name", place.name}, {"origin", place.origin}, {"x", place.x}, {"y", place.y}};
+                    if (!place.rings.empty()) {
+                        const OutlineSize size = outlineSize(place.rings.front());
+                        entry["largest_board"] = {toMm(size.width()), toMm(size.height())};
+                    }
+                    if (static_cast<int>(i) == box().place) entry["board"] = "this board";
+                    for (const EnclosureNeighbour& other : box().neighbours) if (other.place == place.name) entry["board"] = other.file;
+                    places.push_back(entry);
+                }
+                json result = {{"enclosure", box().reference}, {"footprint", box().name}, {"places", places}};
+                if (!missing.empty()) result["cannot_be_read"] = missing;
+                if (!trouble.empty()) result["note"] = trouble;
+                return result;
+            }});
+
         add("board_outline_set", {"Give the board another outline: a rectangle (corners rounded if asked), a circle, or any polygon. Parts and "
                                   "tracks stay where they are. With cutout=true the shape is an opening cut out of the board instead.",
             {{"shape", choice("What it is", {"rectangle", "circle", "polygon"})},
@@ -6138,12 +6201,19 @@ struct Server::Impl {
 
         add("render_3d", {"A 3D picture of the board as PNG: board, copper, bodies of the components, "
                           "mechanical parts and dimension lines. Returns the picture, or writes it to a file. "
-                          "pitch 90 looks straight from above, yaw turns around the board.",
+                          "pitch 90 looks straight from above, -90 from below, yaw turns around the board. "
+                          "It can be cut by a plane (section_axis, section_at) to see into an enclosure.",
             {{"path", str("File to write. Leave out to get the picture back.")},
              {"yaw", num("Degrees around the vertical axis. Default -30.")},
-             {"pitch", num("Degrees above the board, 5 to 90. Default 50.")},
+             {"pitch", num("Degrees above the board, -180 to 180. Default 50.")},
              {"width", num("Pixels. Default 800.")}, {"height", num("Pixels. Default 500.")},
              {"parts", boolean("Draw the mechanical parts. Default true.")},
+             {"section_axis", {{"type", "string"}, {"enum", {"x", "y", "z"}}, {"description", "Cut the picture by a plane across this axis."}}},
+             {"section_at", num("Where the plane is, mm. Default the middle of what is seen.")},
+             {"section_flip", boolean("Take the other side away. Default false.")},
+             {"enclosure_transparency", num("0 = solid ... 100 = not seen. Default 72 for an enclosure of the library.")},
+             {"parts_transparency", num("The components, 0 ... 100. Default 0.")},
+             {"board_transparency", num("The board, 0 ... 100. Default 0.")},
              {"colours", {{"type", "string"}, {"enum", io::drawingStyleIds()}}}},
             {}, false, [this](const json& args) {
                 io::SceneOptions options;
@@ -6151,8 +6221,25 @@ struct Server::Impl {
                 if (args.contains("parts")) options.parts = args["parts"].get<bool>();
                 const int width = std::clamp(whole(args, "width", 800), 64, 4000);
                 const int height = std::clamp(whole(args, "height", 500), 64, 4000);
-                const io::Scene scene = io::buildScene(board, options);
+                const auto seen = [&](const char* name, double& opacity) {
+                    if (args.contains(name)) opacity = 1 - std::clamp(number(args, name), 0.0, 100.0) / 100;
+                };
+                seen("enclosure_transparency", options.opacity.enclosure);
+                seen("parts_transparency", options.opacity.bodies);
+                seen("board_transparency", options.opacity.board);
+                io::Scene scene = io::buildScene(board, options);
                 const io::Camera camera = io::fitCamera(scene, width, height, number(args, "yaw", -30), number(args, "pitch", 50));
+                if (args.contains("section_axis")) {
+                    const std::string axis = args["section_axis"].get<std::string>();
+                    if (axis != "x" && axis != "y" && axis != "z") throw ToolError("section_axis is x, y or z");
+                    io::Section section;
+                    section.on = true;
+                    section.axis = axis[0] - 'x';
+                    const Vec3 lo = scene.bounds.min, hi = scene.bounds.max;
+                    section.at = number(args, "section_at", section.axis == 0 ? (lo.x + hi.x) / 2 : section.axis == 1 ? (lo.y + hi.y) / 2 : (lo.z + hi.z) / 2);
+                    section.flip = args.value("section_flip", false);
+                    scene = io::Cutter(scene, board).cut(section);
+                }
                 const std::string png = io::encodePng(io::render(scene, camera, io::colourOf(options.style.canvas)));
                 json dimensions = json::array();
                 for (const Dimension& dimension : board.dimensions) {

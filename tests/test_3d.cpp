@@ -634,6 +634,22 @@ TEST_CASE("A damaged STEP file is refused and does not end the program", "[3d][s
     CHECK_FALSE(step::readStep(good.string())->vertices.empty());
 }
 
+TEST_CASE("A STEP file whose relations have no name is read", "[3d][step]") {
+    if (!step::available()) return;
+    // Autodesk Inventor writes $ where the name of a relation between two parts should be.
+    std::ifstream in(std::filesystem::path(CTRLBOARD_TEST_DATA) / "R_0603.step", std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(in), {}};
+    const std::string named = "PRODUCT_DEFINITION_SHAPE('',''";
+    int changed = 0;
+    for (std::size_t at; (at = text.find(named)) != std::string::npos; ++changed) text.replace(at, named.size(), "PRODUCT_DEFINITION_SHAPE($,$");
+    REQUIRE(changed == 3);
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "ctrlboard-nameless.step";
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
+    const auto mesh = step::readStep(file.string());
+    CHECK(mesh->vertices.size() == step::readStep(std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step")->vertices.size());
+    std::filesystem::remove(file);
+}
+
 TEST_CASE("The board written as a STEP file comes back as a solid of its size") {
     if (!step::available()) {
         SUCCEED("This build has no Open CASCADE");
@@ -1057,4 +1073,90 @@ TEST_CASE("Filled shapes of the silkscreen are filled in 3D", "[3d]") {
     CHECK(outline < 12);
     board.drawings[0].filled = true;
     CHECK(ink() - outline == Approx(150));
+}
+
+TEST_CASE("The 3D picture is cut by a plane and its cut faces are closed", "[3d]") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    Footprint part = basicFootprints().at("R_0603");
+    part.reference = "U1", part.position = {fromMm(20), fromMm(15)};
+    // A closed box 10 x 10 x 6 mm, each side of two triangles.
+    Mesh3 mesh;
+    const float p[8][3] = {{-5, -5, 0}, {5, -5, 0}, {-5, 5, 0}, {5, 5, 0}, {-5, -5, 6}, {5, -5, 6}, {-5, 5, 6}, {5, 5, 6}};
+    const int faces[6][4] = {{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
+    for (const auto& f : faces) {
+        for (int k : {0, 1, 2, 0, 2, 3}) mesh.vertices.insert(mesh.vertices.end(), {p[f[k]][0], p[f[k]][1], p[f[k]][2]});
+    }
+    mesh.colours.assign(mesh.vertices.size() / 9, 0x202020);
+    part.model = finishMesh(mesh);
+    board.footprints.push_back(part);
+    const io::Scene whole = io::buildScene(board);
+    io::Cutter cutter(whole, board);
+    // The area of what lies in the plane itself, of one part and of the board.
+    const auto closed = [](const io::Scene& scene, const io::Section& section, io::Pick kind) {
+        double sum = 0;
+        for (const io::Triangle& t : scene.triangles) {
+            const auto at = [&](Vec3 v) { return section.axis == 0 ? v.x : section.axis == 1 ? v.y : v.z; };
+            if (io::pickKind(t.id) != kind || std::abs(at(t.a) - section.at) > 1e-9 || std::abs(at(t.b) - section.at) > 1e-9 || std::abs(at(t.c) - section.at) > 1e-9) continue;
+            const Vec3 u{t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z}, v{t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z};
+            sum += std::sqrt(std::pow(u.y * v.z - u.z * v.y, 2) + std::pow(u.z * v.x - u.x * v.z, 2) + std::pow(u.x * v.y - u.y * v.x, 2)) / 2;
+        }
+        return sum;
+    };
+    const double thick = toMm(board.thickness);
+    for (int axis = 0; axis < 3; ++axis) {
+        for (bool flip : {false, true}) {
+            CAPTURE(axis, flip);
+            io::Section section{true, axis, axis == 0 ? 21.0 : axis == 1 ? 16.0 : thick + 2, flip};
+            const io::Scene cut = cutter.cut(section);
+            for (const io::Triangle& t : cut.triangles) {
+                for (Vec3 v : {t.a, t.b, t.c}) {
+                    const double d = (axis == 0 ? v.x : axis == 1 ? v.y : v.z) - section.at;
+                    REQUIRE(((axis == 1) != flip ? d : -d) >= -1e-9);
+                }
+            }
+            CHECK(closed(cut, section, io::Pick::Footprint) == Approx(axis == 2 ? 100 : 60).epsilon(0.001));
+            CHECK(closed(cut, section, io::Pick::Board) == Approx(axis == 0 ? 30 * thick : axis == 1 ? 40 * thick : 0).epsilon(0.001));
+        }
+    }
+    // Through a hole: the board is missing there. In the board itself its laminate is seen, less the hole.
+    Footprint hole = part;
+    hole.model.reset();
+    hole.reference = "H1", hole.position = {fromMm(5), fromMm(15)};
+    hole.pads.clear();
+    Pad drilled;
+    drilled.type = PadType::Mechanical, drilled.shape = PadShape::Circle;
+    drilled.width = drilled.height = drilled.drill = fromMm(4);
+    hole.pads.push_back(drilled);
+    board.footprints.push_back(hole);
+    const io::Scene drilledScene = io::buildScene(board);
+    io::Cutter second(drilledScene, board);
+    const io::Section across{true, 1, 15, false}, level{true, 2, thick / 2, false};
+    CHECK(closed(second.cut(across), across, io::Pick::Board) == Approx(36 * thick).epsilon(0.001));
+    CHECK(closed(second.cut(level), level, io::Pick::Board) == Approx(40 * 30 - 3.14159 * 4).epsilon(0.001));
+    CHECK(second.cut({}).triangles.size() == drilledScene.triangles.size());
+}
+
+TEST_CASE("Each kind of thing in the 3D picture is made as clear as wanted", "[3d]") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    io::Scene scene = io::buildScene(board);
+    io::Opacity opacity;
+    opacity.board = 0;
+    io::setOpacity(scene, opacity);
+    const io::Camera camera = io::fitCamera(scene, 200, 150);
+    const auto seen = [&] {
+        const io::Frame frame = io::render(scene, camera, 0, 1);
+        return std::count_if(frame.ids.begin(), frame.ids.end(), [](std::uint32_t id) { return id != 0; });
+    };
+    CHECK(seen() == 0);
+    io::setOpacity(scene, {});
+    CHECK(seen() > 1000);
+    // Past straight above the board goes on turning over: at 130 degrees it is upside down, seen from behind.
+    io::Camera over = camera;
+    over.pitch = 130;
+    Vec3 right, up, forward;
+    io::cameraAxes(over, right, up, forward);
+    CHECK(forward.z < 0);
+    CHECK(up.z < 0);
 }

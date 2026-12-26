@@ -309,6 +309,74 @@ bool seatEnclosures(Board& board) {
     return any;
 }
 
+bool boughtWithNeighbour(const Footprint& enclosure) {
+    for (int i = 0; i < enclosure.place && i < static_cast<int>(enclosure.places.size()); ++i) {
+        const std::string& name = enclosure.places[static_cast<std::size_t>(i)].name;
+        if (std::any_of(enclosure.neighbours.begin(), enclosure.neighbours.end(), [&](const EnclosureNeighbour& other) { return other.place == name; })) return true;
+    }
+    return false;
+}
+
+int enclosureFootprint(const Board& board) {
+    const auto found = std::find_if(board.footprints.begin(), board.footprints.end(), isEnclosure);
+    return found == board.footprints.end() ? -1 : static_cast<int>(found - board.footprints.begin());
+}
+
+bool takePlace(Board& board, int footprint, int place, std::string* trouble) {
+    if (footprint < 0 || footprint >= static_cast<int>(board.footprints.size())) return false;
+    Footprint& box = board.footprints[static_cast<std::size_t>(footprint)];
+    if (place < 0 || place >= static_cast<int>(box.places.size())) return false;
+    const EnclosurePlace& taken = box.places[static_cast<std::size_t>(place)];
+    box.place = place;
+    std::erase_if(box.neighbours, [&](const EnclosureNeighbour& other) { return other.place == taken.name; });
+    std::erase_if(box.graphics, [](const FootprintGraphic& g) {
+        return g.kind != FootprintGraphic::Kind::Text && (g.layer == DrawLayer::Edge || g.layer == DrawLayer::Drawings);
+    });
+    std::erase_if(box.pads, [](const Pad& pad) { return pad.type == PadType::Mechanical; });
+    for (const auto& [at, width] : taken.holes) {
+        Pad hole;
+        hole.type = PadType::Mechanical, hole.shape = PadShape::Circle;
+        hole.offset = at;
+        hole.width = hole.height = hole.drill = width;
+        box.pads.push_back(hole);
+    }
+    for (const std::vector<Point>& ring : taken.rings) {
+        FootprintGraphic edge;
+        edge.layer = DrawLayer::Edge, edge.kind = FootprintGraphic::Kind::Polygon;
+        edge.points = ring;
+        edge.width = 50'000;
+        box.graphics.push_back(edge);
+    }
+    const bool done = outlineFromFootprint(board, footprint, trouble);
+    Footprint& now = board.footprints[static_cast<std::size_t>(footprint)];
+    board.cutouts.clear();
+    for (std::size_t i = 1; i < now.places[static_cast<std::size_t>(place)].rings.size(); ++i) {
+        std::vector<Point> opening;
+        for (Point p : now.places[static_cast<std::size_t>(place)].rings[i]) opening.push_back(footprintPoint(now, p));
+        board.cutouts.push_back(opening);
+    }
+    for (FootprintGraphic& graphic : now.graphics) if (graphic.layer == DrawLayer::Edge) graphic.layer = DrawLayer::Drawings;
+    now.locked = true;
+    if (const auto mpn = now.fields.find("mpn"); now.value.empty() && mpn != now.fields.end()) now.value = mpn->second;
+    return done;
+}
+
+Board boardForPlace(const Board& board, int footprint, int place, const std::string& file) {
+    Board made;
+    made.rules = board.rules;
+    made.copperLayers = board.copperLayers;
+    made.thickness = board.thickness;
+    if (footprint < 0 || footprint >= static_cast<int>(board.footprints.size())) return made;
+    const Footprint& from = board.footprints[static_cast<std::size_t>(footprint)];
+    if (place < 0 || place >= static_cast<int>(from.places.size())) return made;
+    Footprint box = from;
+    for (Pad& pad : box.pads) pad.net = 0;
+    box.neighbours.push_back({from.places[static_cast<std::size_t>(from.place)].name, file, nullptr});
+    made.footprints.push_back(box);
+    (void)takePlace(made, 0, place);
+    return made;
+}
+
 // ---- card-edge connectors --------------------------------------------------------
 
 EdgeConnector pciExpress(int lanes) {
