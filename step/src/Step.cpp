@@ -208,8 +208,16 @@ Damage damageOf(const Handle(StepData_StepModel)& model) {
     Damage damage;
     if (model.IsNull()) return {true, true};
     for (int i = 1; i <= model->NbEntities(); ++i) {
-        if (!model->Check(i, true)->HasFailed()) continue;
+        const Handle(Interface_Check) check = model->Check(i, true);
+        if (!check->HasFailed()) continue;
         const std::string kind = model->Value(i)->DynamicType()->Name();
+        // A relation of two parts without a name ($ for its text), as Autodesk Inventor writes it, says all the same.
+        bool nameless = kind.rfind("StepRepr_", 0) == 0;
+        for (int f = 1; f <= check->NbFails() && nameless; ++f) {
+            const std::string words = check->CFail(f);
+            nameless = words.find("not a quoted String") != std::string::npos && (words.find("name)") != std::string::npos || words.find("description)") != std::string::npos);
+        }
+        if (nameless) continue;
         if (kind.rfind("StepVisual_", 0) == 0) damage.colours = true;
         else if (kind.rfind("StepBasic_", 0) != 0 || kind.find("Unit") == std::string::npos) damage.shapes = true;
     }
