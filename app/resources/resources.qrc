@@ -4,6 +4,7 @@
   </qresource>
   <qresource prefix="/icons">
     <file alias="lock.svg">icons/lock.svg</file>
+    <file alias="section.svg">icons/section.svg</file>
     <file alias="brd-track.svg">icons/brd-track.svg</file>
     <file alias="brd-via.svg">icons/brd-via.svg</file>
     <file alias="brd-autoroute.svg">icons/brd-autoroute.svg</file>

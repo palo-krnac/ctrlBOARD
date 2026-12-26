@@ -132,10 +132,10 @@ const Scheme kSchemes[] = {
         QProgressBar { background: #2a2a2a; border: 0; height: 12px; text-align: right; color: #e6e6e6; }
         QProgressBar::chunk { background: #f28c1e; }
         QMainWindow::separator { background: #262626; }
-        QFrame#layerBar { background: rgba(43, 43, 43, 230); border: 1px solid #1c1c1c; }
-        QFrame#layerBar QToolButton { background: #4b4b4b; color: #e6e6e6; border: 0; padding: 2px 7px; font-size: 11px; }
-        QFrame#layerBar QToolButton:hover { background: #5a5a5a; }
-        QFrame#layerBar QToolButton:checked { background: #f28c1e; color: #1a1a1a; }
+        QFrame#layerBar, QFrame#view3dBar { background: rgba(43, 43, 43, 230); border: 1px solid #1c1c1c; }
+        QFrame#layerBar QToolButton, QFrame#view3dBar QToolButton { background: #4b4b4b; color: #e6e6e6; border: 0; padding: 2px 7px; font-size: 11px; }
+        QFrame#layerBar QToolButton:hover, QFrame#view3dBar QToolButton:hover { background: #5a5a5a; }
+        QFrame#layerBar QToolButton:checked, QFrame#view3dBar QToolButton:checked { background: #f28c1e; color: #1a1a1a; }
         QPushButton[chip="true"] { background: #4b4b4b; border: 0; padding: 2px 6px; font-size: 11px; }
         QPushButton[chip="true"]:checked { background: #f28c1e; color: #1a1a1a; }
         QLabel#statusHeader { background: #4d4d4d; color: #e6e6e6; font-weight: 600; padding: 3px 6px; }
@@ -303,8 +303,8 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
         QListWidget#settingsMenu::item { padding: 9px 16px; border-left: 3px solid transparent; }
         QListWidget#settingsMenu::item:selected { background: %1; color: %3;
                                                   border-left: 3px solid %6; font-weight: 600; }
-        QFrame#layerBar { background: %2; border: 1px solid %4; }
-        QFrame#layerBar QToolButton { padding: 2px 7px; }
+        QFrame#layerBar, QFrame#view3dBar { background: %2; border: 1px solid %4; }
+        QFrame#layerBar QToolButton, QFrame#view3dBar QToolButton { padding: 2px 7px; }
         QFrame#contextBar { background: %2; border: 1px solid %4; border-radius: 0px; }
         QLabel#settingsTitle { font-size: 16px; font-weight: 600; }
         QLabel#settingsHint { color: %5; }

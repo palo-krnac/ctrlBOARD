@@ -741,8 +741,8 @@ void ModelView::mouseMoveEvent(QMouseEvent* event) {
     const QPoint by = event->pos() - m_last;
     m_last = event->pos();
     if (m_dragging == 1) {
-        m_yaw += by.x() * 0.6;
-        m_pitch = std::clamp(m_pitch + by.y() * 0.6, -89.0, 89.0);
+        m_yaw += (std::abs(m_pitch) > 90 ? -1 : 1) * by.x() * 0.6;   // upside down the picture still follows the hand
+        m_pitch = std::remainder(m_pitch + by.y() * 0.6, 360.0);
     } else {
         m_shift += by;
     }

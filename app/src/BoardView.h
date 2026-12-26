@@ -174,7 +174,15 @@ public:
     // and zoom when it is switched.
     bool is3d() const { return m_3d; }
     void set3d(bool on);
+    // Any angle: past 90 degrees of pitch the board goes on turning over.
     void setViewAngle(double yaw, double pitch);
+    // The cut through the 3D picture and how much of each kind of thing is seen through.
+    const ctrlboard::io::Section& section() const { return m_section; }
+    void setSection(const ctrlboard::io::Section& section);
+    const ctrlboard::io::Opacity& opacity() const { return m_opacity; }
+    void setOpacity(const ctrlboard::io::Opacity& opacity);
+    // What there is to cut: the room the 3D picture takes, mm.
+    ctrlboard::core::Bounds3 sceneBounds();
     // Gives a dimension a value: the thing at its end moves. False with a
     // message in `error` when nothing can move.
     bool setDimensionValue(int index, double mm, QString* error = nullptr);
@@ -310,6 +318,8 @@ signals:
     void activeLayerChanged();
     void hint(const QString& text);
     void view3dChanged();
+    void sectionChanged();
+    void opacityChanged();
     // A dimension was double-clicked: ask for its value.
     void dimensionActivated(int index);
     // A footprint, a track or a via was double-clicked: show what it is.
@@ -507,6 +517,10 @@ private:
 
     void paint3d();
     void renderFrame(int samples);
+    void buildScene3d();
+    const ctrlboard::io::Scene& shownScene() const { return m_section.on ? m_cutScene : m_scene; }
+    // Slides the 3D picture by pixels: across the screen, however the board is turned.
+    void slide3d(QPointF by);
     void press3d(QMouseEvent* event);
     void dimensionClick(QPoint point, bool height);
     void move3d(QMouseEvent* event);
@@ -624,6 +638,10 @@ private:
     std::vector<ctrlboard::core::Track> m_pairBaseTracks;
     std::vector<ctrlboard::core::Via> m_pairBaseVias;
     double m_yaw = -30, m_pitch = 50;
+    double m_centreZ = 0;          // the height the 3D view turns around, mm
+    bool m_upsideDown = false;     // when the turning began: left and right of the hand change places
+    ctrlboard::io::Section m_section;
+    ctrlboard::io::Opacity m_opacity;
     ctrlboard::io::Frame m_frame;
     QImage m_image;
     QSize m_frameSize;                    // the size of the view m_image was drawn for
@@ -644,6 +662,9 @@ private:
     ctrlboard::core::Vec3 m_dimensionFromPoint;
     bool m_fast = false;                  // the view is moving: draw quickly, smooth later
     ctrlboard::io::Scene m_scene;
+    ctrlboard::io::Scene m_cutScene;                   // m_scene cut by m_section
+    std::unique_ptr<ctrlboard::io::Cutter> m_cutter;   // for m_scene as it is
+    bool m_cutStale = true;
     bool m_sceneStale = true;
     std::vector<QRect> m_dimensionLabels; // where the values of the dimensions are written
     QTimer m_zoomTimer;                   // the glide of a notch of the wheel

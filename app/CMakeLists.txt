@@ -59,6 +59,8 @@ add_library(ctrlboard_ui STATIC
   src/IconChoice.cpp
   src/Git.h
   src/Git.cpp
+  src/View3dBar.h
+  src/View3dBar.cpp
   src/LayerBar.h
   src/LayerBar.cpp
   src/Theme.h

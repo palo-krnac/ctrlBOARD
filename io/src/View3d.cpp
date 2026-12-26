@@ -52,7 +52,7 @@ void cameraAxes(const Camera& camera, Vec3& right, Vec3& up, Vec3& forward) {
 namespace {
 Basis basisOf(const Camera& camera) {
     const double yaw = camera.yaw * kPi / 180.0;
-    const double pitch = std::clamp(camera.pitch, -90.0, 90.0) * kPi / 180.0;
+    const double pitch = camera.pitch * kPi / 180.0;
     Basis b;
     b.forward = {std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), -std::sin(pitch)};
     b.right = {std::cos(yaw), -std::sin(yaw), 0};
@@ -70,9 +70,13 @@ std::uint32_t scaled(std::uint32_t colour, double k) {
 // Builds the triangles of a scene.
 struct Builder {
     Scene& scene;
+    Surface surface = Surface::Other;   // of what is being built
 
     void triangle(Vec3 a, Vec3 b, Vec3 c, std::uint32_t colour, std::uint32_t id, float opacity = 1) {
-        scene.triangles.push_back({a, b, c, colour, opacity, id});
+        Triangle t{a, b, c, colour, opacity, id};
+        t.surface = surface;
+        t.ownOpacity = opacity;
+        scene.triangles.push_back(t);
     }
     void quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, std::uint32_t colour, std::uint32_t id, float opacity = 1) {
         triangle(a, b, c, colour, id, opacity);
@@ -430,6 +434,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
     const auto tint = [&](std::uint32_t colour, std::uint32_t id) { return id != 0 && id == options.selected ? kAccent : colour; };
 
     // The board.
+    build.surface = Surface::Board;
     if (board.outline.size() >= 3) {
         std::vector<Vec2> outline;
         for (Point p : board.outline) {
@@ -512,6 +517,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         }
     }
     for (const CopperItem& item : collectCopper(board)) {
+        build.surface = item.kind == CopperItem::Kind::Zone ? Surface::Board : Surface::Other;
         if (item.kind == CopperItem::Kind::Zone && item.index >= 0 && item.index < static_cast<int>(pours.size()) &&
             pours[static_cast<std::size_t>(item.index)] && !pours[static_cast<std::size_t>(item.index)]->empty()) {
             continue;
@@ -561,6 +567,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
             build.copper(item.shape, side == 0 ? top + lift : -lift, colour, id, item.kind != CopperItem::Kind::Zone);
         }
     }
+    build.surface = Surface::Other;
     const auto hole = [&](Vec2 centre, double r) {
         build.disc(centre, r, top + 0.03, kHole, 0);
         build.disc(centre, r, -0.03, kHole, 0);
@@ -660,6 +667,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         const bool smooth = m.normals.size() == m.vertices.size();
         // A box around the board is of glass: what is in it is what is looked at.
         const float opacity = isEnclosure(footprint) ? 0.28f : 1.0f;
+        build.surface = isEnclosure(footprint) ? Surface::Enclosure : Surface::Body;
         // Directions turn with the part but do not move: the difference of two placed points.
         const Vec3 origin = modelPoint(board, footprint, {0, 0, 0});
         const auto direction = [&](const float* n) { return sub(modelPoint(board, footprint, {n[0], n[1], n[2]}), origin); };
@@ -681,6 +689,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
             const MechPart& part = board.parts[i];
             const std::uint32_t id = pickId(Pick::Part, static_cast<int>(i));
             const std::uint32_t colour = tint(colourOf(part.colour), id);
+            build.surface = part.kind == MechPart::Kind::Box && part.wall > 0 ? Surface::Enclosure : Surface::Mechanical;
             const float opacity = static_cast<float>(std::clamp(part.opacity, 0.1, 1.0));
             if (part.kind == MechPart::Kind::Mesh && part.mesh) {
                 const std::vector<float>& m = *part.mesh;
@@ -716,6 +725,9 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         const bool golden = r >= g && g > b && saturation > 0.25 && saturation < 0.75 && high > 0.45 && (r - g) < 0.35;
         triangle.material = pale || golden ? Material::Metal : Material::Plastic;
     }
+
+    build.surface = Surface::Other;
+    if (options.opacity != Opacity{}) setOpacity(scene, options.opacity);
 
     // Dimensions.
     if (options.dimensions) {
@@ -755,7 +767,17 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
     return scene;
 }
 
-std::vector<PartName> partNamesInSight(const core::Board& board, const Camera& camera) {
+void setOpacity(Scene& scene, const Opacity& opacity) {
+    for (Triangle& t : scene.triangles) {
+        const double wanted = t.surface == Surface::Board       ? opacity.board
+                              : t.surface == Surface::Body      ? opacity.bodies
+                              : t.surface == Surface::Enclosure ? opacity.enclosure
+                                                                : -1;
+        t.opacity = wanted < 0 ? t.ownOpacity : static_cast<float>(std::min(wanted, 1.0));
+    }
+}
+
+std::vector<PartName> partNamesInSight(const core::Board& board, const Camera& camera, const Opacity& opacity, const Section& section) {
     const Vec3 forward = basisOf(camera).forward;
     const Vec3 toEye = mul(forward, -1);
     struct Body {
@@ -767,6 +789,8 @@ std::vector<PartName> partNamesInSight(const core::Board& board, const Camera& c
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
         core::Box3 box;
         if (!core::bodyBox(board, board.footprints[f], box)) continue;
+        // What is around the board or is not drawn hides no names and has none on it.
+        if (core::isEnclosure(board.footprints[f]) || (opacity.bodies >= 0 && opacity.bodies < 0.02)) continue;
         const double turn = box.rotation * 3.14159265358979323846 / 180;
         bodies.push_back({box, std::cos(turn), std::sin(turn), static_cast<int>(f)});
     }
@@ -794,6 +818,7 @@ std::vector<PartName> partNamesInSight(const core::Board& board, const Camera& c
         const bool back = board.footprints[static_cast<std::size_t>(body.footprint)].side == core::Side::Back;
         if (!board.outline.empty() && (back ? toEye.z > 0 : toEye.z < 0)) continue;
         const Vec3 at{body.box.centre.x, body.box.centre.y, body.box.centre.z + (back ? -body.box.half.z : body.box.half.z)};
+        if (section.on && !section.keeps(at)) continue;
         bool hidden = false;
         for (const Body& other : bodies) {
             if (other.footprint != body.footprint && through(other, at)) {
@@ -956,7 +981,7 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
     if (lit) {
         shadow.assign(static_cast<std::size_t>(kShadow) * kShadow, std::numeric_limits<float>::infinity());
         for (const Triangle& t : scene.triangles) {
-            if (t.opacity < 0.999f) continue;
+            if (t.opacity < 0.999f) continue;   // what is seen through casts no shadow
             const Vec3 a = lightOf(t.a), b = lightOf(t.b), c = lightOf(t.c);
             const double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
             if (std::abs(area) < 1e-12) continue;
@@ -1082,7 +1107,7 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
     std::vector<const Triangle*> glass;
     for (const Triangle& t : scene.triangles) {
         if (t.opacity < 0.999f) {
-            glass.push_back(&t);
+            if (t.opacity >= 0.01f) glass.push_back(&t);
             continue;
         }
         if (lit) {

@@ -10,6 +10,7 @@
 #include <chrono>
 #include "LengthBox.h"
 #include "LayerBar.h"
+#include "View3dBar.h"
 #include "Git.h"
 #include "IconChoice.h"
 #include <QProgressBar>
@@ -2832,6 +2833,28 @@ void MainWindow::buildActions() {
         statusBar()->showMessage(tr("Models added: %1. Parts still without a model: %2.").arg(given).arg(without), 10000);
     });
     solid->addSeparator();
+    // How it is looked at: the same as in the corner of the 3D view.
+    const auto in3d = [this] {
+        if (!in3dWindow()) {
+            showPage(m_boardPage);
+            m_view->set3d(true);
+        }
+        return activeView();
+    };
+    QMenu* sides = solid->addMenu(tr("Look"));
+    sides->setObjectName(QStringLiteral("view3dSidesMenu"));
+    for (const View3dBar::Side& side : View3dBar::sides()) {
+        add(sides, nullptr, "", side.name, {}, [in3d, side] {
+            BoardView* view = in3d();
+            view->setViewAngle(side.yaw, side.pitch);
+            view->fit();
+        });
+    }
+    add(solid, nullptr, "section", QT_TR_NOOP("Section"), {}, [in3d] {
+        BoardView* view = in3d();
+        View3dBar::toggleSection(view, !view->section().on);
+    });
+    solid->addSeparator();
     add(solid, nullptr, "brd-collide", QT_TR_NOOP("Check Collisions"), QKeySequence(Qt::Key_F11), [this] { checkCollisions(); });
     add(solid, nullptr, "", QT_TR_NOOP("Board Thickness..."), {}, [this] { editThickness(); });
 
@@ -3370,6 +3393,7 @@ void MainWindow::buildPanels() {
         }
     });
     m_layerBar = new LayerBar(m_view);
+    new View3dBar(m_view);
     connect(m_layerBar, &LayerBar::activeChosen, this, [this](int layer) {
         m_drawRow = -1;
         m_view->changeLayer(layer);   // while a track is drawn: a via to that layer
@@ -7976,6 +8000,7 @@ void MainWindow::open3dWindow() {
         m_view3dWindow->setObjectName(QStringLiteral("view3dWindow"));
         m_view3dWindow->setWindowTitle(QStringLiteral("3D — ctrlBOARD"));
         m_view3dWindow->setNavigation(Settings::load());
+        new View3dBar(m_view3dWindow);
         m_view3dWindow->set3d(true);
         m_view3dWindow->resize(1100, 760);
         // The commands of the main window answer to their keys here too, and work on what is selected here.

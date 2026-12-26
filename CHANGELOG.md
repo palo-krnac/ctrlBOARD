@@ -20,6 +20,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Krabičky
 - **Knižnica Hammond 1551V** (`fab_HAMMOND`): všetkých 21 vetraných krabičiek, teda 7 veľkostí (40 x 40 až 80 x 80 mm, okrúhle 45, 60 a 80 mm) v čiernej, sivej a bielej. Každá má tvar najväčšej dosky s výrezmi pre západky, štyri diery na skrutky a originálny 3D model Hammond aj so západkami, stĺpikmi a nápismi vnútri.
+- **3D sa otáča úplne dookola**: bez zarážky pri pohľade zhora a zdola. Posun a priblíženie fungujú aj pri pohľade zboku. Ťahanie po krabičke otáča pohľad, krabička sa už neposunie. V rohu 3D je lišta Pohľad (z rohu, zhora, zdola, spredu, zozadu, zľava, sprava), to isté je v ponuke 3D.
+- **Rez v 3D**: dosku aj krabičku rozreže rovina naprieč X, Y alebo Z, posuvníkom alebo číslom v mm. Steny v reze sú plné, na doske vidno laminát a pokovené diery. Druhú stranu odoberie jedno tlačidlo.
+- **Priehľadnosť v 3D**: zvlášť pre krabičku, súčiastky a dosku. Pri priehľadnej doske ostávajú spoje a plôšky viditeľné.
+- `render_3d` (MCP): rez (`section_axis`, `section_at`, `section_flip`), priehľadnosť a pohľad z ktorejkoľvek strany.
 - **STEP z Autodesk Inventor**: súbor, v ktorom vzťahom medzi dielmi chýba len názov, program odmietol ako poškodený. Teraz ho načíta.
 - **Krabička dá doske tvar.** Vložte ju cez Vložiť puzdro alebo ju nakreslite v schéme: doska dostane jej obrys a diery a krabička sa zamkne. Obrys môžete potom zmenšiť; späť ho vráti „Obrys z označeného puzdra“ v ponuke pravého tlačidla. To funguje pri každom puzdre s tvarom dosky na Edge.Cuts.
 - **V 3D je krabička priehľadná** a kontrola kolízií povie, či súčiastka narazí do steny alebo krytu. V kusovníku je, v súbore pre osadzovací automat nie.
