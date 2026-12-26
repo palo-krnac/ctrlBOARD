@@ -34,4 +34,4 @@ ctrleda_utf8_paths(ctrleda_tests)
 target_compile_definitions(ctrleda_tests PRIVATE CTRLEDA_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
 include(Catch)
-catch_discover_tests(ctrleda_tests)
+catch_discover_tests(ctrleda_tests PROPERTIES SKIP_RETURN_CODE 4)   # what Catch2 returns when a test is skipped
