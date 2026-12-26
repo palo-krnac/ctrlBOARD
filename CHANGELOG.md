@@ -19,7 +19,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Čiary na vrstvu**: výkres sa dá vložiť aj ako kresba, napríklad na Dwgs.User alebo potlač.
 
 ### Krabičky
-- **Knižnica Hammond 1551V** (`fab_HAMMOND`): všetkých 21 vetraných krabičiek, teda 7 veľkostí (40 x 40 až 80 x 80 mm, okrúhle 45, 60 a 80 mm) v čiernej, sivej a bielej. Každá má tvar najväčšej dosky s výrezmi pre západky, štyri diery na skrutky a 3D model nakreslený podľa rozmerov výkresov Hammond.
+- **Knižnica Hammond 1551V** (`fab_HAMMOND`): všetkých 21 vetraných krabičiek, teda 7 veľkostí (40 x 40 až 80 x 80 mm, okrúhle 45, 60 a 80 mm) v čiernej, sivej a bielej. Každá má tvar najväčšej dosky s výrezmi pre západky, štyri diery na skrutky a originálny 3D model Hammond aj so západkami, stĺpikmi a nápismi vnútri.
+- **STEP z Autodesk Inventor**: súbor, v ktorom vzťahom medzi dielmi chýba len názov, program odmietol ako poškodený. Teraz ho načíta.
 - **Krabička dá doske tvar.** Vložte ju cez Vložiť puzdro alebo ju nakreslite v schéme: doska dostane jej obrys a diery a krabička sa zamkne. Obrys môžete potom zmenšiť; späť ho vráti „Obrys z označeného puzdra“ v ponuke pravého tlačidla. To funguje pri každom puzdre s tvarom dosky na Edge.Cuts.
 - **V 3D je krabička priehľadná** a kontrola kolízií povie, či súčiastka narazí do steny alebo krytu. V kusovníku je, v súbore pre osadzovací automat nie.
 - **Diery bez medi** majú na doske tenký okraj, predtým neboli vidieť.

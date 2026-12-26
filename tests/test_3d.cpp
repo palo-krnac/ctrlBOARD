@@ -634,6 +634,22 @@ TEST_CASE("A damaged STEP file is refused and does not end the program", "[3d][s
     CHECK_FALSE(step::readStep(good.string())->vertices.empty());
 }
 
+TEST_CASE("A STEP file whose relations have no name is read", "[3d][step]") {
+    if (!step::available()) return;
+    // Autodesk Inventor writes $ where the name of a relation between two parts should be.
+    std::ifstream in(std::filesystem::path(CTRLBOARD_TEST_DATA) / "R_0603.step", std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(in), {}};
+    const std::string named = "PRODUCT_DEFINITION_SHAPE('',''";
+    int changed = 0;
+    for (std::size_t at; (at = text.find(named)) != std::string::npos; ++changed) text.replace(at, named.size(), "PRODUCT_DEFINITION_SHAPE($,$");
+    REQUIRE(changed == 3);
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "ctrlboard-nameless.step";
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
+    const auto mesh = step::readStep(file.string());
+    CHECK(mesh->vertices.size() == step::readStep(std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step")->vertices.size());
+    std::filesystem::remove(file);
+}
+
 TEST_CASE("The board written as a STEP file comes back as a solid of its size") {
     if (!step::available()) {
         SUCCEED("This build has no Open CASCADE");
