@@ -123,8 +123,8 @@ void Cutter::findSolids() {
     std::uint32_t part = 0;
     for (std::size_t t = 0; t < all.size(); ++t) {
         const Surface s = all[t].surface;
-        if (s != Surface::Body && s != Surface::Enclosure && s != Surface::Mechanical) continue;
-        if (all[t].id != part) corners.clear(), part = all[t].id;   // the parts come one after another
+        if (s != Surface::Body && s != Surface::Enclosure && s != Surface::Mechanical && s != Surface::Neighbour) continue;
+        if (const std::uint32_t mine = all[t].id ^ static_cast<std::uint32_t>(s) << 28; mine != part) corners.clear(), part = mine;   // the parts come one after another
         int mine = -1;
         for (const Vec3& p : {all[t].a, all[t].b, all[t].c}) {
             const auto cell = [](double v) { return static_cast<std::uint64_t>(std::llround(v * 2000) + (1 << 20)) & 0x1fffff; };

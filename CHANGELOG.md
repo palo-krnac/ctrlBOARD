@@ -19,7 +19,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Čiary na vrstvu**: výkres sa dá vložiť aj ako kresba, napríklad na Dwgs.User alebo potlač.
 
 ### Krabičky
-- **Knižnica Hammond 1551V** (`fab_HAMMOND`): všetkých 21 vetraných krabičiek, teda 7 veľkostí (40 x 40 až 80 x 80 mm, okrúhle 45, 60 a 80 mm) v čiernej, sivej a bielej. Každá má tvar najväčšej dosky s výrezmi pre západky, štyri diery na skrutky a originálny 3D model Hammond aj so západkami, stĺpikmi a nápismi vnútri.
+- **Krabičky majú vlastnú knižnicu** `Enclosures` a vlastné okno (3D > Vložiť krabičku): hľadanie, náhľad v 3D, výber miesta pre dosku. Na druhej karte ostáva krabička podľa vlastných rozmerov.
+- **Jedna krabička pre viac dosiek** (3D > Dosky v krabičke): krabička môže mať viac miest, ležiacich aj stojacich. Doska sa dá presunúť na iné miesto, pre ďalšie miesto sa vyrobí nová doska so správnym tvarom alebo sa vyberie hotový súbor. Ostatné dosky vidno v 3D aj so súčiastkami a Kontrola kolízií ich berie do úvahy. Keď sa zmenia, obnovia sa samy.
+- **Knižnica apra Rail DB** (`Enclosures/apra_Rail_DB`): 56 krabičiek na DIN lištu s 1 až 12 modulmi, každá s 10 miestami pre dosky PCB1 až PCB6, a 14 čelných panelov do kusovníka. Rozmery sú z katalógu; hĺbky dosiek v ňom nie sú, tie sú odmerané z obrázka (asi 2 mm).
+- **Karta sa dá vytrhnúť myšou** a pustiť na druhom monitore, kde sa otvorí vo vlastnom okne: doska, schéma, knižnica aj otvorené súbory. Rovnako sa dá vytiahnuť Schéma, Doska, 3D alebo Knižnica zo stromu projektu. Zavretím okna sa vráti späť.
+- **Knižnica Hammond 1551V** (`Enclosures/Hammond_1551V`): všetkých 21 vetraných krabičiek, teda 7 veľkostí (40 x 40 až 80 x 80 mm, okrúhle 45, 60 a 80 mm) v čiernej, sivej a bielej. Každá má tvar najväčšej dosky s výrezmi pre západky, štyri diery na skrutky a originálny 3D model Hammond aj so západkami, stĺpikmi a nápismi vnútri.
 - **3D sa otáča úplne dookola**: bez zarážky pri pohľade zhora a zdola. Posun a priblíženie fungujú aj pri pohľade zboku. Ťahanie po krabičke otáča pohľad, krabička sa už neposunie. V rohu 3D je lišta Pohľad (z rohu, zhora, zdola, spredu, zozadu, zľava, sprava), to isté je v ponuke 3D.
 - **Rez v 3D**: dosku aj krabičku rozreže rovina naprieč X, Y alebo Z, posuvníkom alebo číslom v mm. Steny v reze sú plné, na doske vidno laminát a pokovené diery. Druhú stranu odoberie jedno tlačidlo.
 - **Priehľadnosť v 3D**: zvlášť pre krabičku, súčiastky a dosku. Pri priehľadnej doske ostávajú spoje a plôšky viditeľné.

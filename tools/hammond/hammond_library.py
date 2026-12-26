@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hammond 1551V vented enclosures (fab_HAMMOND): the board that fits, its holes and the original 3D model.
+"""Hammond 1551V vented enclosures (Hammond_1551V): the board that fits, its holes and the original 3D model.
 
     python3 tools/hammond/hammond_library.py <ctrlboard-cli> <original3d> <folder with 1551V1BK.zip ...> [output.ctrllib]
 
@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'epc'))
 from epc_library import write_library  # noqa: E402
 
-SOURCE = 'ctrlLIBRARY, fab_HAMMOND'
+SOURCE = 'Hammond_1551V'
 PAGE = 'https://www.hammfg.com/electronics/small-case/plastic/1551v'
 COLOURS = {'BK': ('black', (0.09, 0.09, 0.10)), 'GY': ('grey', (0.55, 0.56, 0.57)), 'WH': ('white', (0.93, 0.93, 0.91))}
 BOARD = 1.6      # the board the model stands around
@@ -169,7 +169,7 @@ def main():
         print(__doc__)
         return 2
     cli, place, originals = (os.path.abspath(a) for a in sys.argv[1:4])
-    output = sys.argv[4] if len(sys.argv) > 4 else os.path.join(HERE, '..', '..', 'libraries', 'ctrlLIBRARY', 'fab_HAMMOND.ctrllib')
+    output = sys.argv[4] if len(sys.argv) > 4 else os.path.join(HERE, '..', '..', 'libraries', 'Enclosures', 'Hammond_1551V.ctrllib')
     library = {'footprints': [], 'symbols': []}
     with tempfile.TemporaryDirectory() as work:
         for name in list(SQUARE) + list(ROUND):

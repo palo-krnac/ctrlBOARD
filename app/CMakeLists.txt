@@ -61,6 +61,10 @@ add_library(ctrlboard_ui STATIC
   src/Git.cpp
   src/View3dBar.h
   src/View3dBar.cpp
+  src/TearOff.h
+  src/TearOff.cpp
+  src/Enclosures.h
+  src/Enclosures.cpp
   src/LayerBar.h
   src/LayerBar.cpp
   src/Theme.h
