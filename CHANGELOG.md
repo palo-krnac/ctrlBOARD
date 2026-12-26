@@ -16,6 +16,9 @@ Versions are numbered MAJOR.MINOR.PATCH. Before version 1.0, MINOR means new fea
 ### Libraries named by kind, as in KiCad
 - **The `fab_` libraries are gone.** Their parts are divided by kind and named as in KiCad: `STM32_MCU_F4`, `NXP_MCU_MCX_N`, `TI_MCU`, `Regulator_Linear`, `Interface_CAN`, `Driver_Motor`, `Diode_TVS`, `Connector_USB`, `Package_SO`… A part that was in two libraries is there once.
 - **They are packs** in the repository `ctrlEDA_library`: Common, STM32, NXP MCX, power modules, GaN, open hardware, a selection of Würth Elektronik. File → Library Packs… offers them.
+- **Search in all packs**, also in those not installed: File → Library Packs… finds a part by its name, value, order number or description (`100nF 50V 0603`), and the button installs its pack. The windows Place Part and Place Footprint have the button Search in Library Packs….
+- **Sources of your own:** Library Packs → Sources… adds the address of another list or a folder on the disk with libraries, for example a private repository.
+- **New versions:** once a day the program looks whether an installed pack has a new version and says so in the status bar; Update All fetches them. It can be turned off in the same window.
 - Boards are not touched: a part on a board carries its footprint and model.
 
 ### Board outline as in KiCad
