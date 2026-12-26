@@ -2,7 +2,7 @@
 // schematic (.kicad_sch), which the schematic reader of KicadImport.cpp then reads like any other.
 #include "KicadLegacy.h"
 
-#include "ctrlboard/core/Checked.h"
+#include "ctrleda/core/Checked.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
 namespace {
 
@@ -454,7 +454,7 @@ std::string legacySchematicToKicad(const std::string& text, const LegacyLibrary&
         }
     }
     std::ostringstream out;
-    out << "(kicad_sch (version 20211123) (generator ctrlboard-legacy) (uuid " << quoted(uuid) << ")\n" << paper << "\n";
+    out << "(kicad_sch (version 20211123) (generator ctrleda-legacy) (uuid " << quoted(uuid) << ")\n" << paper << "\n";
     out << "(title_block";
     for (const auto& [key, value] : block) {
         if (key.rfind("comment ", 0) == 0) {
@@ -467,4 +467,4 @@ std::string legacySchematicToKicad(const std::string& text, const LegacyLibrary&
     return out.str();
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

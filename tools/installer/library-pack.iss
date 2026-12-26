@@ -1,31 +1,31 @@
-; Installer of a ctrlBOARD library pack for Windows (Inno Setup 6): a library
+; Installer of a ctrlEDA library pack for Windows (Inno Setup 6): a library
 ; of a manufacturer with its 3D models, kept apart from the program so the
 ; program stays small. CI runs it over the "pack" folder:
-;   set CTRLBOARD_PACK=Wurth_Elektronik
-;   set CTRLBOARD_PACK_TITLE=Würth Elektronik
+;   set CTRLEDA_PACK=Wurth_Elektronik
+;   set CTRLEDA_PACK_TITLE=Würth Elektronik
 ;   ISCC.exe tools\installer\library-pack.iss
-; The files go where ctrlBOARD looks for the user's libraries; the program
+; The files go where ctrlEDA looks for the user's libraries; the program
 ; reads them at its next start.
 
-#define Pack GetEnv("CTRLBOARD_PACK")
-#define PackTitle GetEnv("CTRLBOARD_PACK_TITLE")
+#define Pack GetEnv("CTRLEDA_PACK")
+#define PackTitle GetEnv("CTRLEDA_PACK_TITLE")
 #if Pack == ""
-  #error CTRLBOARD_PACK is not set
+  #error CTRLEDA_PACK is not set
 #endif
 
 [Setup]
-AppId=ctrlBOARD-library-{#Pack}
-AppName=ctrlBOARD library {#PackTitle}
+AppId=ctrlEDA-library-{#Pack}
+AppName=ctrlEDA library {#PackTitle}
 AppVersion=1
-AppVerName=ctrlBOARD library {#PackTitle}
-AppPublisher=ctrlBOARD
-AppPublisherURL=https://github.com/palo-krnac/ctrlBOARD
-; Beside the user's own parts: %LOCALAPPDATA%\ctrl32\ctrlBOARD\libraries
-DefaultDirName={localappdata}\ctrl32\ctrlBOARD\libraries\{#Pack}
+AppVerName=ctrlEDA library {#PackTitle}
+AppPublisher=ctrlEDA
+AppPublisherURL=https://github.com/ctrlEDA/ctrlEDA
+; Beside the user's own parts: %LOCALAPPDATA%\ctrl32\ctrlEDA\libraries
+DefaultDirName={localappdata}\ctrl32\ctrlEDA\libraries\{#Pack}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 OutputDir=..\..\installer-out
-OutputBaseFilename=ctrlBOARD-library-{#Pack}-setup
+OutputBaseFilename=ctrlEDA-library-{#Pack}-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

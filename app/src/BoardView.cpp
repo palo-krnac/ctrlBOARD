@@ -14,12 +14,12 @@
 
 #include <cstring>
 
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/route/Follow.h"
-#include "ctrlboard/route/Router.h"
-#include "ctrlboard/route/Shove.h"
-#include "ctrlboard/route/Walk.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/route/Follow.h"
+#include "ctrleda/route/Router.h"
+#include "ctrleda/route/Shove.h"
+#include "ctrleda/route/Walk.h"
 
 #include <algorithm>
 #include <cmath>
@@ -38,14 +38,14 @@
 
 #include "Appearance.h"
 #include "LengthBox.h"
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Length.h"
-#include "ctrlboard/route/Tune.h"
-#include "ctrlboard/core/Model3d.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Length.h"
+#include "ctrleda/route/Tune.h"
+#include "ctrleda/core/Model3d.h"
+#include "ctrleda/core/Zones.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -238,7 +238,7 @@ QRectF padBox(const Footprint& footprint) {
 
 }  // namespace
 
-BoardView::BoardView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
+BoardView::BoardView(ctrleda::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
     m_zoomTimer.setInterval(15);
     connect(&m_zoomTimer, &QTimer::timeout, this, [this] { zoomStep(); });
     setAttribute(Qt::WA_OpaquePaintEvent);   // the picture fills it all
@@ -294,11 +294,11 @@ static QRectF textRoom(const FootprintGraphic& text) {
 void BoardView::fit() {
     const Board& board = m_session.board;
     if (m_3d) {
-        ctrlboard::io::SceneOptions options;
+        ctrleda::io::SceneOptions options;
         options.labels = false;
-        const ctrlboard::io::Scene scene = ctrlboard::io::buildScene(board, options);
+        const ctrleda::io::Scene scene = ctrleda::io::buildScene(board, options);
         if (!scene.triangles.empty()) {
-            const ctrlboard::io::Camera fitted = ctrlboard::io::fitCamera(scene, width(), height(), m_yaw, m_pitch);
+            const ctrleda::io::Camera fitted = ctrleda::io::fitCamera(scene, width(), height(), m_yaw, m_pitch);
             // The view turns around the middle of what is seen.
             m_centreX = fitted.target.x;
             m_centreY = fitted.target.y;
@@ -337,7 +337,7 @@ void BoardView::fit() {
             include({drawing.a.x - reach, drawing.a.y - reach}, {drawing.a.x + reach, drawing.a.y + reach});
             if (drawing.kind == FootprintGraphic::Kind::Line) include(toVec(drawing.b), toVec(drawing.b));
             if (drawing.kind == FootprintGraphic::Kind::Arc) {
-                for (Point p : ctrlboard::core::graphicPath(drawing)) include(toVec(p), toVec(p));
+                for (Point p : ctrleda::core::graphicPath(drawing)) include(toVec(p), toVec(p));
             }
         }
     }
@@ -458,10 +458,10 @@ void BoardView::wheelEvent(QWheelEvent* event) {
 }
 
 // Whether a notch of the wheel glides: not where nobody looks (the tests' offscreen platform), not when
-// CTRLBOARD_NO_SMOOTH_ZOOM is set.
+// CTRLEDA_NO_SMOOTH_ZOOM is set.
 bool BoardView::smoothZoom() {
-    if (qEnvironmentVariableIsSet("CTRLBOARD_NO_SMOOTH_ZOOM")) return false;
-    if (qEnvironmentVariableIsSet("CTRLBOARD_SMOOTH_ZOOM")) return true;
+    if (qEnvironmentVariableIsSet("CTRLEDA_NO_SMOOTH_ZOOM")) return false;
+    if (qEnvironmentVariableIsSet("CTRLEDA_SMOOTH_ZOOM")) return true;
     return QGuiApplication::platformName() != QLatin1String("offscreen") && QGuiApplication::platformName() != QLatin1String("minimal");
 }
 
@@ -573,7 +573,7 @@ const std::vector<BoardView::DrawRow>& BoardView::drawRows() {
 QString BoardView::drawRowName(const DrawRow& row) { return QString::fromStdString(drawLayerName(row.layer, row.back)); }
 
 QColor BoardView::drawRowColour(const DrawRow& row) {
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     switch (row.layer) {
         case DrawLayer::Silkscreen: return Appearance::colour(row.back ? style.silkBack : style.silk);
         case DrawLayer::Fabrication: return Appearance::colour(style.fab);
@@ -936,7 +936,7 @@ std::vector<BoardView::Selection> BoardView::hitsAt(Point point) const {
         if (drawing.kind == FootprintGraphic::Kind::Line) {
             on = pointSegmentDistance(p, toVec(drawing.a), toVec(drawing.b)) <= near;
         } else if (drawing.kind == FootprintGraphic::Kind::Arc) {
-            const std::vector<Point> path = ctrlboard::core::graphicPath(drawing);
+            const std::vector<Point> path = ctrleda::core::graphicPath(drawing);
             for (std::size_t i = 1; i < path.size() && !on; ++i) on = pointSegmentDistance(p, toVec(path[i - 1]), toVec(path[i])) <= near;
         } else if (drawing.kind == FootprintGraphic::Kind::Circle) {
             const double away = std::hypot(p.x - static_cast<double>(drawing.a.x), p.y - static_cast<double>(drawing.a.y));
@@ -1168,9 +1168,9 @@ Point BoardView::caught(Point point, bool* landed) const {
     for (const std::vector<Point>& cutout : board.cutouts) {
         for (Point corner : cutout) offer(corner);
     }
-    for (const ctrlboard::core::Via& via : board.vias) offer(via.position);
+    for (const ctrleda::core::Via& via : board.vias) offer(via.position);
     // The ends of tracks and of the drawings of the board, the corners of its polygons.
-    for (const ctrlboard::core::Track& track : board.tracks) {
+    for (const ctrleda::core::Track& track : board.tracks) {
         offer(track.a);
         offer(track.b);
     }
@@ -1191,7 +1191,7 @@ Point BoardView::caught(Point point, bool* landed) const {
     }
     for (const Footprint& footprint : board.footprints) {
         for (const Pad& pad : footprint.pads) {
-            offer(ctrlboard::core::padPosition(footprint, pad));
+            offer(ctrleda::core::padPosition(footprint, pad));
             const Shape shape = padShape(footprint, pad);
             const Vec2 low = shape.min(), high = shape.max();
             for (const Vec2& corner : {Vec2{low.x, low.y}, Vec2{high.x, low.y}, Vec2{high.x, high.y}, Vec2{low.x, high.y}}) {
@@ -1384,15 +1384,15 @@ void BoardView::routePosture(Point cursor, Point corner) {
     const double x = static_cast<double>(cursor.x - corner.x), y = static_cast<double>(cursor.y - corner.y);
     const double away = std::hypot(x, y) / std::max(1.0, pixelsToNm(1));
     if (away < 10) {
-        m_posture = ctrlboard::route::Posture::Any;
-    } else if (away < 45 || m_posture == ctrlboard::route::Posture::Any) {
+        m_posture = ctrleda::route::Posture::Any;
+    } else if (away < 45 || m_posture == ctrleda::route::Posture::Any) {
         const int eighth = static_cast<int>(std::llround(std::atan2(y, x) / (3.14159265358979323846 / 4)));
-        m_posture = eighth % 2 == 0 ? ctrlboard::route::Posture::Straight : ctrlboard::route::Posture::Diagonal;
+        m_posture = eighth % 2 == 0 ? ctrleda::route::Posture::Straight : ctrleda::route::Posture::Diagonal;
     }
 }
 
 bool BoardView::switchPosture() {
-    using ctrlboard::route::Posture;
+    using ctrleda::route::Posture;
     if (m_pairing) {
         const std::vector<Point> axis = pairAxisTo(m_cursor);
         const std::size_t at = m_pairAxis.size();
@@ -1431,7 +1431,7 @@ std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
     }
     const RouteTarget target = routeTarget(cursor);
     if (m_hug && !target.landing) {
-        ctrlboard::route::FollowWay beside = ctrlboard::route::followWay(board, m_routeNet, m_activeLayer, m_routeLast, cursor, m_routeWidth, m_routeBefore, std::max(pixelsToNm(40), 1.5e6));
+        ctrleda::route::FollowWay beside = ctrleda::route::followWay(board, m_routeNet, m_activeLayer, m_routeLast, cursor, m_routeWidth, m_routeBefore, std::max(pixelsToNm(40), 1.5e6));
         if (beside.found && beside.clear) {
             m_routeHugged = true;
             m_routeWidths.assign(beside.bows.size(), 0);
@@ -1441,7 +1441,7 @@ std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
             return beside.points;
         }
     }
-    ctrlboard::route::HandWay way = ctrlboard::route::handWay(board, m_routeNet, m_activeLayer, m_routeLast, target.point, routeOptions(target));
+    ctrleda::route::HandWay way = ctrleda::route::handWay(board, m_routeNet, m_activeLayer, m_routeLast, target.point, routeOptions(target));
     m_routeWidths = way.widths;
     m_shoveValid = way.pushed;
     if (way.pushed) {
@@ -1452,9 +1452,9 @@ std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
     return way.points;
 }
 
-ctrlboard::route::HandOptions BoardView::routeOptions(const RouteTarget& target) const {
+ctrleda::route::HandOptions BoardView::routeOptions(const RouteTarget& target) const {
     const Board& board = m_session.board;
-    ctrlboard::route::HandOptions options;
+    ctrleda::route::HandOptions options;
     options.posture = m_posture;
     options.fixed = m_postureFixed;
     options.before = m_routeBefore;
@@ -1633,7 +1633,7 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         const Footprint& footprint = m_session.board.footprints[static_cast<std::size_t>(under.index)];
         int on = -1;
         for (std::size_t p = 0; p < footprint.pads.size() && on < 0; ++p) {
-            if (ctrlboard::core::distance(ctrlboard::core::toVec(point), padShape(footprint, footprint.pads[p])) <= 0) on = static_cast<int>(p);
+            if (ctrleda::core::distance(ctrleda::core::toVec(point), padShape(footprint, footprint.pads[p])) <= 0) on = static_cast<int>(p);
         }
         emit padPicked(under.index, on);
     }
@@ -1820,9 +1820,9 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         start.tracks = m_dragTracks;
         start.vias = m_dragVias;
         // A corner goes where the mouse is, on the grid; a track moves across itself, by a step of the grid.
-        const ctrlboard::route::Drag drag =
-            m_dragTrackCorner ? ctrlboard::route::dragCorner(start, m_dragTrackIndex, m_dragCornerAtB, snapped(toBoard(event->pos())), m_shove)
-                              : ctrlboard::route::dragTrack(start, m_dragTrackIndex, trackDragBy(start, toBoard(event->pos())), m_shove);
+        const ctrleda::route::Drag drag =
+            m_dragTrackCorner ? ctrleda::route::dragCorner(start, m_dragTrackIndex, m_dragCornerAtB, snapped(toBoard(event->pos())), m_shove)
+                              : ctrleda::route::dragTrack(start, m_dragTrackIndex, trackDragBy(start, toBoard(event->pos())), m_shove);
         if (!drag.ok) {
             emit hint(tr("The track cannot go there: it would break the rules, or what is in the way cannot be pushed."));
             return;   // it stays where it was last allowed
@@ -2087,7 +2087,7 @@ void BoardView::drawClick(Point point) {
     if (m_drawKind == DrawKind::Arc) {
         // One drawing: its two ends and how high it bows over the line between them, by way of the third point.
         drawing.a = a, drawing.b = b;
-        drawing.radius = ctrlboard::core::arcBow(a, b, m_drawPoints[2]);
+        drawing.radius = ctrleda::core::arcBow(a, b, m_drawPoints[2]);
         drawing.kind = drawing.radius == 0 ? FootprintGraphic::Kind::Line : FootprintGraphic::Kind::Arc;  // the three on a line
         made.push_back(drawing);
     } else if (m_drawKind == DrawKind::Line) {
@@ -2123,14 +2123,14 @@ void BoardView::drawClick(Point point) {
     }
     if (m_drawTarget != DrawTarget::Layer && (m_drawKind == DrawKind::Rect || m_drawKind == DrawKind::Circle)) {
         m_drawPoints.clear();
-        shapeDrawn(m_drawKind == DrawKind::Rect ? ctrlboard::core::rectangleOutline(a, b) : ctrlboard::core::circleOutline(a, drawing.radius));
+        shapeDrawn(m_drawKind == DrawKind::Rect ? ctrleda::core::rectangleOutline(a, b) : ctrleda::core::circleOutline(a, drawing.radius));
         return;
     }
     if (!made.empty() && m_drawLayer == DrawLayer::Edge) {
         // On the layer of the board's edge: as soon as the lines close, they are the outline or an opening.
         m_session.checkpoint();
         board.addGroupedDrawings(made);
-        if (const ctrlboard::core::EdgeTaken taken = ctrlboard::core::outlineFromEdgeDrawings(board); taken != ctrlboard::core::EdgeNothing) {
+        if (const ctrleda::core::EdgeTaken taken = ctrleda::core::outlineFromEdgeDrawings(board); taken != ctrleda::core::EdgeNothing) {
             m_drawPoints.clear();
             finishEdit();
             edgeBecame(taken);
@@ -2169,9 +2169,9 @@ void BoardView::drawFinish() {
         drawing.points = ring;
         m_session.checkpoint();
         m_session.board.drawings.push_back(drawing);
-        const ctrlboard::core::EdgeTaken taken = ctrlboard::core::outlineFromEdgeDrawings(m_session.board);
+        const ctrleda::core::EdgeTaken taken = ctrleda::core::outlineFromEdgeDrawings(m_session.board);
         finishEdit();
-        if (taken != ctrlboard::core::EdgeNothing) edgeBecame(taken);
+        if (taken != ctrleda::core::EdgeNothing) edgeBecame(taken);
         update();
         return;
     }
@@ -2195,12 +2195,12 @@ void BoardView::drawFinish() {
 
 // Lines on Edge.Cuts have closed: what they are now is picked, and said.
 void BoardView::edgeBecame(int taken) {
-    const bool outline = taken == ctrlboard::core::EdgeOutline;
+    const bool outline = taken == ctrleda::core::EdgeOutline;
     m_group.clear();
     m_selection = {outline ? Selection::Kind::Outline : Selection::Kind::Cutout, outline ? 0 : static_cast<int>(m_session.board.cutouts.size()) - 1};
     emit selectionChanged();
-    const ctrlboard::core::OutlineSize size = ctrlboard::core::outlineSize(outline ? m_session.board.outline : m_session.board.cutouts.back());
-    const auto length = [](Coord value) { return QLocale().toString(ctrlboard::core::toMm(value), 'f', 2); };
+    const ctrleda::core::OutlineSize size = ctrleda::core::outlineSize(outline ? m_session.board.outline : m_session.board.cutouts.back());
+    const auto length = [](Coord value) { return QLocale().toString(ctrleda::core::toMm(value), 'f', 2); };
     emit hint((outline ? tr("The outline of the board is closed: %1 x %2 mm.") : tr("An opening cut out of the board: %1 x %2 mm. The right button makes it the outline."))
                   .arg(length(size.width()), length(size.height())));
     update();
@@ -2219,7 +2219,7 @@ void BoardView::shapeDrawn(const std::vector<Point>& ring) {
         board.cutouts.push_back(ring);
         m_selection = {Selection::Kind::Cutout, static_cast<int>(board.cutouts.size()) - 1};
     } else {
-        trouble = ctrlboard::core::replaceOutline(board, ring);
+        trouble = ctrleda::core::replaceOutline(board, ring);
         m_selection = {Selection::Kind::Outline, 0};
     }
     m_group.clear();
@@ -2237,7 +2237,7 @@ void BoardView::dragCornerTo(Point point, bool alone) {
     if (!corners || m_dragCorner < 0 || m_dragCorner >= static_cast<int>(corners->size())) return;
     const std::size_t at = static_cast<std::size_t>(m_dragCorner);
     const bool shape = m_selection.kind == Selection::Kind::Outline || m_selection.kind == Selection::Kind::Cutout;
-    if (shape && !alone && ctrlboard::core::outlineSize(*corners).rectangle) {
+    if (shape && !alone && ctrleda::core::outlineSize(*corners).rectangle) {
         const Point was = (*corners)[at], opposite = (*corners)[(at + 2) % 4];
         if (point.x == opposite.x || point.y == opposite.y) return;   // nothing would be left of it
         for (std::size_t k : {(at + 1) % 4, (at + 3) % 4}) {
@@ -2267,7 +2267,7 @@ QString BoardView::drawMeasure() const {
 // The width over the board and the height on its left, as dimensions; always readable, whatever the zoom.
 void BoardView::paintBoardSize(QPainter& painter) {
     if (m_session.board.outline.size() < 3) return;
-    const ctrlboard::core::OutlineSize size = ctrlboard::core::outlineSize(m_session.board.outline);
+    const ctrleda::core::OutlineSize size = ctrleda::core::outlineSize(m_session.board.outline);
     const QPointF one = toScreen(size.low), two = toScreen(size.high);
     const QRectF box = QRectF(one, two).normalized();
     const QFont font = Appearance::font(12);
@@ -2313,11 +2313,11 @@ void BoardView::paintBoardSize(QPainter& painter) {
 
 // ---- currents and heat over the board -------------------------------------------------
 
-void BoardView::setPowerMap(std::shared_ptr<const ctrlboard::io::PowerMap> map) {
+void BoardView::setPowerMap(std::shared_ptr<const ctrleda::io::PowerMap> map) {
     m_powerMap = std::move(map);
     m_powerImages.clear();
     if (m_powerMap) {
-        for (const ctrlboard::io::PowerMap::Grid& grid : m_powerMap->grids) {
+        for (const ctrleda::io::PowerMap::Grid& grid : m_powerMap->grids) {
             QImage image(grid.columns, grid.rows, QImage::Format_ARGB32);
             for (int r = 0; r < grid.rows; ++r) {
                 std::memcpy(image.scanLine(r), grid.colours.data() + static_cast<std::ptrdiff_t>(r) * grid.columns, static_cast<std::size_t>(grid.columns) * 4);
@@ -2329,11 +2329,11 @@ void BoardView::setPowerMap(std::shared_ptr<const ctrlboard::io::PowerMap> map) 
 }
 
 namespace {
-QString powerFigure(const ctrlboard::io::PowerMap& map, double value) {
+QString powerFigure(const ctrleda::io::PowerMap& map, double value) {
     const int decimals = std::abs(value) < 10 ? 2 : std::abs(value) < 100 ? 1 : 0;
     const QString number = QLocale().toString(value, 'f', decimals);
-    return map.view == ctrlboard::io::PowerView::Drop ? number + QStringLiteral(" mV")
-           : map.view == ctrlboard::io::PowerView::Density ? number + QStringLiteral(" A/mm\u00b2") : number + QStringLiteral(" \u00b0C");
+    return map.view == ctrleda::io::PowerView::Drop ? number + QStringLiteral(" mV")
+           : map.view == ctrleda::io::PowerView::Density ? number + QStringLiteral(" A/mm\u00b2") : number + QStringLiteral(" \u00b0C");
 }
 }  // namespace
 
@@ -2344,8 +2344,8 @@ QString BoardView::powerText(Point place) const {
     // The layer that lies on top, as it is seen; the heat has its one layer whether that is shown or not.
     for (int k = 0; k < layers; ++k) {
         const int layer = m_flipped ? layers - 1 - k : k;
-        if (m_powerMap->view != ctrlboard::io::PowerView::Temperature && !layerVisible(layer)) continue;
-        if (ctrlboard::io::powerValueAt(*m_powerMap, place, layer, value)) return powerFigure(*m_powerMap, value);
+        if (m_powerMap->view != ctrleda::io::PowerView::Temperature && !layerVisible(layer)) continue;
+        if (ctrleda::io::powerValueAt(*m_powerMap, place, layer, value)) return powerFigure(*m_powerMap, value);
     }
     return QString();
 }
@@ -2353,7 +2353,7 @@ QString BoardView::powerText(Point place) const {
 // In board coordinates, over the picture of the board: that one darkened, so that the colours are what is seen.
 void BoardView::paintPowerMap(QPainter& painter) {
     const Board& board = m_session.board;
-    const bool heat = m_powerMap->view == ctrlboard::io::PowerView::Temperature;
+    const bool heat = m_powerMap->view == ctrleda::io::PowerView::Temperature;
     painter.save();
     if (!heat) {
         QPolygonF edge;
@@ -2367,14 +2367,14 @@ void BoardView::paintPowerMap(QPainter& painter) {
         if (!heat && !layerVisible(layer)) continue;
         painter.setOpacity(heat ? 0.72 : 1);
         for (std::size_t g = 0; g < m_powerMap->grids.size(); ++g) {
-            const ctrlboard::io::PowerMap::Grid& grid = m_powerMap->grids[g];
+            const ctrleda::io::PowerMap::Grid& grid = m_powerMap->grids[g];
             if (grid.layer != layer) continue;
             painter.setRenderHint(QPainter::SmoothPixmapTransform, heat);
             painter.drawImage(QRectF(toMm(grid.corner.x), toMm(grid.corner.y), grid.cell * grid.columns / 1e6, grid.cell * grid.rows / 1e6), m_powerImages[g]);
         }
         painter.setOpacity(1);
         painter.setBrush(Qt::NoBrush);
-        for (const ctrlboard::io::PowerMap::Stroke& stroke : m_powerMap->strokes) {
+        for (const ctrleda::io::PowerMap::Stroke& stroke : m_powerMap->strokes) {
             if (stroke.layer != layer) continue;
             painter.setPen(QPen(QColor::fromRgba(stroke.colour), toMm(stroke.width), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             QPolygonF line;
@@ -2383,7 +2383,7 @@ void BoardView::paintPowerMap(QPainter& painter) {
         }
     }
     painter.setPen(Qt::NoPen);
-    for (const ctrlboard::io::PowerMap::Dot& dot : m_powerMap->dots) {
+    for (const ctrleda::io::PowerMap::Dot& dot : m_powerMap->dots) {
         painter.setBrush(QColor::fromRgba(dot.colour));
         painter.drawEllipse(mm(dot.at), toMm(dot.diameter) / 2, toMm(dot.diameter) / 2);
     }
@@ -2396,7 +2396,7 @@ void BoardView::paintPowerScale(QPainter& painter) {
     const QFont font = Appearance::font(12);
     const QFontMetrics metrics(font);
     painter.setFont(font);
-    const QString name = m_powerMap->view == ctrlboard::io::PowerView::Drop ? tr("Voltage lost") : m_powerMap->view == ctrlboard::io::PowerView::Density ? tr("Current density") : tr("Temperature");
+    const QString name = m_powerMap->view == ctrleda::io::PowerView::Drop ? tr("Voltage lost") : m_powerMap->view == ctrleda::io::PowerView::Density ? tr("Current density") : tr("Temperature");
     const QRect plate(12, height() - 74, 236, 62);
     painter.setPen(QPen(QColor(255, 255, 255, 60), 1));
     painter.setBrush(QColor(16, 20, 26, 235));
@@ -2405,7 +2405,7 @@ void BoardView::paintPowerScale(QPainter& painter) {
     painter.drawText(plate.adjusted(10, 6, -10, 0), Qt::AlignLeft | Qt::AlignTop, name);
     if (m_cursorInside) painter.drawText(plate.adjusted(10, 6, -10, 0), Qt::AlignRight | Qt::AlignTop, powerText(m_cursor));
     const QRect bar(plate.left() + 10, plate.top() + 10 + metrics.height(), plate.width() - 20, 10);
-    for (int x = 0; x < bar.width(); ++x) painter.fillRect(bar.left() + x, bar.top(), 1, bar.height(), QColor::fromRgba(ctrlboard::io::powerColour(static_cast<double>(x) / bar.width())));
+    for (int x = 0; x < bar.width(); ++x) painter.fillRect(bar.left() + x, bar.top(), 1, bar.height(), QColor::fromRgba(ctrleda::io::powerColour(static_cast<double>(x) / bar.width())));
     painter.drawText(QRect(bar.left(), bar.bottom() + 2, bar.width(), metrics.height()), Qt::AlignLeft | Qt::AlignTop, powerFigure(*m_powerMap, m_powerMap->low));
     painter.drawText(QRect(bar.left(), bar.bottom() + 2, bar.width(), metrics.height()), Qt::AlignRight | Qt::AlignTop, powerFigure(*m_powerMap, m_powerMap->high));
     painter.restore();
@@ -2669,7 +2669,7 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
     }
     // The corners of the bumps: rounded, cut at 45 degrees, right-angled, and round again.
     if (event->key() == Qt::Key_Slash && m_tuning) {
-        using ctrlboard::route::Corners;
+        using ctrleda::route::Corners;
         m_tuneCorners = m_tuneCorners == Corners::Round ? Corners::Cut : m_tuneCorners == Corners::Cut ? Corners::Square : Corners::Round;
         setMeanderCorners(m_tuneCorners);
         tuneMove(m_cursor);
@@ -2722,7 +2722,7 @@ bool BoardView::copySelected() {
         copied.origin = copied.drawings.front().a;
     }
     if (copied.empty()) return false;
-    for (Footprint& footprint : copied.footprints) footprint.group = 0, footprint.locked = false;
+    for (Footprint& footprint : copied.footprints) footprint.group = 0, footprint.locked = footprint.fitted = false;
     for (Track& track : copied.tracks) track.group = 0, track.locked = false;
     for (Via& via : copied.vias) via.group = 0, via.locked = false;
     for (FootprintGraphic& drawing : copied.drawings) drawing.group = 0;
@@ -2738,7 +2738,7 @@ bool BoardView::copySelected() {
     carrier.drawings = m_clipboard.drawings;
     try {
         auto* data = new QMimeData;
-        data->setData(QStringLiteral("application/x-ctrlboard-board"), QByteArray::fromStdString(ctrlboard::io::writeBoard(carrier)));
+        data->setData(QStringLiteral("application/x-ctrleda-board"), QByteArray::fromStdString(ctrleda::io::writeBoard(carrier)));
         QGuiApplication::clipboard()->setMimeData(data);
     } catch (const std::exception&) {
     }
@@ -2748,9 +2748,9 @@ bool BoardView::copySelected() {
 // What a window of the program put on the clipboard of the system; its nets are found again by name.
 void BoardView::takeSystemClipboard() {
     const QMimeData* data = QGuiApplication::clipboard()->mimeData();
-    if (!data || !data->hasFormat(QStringLiteral("application/x-ctrlboard-board"))) return;
+    if (!data || !data->hasFormat(QStringLiteral("application/x-ctrleda-board"))) return;
     try {
-        Board carrier = ctrlboard::io::readBoard(data->data(QStringLiteral("application/x-ctrlboard-board")).toStdString());
+        Board carrier = ctrleda::io::readBoard(data->data(QStringLiteral("application/x-ctrleda-board")).toStdString());
         Board& board = m_session.board;
         const auto net = [&](int index) {
             if (index <= 0 || index >= static_cast<int>(carrier.nets.size())) return 0;
@@ -3055,7 +3055,7 @@ std::vector<Point>* BoardView::selectedCorners() {
     if (m_selection.kind == Selection::Kind::Cutout && index < board.cutouts.size()) return board.cutouts[index].size() <= 40 ? &board.cutouts[index] : nullptr;
     if (m_selection.kind == Selection::Kind::Outline && board.outline.size() >= 3 && board.outline.size() <= 40) {
         // With an edge connector its tab would come apart; the size of the board is then changed in its window.
-        const bool tabs = std::any_of(board.footprints.begin(), board.footprints.end(), [](const Footprint& f) { return f.locked && ctrlboard::core::isEdgeConnector(f); });
+        const bool tabs = std::any_of(board.footprints.begin(), board.footprints.end(), [](const Footprint& f) { return f.locked && ctrleda::core::isEdgeConnector(f); });
         return tabs ? nullptr : &board.outline;
     }
     if (m_selection.kind == Selection::Kind::RuleArea && index < board.ruleAreas.size()) return &board.ruleAreas[index].outline;
@@ -3077,7 +3077,7 @@ std::vector<int> BoardView::keepoutsUnderSelection() const {
             const QRectF box = padBox(footprint);
             // A corner or the middle of the part in the area, or a corner of the area in the part.
             for (const QPointF& corner : {box.topLeft(), box.topRight(), box.bottomLeft(), box.bottomRight(), box.center()}) {
-                inside = inside || ctrlboard::core::insidePolygon(Vec2{corner.x(), corner.y()}, keepout.outline);
+                inside = inside || ctrleda::core::insidePolygon(Vec2{corner.x(), corner.y()}, keepout.outline);
             }
             for (Point p : keepout.outline) inside = inside || box.contains(QPointF(static_cast<double>(p.x), static_cast<double>(p.y)));
         }
@@ -3191,8 +3191,8 @@ void BoardView::deleteSelected() {
         std::sort(group.rbegin(), group.rend());
         for (int index : group) {
             // An edge connector is locked to the edge so that it is not moved off it; it goes with its tab.
-            if (ctrlboard::core::isEdgeConnector(board.footprints[index])) {
-                ctrlboard::core::removeEdgeConnector(board, index);
+            if (ctrleda::core::isEdgeConnector(board.footprints[index])) {
+                ctrleda::core::removeEdgeConnector(board, index);
             } else if (!board.footprints[index].locked) {
                 board.footprints.erase(board.footprints.begin() + index);
             }
@@ -3254,7 +3254,7 @@ void BoardView::routeClick(Point cursor) {
         m_routeStart = anchor.point;
         m_routeBefore = {0, 0};
         m_routeWidth = 0;
-        m_posture = ctrlboard::route::Posture::Any;
+        m_posture = ctrleda::route::Posture::Any;
         m_postureFixed = false;
         if (anchor.layer >= 0) {
             setActiveLayer(anchor.layer);
@@ -3348,7 +3348,7 @@ void BoardView::routeClick(Point cursor) {
             if (std::any_of(corners.begin(), corners.end(), [&](Point c) { return track.a == c || track.b == c; })) touching.push_back(i);
         }
         const Coord width = routeWidthNow();
-        ctrlboard::route::roundCorners(board, touching, m_arcRadius > 0 ? m_arcRadius : std::max<Coord>(3 * width, fromMm(0.5)));
+        ctrleda::route::roundCorners(board, touching, m_arcRadius > 0 ? m_arcRadius : std::max<Coord>(3 * width, fromMm(0.5)));
     }
     for (std::size_t i = drawn.size() - 1; i > 0; --i) {
         if (drawn[i - 1] == drawn[i]) continue;
@@ -3356,7 +3356,7 @@ void BoardView::routeClick(Point cursor) {
         m_routeBefore = {x / l, y / l};
         break;
     }
-    m_posture = ctrlboard::route::Posture::Any;
+    m_posture = ctrleda::route::Posture::Any;
     m_postureFixed = false;
     m_routeLast = end;
     m_routePreview.clear();
@@ -3373,7 +3373,7 @@ void BoardView::routeClick(Point cursor) {
                         return was.net == track.net && was.layer == track.layer && was.width == track.width && was.a == track.a && was.b == track.b;
                     })) mine.push_back(track);
             }
-            const int gone = ctrlboard::route::removeOldWay(board, m_routeNet, mine, m_routeStart, m_routeStartLayer, end, m_activeLayer);
+            const int gone = ctrleda::route::removeOldWay(board, m_routeNet, mine, m_routeStart, m_routeStartLayer, end, m_activeLayer);
             if (gone > 0) emit hint(tr("The old way was taken off. Ctrl+Z brings it back."));
         }
         routeFinish();
@@ -3434,10 +3434,10 @@ std::vector<Point> BoardView::pairAxisTo(Point cursor, const Point* endPads) con
         // pair ends on, which it reaches (and leaves) square to the line between them.
         const Point from = axis.back();
         Point to = snapped(cursor);
-        ctrlboard::route::HandOptions options;
+        ctrleda::route::HandOptions options;
         options.posture = m_posture;
         options.fixed = m_postureFixed;
-        const auto square = [](const Point pads[2], ctrlboard::core::Vec2& direction, double& half) {
+        const auto square = [](const Point pads[2], ctrleda::core::Vec2& direction, double& half) {
             const double x = static_cast<double>(pads[1].x - pads[0].x), y = static_cast<double>(pads[1].y - pads[0].y), l = std::hypot(x, y);
             if (l > 0) direction = {-y / l, x / l};
             half = l;   // room for the two to come together
@@ -3463,7 +3463,7 @@ std::vector<Point> BoardView::pairAxisTo(Point cursor, const Point* endPads) con
         const Board& board = m_session.board;
         const Coord width = board.trackWidthOn(m_pairNets[0], m_activeLayer);
         const Coord out = (pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + width) / 2;
-        for (const std::vector<Point>& shape : ctrlboard::route::handShapes(from, to, options)) {
+        for (const std::vector<Point>& shape : ctrleda::route::handShapes(from, to, options)) {
             std::vector<Point> whole = axis;
             whole.insert(whole.end(), shape.begin() + 1, shape.end());
             try {
@@ -3528,7 +3528,7 @@ bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads, bo
     if (m_shove) {
         // Both tracks push what is in their way aside; where that cannot be done they are laid as they are
         // and the rule check shows what is in the way.
-        const ctrlboard::route::Shove pushed = ctrlboard::route::shoveMany(board, laid);
+        const ctrleda::route::Shove pushed = ctrleda::route::shoveMany(board, laid);
         if (pushed.ok) {
             board.tracks = pushed.tracks;
             board.vias = pushed.vias;
@@ -3552,7 +3552,7 @@ void BoardView::pairClick(Point cursor) {
             return;
         }
         m_pairing = true;
-        m_posture = ctrlboard::route::Posture::Any;
+        m_posture = ctrleda::route::Posture::Any;
         m_postureFixed = false;
         m_pairChanged = false;
         m_pairNets[0] = pair->positive;
@@ -3570,7 +3570,7 @@ void BoardView::pairClick(Point cursor) {
     const bool ends = pairEnds(cursor, endPads);
     std::vector<Point> axis = pairAxisTo(cursor, ends ? endPads : nullptr);
     if (axis.size() == m_pairAxis.size()) return;
-    m_posture = ctrlboard::route::Posture::Any;
+    m_posture = ctrleda::route::Posture::Any;
     m_postureFixed = false;
     // A piece that runs into something: as with one track, what is in the way is pushed aside when that
     // is on and goes; else, with walking around on, the piece goes round it, both tracks together.
@@ -3587,7 +3587,7 @@ void BoardView::pairClick(Point cursor) {
         bool pushedAll = false;
         bool clear = true;
         for (std::size_t i = m_pairAxis.size(); clear && i < axis.size(); ++i) {
-            clear = ctrlboard::route::pairIsClear(before, m_pairNets[0], m_pairNets[1], m_activeLayer, axis[i - 1], axis[i], fat);
+            clear = ctrleda::route::pairIsClear(before, m_pairNets[0], m_pairNets[1], m_activeLayer, axis[i - 1], axis[i], fat);
         }
         if (!clear &&
             !(m_shove && pairLay(axis, ends ? endPads : nullptr, &pushedAll) && pushedAll)) {
@@ -3602,7 +3602,7 @@ void BoardView::pairClick(Point cursor) {
             const Point leave = m_pairFromPads && m_pairAxis.size() == 1 ? squareTo(m_pairPads, from, to) : from;
             const Point arrive = ends ? squareTo(endPads, to, from) : to;
             for (const auto& [first, last] : {std::pair{leave, arrive}, std::pair{from, arrive}, std::pair{leave, to}, std::pair{from, to}}) {
-                const std::vector<Point> around = ctrlboard::route::walkAroundPair(before, m_pairNets[0], m_pairNets[1], m_activeLayer, first, last, fat);
+                const std::vector<Point> around = ctrleda::route::walkAroundPair(before, m_pairNets[0], m_pairNets[1], m_activeLayer, first, last, fat);
                 if (around.size() < 2) continue;
                 std::vector<Point> walked = m_pairAxis;
                 walked.insert(walked.end(), around.begin(), around.end());
@@ -3745,7 +3745,7 @@ void BoardView::tuneClick(Point cursor, bool askTarget, bool alone) {
     }
     const Track& track = board.tracks[static_cast<std::size_t>(index)];
     // A track of a differential pair with its partner beside it: both are folded together; with Ctrl it alone.
-    const int partner = alone ? -1 : ctrlboard::route::pairPartner(board, index);
+    const int partner = alone ? -1 : ctrleda::route::pairPartner(board, index);
     m_tunePair = partner >= 0 ? board.tracks[static_cast<std::size_t>(partner)].net : 0;
     const double now = m_tunePair > 0 ? (netLength(board, track.net) + netLength(board, m_tunePair)) / 2 : netLength(board, track.net);
     QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
@@ -3779,12 +3779,12 @@ void BoardView::tuneClick(Point cursor, bool askTarget, bool alone) {
     tuneMove(cursor);
 }
 
-ctrlboard::route::Corners BoardView::meanderCorners() {
-    using ctrlboard::route::Corners;
+ctrleda::route::Corners BoardView::meanderCorners() {
+    using ctrleda::route::Corners;
     return static_cast<Corners>(std::clamp(QSettings().value(QStringLiteral("board/meanderCorners"), static_cast<int>(Corners::Round)).toInt(), 0, 2));
 }
 
-void BoardView::setMeanderCorners(ctrlboard::route::Corners corners) { QSettings().setValue(QStringLiteral("board/meanderCorners"), static_cast<int>(corners)); }
+void BoardView::setMeanderCorners(ctrleda::route::Corners corners) { QSettings().setValue(QStringLiteral("board/meanderCorners"), static_cast<int>(corners)); }
 
 void BoardView::tuneMove(Point cursor) {
     Board& board = m_session.board;
@@ -3802,9 +3802,9 @@ void BoardView::tuneMove(Point cursor) {
     const double along = (px * dx + py * dy) / length, across = (-px * dy + py * dx) / length;
     const Coord height = std::max<Coord>(static_cast<Coord>(std::llround(std::abs(across))), 2 * track.width);
     const int onSide = across >= 0 ? 1 : -1;
-    const ctrlboard::route::TuneResult result =
-        m_tunePair > 0 ? ctrlboard::route::tunePairLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, m_tuneCorners, onSide, std::clamp(along, 0.0, length), m_shove)
-                       : ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, m_tuneCorners, onSide, std::clamp(along, 0.0, length), m_shove);
+    const ctrleda::route::TuneResult result =
+        m_tunePair > 0 ? ctrleda::route::tunePairLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, m_tuneCorners, onSide, std::clamp(along, 0.0, length), m_shove)
+                       : ctrleda::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, m_tuneCorners, onSide, std::clamp(along, 0.0, length), m_shove);
     if (result.done) {
         m_tuneFolded = true;
         emit hint(tr("%1: %2 mm of %3 mm, %4 bumps up to %5 mm high. Click keeps it, Esc drops it.")
@@ -4217,7 +4217,7 @@ void BoardView::makeStill() {
 void BoardView::drawMoving(QPainter& painter, const std::vector<CopperItem>& copper, const std::vector<PlacedGraphic>& drawings,
                            const std::vector<int>& order) const {
     const Board& board = m_session.board;
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     const QColor canvas = Appearance::colour(style.canvas);
     std::vector<char> moving(board.footprints.size(), 0);
     for (int f : m_group) {
@@ -4306,7 +4306,7 @@ std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const
     mix(-1);
     for (bool hidden : m_hiddenDrawRows) mix(hidden ? 1 : 0);
     mix(-2);
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     for (const std::string* colour : {&style.canvas, &style.board, &style.outline, &style.front, &style.back, &style.inner[0], &style.inner[1],
                                       &style.inner[2], &style.inner[3], &style.via, &style.throughPad, &style.boardText, &style.silk,
                                       &style.silkBack, &style.fab, &style.courtyard}) {
@@ -4392,7 +4392,7 @@ std::size_t BoardView::baseDrawingKey(const Board& board, std::size_t key) const
 // the copper and the drawings of the footprints. The kept picture of the view is drawn with them, straight or
 // from what they wrote down into a BoardDrawing.
 void BoardView::drawBoardUnder(QPainter& under, const Board& kept) {
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     if (kept.outline.size() >= 3) {
         QPolygonF outline;
         for (Point p : kept.outline) outline << mm(p);
@@ -4412,7 +4412,7 @@ void BoardView::drawBoardUnder(QPainter& under, const Board& kept) {
 // Only what lies in `seen` (millimetres), when it is given.
 void BoardView::drawBoardOver(QPainter& over, const Board& kept, const std::vector<CopperItem>& keptCopper, const CopperPicture& picture,
                               const std::vector<int>& order, const std::vector<PlacedGraphic>& drawings, const QRectF& seen) const {
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     const QColor canvas = Appearance::colour(style.canvas);
     const bool all = seen.isNull();
     // The net picked is lighter; with one picked, the others fade.
@@ -4500,7 +4500,7 @@ void BoardView::drawBoardOver(QPainter& over, const Board& kept, const std::vect
 // The view's job of drawing the kept picture: everything it needs, taken from the view, so it can be drawn by
 // another thread while the view goes on.
 BoardView::BaseJob BoardView::baseJob() const {
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     BaseJob job;
     job.ratio = devicePixelRatioF();
     job.size = size();
@@ -4589,7 +4589,7 @@ QImage BoardView::drawBase(const BaseJob& job) {
 }
 
 std::vector<BoardView::Label> BoardView::boardLabels(const Board& board, const std::vector<PlacedGraphic>& drawings, const std::vector<char>* only) const {
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     const auto wanted = [&](int footprint) {
         return !only || (footprint >= 0 && footprint < static_cast<int>(only->size()) && (*only)[static_cast<std::size_t>(footprint)]);
     };
@@ -4804,7 +4804,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         return;
     }
     const Board& board = m_session.board;
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     const QColor canvas = Appearance::colour(style.canvas);
     // What changes seldom - the board, the grid, the copper and the drawings of the footprints - is drawn
     // into a picture kept while none of it changes; moving the mouse, picking and drawing a track then only
@@ -4814,7 +4814,7 @@ void BoardView::paintEvent(QPaintEvent*) {
     // The view glides or is pushed along: the board is as it was in the picture before, so nothing of it is gone
     // through again. The picture that follows when the view rests looks at everything.
     const bool moving = m_viewMoved && !dragging && !m_base.isNull() && m_baseKey != 0 && m_copperPicture.key != 0 && m_highlightedNet == m_copperPicture.highlighted && smoothZoom() &&
-                        m_boardDrawing && m_boardDrawingKey == m_baseKey && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
+                        m_boardDrawing && m_boardDrawingKey == m_baseKey && !qEnvironmentVariableIsSet("CTRLEDA_NO_PAINT_CACHE");
     m_viewMoved = false;
     const std::vector<CopperItem> copper = moving ? std::vector<CopperItem>{} : collectCopper(board, false);
     if (!dragging) {
@@ -4829,7 +4829,7 @@ void BoardView::paintEvent(QPaintEvent*) {
     const std::size_t copperNow = dragging ? m_still.copperKey : moving ? 0 : copperKey(copper, board);
     const std::size_t baseKey = moving ? m_baseKey : baseDrawingKey(kept, copperNow) ^ (dragging ? 0x9e3779b97f4a7c15ull : 0);
     const bool sameView = m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY && m_baseFlipped == m_flipped;
-    const bool sameContent = baseKey == m_baseKey && m_base.size() == pixels && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
+    const bool sameContent = baseKey == m_baseKey && m_base.size() == pixels && !qEnvironmentVariableIsSet("CTRLEDA_NO_PAINT_CACHE");
     // While the view is panned or zoomed, the kept picture is moved and stretched with it; it is drawn anew
     // when the view rests (m_sharpen). On screen that new picture is drawn beside, by another thread, and the
     // stretched one stays until it is there: the window never waits for a large board to be drawn.
@@ -4919,17 +4919,17 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(fill);
         // Only the parts moved and those they run into: the clashes the rest of the board has already are not
         // news while moving one part.
-        const std::vector<ctrlboard::drc::CourtyardClash> clashes = ctrlboard::drc::courtyardClashes(board);
-        const auto roomOf = [](const ctrlboard::drc::CourtyardClash& clash) {
+        const std::vector<ctrleda::drc::CourtyardClash> clashes = ctrleda::drc::courtyardClashes(board);
+        const auto roomOf = [](const ctrleda::drc::CourtyardClash& clash) {
             QPolygonF room;
             for (const Vec2& corner : clash.corners) room << QPointF(corner.x / 1e6, corner.y / 1e6);
             return room;
         };
         std::vector<QRectF> moving;
-        for (const ctrlboard::drc::CourtyardClash& clash : clashes) {
+        for (const ctrleda::drc::CourtyardClash& clash : clashes) {
             if (std::find(m_group.begin(), m_group.end(), clash.footprint) != m_group.end()) moving.push_back(roomOf(clash).boundingRect());
         }
-        for (const ctrlboard::drc::CourtyardClash& clash : clashes) {
+        for (const ctrleda::drc::CourtyardClash& clash : clashes) {
             const QPolygonF room = roomOf(clash);
             const bool moved = std::find(m_group.begin(), m_group.end(), clash.footprint) != m_group.end();
             if (moved || std::any_of(moving.begin(), moving.end(), [&](const QRectF& box) { return box.intersects(room.boundingRect()); })) {
@@ -5145,7 +5145,7 @@ void BoardView::paintEvent(QPaintEvent*) {
             painter.drawLine(mm(drawing.a), mm(drawing.b));
         } else if (drawing.kind == FootprintGraphic::Kind::Arc) {
             QPolygonF way;
-            for (Point p : ctrlboard::core::graphicPath(drawing)) way << mm(p);
+            for (Point p : ctrleda::core::graphicPath(drawing)) way << mm(p);
             painter.drawPolyline(way);
         } else if (drawing.kind == FootprintGraphic::Kind::Circle) {
             painter.drawEllipse(mm(drawing.a), toMm(drawing.radius), toMm(drawing.radius));
@@ -5167,7 +5167,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(Qt::NoBrush);
     }
     // Where an outline on Edge.Cuts is still open.
-    for (const Point end : ctrlboard::core::openEdgeEnds(m_session.board)) {
+    for (const Point end : ctrleda::core::openEdgeEnds(m_session.board)) {
         const double pixel = pixelsToNm(1) / 1e6;
         painter.setPen(QPen(QColor(0xff, 0x4d, 0x4f), 1.6 * pixel));
         painter.setBrush(Qt::NoBrush);
@@ -5195,10 +5195,10 @@ void BoardView::paintEvent(QPaintEvent*) {
                 FootprintGraphic arc;
                 arc.kind = FootprintGraphic::Kind::Arc;
                 arc.a = a, arc.b = b;
-                arc.radius = ctrlboard::core::arcBow(a, b, c);
+                arc.radius = ctrleda::core::arcBow(a, b, c);
                 QPolygonF way;
                 if (arc.radius != 0) {
-                    for (Point p : ctrlboard::core::graphicPath(arc)) way << mm(p);
+                    for (Point p : ctrleda::core::graphicPath(arc)) way << mm(p);
                 } else {
                     way << mm(a) << mm(b);
                 }
@@ -5450,8 +5450,8 @@ void BoardView::setViewAngle(double yaw, double pitch) {
     update();
 }
 
-ctrlboard::io::Camera BoardView::camera() const {
-    ctrlboard::io::Camera camera;
+ctrleda::io::Camera BoardView::camera() const {
+    ctrleda::io::Camera camera;
     camera.target = {m_centreX, m_centreY, m_centreZ};
     camera.yaw = m_yaw;
     camera.pitch = m_pitch;
@@ -5461,7 +5461,7 @@ ctrlboard::io::Camera BoardView::camera() const {
     return camera;
 }
 
-void BoardView::setSection(const ctrlboard::io::Section& section) {
+void BoardView::setSection(const ctrleda::io::Section& section) {
     if (section == m_section) return;
     m_section = section;
     m_cutStale = m_frameStale = m_fast = true;
@@ -5470,11 +5470,11 @@ void BoardView::setSection(const ctrlboard::io::Section& section) {
     update();
 }
 
-void BoardView::setOpacity(const ctrlboard::io::Opacity& opacity) {
+void BoardView::setOpacity(const ctrleda::io::Opacity& opacity) {
     if (opacity == m_opacity) return;
     m_opacity = opacity;
     if (!m_sceneStale) {
-        ctrlboard::io::setOpacity(m_scene, m_opacity);
+        ctrleda::io::setOpacity(m_scene, m_opacity);
         ++m_sceneGeneration;
     }
     m_cutStale = m_frameStale = m_fast = true;
@@ -5483,7 +5483,7 @@ void BoardView::setOpacity(const ctrlboard::io::Opacity& opacity) {
     update();
 }
 
-ctrlboard::core::Bounds3 BoardView::sceneBounds() {
+ctrleda::core::Bounds3 BoardView::sceneBounds() {
     buildScene3d();
     return m_scene.bounds;
 }
@@ -5497,7 +5497,7 @@ void BoardView::slide3d(QPointF by) {
 
 // The scene as the board is now, and the cut of it.
 void BoardView::buildScene3d() {
-    using namespace ctrlboard::io;
+    using namespace ctrleda::io;
     if (m_sceneStale) {
         SceneOptions options;
         options.style = Appearance::style();
@@ -5528,7 +5528,7 @@ void BoardView::buildScene3d() {
 }
 
 void BoardView::renderFrame(int samples) {
-    using namespace ctrlboard::io;
+    using namespace ctrleda::io;
     buildScene3d();
     m_frameSize = size();
     m_frameStale = false;
@@ -5540,11 +5540,11 @@ void BoardView::renderFrame(int samples) {
             m_pickStale = true;
             return;
         }
-        qWarning("ctrlBOARD: the 3D view is drawn without the graphics card (%s)", qPrintable(m_gl->problem()));
+        qWarning("ctrlEDA: the 3D view is drawn without the graphics card (%s)", qPrintable(m_gl->problem()));
         m_gl.reset();
     }
     // Without the card: lit flat while the view moves, lit fully with shadows when it rests.
-    m_frame = ctrlboard::io::render(shownScene(), camera(), colourOf(Appearance::style().canvas), samples, samples > 1);
+    m_frame = ctrleda::io::render(shownScene(), camera(), colourOf(Appearance::style().canvas), samples, samples > 1);
     m_frameSamples = samples;
     m_image = QImage(m_frame.rgb.data(), m_frame.width, m_frame.height, m_frame.width * 3, QImage::Format_RGB888);
     m_pickStale = false;
@@ -5555,7 +5555,7 @@ void BoardView::renderFrame(int samples) {
 void BoardView::ensurePickFrame() {
     if (m_frameStale || m_frameSize != size()) renderFrame(m_fast ? 1 : 2);
     if (m_pickStale || m_frame.width != width() || m_frame.height != height()) {
-        m_frame = ctrlboard::io::render(shownScene(), camera(), ctrlboard::io::colourOf(Appearance::style().canvas), 1, false);
+        m_frame = ctrleda::io::render(shownScene(), camera(), ctrleda::io::colourOf(Appearance::style().canvas), 1, false);
         m_pickStale = false;
     }
 }
@@ -5568,15 +5568,15 @@ void BoardView::paint3d() {
     QPainter painter(this);
     painter.drawImage(0, 0, m_image);
     painter.setRenderHint(QPainter::Antialiasing);
-    const ctrlboard::io::Camera view = camera();
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::Camera view = camera();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
 
     // References above the bodies.
     const QFont font = Appearance::font(static_cast<int>(std::clamp(m_scale * 0.9, 9.0, 16.0)));
     painter.setFont(font);
     painter.setPen(Appearance::colour(style.boardText));
     if (m_scale > 6) {
-        for (const ctrlboard::io::PartName& name : ctrlboard::io::partNamesInSight(board, view, m_opacity, m_section)) {
+        for (const ctrleda::io::PartName& name : ctrleda::io::partNamesInSight(board, view, m_opacity, m_section)) {
             const Vec3 p = view.project(name.at);
             painter.drawText(QRectF(p.x - 100, p.y - font.pixelSize() / 2.0 - 2, 200, font.pixelSize() + 4), Qt::AlignCenter,
                              QString::fromStdString(board.footprints[static_cast<std::size_t>(name.footprint)].reference));
@@ -5589,7 +5589,7 @@ void BoardView::paint3d() {
     painter.setFont(valueFont);
     const QFontMetrics metrics(valueFont);
     for (std::size_t i = 0; i < board.dimensions.size(); ++i) {
-        const ctrlboard::io::DimensionDrawing d = ctrlboard::io::dimensionDrawing(board, static_cast<int>(i));
+        const ctrleda::io::DimensionDrawing d = ctrleda::io::dimensionDrawing(board, static_cast<int>(i));
         if (!d.valid) {
             continue;
         }
@@ -5616,7 +5616,7 @@ void BoardView::paint3d() {
 }
 
 BoardView::Selection BoardView::pick3d(QPoint point) {
-    using namespace ctrlboard::io;
+    using namespace ctrleda::io;
     ensurePickFrame();
     for (std::size_t i = 0; i < m_dimensionLabels.size(); ++i) {
         if (m_dimensionLabels[i].contains(point)) {
@@ -5667,7 +5667,7 @@ void BoardView::press3d(QMouseEvent* event) {
     // What is locked stays - an enclosure around the board is - and so does everything when the board is seen
     // nearly on its edge, where a pixel would be centimetres: the drag turns the view.
     const bool fixed = (found.kind == Selection::Kind::Footprint &&
-                        (board.footprints[found.index].locked || ctrlboard::core::isEnclosure(board.footprints[found.index]))) ||
+                        (board.footprints[found.index].locked || ctrleda::core::isEnclosure(board.footprints[found.index]))) ||
                        std::abs(std::sin(m_pitch * 3.14159265358979 / 180)) < 0.1;
     if (!fixed && (found.kind == Selection::Kind::Footprint || found.kind == Selection::Kind::Part)) {
         m_dragging = true;
@@ -5747,7 +5747,7 @@ void BoardView::move3d(QMouseEvent* event) {
 // One click of the Dimension tool: the first names where the dimension
 // starts, the second where it ends, and the dimension is made.
 void BoardView::dimensionClick(QPoint point, bool height) {
-    using namespace ctrlboard::io;
+    using namespace ctrleda::io;
     Board& board = m_session.board;
     ensurePickFrame();
     if (point.x() < 0 || point.y() < 0 || point.x() >= m_frame.width || point.y() >= m_frame.height) {

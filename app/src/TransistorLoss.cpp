@@ -15,11 +15,11 @@
 #include <functional>
 #include <map>
 
-#include "ctrlboard/core/PowerLoss.h"
+#include "ctrleda/core/PowerLoss.h"
 
 namespace {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 QString tr(const char* text) { return QCoreApplication::translate("TransistorLoss", text); }
 

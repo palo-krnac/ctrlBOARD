@@ -1,6 +1,6 @@
-#include "ctrlboard/io/GerberView.h"
+#include "ctrleda/io/GerberView.h"
 
-#include "ctrlboard/core/Checked.h"
+#include "ctrleda/core/Checked.h"
 
 #include <algorithm>
 #include <cctype>
@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -767,4 +767,4 @@ GerberImage readDrill(const std::string& text) {
     return image;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

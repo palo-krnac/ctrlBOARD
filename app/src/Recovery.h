@@ -31,7 +31,7 @@ public:
     Recovery(const Recovery&) = delete;
     Recovery& operator=(const Recovery&) = delete;
 
-    // Where the copies are: CTRLBOARD_RECOVERY, when set, else the folder of the program's data.
+    // Where the copies are: CTRLEDA_RECOVERY, when set, else the folder of the program's data.
     static QString folder();
 
     // Keeps the text of the board as the copy of this window; false when it cannot be written.

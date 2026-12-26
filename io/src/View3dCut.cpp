@@ -5,15 +5,15 @@
 #include <numeric>
 #include <unordered_map>
 
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/io/View3d.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/io/View3d.h"
 
 // The 3D picture cut by a plane: what is on one side goes, and the faces of the cut are closed.
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 constexpr std::uint32_t kLaminate = 0xc8b47c;
 constexpr std::uint32_t kTin = 0xc9cdd2;
@@ -318,4 +318,4 @@ Scene Cutter::cut(const Section& section) {
     return out;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

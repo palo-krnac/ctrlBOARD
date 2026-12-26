@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the stroke fonts of ctrlBOARD: core/src/StrokeFontData.inc.
+"""Makes the stroke fonts of ctrlEDA: core/src/StrokeFontData.inc.
 
 Two fonts are written, both as strokes of a pen, in thousandths of an em, y up, the base line at 0:
 

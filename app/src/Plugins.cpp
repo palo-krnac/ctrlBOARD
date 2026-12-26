@@ -25,8 +25,8 @@
 #include <QVBoxLayout>
 #include <algorithm>
 
-#include "ctrlboard/mcp/Server.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/mcp/Server.h"
+#include "ctrleda/mcp/Session.h"
 
 namespace plugins {
 
@@ -65,7 +65,7 @@ bool copyFolder(const QString& from, const QString& to) {
 }  // namespace
 
 QString folder() {
-    if (qEnvironmentVariableIsSet("CTRLBOARD_PLUGINS")) return qEnvironmentVariable("CTRLBOARD_PLUGINS");
+    if (qEnvironmentVariableIsSet("CTRLEDA_PLUGINS")) return qEnvironmentVariable("CTRLEDA_PLUGINS");
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/plugins");
 }
 
@@ -182,8 +182,8 @@ QString fingerprint(const Plugin& plugin) {
            QString::fromLatin1(QCryptographicHash::hash(manifest, QCryptographicHash::Sha256).toHex().left(16));
 }
 
-Runner::Runner(ctrlboard::mcp::Session& session, QObject* parent)
-    : QObject(parent), m_server(std::make_unique<ctrlboard::mcp::Server>(session)) {}
+Runner::Runner(ctrleda::mcp::Session& session, QObject* parent)
+    : QObject(parent), m_server(std::make_unique<ctrleda::mcp::Server>(session)) {}
 
 Runner::~Runner() { stop(); }
 
@@ -209,8 +209,8 @@ bool Runner::start(const Plugin& plugin) {
     m_process = new QProcess(this);
     m_process->setWorkingDirectory(plugin.folder);
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("CTRLBOARD_PLUGIN"), plugin.id);
-    environment.insert(QStringLiteral("CTRLBOARD_PLUGIN_FOLDER"), QDir::toNativeSeparators(plugin.folder));
+    environment.insert(QStringLiteral("CTRLEDA_PLUGIN"), plugin.id);
+    environment.insert(QStringLiteral("CTRLEDA_PLUGIN_FOLDER"), QDir::toNativeSeparators(plugin.folder));
     m_process->setProcessEnvironment(environment);
     connect(m_process, &QProcess::readyReadStandardOutput, this, &Runner::readOutput);
     connect(m_process, &QProcess::readyReadStandardError, this, [this] {
@@ -260,7 +260,7 @@ void Runner::stop() {
 
 }  // namespace plugins
 
-PluginsDialog::PluginsDialog(ctrlboard::mcp::Session& session, const QString& pluginsFolder, QWidget* parent)
+PluginsDialog::PluginsDialog(ctrleda::mcp::Session& session, const QString& pluginsFolder, QWidget* parent)
     : QDialog(parent), m_folder(pluginsFolder), m_runner(new plugins::Runner(session, this)) {
     setWindowTitle(tr("Plugins"));
     resize(760, 520);

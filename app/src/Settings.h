@@ -15,6 +15,9 @@ struct MouseBinding {
 
 // User settings, kept between sessions with QSettings.
 struct Settings {
+    // Up to version 0.8.0 the program was called ctrlBOARD. At the first start under the new name its settings are taken
+    // over and the folders with the user's parts, library packs, plugins and copies for recovery take the new name too.
+    static void takeOver(const QString& formerName = QStringLiteral("ctrlBOARD"));
     // The mouse in the views, as in ctrl3D: the middle button turns the 3D view, with Ctrl it
     // slides the picture, with Shift it zooms. The right button alone always slides it.
     MouseBinding rotate{Qt::MiddleButton, Qt::NoModifier};
@@ -57,9 +60,9 @@ struct Settings {
 
     // A profile: every setting, in a file of its own, to be kept, used again, carried to another computer.
     QByteArray toJson() const;
-    // The settings of a profile; false when the text is not a profile of ctrlBOARD.
+    // The settings of a profile; false when the text is not a profile of ctrlEDA.
     static bool fromJson(const QByteArray& json, Settings& settings);
-    // Where the profiles are kept (CTRLBOARD_PROFILES, if set), the names of those there, and each by its name.
+    // Where the profiles are kept (CTRLEDA_PROFILES, if set), the names of those there, and each by its name.
     static QString profileFolder();
     static QStringList profileNames();
     static QString profilePath(const QString& name);

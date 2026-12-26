@@ -7,19 +7,19 @@
 #include <iterator>
 #include <tuple>
 
-#include "ctrlboard/core/BasicLibrary.h"
-#include "ctrlboard/core/Model3d.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/io/ModelFile.h"
-#include "ctrlboard/mcp/Session.h"
-#include "ctrlboard/io/Stl.h"
-#include "ctrlboard/io/View3d.h"
-#include "ctrlboard/step/Step.h"
+#include "ctrleda/core/BasicLibrary.h"
+#include "ctrleda/core/Model3d.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/KicadImport.h"
+#include "ctrleda/io/ModelFile.h"
+#include "ctrleda/mcp/Session.h"
+#include "ctrleda/io/Stl.h"
+#include "ctrleda/io/View3d.h"
+#include "ctrleda/step/Step.h"
 #include "helpers.h"
 
-using namespace ctrlboard::core;
-using namespace ctrlboard;
+using namespace ctrleda::core;
+using namespace ctrleda;
 using Catch::Approx;
 
 namespace {
@@ -110,10 +110,10 @@ TEST_CASE("A model is put on its footprint by offset, rotation and scale, and th
     // The numbers go into the board file with the footprint and come back.
     Board board = smallBoard();
     board.footprints[0].modelPlacement = placement;
-    const Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    const Board read = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     CHECK(read.footprints[0].modelPlacement == placement);
     CHECK(read.footprints[1].modelPlacement.identity());
-    CHECK(ctrlboard::io::writeBoard(smallBoard()).find("model_placement") == std::string::npos);   // nothing is written for none
+    CHECK(ctrleda::io::writeBoard(smallBoard()).find("model_placement") == std::string::npos);   // nothing is written for none
 }
 
 TEST_CASE("A component is its 3D model, standing on its side of the board", "[3d]") {
@@ -458,7 +458,7 @@ TEST_CASE("A STEP file becomes a model with the colours of the file", "[3d][step
         SUCCEED("This build has no Open CASCADE: nothing to check");
         return;
     }
-    const std::string file = std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step";
+    const std::string file = std::string(CTRLEDA_TEST_DATA) + "/R_0603.step";
     const std::shared_ptr<const Mesh3> model = step::readStep(file);
     // A chip resistor: three blocks, twelve triangles each.
     CHECK(model->triangles() == 36);
@@ -486,14 +486,14 @@ TEST_CASE("A STEP file becomes a model with the colours of the file", "[3d][step
     CHECK(turned->max[2] == Approx(0.55));
 
     // Footprints name their models the KiCad way; the file is found by its name.
-    step::ModelFinder finder(CTRLBOARD_TEST_DATA);
+    step::ModelFinder finder(CTRLEDA_TEST_DATA);
     CHECK(finder.find("${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl"));
     CHECK(finder.find("${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl") == finder.find("r_0603.STEP"));
     CHECK_FALSE(finder.find("${KICAD8_3DMODEL_DIR}/nothing.step"));
     CHECK(finder.nameStartingWith("R_06") == "r_0603");
     CHECK_FALSE(finder.find("R_0603.54mm_Vertical"));  // dots in a name are not an ending
     CHECK(finder.missing() == 2);
-    CHECK_THROWS(step::readStep(std::string(CTRLBOARD_TEST_DATA) + "/missing.step"));
+    CHECK_THROWS(step::readStep(std::string(CTRLEDA_TEST_DATA) + "/missing.step"));
 
     const io::KicadModel named = io::kicadFootprintModel(
         "(footprint \"R\" (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\"))"
@@ -505,7 +505,7 @@ TEST_CASE("A STEP file becomes a model with the colours of the file", "[3d][step
 
 TEST_CASE("The models of a library live in a file beside it and are read when a part needs one", "[3d]") {
     struct Folder {
-        std::filesystem::path path = std::filesystem::temp_directory_path() / "ctrlboard_test_models";
+        std::filesystem::path path = std::filesystem::temp_directory_path() / "ctrleda_test_models";
         Folder() {
             std::filesystem::remove_all(path);
             std::filesystem::create_directories(path);
@@ -607,11 +607,11 @@ TEST_CASE("Two clicks make a dimension: the nearest edges, along the wider way",
 
 TEST_CASE("A damaged STEP file is refused and does not end the program", "[3d][step]") {
     if (!step::available()) return;
-    const std::filesystem::path good = std::filesystem::path(CTRLBOARD_TEST_DATA) / "R_0603.step";
+    const std::filesystem::path good = std::filesystem::path(CTRLEDA_TEST_DATA) / "R_0603.step";
     std::ifstream in(good, std::ios::binary);
     const std::string text{std::istreambuf_iterator<char>(in), {}};
     REQUIRE(text.size() > 1000);
-    const std::filesystem::path bad = std::filesystem::temp_directory_path() / "ctrlboard-damaged.step";
+    const std::filesystem::path bad = std::filesystem::temp_directory_path() / "ctrleda-damaged.step";
     const auto read = [&](const std::string& content) {
         std::ofstream(bad, std::ios::binary | std::ios::trunc) << content;
         try {
@@ -637,16 +637,16 @@ TEST_CASE("A damaged STEP file is refused and does not end the program", "[3d][s
 TEST_CASE("A STEP file whose relations have no name is read", "[3d][step]") {
     if (!step::available()) return;
     // Autodesk Inventor writes $ where the name of a relation between two parts should be.
-    std::ifstream in(std::filesystem::path(CTRLBOARD_TEST_DATA) / "R_0603.step", std::ios::binary);
+    std::ifstream in(std::filesystem::path(CTRLEDA_TEST_DATA) / "R_0603.step", std::ios::binary);
     std::string text{std::istreambuf_iterator<char>(in), {}};
     const std::string named = "PRODUCT_DEFINITION_SHAPE('',''";
     int changed = 0;
     for (std::size_t at; (at = text.find(named)) != std::string::npos; ++changed) text.replace(at, named.size(), "PRODUCT_DEFINITION_SHAPE($,$");
     REQUIRE(changed == 3);
-    const std::filesystem::path file = std::filesystem::temp_directory_path() / "ctrlboard-nameless.step";
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "ctrleda-nameless.step";
     std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
     const auto mesh = step::readStep(file.string());
-    CHECK(mesh->vertices.size() == step::readStep(std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step")->vertices.size());
+    CHECK(mesh->vertices.size() == step::readStep(std::string(CTRLEDA_TEST_DATA) + "/R_0603.step")->vertices.size());
     std::filesystem::remove(file);
 }
 
@@ -665,7 +665,7 @@ TEST_CASE("The board written as a STEP file comes back as a solid of its size") 
     part.pads[0].drill = fromMm(1);
     board.footprints.push_back(part);
     board.parts.push_back(makeEnclosure(board, "enclosure", fromMm(0.5), fromMm(2), fromMm(25), fromMm(3)));
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-board.step").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-board.step").string();
     const step::BoardStepResult written = step::writeBoardStep(board, path, false);
     CHECK(written.holes == 3);
     CHECK(written.parts == 0);
@@ -821,7 +821,7 @@ TEST_CASE("Components go into the STEP file with the shapes of their models, pla
     bottom.model = model;
     bottom.side = Side::Back;  // turned over: +X of the model points to -X, up points down
     board.footprints = {top, bottom};
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-parts.step").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-parts.step").string();
     const step::BoardStepResult written = step::writeBoardStep(board, path, true);
     CHECK(written.parts == 2);
     const std::shared_ptr<const Mesh3> back = step::readStep(path);
@@ -874,7 +874,7 @@ TEST_CASE("A board from KiCad gets the STEP models its footprints name, those on
     CHECK(step::namesKicadModel(board.footprints[0].modelName));
     CHECK_FALSE(step::namesKicadModel("R_0603.step"));
     // KiCad's model folder: here the test data with the STEP file of the same name.
-    CHECK(step::kicadModels(board, {std::string(CTRLBOARD_TEST_DATA)}) == 2);
+    CHECK(step::kicadModels(board, {std::string(CTRLEDA_TEST_DATA)}) == 2);
     REQUIRE(board.footprints[0].model);
     REQUIRE(board.footprints[1].model);
     CHECK_FALSE(board.footprints[2].model);
@@ -891,7 +891,7 @@ TEST_CASE("A board from KiCad gets the STEP models its footprints name, those on
 
 TEST_CASE("A board from a repository finds its 3D models beside another revision, by the footprint and by the package", "[3d][kicad]") {
     namespace fs = std::filesystem;
-    const fs::path place = fs::temp_directory_path() / "ctrlboard-models-test";
+    const fs::path place = fs::temp_directory_path() / "ctrleda-models-test";
     fs::remove_all(place);
     fs::create_directories(place / ".git");
     fs::create_directories(place / "rev-1" / "3d");
@@ -1028,9 +1028,9 @@ TEST_CASE("A KiCad footprint with several models gets all that are shown", "[3d]
     // Kept through a file while the models are not found.
     Board read = io::readBoard(io::writeBoard(board));
     REQUIRE(read.footprints[0].furtherModels == board.footprints[0].furtherModels);
-    REQUIRE(step::kicadModels(read, {std::string(CTRLBOARD_TEST_DATA)}) == 1);
+    REQUIRE(step::kicadModels(read, {std::string(CTRLEDA_TEST_DATA)}) == 1);
     const Footprint& part = read.footprints[0];
-    const auto single = step::readStep(std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step");
+    const auto single = step::readStep(std::string(CTRLEDA_TEST_DATA) + "/R_0603.step");
     REQUIRE(part.model);
     CHECK(part.furtherModels.empty());
     CHECK(part.model->triangles() == 2 * single->triangles());
@@ -1040,11 +1040,11 @@ TEST_CASE("A KiCad footprint with several models gets all that are shown", "[3d]
 TEST_CASE("Models KiCad 10 gave another name are found by the old one", "[3d][step]") {
     if (!step::available()) return;
     namespace fs = std::filesystem;
-    const fs::path folder = fs::temp_directory_path() / "ctrlboard-renamed-models";
+    const fs::path folder = fs::temp_directory_path() / "ctrleda-renamed-models";
     fs::remove_all(folder);
     fs::create_directories(folder);
-    fs::copy_file(std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step", folder / "DSUB-9_Pins_Horizontal.step");
-    fs::copy_file(std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step", folder / "D_DO-15_Vertical_CathodeUp.step");
+    fs::copy_file(std::string(CTRLEDA_TEST_DATA) + "/R_0603.step", folder / "DSUB-9_Pins_Horizontal.step");
+    fs::copy_file(std::string(CTRLEDA_TEST_DATA) + "/R_0603.step", folder / "D_DO-15_Vertical_CathodeUp.step");
     step::ModelFinder finder(folder.string());
     CHECK(finder.find("${KICAD6_3DMODEL_DIR}/Connector_Dsub.3dshapes/DSUB-9_Male_Horizontal.wrl"));
     CHECK(finder.find("D_DO-15_Vertical_KathodeUp.wrl"));
@@ -1159,4 +1159,32 @@ TEST_CASE("Each kind of thing in the 3D picture is made as clear as wanted", "[3
     io::cameraAxes(over, right, up, forward);
     CHECK(forward.z < 0);
     CHECK(up.z < 0);
+}
+
+TEST_CASE("Two components collide by their shapes, not by the boxes around them") {
+    // An L lying on its back and a block in its corner: the boxes overlap, the shapes do not.
+    const auto block = [](std::vector<float>& to, float x0, float y0, float z0, float x1, float y1, float z1) {
+        const float p[8][3] = {{x0, y0, z0}, {x1, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x0, y0, z1}, {x1, y0, z1}, {x0, y1, z1}, {x1, y1, z1}};
+        const int faces[6][4] = {{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
+        for (const auto& f : faces) for (int k : {0, 1, 2, 0, 2, 3}) to.insert(to.end(), {p[f[k]][0], p[f[k]][1], p[f[k]][2]});
+    };
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(40));
+    Mesh3 corner, cube;
+    block(corner.vertices, -5, -5, 0, 5, 5, 1);
+    block(corner.vertices, -5, -5, 1, -3, 5, 10);
+    block(cube.vertices, -2, -2, 0, 2, 2, 4);
+    for (Mesh3* mesh : {&corner, &cube}) mesh->colours.assign(mesh->vertices.size() / 9, 0x808080);
+    Footprint a = basicFootprints().at("R_0603"), b = a;
+    a.reference = "A", a.position = {fromMm(20), fromMm(20)}, a.model = std::make_shared<Mesh3>(*finishMesh(corner));
+    b.reference = "B", b.position = {fromMm(20), fromMm(20)}, b.model = std::make_shared<Mesh3>(*finishMesh(cube));
+    board.footprints = {a, b};
+    REQUIRE(findCollisions(board).size() == 1);   // it stands in the floor of the corner
+    Mesh3 raised;
+    block(raised.vertices, -2, -2, 1.5f, 2, 2, 5.5f);
+    raised.colours.assign(raised.vertices.size() / 9, 0x808080);
+    board.footprints[1].model = std::make_shared<Mesh3>(*finishMesh(raised));
+    REQUIRE(findCollisions(board).empty());
+    board.footprints[1].position.x = fromMm(18.5);   // into the upright leg
+    REQUIRE(findCollisions(board).size() == 1);
 }

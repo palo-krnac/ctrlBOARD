@@ -1,6 +1,6 @@
-#include "ctrlboard/core/SchEdit.h"
+#include "ctrleda/core/SchEdit.h"
 
-#include "ctrlboard/core/StrokeFont.h"
+#include "ctrleda/core/StrokeFont.h"
 
 #include <functional>
 #include <limits>
@@ -12,7 +12,7 @@
 #include <cstdlib>
 #include <cmath>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 bool on(Point p, Point a, Point b) {
@@ -1374,4 +1374,4 @@ int replaceInSchematic(Schematic& root, const std::string& what, const std::stri
     return changed + replaceOn(root, what, with, options);
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

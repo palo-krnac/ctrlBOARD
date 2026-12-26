@@ -2,7 +2,7 @@
 
 #include <QDialog>
 
-#include "ctrlboard/core/Board.h"
+#include "ctrleda/core/Board.h"
 
 class QComboBox;
 class QDoubleSpinBox;
@@ -15,10 +15,10 @@ class BoardSetup : public QDialog {
     Q_OBJECT
 
 public:
-    explicit BoardSetup(const ctrlboard::core::Board& board, QWidget* parent = nullptr);
+    explicit BoardSetup(const ctrleda::core::Board& board, QWidget* parent = nullptr);
 
     // The rules as the window says them now. `problem` gets what is wrong with them, if anything.
-    ctrlboard::core::Rules rules(QString* problem = nullptr) const;
+    ctrleda::core::Rules rules(QString* problem = nullptr) const;
 
     // For the tests.
     QDoubleSpinBox* length(const QString& name) const;
@@ -28,7 +28,7 @@ public:
 
     // What the board is built of as the window says it now: empty for the usual build for its
     // number of layers and thickness. `problem` gets what is wrong with it, if anything.
-    std::vector<ctrlboard::core::Board::StackLayer> stackup(QString* problem = nullptr) const;
+    std::vector<ctrleda::core::Board::StackLayer> stackup(QString* problem = nullptr) const;
     QTableWidget* stackTable() const { return m_stack; }
     void usualStack();
 
@@ -36,9 +36,9 @@ private:
     QTableWidget* m_classes = nullptr;
     QTableWidget* m_checks = nullptr;
     QTableWidget* m_stack = nullptr;
-    ctrlboard::core::Rules m_before;
-    std::vector<ctrlboard::core::Board::StackLayer> m_stackBefore;
+    ctrleda::core::Rules m_before;
+    std::vector<ctrleda::core::Board::StackLayer> m_stackBefore;
     int m_copperLayers = 2;
-    ctrlboard::core::Coord m_thickness = 0;
-    void showStack(const std::vector<ctrlboard::core::Board::StackLayer>& stack);
+    ctrleda::core::Coord m_thickness = 0;
+    void showStack(const std::vector<ctrleda::core::Board::StackLayer>& stack);
 };

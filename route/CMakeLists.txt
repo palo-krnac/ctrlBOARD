@@ -1,4 +1,4 @@
-add_library(ctrlboard_route STATIC
+add_library(ctrleda_route STATIC
   src/Router.cpp
   src/Walk.cpp
   src/PairRoute.cpp
@@ -10,7 +10,7 @@ add_library(ctrlboard_route STATIC
   src/Bundle.cpp
   src/Follow.cpp
 )
-add_library(ctrlboard::route ALIAS ctrlboard_route)
+add_library(ctrleda::route ALIAS ctrleda_route)
 
-target_include_directories(ctrlboard_route PUBLIC include)
-target_link_libraries(ctrlboard_route PUBLIC ctrlboard::core)
+target_include_directories(ctrleda_route PUBLIC include)
+target_link_libraries(ctrleda_route PUBLIC ctrleda::core)

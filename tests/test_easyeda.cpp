@@ -11,15 +11,15 @@
 #include <string>
 #include <vector>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Geometry.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/EasyEdaImport.h"
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Geometry.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/EasyEdaImport.h"
+#include "ctrleda/io/Outputs.h"
 
-using namespace ctrlboard;
-using namespace ctrlboard::core;
+using namespace ctrleda;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -314,7 +314,7 @@ TEST_CASE("a schematic of EasyEDA Standard keeps its nets, units and sheets", "[
     REQUIRE(schematic.boxes.size() == 1);
     CHECK(schematic.boxes[0].name == "Amp");
     CHECK(report.sheets == 2);
-    CHECK(told(report, "frame of ctrlBOARD"));
+    CHECK(told(report, "frame of ctrlEDA"));
 
     const auto amplifier = std::find_if(schematic.symbols.begin(), schematic.symbols.end(), [](const SchSymbol& s) { return s.reference == "U1"; });
     REQUIRE(amplifier != schematic.symbols.end());
@@ -339,7 +339,7 @@ TEST_CASE("a schematic of EasyEDA Standard keeps its nets, units and sheets", "[
 }
 
 TEST_CASE("the halves of an EasyEDA Standard project find each other", "[io][easyeda]") {
-    const Folder folder("ctrlboard_easyeda_test");
+    const Folder folder("ctrleda_easyeda_test");
     const std::string board = folder.put("PCB_PCB_Watch_2023.json", standardBoard());
     const std::string schematic = folder.put("SCH_Watch_2023.json", standardSchematic());
     const std::string other = folder.put("package.json", "{\"name\": \"something else\"}");
@@ -362,7 +362,7 @@ TEST_CASE("the halves of an EasyEDA Standard project find each other", "[io][eas
 }
 
 TEST_CASE("a project of EasyEDA Pro comes over with its board and its sheets", "[io][easyeda]") {
-    const Folder folder("ctrlboard_easyeda_pro_test");
+    const Folder folder("ctrleda_easyeda_pro_test");
     const std::string path = folder.put("Amplifier.epro", io::zipArchive(proFiles()));
     CHECK(io::easyEdaProject(path) == path);
     CHECK(io::easyEdaBoards(path) == std::vector<std::string>{"Amplifier", "Spare"});
@@ -464,7 +464,7 @@ TEST_CASE("version 3 of EasyEDA Pro is one stream of records", "[io][easyeda]") 
     text += head("PCB", "cc") + row("META", "META", 1, R"({"title":"PCB1","board":"bb"})") + row("POLY", "o1", 2, R"({"layerId":11,"width":10,"path":["R",0,500,1000,500,0,0]})") +
             row("COMPONENT", "k1", 3, R"({"layerId":1,"x":500,"y":250,"angle":0,"attrs":{}})") + row("ATTR", "k1-1", 4, R"({"parentId":"k1","layerId":3,"key":"Designator","value":"R1","x":500,"y":300,"valueVisible":true,"fontSize":45,"strokeWidth":6,"origin":"CENTER_BOTTOM","angle":0})") +
             row("ATTR", "k1-2", 5, R"({"parentId":"k1","layerId":3,"key":"Device","value":"dr"})") + row("PAD_NET", R"(["PAD_NET","k1","1","e1"])", 6, R"({"padNet":"LOW"})");
-    const Folder folder("ctrlboard_easyeda_v3_test");
+    const Folder folder("ctrleda_easyeda_v3_test");
     const std::string path = folder.put("New.epro2", io::zipArchive({{"project2.json", "{}"}, {"New.epru", text}}));
     const Board board = io::importEasyEdaProject(path);
     const Footprint& r1 = partOf(board, "R1");
@@ -497,7 +497,7 @@ TEST_CASE("broken files of EasyEDA are refused and leave the board alone", "[io]
         CHECK_NOTHROW(io::importEasyEdaBoard(standardBoard({bad}), other));
         CHECK(other.footprints.size() >= 4);
     }
-    const Folder folder("ctrlboard_easyeda_bad_test");
+    const Folder folder("ctrleda_easyeda_bad_test");
     CHECK_THROWS(io::importEasyEdaProject(folder.put("a.epro", "no archive")));
     CHECK_THROWS(io::importEasyEdaProject(folder.put("b.epro", io::zipArchive({{"project.json", "{"}, {"PCB/x.epcb", "["}}))));
     CHECK_THROWS(io::importEasyEdaProject(folder.put("c.epro2", io::zipArchive({{"x.epru", "{}||{}|\n"}}))));

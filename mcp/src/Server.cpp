@@ -1,4 +1,4 @@
-#include "ctrlboard/mcp/Server.h"
+#include "ctrleda/mcp/Server.h"
 
 #include <algorithm>
 #include <thread>
@@ -24,52 +24,52 @@
 
 #include <nlohmann/json.hpp>
 
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/PowerFlow.h"
-#include "ctrlboard/core/Logo.h"
-#include "ctrlboard/core/PinMap.h"
-#include "ctrlboard/io/PowerMap.h"
-#include "ctrlboard/core/Arrange.h"
-#include "ctrlboard/core/SchEdit.h"
-#include "ctrlboard/core/StrokeFont.h"
-#include "ctrlboard/core/Teardrops.h"
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/mcp/Session.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Ipc7351.h"
-#include "ctrlboard/core/Model3d.h"
-#include "ctrlboard/core/OutlineFont.h"
-#include "ctrlboard/io/Stl.h"
-#include "ctrlboard/io/View3d.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/Fabrication.h"
-#include "ctrlboard/io/Ipc2581.h"
-#include "ctrlboard/io/Odb.h"
-#include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/route/Tune.h"
-#include "ctrlboard/core/Length.h"
-#include "ctrlboard/core/PowerLoss.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/io/Simulation.h"
-#include "ctrlboard/io/EagleImport.h"
-#include "ctrlboard/io/EasyEdaImport.h"
-#include "ctrlboard/io/AltiumImport.h"
-#include "ctrlboard/io/CadDrawing.h"
-#include "ctrlboard/io/Specctra.h"
-#include "ctrlboard/route/Router.h"
-#include "ctrlboard/route/Shove.h"
-#include "ctrlboard/route/PairRoute.h"
-#include "ctrlboard/route/Fanout.h"
-#include "ctrlboard/route/Walk.h"
-#include "ctrlboard/step/Step.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/PowerFlow.h"
+#include "ctrleda/core/Logo.h"
+#include "ctrleda/core/PinMap.h"
+#include "ctrleda/io/PowerMap.h"
+#include "ctrleda/core/Arrange.h"
+#include "ctrleda/core/SchEdit.h"
+#include "ctrleda/core/StrokeFont.h"
+#include "ctrleda/core/Teardrops.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/mcp/Session.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Ipc7351.h"
+#include "ctrleda/core/Model3d.h"
+#include "ctrleda/core/OutlineFont.h"
+#include "ctrleda/io/Stl.h"
+#include "ctrleda/io/View3d.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/Fabrication.h"
+#include "ctrleda/io/Ipc2581.h"
+#include "ctrleda/io/Odb.h"
+#include "ctrleda/io/KicadImport.h"
+#include "ctrleda/route/Tune.h"
+#include "ctrleda/core/Length.h"
+#include "ctrleda/core/PowerLoss.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/io/Simulation.h"
+#include "ctrleda/io/EagleImport.h"
+#include "ctrleda/io/EasyEdaImport.h"
+#include "ctrleda/io/AltiumImport.h"
+#include "ctrleda/io/CadDrawing.h"
+#include "ctrleda/io/Specctra.h"
+#include "ctrleda/route/Router.h"
+#include "ctrleda/route/Shove.h"
+#include "ctrleda/route/PairRoute.h"
+#include "ctrleda/route/Fanout.h"
+#include "ctrleda/route/Walk.h"
+#include "ctrleda/step/Step.h"
 
-namespace ctrlboard::mcp {
+namespace ctrleda::mcp {
 namespace {
 
 using json = nlohmann::json;
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 constexpr std::array<std::string_view, 3> kProtocolVersions = {
     "2025-06-18", "2025-03-26", "2024-11-05"};
@@ -394,7 +394,7 @@ std::string Session::libraryOfFootprint(const std::string& name) const {
         return "My parts";
     }
     const auto found = footprintLibrary.find(name);
-    return found == footprintLibrary.end() ? "ctrlBOARD" : found->second;
+    return found == footprintLibrary.end() ? "ctrlEDA" : found->second;
 }
 
 std::string Session::libraryOfSymbol(const std::string& name) const {
@@ -402,7 +402,7 @@ std::string Session::libraryOfSymbol(const std::string& name) const {
         return "My parts";
     }
     const auto found = symbolLibrary.find(name);
-    return found == symbolLibrary.end() ? "ctrlBOARD" : found->second;
+    return found == symbolLibrary.end() ? "ctrlEDA" : found->second;
 }
 
 void Session::resetLibraries() {
@@ -536,6 +536,66 @@ void Session::refreshTeardrops() {
     if (!board.zones.empty()) {
         fillZones(board);
     }
+}
+
+void Session::keepEnclosure(int footprint, const std::vector<int>& parts, const std::string& name) {
+    Footprint made = core::enclosureWithFittings(board, footprint, parts, name);
+    // The model stays in the file of the library it came from; one that is in none goes along.
+    if (!made.modelName.empty() && findModel(made.modelName, board.footprints[static_cast<std::size_t>(footprint)].name)) made.model.reset();
+    // The library needs the parts themselves too: those only this board has go there.
+    for (int index : parts) {
+        const Footprint& part = board.footprints[static_cast<std::size_t>(index)];
+        if (library.count(part.name)) continue;
+        Footprint plain = part;
+        plain.reference.clear(), plain.position = {}, plain.rotation = 0, plain.side = Side::Front;
+        plain.locked = plain.fitted = false, plain.group = 0;
+        for (Pad& pad : plain.pads) pad.net = 0;
+        library[part.name] = plain;
+        ownFootprints.insert(part.name);
+    }
+    library[name] = made;
+    ownFootprints.insert(name);
+}
+
+core::FittingsReport Session::putFittings(core::Board& on) const {
+    const core::FittingsReport report = core::putFittings(on, core::enclosureFootprint(on), library);
+    Schematic& sheet = on.schematic;
+    std::erase_if(sheet.symbols, [&](const SchSymbol& symbol) {
+        return !symbol.symbol.power && std::find(report.removed.begin(), report.removed.end(), symbol.reference) != report.removed.end();
+    });
+    // A column to the left of the parts there are, from the top down.
+    constexpr Coord grid = 1'270'000;
+    Point at{0, 0};
+    if (!sheet.symbols.empty()) {
+        at = sheet.symbols.front().position;
+        for (const SchSymbol& symbol : sheet.symbols) at = {std::min(at.x, symbol.position.x), std::max(at.y, symbol.position.y)};
+        at.x -= 32 * grid;
+    }
+    at = {at.x / grid * grid, at.y / grid * grid};
+    for (const std::string& reference : report.added) {
+        const Footprint& part = on.footprints[static_cast<std::size_t>(on.findFootprint(reference))];
+        const SymbolDef* def = symbolFor(part);
+        if (!def || def->power) continue;
+        for (int unit = 1; unit <= std::max(1, def->units); ++unit) {
+            SchSymbol symbol;
+            symbol.unit = unit;
+            symbol.symbol = symbolUnit(*def, unit);
+            symbol.reference = reference;
+            symbol.footprint = part.name;
+            symbol.value = part.value.empty() ? symbol.symbol.value : part.value;
+            symbol.fields = symbol.symbol.fields;
+            Coord low = 0, high = 0;
+            for (const SymbolPin& pin : symbol.symbol.pins) {
+                const Coord y = pinPosition(symbol, pin).y;
+                low = std::min(low, y), high = std::max(high, y);
+            }
+            at.y -= (high / grid + 1) * grid;
+            symbol.position = at;
+            at.y += (low / grid - 4) * grid;
+            sheet.symbols.push_back(symbol);
+        }
+    }
+    return report;
 }
 
 void Session::resolveModels() {
@@ -1196,6 +1256,13 @@ struct Server::Impl {
         return {{key, content}};
     }
 
+    // What came to the board with an enclosure, into an answer.
+    static void fittingsJson(const FittingsReport& report, json& into) {
+        if (!report.added.empty()) into["fittings_added"] = report.added;
+        if (!report.removed.empty()) into["fittings_removed"] = report.removed;
+        if (!report.missing.empty()) into["fittings_not_in_library"] = report.missing;
+    }
+
     // ---- tools -------------------------------------------------------------
 
     void registerTools() {
@@ -1222,15 +1289,17 @@ struct Server::Impl {
 
         add("enclosure_boards", {"The enclosure this board is in and the places for boards it has (an enclosure of the library with several places, for "
                                  "example apra_449-360-50; put it on the board with footprint_place). Without arguments it only tells. The other boards are files of "
-                                 "their own; they are drawn in render_3d and looked at by mech_collisions.",
+                                 "their own; they are drawn in render_3d and looked at by collisions_check. A place may have fittings: connectors and pads that come to the board with it, locked, and to the schematic.",
             {{"take", str("Name of the place this board moves to: it gets the shape and the holes of that place")},
              {"place", str("Name of the place to put another board to, or to empty")},
              {"file", str("The .ctrlboard file of the board at that place, from `folder`; an empty text empties the place")},
              {"create", boolean("Write a new, empty board of the right shape to `file` first. Default false.")},
              {"this_file", str("With create: the file name this board has, so that the new one shows it")},
-             {"folder", str("The folder the files are named from, that of this board")}},
+             {"folder", str("The folder the files are named from, that of this board")},
+             {"save_as", str("Add this enclosure to the session library under this name, with `parts` as the fittings of the place this board takes (library_save writes it to a file)")},
+             {"parts", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "With save_as: references of the connectors and other parts that belong to the enclosure"}}}},
             {}, true, [this](const json& args) {
-                const int index = enclosureFootprint(board);
+                int index = enclosureFootprint(board);
                 if (index < 0) throw ToolError("The board is in no enclosure of the library");
                 const auto box = [&]() -> Footprint& { return board.footprints[static_cast<std::size_t>(index)]; };
                 const auto find = [&](const std::string& name) {
@@ -1241,8 +1310,11 @@ struct Server::Impl {
                 };
                 const std::string folder = args.value("folder", std::string("."));
                 std::string trouble;
+                FittingsReport fittings;
                 if (args.contains("take")) {
                     (void)takePlace(board, index, find(text(args, "take")), &trouble);
+                    fittings = session.putFittings(board);
+                    index = enclosureFootprint(board);
                     if (!board.zones.empty()) fillZones(board);
                 }
                 if (args.contains("place")) {
@@ -1255,6 +1327,7 @@ struct Server::Impl {
                         if (std::filesystem::exists(path)) throw ToolError("The file '" + path.string() + "' is there already");
                         Board made = boardForPlace(board, index, at, args.value("this_file", std::string("board.ctrlboard")));
                         made.name = path.stem().string();
+                        (void)session.putFittings(made);
                         try {
                             io::saveBoard(made, path.string());
                         } catch (const std::exception& error) {
@@ -1263,6 +1336,16 @@ struct Server::Impl {
                     }
                     std::erase_if(box().neighbours, [&](const EnclosureNeighbour& other) { return other.place == name; });
                     if (!file.empty()) box().neighbours.push_back({name, file, nullptr});
+                }
+                if (args.contains("save_as")) {
+                    const std::string name = text(args, "save_as");
+                    if (name.empty()) throw ToolError("Say how the enclosure is to be called: save_as");
+                    std::vector<int> parts;
+                    for (const json& reference : args.value("parts", json::array())) {
+                        (void)footprintOf(reference.get<std::string>());
+                        parts.push_back(board.findFootprint(reference.get<std::string>()));
+                    }
+                    session.keepEnclosure(index, parts, name);
                 }
                 const std::vector<std::string> missing = io::readNeighbours(board, folder);
                 json places = json::array();
@@ -1273,11 +1356,17 @@ struct Server::Impl {
                         const OutlineSize size = outlineSize(place.rings.front());
                         entry["largest_board"] = {toMm(size.width()), toMm(size.height())};
                     }
+                    if (place.thickness > 0) entry["board_thickness"] = toMm(place.thickness);
+                    for (const EnclosureFitting& fitting : place.fittings) {
+                        entry["fittings"].push_back({{"footprint", fitting.footprint}, {"reference", fitting.reference}, {"x", toMm(fitting.at.x)}, {"y", toMm(fitting.at.y)},
+                                                     {"rotation", fitting.rotation}, {"side", fitting.side == Side::Front ? "front" : "back"}});
+                    }
                     if (static_cast<int>(i) == box().place) entry["board"] = "this board";
                     for (const EnclosureNeighbour& other : box().neighbours) if (other.place == place.name) entry["board"] = other.file;
                     places.push_back(entry);
                 }
                 json result = {{"enclosure", box().reference}, {"footprint", box().name}, {"places", places}};
+                fittingsJson(fittings, result);
                 if (!missing.empty()) result["cannot_be_read"] = missing;
                 if (!trouble.empty()) result["note"] = trouble;
                 return result;
@@ -1866,7 +1955,7 @@ struct Server::Impl {
             }});
 
         add("library_import_kicad", {"Import KiCad footprints into the session library: one .kicad_mod file "
-                                     "or a whole .pretty folder. They are converted to ctrlBOARD's own format.",
+                                     "or a whole .pretty folder. They are converted to ctrlEDA's own format.",
             {{"path", str("Path of a .kicad_mod file or a .pretty folder")},
              {"models", str("Folder with the STEP files of the 3D models the footprints name. Left out: the "
                             "footprints come without models and are not drawn in the 3D view.")}},
@@ -1877,7 +1966,7 @@ struct Server::Impl {
                 std::unique_ptr<step::ModelFinder> finder;
                 if (args.contains("models")) {
                     if (!step::available()) {
-                        throw ToolError("This build of ctrlBOARD cannot read STEP files (it was made without Open CASCADE)");
+                        throw ToolError("This build of ctrlEDA cannot read STEP files (it was made without Open CASCADE)");
                     }
                     finder = std::make_unique<step::ModelFinder>(text(args, "models"));
                 }
@@ -2081,7 +2170,7 @@ struct Server::Impl {
              {"fabrication_tolerance", num("F, mm. Default 0.1")},
              {"placement_tolerance", num("P, mm. Default 0.05")}},
             {"family"}, true, [this](const json& args) {
-                namespace ipc = ctrlboard::core::ipc;
+                namespace ipc = ctrleda::core::ipc;
                 const auto dim = [&](const char* key) {
                     ipc::Dim d;
                     if (!args.contains(key)) return d;
@@ -2450,14 +2539,24 @@ struct Server::Impl {
                                     "' in the library. Use library_list to see the names.");
                 }
                 Footprint footprint = found->second;
+                if (isEnclosure(footprint) && enclosureFootprint(board) >= 0) throw ToolError("The board is in an enclosure already; remove it first");
                 footprint.reference = reference;
                 footprint.position = {fromMm(number(args, "x")), fromMm(number(args, "y"))};
                 applyFootprintFields(footprint, args);
                 board.footprints.push_back(footprint);
                 session.resolveModels();  // so the answer tells whether the part has a 3D model
                 const bool enclosure = isEnclosure(footprint);
-                if (enclosure) session.takeEdges();
-                json placed = footprintJson(board.footprints.back());
+                FittingsReport fittings;
+                if (enclosure) {
+                    session.takeEdges();
+                    if (const int index = enclosureFootprint(board); !board.footprints[static_cast<std::size_t>(index)].places.empty()) {
+                        (void)takePlace(board, index, board.footprints[static_cast<std::size_t>(index)].place);
+                    }
+                    fittings = session.putFittings(board);
+                    session.resolveModels();
+                }
+                json placed = footprintJson(footprintOf(reference));
+                fittingsJson(fittings, placed);
                 if (enclosure) placed["board"] = "The outline of the board is now the largest one that fits this enclosure; its footprint is locked";
                 return placed;
             }});
@@ -3369,7 +3468,7 @@ struct Server::Impl {
              {"align", {{"type", "string"}, {"enum", {"left", "centre", "right"}}, {"description", "text: it begins at its place (left), stands around it (centre, the default) or ends there (right)"}}},
              {"valign", {{"type", "string"}, {"enum", {"bottom", "middle", "top"}}, {"description", "text: it stands on its place (bottom), around it (middle, the default) or hangs under it (top)"}}},
              {"mirrored", boolean("text: written mirrored on its own side, so that it reads right through the board")},
-             {"font", str("text: a font drawn as outlines - Sans, Sans Bold (they come with ctrlBOARD), a font of the system by name (Arial) or "
+             {"font", str("text: a font drawn as outlines - Sans, Sans Bold (they come with ctrlEDA), a font of the system by name (Arial) or "
                           "a path of a .ttf file - filled with strokes of a fine pen. Left out: the strokes of a pen (osifont).")},
              {"x1", num("X of the text, of the start of a line, of one corner of a rect, of the middle of a circle")}, {"y1", num("Y of it")},
              {"x2", num("X of the end of a line or of the opposite corner")}, {"y2", num("Y of it")},
@@ -3792,7 +3891,7 @@ struct Server::Impl {
                            "connections as dashed lines. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
              {"airwires", boolean("Draw the missing connections. Default true.")},
-             {"colours", {{"type", "string"}, {"enum", io::drawingStyleIds()}, {"description", "Colours of the picture: ctrlboard (own), kicad (as KiCad has them), classic, workshop (the look of the window) and its schematic colours workshop-dark, blueprint, paper, graphite. Default ctrlboard."}}},
+             {"colours", {{"type", "string"}, {"enum", io::drawingStyleIds()}, {"description", "Colours of the picture: ctrleda (own), kicad (as KiCad has them), classic, workshop (the look of the window) and its schematic colours workshop-dark, blueprint, paper, graphite. Default ctrleda."}}},
              {"font", str("Font of the texts: osifont (default; ISO 3098, drawn as strokes), KiCad (KiCad's stroke lettering) or a font of the system.")}},
             {}, false, [this](const json& args) {
                 io::SvgOptions options;
@@ -4659,7 +4758,7 @@ struct Server::Impl {
             }});
 
         add("symbol_import_kicad", {"Import the symbols of a KiCad symbol library (.kicad_sym) into the session "
-                                    "library. They are converted to ctrlBOARD's own format.",
+                                    "library. They are converted to ctrlEDA's own format.",
             {{"path", str("Path of the .kicad_sym file")}}, {"path"}, false, [this](const json& args) {
                 json names = json::array();
                 try {
@@ -5698,8 +5797,8 @@ struct Server::Impl {
             }});
 
         add("sch_sheet", {"Fill in the title block of the schematic sheet, choose the paper and the frame. Only what is "
-                          "given changes. A frame is a name of a frame that comes with the program (\"ctrlBOARD\", "
-                          "\"ctrlBOARD full\", \"Standard\" as KiCad's, \"None\") or an object that describes one: name, margin, gap, zones, "
+                          "given changes. A frame is a name of a frame that comes with the program (\"ctrlEDA\", "
+                          "\"ctrlEDA full\", \"Standard\" as KiCad's, \"None\") or an object that describes one: name, margin, gap, zones, "
                           "zone_size, block [width, height], lines [[x1, y1, x2, y2, width]], texts [{at [x, y], text, "
                           "size, bold, accent}] in mm from the upper left corner of the title block, Y down. Texts may "
                           "hold ${TITLE}, ${NUMBER}, ${REV}, ${DATE}, ${AUTHOR}, ${COMPANY}, ${FILE}, ${PAPER}, ${SHEET}, ${SHEETS}, "
@@ -5742,7 +5841,7 @@ struct Server::Impl {
                         const std::string name = args["frame"].get<std::string>();
                         const FrameTemplate frame = builtinFrame(name);
                         if (frame.name != name) {
-                            throw ToolError("There is no frame '" + name + "'. Frames: ctrlBOARD, ctrlBOARD full, Standard, None");
+                            throw ToolError("There is no frame '" + name + "'. Frames: ctrlEDA, ctrlEDA full, Standard, None");
                         }
                         schematic.frame = frame;
                     } else if (args["frame"].is_object()) {
@@ -5957,7 +6056,7 @@ struct Server::Impl {
 
         add("render_schematic_svg", {"A picture of the schematic as SVG. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
-             {"colours", {{"type", "string"}, {"enum", io::drawingStyleIds()}, {"description", "Colours of the picture: ctrlboard (own), kicad (as KiCad has them), classic, workshop (the look of the window) and its schematic colours workshop-dark, blueprint, paper, graphite. Default ctrlboard."}}},
+             {"colours", {{"type", "string"}, {"enum", io::drawingStyleIds()}, {"description", "Colours of the picture: ctrleda (own), kicad (as KiCad has them), classic, workshop (the look of the window) and its schematic colours workshop-dark, blueprint, paper, graphite. Default ctrleda."}}},
              {"font", str("Font of the texts: osifont (default; ISO 3098, drawn as strokes), KiCad (KiCad's stroke lettering) or a font of the system.")}},
             {}, false,
             [this](const json& args) {
@@ -6270,7 +6369,7 @@ struct Server::Impl {
 
     // The colours and the font a picture is asked for in.
     io::DrawingStyle styleOf(const json& args) const {
-        io::DrawingStyle style = io::drawingStyle(text(args, "colours", "ctrlboard"));
+        io::DrawingStyle style = io::drawingStyle(text(args, "colours", "ctrleda"));
         if (args.contains("font") && !text(args, "font").empty()) {
             style.font = text(args, "font");
         }
@@ -6516,9 +6615,9 @@ struct Server::Impl {
         }
         return {{"protocolVersion", version},
                 {"capabilities", {{"tools", {{"listChanged", false}}}}},
-                {"serverInfo", {{"name", "ctrlboard"}, {"version", CTRLBOARD_VERSION}}},
+                {"serverInfo", {{"name", "ctrleda"}, {"version", CTRLEDA_VERSION}}},
                 {"instructions",
-                 "ctrlBOARD is a printed circuit board design program. Lengths are in millimetres, X goes "
+                 "ctrlEDA is a printed circuit board design program. Lengths are in millimetres, X goes "
                  "right and Y goes up, angles are counter-clockwise. A design can start from a "
                  "schematic: sch_place the parts, sch_connect their pins (or sch_wire and sch_label), "
                  "check sch_info, then sch_to_board. Usual order of work on the board: board_new, "
@@ -6576,10 +6675,10 @@ std::string Server::handleMessage(const std::string& message, bool* unreadable) 
             return errorResponse(id, kInvalidParams, error.what());
         } catch (const std::exception& error) {
             // What went wrong inside is written here, for the one who runs the program; the client is told only that it did.
-            std::cerr << "ctrlboard mcp: " << method << ": " << error.what() << std::endl;
+            std::cerr << "ctrleda mcp: " << method << ": " << error.what() << std::endl;
             return errorResponse(id, kInternalError, "Internal error");
         } catch (...) {
-            std::cerr << "ctrlboard mcp: " << method << ": unknown error" << std::endl;
+            std::cerr << "ctrleda mcp: " << method << ": unknown error" << std::endl;
             return errorResponse(id, kInternalError, "Internal error");
         }
     };
@@ -6604,7 +6703,7 @@ std::string Server::handleMessage(const std::string& message, bool* unreadable) 
         }
         return answers.empty() ? std::string() : written(answers);
     } catch (const std::exception& error) {
-        std::cerr << "ctrlboard mcp: " << error.what() << std::endl;
+        std::cerr << "ctrleda mcp: " << error.what() << std::endl;
         return R"({"error":{"code":-32603,"message":"Internal error"},"id":null,"jsonrpc":"2.0"})";
     }
 }
@@ -6625,4 +6724,4 @@ void Server::run(std::istream& in, std::ostream& out) {
     }
 }
 
-}  // namespace ctrlboard::mcp
+}  // namespace ctrleda::mcp

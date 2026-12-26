@@ -11,31 +11,31 @@
 
 #include <filesystem>
 
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/StrokeFont.h"
-#include "ctrlboard/io/ModelFile.h"
-#include "ctrlboard/io/Stl.h"
-#include "ctrlboard/core/BasicLibrary.h"
-#include "ctrlboard/io/Simulation.h"
-#include "ctrlboard/io/Specctra.h"
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/StrokeFont.h"
+#include "ctrleda/io/ModelFile.h"
+#include "ctrleda/io/Stl.h"
+#include "ctrleda/core/BasicLibrary.h"
+#include "ctrleda/io/Simulation.h"
+#include "ctrleda/io/Specctra.h"
+#include "ctrleda/io/Outputs.h"
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/GerberView.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/GerberView.h"
 #include <algorithm>
-#include "ctrlboard/io/Fabrication.h"
-#include "ctrlboard/io/EagleImport.h"
-#include "ctrlboard/io/AltiumImport.h"
-#include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/io/Fabrication.h"
+#include "ctrleda/io/EagleImport.h"
+#include "ctrleda/io/AltiumImport.h"
+#include "ctrleda/io/KicadImport.h"
+#include "ctrleda/io/Outputs.h"
 #include "helpers.h"
 
-using namespace ctrlboard::core;
-using namespace ctrlboard;
+using namespace ctrleda::core;
+using namespace ctrleda;
 
 namespace {
 std::string many(const std::string& what, int times) {
@@ -53,7 +53,7 @@ TEST_CASE("Damaged files are refused, whatever is in them") {
     CHECK_THROWS(io::readKicadNetlist("(export " + many("(a ", deep)));
     CHECK_THROWS(io::importEagleBoard("<?xml version=\"1.0\"?><eagle>" + many("<a>", deep), board));
     CHECK_THROWS(io::applySpecctraSession(board, "(session " + many("(a ", deep)));
-    CHECK_THROWS(io::readBoard("{\"format\":\"ctrlBOARD\",\"x\":" + many("[", deep) + many("]", deep) + "}"));
+    CHECK_THROWS(io::readBoard("{\"format\":\"ctrlEDA\",\"x\":" + many("[", deep) + many("]", deep) + "}"));
     (void)io::readGerber("%AMX*1,1," + many("(", deep) + "1" + many(")", deep) + ",0,0*%\n%FSLAX24Y24*%%MOMM*%%ADD10X*%D10*X0Y0D03*M02*");
     // A number no board has: kept at the furthest place there is, so that nothing counted from it goes over.
     Board far;
@@ -142,11 +142,11 @@ TEST_CASE("A board survives saving and loading") {
 }
 
 TEST_CASE("A file that is not a board is refused with a clear message") {
-    REQUIRE_THROWS_WITH(io::readBoard("{\"format\": \"other\"}"), "This is not a ctrlBOARD board file");
+    REQUIRE_THROWS_WITH(io::readBoard("{\"format\": \"other\"}"), "This is not a ctrlEDA board file");
     REQUIRE_THROWS(io::readBoard("not json"));
 }
 
-TEST_CASE("KiCad footprints are imported into the ctrlBOARD model") {
+TEST_CASE("KiCad footprints are imported into the ctrlEDA model") {
     const std::string kicad = R"((footprint "Demo_SOT-23" (version 20240108) (generator "test")
       (layer "F.Cu")
       (fp_line (start -1 -1) (end 1 -1) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
@@ -159,7 +159,7 @@ TEST_CASE("KiCad footprints are imported into the ctrlBOARD model") {
     const Footprint footprint = io::importKicadFootprint(kicad);
     REQUIRE(footprint.name == "Demo_SOT-23");
     REQUIRE(footprint.pads.size() == 5);
-    // KiCad's Y points down, ctrlBOARD's points up.
+    // KiCad's Y points down, ctrlEDA's points up.
     REQUIRE(footprint.pads[0].offset == Point{fromMm(-0.9375), fromMm(0.95)});
     REQUIRE(footprint.pads[0].width == fromMm(1.475));
     REQUIRE(footprint.pads[0].type == PadType::Smd);
@@ -172,7 +172,7 @@ TEST_CASE("KiCad footprints are imported into the ctrlBOARD model") {
     REQUIRE_THROWS(io::importKicadFootprint("(kicad_pcb (version 1))"));
     REQUIRE_THROWS(io::importKicadFootprint("(footprint \"x\" (pad"));
 
-    // The library keeps them in ctrlBOARD's own format.
+    // The library keeps them in ctrlEDA's own format.
     const std::vector<Footprint> library = io::readLibrary(io::writeLibrary({footprint}));
     REQUIRE(library.size() == 1);
     REQUIRE(library[0].pads[3].drill == fromMm(1));
@@ -438,7 +438,7 @@ TEST_CASE("Texts are drawn with strokes of a pen") {
 
 TEST_CASE("The title block of a KiCad schematic comes over with its comments and a paper of its own size") {
     namespace fs = std::filesystem;
-    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-titleblock";
+    const fs::path folder = fs::temp_directory_path() / "ctrleda-kicad-titleblock";
     fs::remove_all(folder);
     fs::create_directories(folder);
     std::ofstream(folder / "t.kicad_sch") << R"((kicad_sch (version 20231120) (generator "eeschema") (uuid "root")
@@ -447,7 +447,7 @@ TEST_CASE("The title block of a KiCad schematic comes over with its comments and
         (comment 1 "Checked") (comment 4 "Fourth") (comment 9 "Last"))
       (lib_symbols))
     )";
-    const ctrlboard::core::Schematic schematic = ctrlboard::io::importKicadSchematic((folder / "t.kicad_sch").string());
+    const ctrleda::core::Schematic schematic = ctrleda::io::importKicadSchematic((folder / "t.kicad_sch").string());
     CHECK(schematic.sheet.title == "Board");
     CHECK(schematic.sheet.company == "inovaea");
     CHECK(schematic.sheet.comments[0] == "Checked");
@@ -455,9 +455,9 @@ TEST_CASE("The title block of a KiCad schematic comes over with its comments and
     CHECK(schematic.sheet.comments[8] == "Last");
     CHECK(schematic.sheet.comments[1].empty());
     CHECK(schematic.sheet.paper == "User");
-    CHECK(ctrlboard::core::sheetSize(schematic.sheet) == std::pair<double, double>{500, 300});
+    CHECK(ctrleda::core::sheetSize(schematic.sheet) == std::pair<double, double>{500, 300});
     std::ofstream(folder / "t.kicad_sch") << R"((kicad_sch (version 20231120) (generator "eeschema") (uuid "root") (paper "USLetter" portrait) (lib_symbols)))";
-    const ctrlboard::core::Schematic letter = ctrlboard::io::importKicadSchematic((folder / "t.kicad_sch").string());
+    const ctrleda::core::Schematic letter = ctrleda::io::importKicadSchematic((folder / "t.kicad_sch").string());
     CHECK(letter.sheet.paper == "Letter");
     CHECK(!letter.sheet.landscape);
     fs::remove_all(folder);
@@ -465,7 +465,7 @@ TEST_CASE("The title block of a KiCad schematic comes over with its comments and
 
 TEST_CASE("A KiCad 5 project comes over: its .sch sheets with the symbols of the cache library") {
     namespace fs = std::filesystem;
-    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad5-project";
+    const fs::path folder = fs::temp_directory_path() / "ctrleda-kicad5-project";
     fs::remove_all(folder);
     fs::create_directories(folder);
     const auto write = [&](const char* name, const std::string& text) { std::ofstream(folder / name) << text; };
@@ -661,7 +661,7 @@ TEST_CASE("A board outline drawn in a footprint, with curves, or with arcs of Ki
 }
 
 TEST_CASE("A missing sheet of a KiCad project stays empty, one that lies in itself is refused") {
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ctrlboard-missing-sheet";
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ctrleda-missing-sheet";
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
     const auto sheet = [](const std::string& file) {
@@ -682,7 +682,7 @@ TEST_CASE("A missing sheet of a KiCad project stays empty, one that lies in itse
 
 TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and the board") {
     namespace fs = std::filesystem;
-    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-project";
+    const fs::path folder = fs::temp_directory_path() / "ctrleda-kicad-project";
     fs::remove_all(folder);
     fs::create_directories(folder);
     const auto write = [&](const char* name, const std::string& text) { std::ofstream(folder / name) << text; };
@@ -1002,7 +1002,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(board.zones[0].keepIslands);
     CHECK(board.zones[0].solid);  // drawn as it is, without clearance cut from it
     {
-        const std::string kept = (std::filesystem::temp_directory_path() / "ctrlboard-copper-shape.ctrlboard").string();
+        const std::string kept = (std::filesystem::temp_directory_path() / "ctrleda-copper-shape.ctrlboard").string();
         io::saveBoard(board, kept);
         const Board again = io::loadBoard(kept);
         REQUIRE(again.zones.size() == 2);
@@ -1475,7 +1475,7 @@ TEST_CASE("an Altium board's regions and texts come over") {
     // The same through the project file, which names the board and holds the parameters.
     {
         namespace fs = std::filesystem;
-        const fs::path folder = fs::temp_directory_path() / "ctrlboard-altium-project";
+        const fs::path folder = fs::temp_directory_path() / "ctrleda-altium-project";
         fs::create_directories(folder);
         std::ofstream(folder / "demo.PcbDoc", std::ios::binary) << file;
         std::ofstream(folder / "demo.PrjPcb", std::ios::binary) << "[Design]\r\nVersion=1.0\r\n\r\n[Document1]\r\nDocumentPath=demo.PcbDoc\r\n\r\n"
@@ -1684,7 +1684,7 @@ TEST_CASE("An Altium board keeps its layer stack with internal planes, its rules
 
     // A project that names a board no longer there (renamed): the board beside it is taken, and said so.
     namespace fs = std::filesystem;
-    const fs::path folder = fs::temp_directory_path() / "ctrlboard-altium-renamed";
+    const fs::path folder = fs::temp_directory_path() / "ctrleda-altium-renamed";
     fs::remove_all(folder);
     fs::create_directories(folder);
     std::ofstream(folder / "ElkPi.PrjPcb", std::ios::binary) << "[Document1]\r\nDocumentPath=SikaRevC.PcbDoc\r\n";
@@ -1917,7 +1917,7 @@ TEST_CASE("A KiCad pad without copper is the opening it stands for, not copper",
 
 TEST_CASE("The design rules of a KiCad board come over: KiCad 5 in the board, KiCad 6 and later in the project", "[io]") {
     // Without them a drone board of 0.09 mm tracks and 0.35 mm vias had thousands of findings against
-    // the rules of ctrlBOARD.
+    // the rules of ctrlEDA.
     const std::string five = R"((kicad_pcb (version 20171130)
       (setup (trace_min 0.15) (via_min_size 0.45) (via_min_drill 0.25) (uvias_allowed no) (uvia_size 0.3) (uvia_drill 0.1))
       (net 0 "") (net 1 "VBUS") (net 2 "GND")
@@ -1940,7 +1940,7 @@ TEST_CASE("The design rules of a KiCad board come over: KiCad 5 in the board, Ki
     CHECK(old.rules.classes[0].patterns == std::vector<std::string>{"VBUS"});
 
     namespace fs = std::filesystem;
-    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-rules";
+    const fs::path folder = fs::temp_directory_path() / "ctrleda-kicad-rules";
     fs::remove_all(folder);
     fs::create_directories(folder);
     std::ofstream(folder / "esc.kicad_pcb") << R"((kicad_pcb (version 20240108) (net 0 "") (net 1 "VBUS") (net 2 "MOTOR_A")
@@ -1971,7 +1971,7 @@ TEST_CASE("The design rules of a KiCad board come over: KiCad 5 in the board, Ki
 
 TEST_CASE("What a KiCad project ignores or found in order is not reported anew", "[io][drc]") {
     namespace fs = std::filesystem;
-    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-severities";
+    const fs::path folder = fs::temp_directory_path() / "ctrleda-kicad-severities";
     fs::remove_all(folder);
     fs::create_directories(folder);
     const auto part = [](const std::string& reference, const std::string& number, double x, double y) {
@@ -1991,7 +1991,7 @@ TEST_CASE("What a KiCad project ignores or found in order is not reported anew",
     io::KicadProjectReport told;
     const Board board = io::importKicadProject((folder / "p.kicad_pro").string(), &told);
     int yards = 0, ends = 0;
-    for (const auto& violation : ctrlboard::drc::check(board).violations) {
+    for (const auto& violation : ctrleda::drc::check(board).violations) {
         if (violation.type == "courtyard_overlap") {
             ++yards;
             CHECK(violation.severity == Severity::Warning);
@@ -2016,14 +2016,14 @@ TEST_CASE("A track that ends in the poured copper of its net ends on something",
     stub.net = ground, stub.a = {fromMm(10), fromMm(10)}, stub.b = {fromMm(14), fromMm(10)}, stub.width = fromMm(0.3);
     board.tracks.push_back(stub);
     const auto ends = [&] {
-        const auto report = ctrlboard::drc::check(board);
+        const auto report = ctrleda::drc::check(board);
         return std::count_if(report.violations.begin(), report.violations.end(), [](const auto& violation) { return violation.type == "dangling_track"; });
     };
     CHECK(ends() == 2);
     Zone pour;
     pour.net = ground, pour.layer = 0;
     board.zones.push_back(pour);
-    ctrlboard::core::fillZones(board);
+    ctrleda::core::fillZones(board);
     REQUIRE_FALSE(board.zones[0].fill.empty());
     CHECK(ends() == 0);
 }
@@ -2074,12 +2074,12 @@ TEST_CASE("Pads of a footprint with the same number share the net KiCad gave one
 TEST_CASE("a file is saved whole or not at all, also in a folder named with diacritics") {
     namespace fs = std::filesystem;
     // Written as the program keeps paths: UTF-8 (on Windows the manifest makes the narrow functions take it).
-    const std::string folder = (fs::temp_directory_path() / "ctrlboard-saving").string() + "/Pavol Krn\xC3\xA1\xC4\x8D";
+    const std::string folder = (fs::temp_directory_path() / "ctrleda-saving").string() + "/Pavol Krn\xC3\xA1\xC4\x8D";
     fs::remove_all(fs::path(folder).parent_path());
     fs::create_directories(fs::path(folder));
     const std::string path = folder + "/doska \xC5\xA1\xC4\xBE.ctrlboard";
 
-    using namespace ctrlboard;
+    using namespace ctrleda;
     core::Board board;
     board.name = "Doska";
     board.setRectangularOutline(core::fromMm(30), core::fromMm(20));
@@ -2117,7 +2117,7 @@ TEST_CASE("a file is saved whole or not at all, also in a folder named with diac
 }
 
 TEST_CASE("the cheapest purchase takes quantity discounts, the minimum, the step and the stock into account") {
-    using namespace ctrlboard::core;
+    using namespace ctrleda::core;
     Offer offer;
     offer.breaks = {{1, 0.10}, {100, 0.08}, {1000, 0.05}};
     // 90 at 0.10 is 9.00; 100 at 0.08 is 8.00: 100 are bought.
@@ -2166,7 +2166,7 @@ TEST_CASE("the cheapest purchase takes quantity discounts, the minimum, the step
 }
 
 TEST_CASE("a board is costed from the offers kept with it, line by line, at the cheapest supplier") {
-    using namespace ctrlboard;
+    using namespace ctrleda;
     core::Board board;
     board.setRectangularOutline(core::fromMm(30), core::fromMm(20));
     const auto part = [&](const std::string& reference, const std::string& value, const std::string& mpn, const std::string& sku = {}) {
@@ -2252,7 +2252,7 @@ TEST_CASE("a board is costed from the offers kept with it, line by line, at the 
 }
 
 TEST_CASE("offers are read from a table of any supplier and from Mouser's answer, prices as they write them") {
-    using namespace ctrlboard;
+    using namespace ctrleda;
     CHECK(io::readPrice("0,09 €") == Catch::Approx(0.09));
     CHECK(io::readPrice("$1,234.56") == Catch::Approx(1234.56));
     CHECK(io::readPrice("1.234,56 EUR") == Catch::Approx(1234.56));
@@ -2333,10 +2333,10 @@ TEST_CASE("A KiCad library kept as a folder of symbol files is read as one, a sy
 )
 )KICAD";
     // Read file by file, the derived symbol has nothing to draw; read as a folder, it has its parent's pins.
-    const auto alone = ctrlboard::io::importKicadSymbols(derived);
+    const auto alone = ctrleda::io::importKicadSymbols(derived);
     REQUIRE(alone.size() == 1);
     CHECK(alone[0].pins.empty());
-    const auto folder = ctrlboard::io::importKicadSymbolFolder({derived, parent});
+    const auto folder = ctrleda::io::importKicadSymbolFolder({derived, parent});
     REQUIRE(folder.size() == 2);
     const auto found = std::find_if(folder.begin(), folder.end(), [](const auto& s) { return s.name == "STM32G030C6Tx"; });
     REQUIRE(found != folder.end());
@@ -2345,7 +2345,7 @@ TEST_CASE("A KiCad library kept as a folder of symbol files is read as one, a sy
 }
 
 TEST_CASE("Offers are read from the answers of Farnell, TME and DigiKey") {
-    using namespace ctrlboard;
+    using namespace ctrleda;
     // element14 product search by maker's number (JSON), prices in the currency of the store.
     const std::string farnell = R"({"manufacturerPartNumberSearchReturn":{"numberOfResults":1,"products":[{
         "sku":"9330364","displayName":"RES 10K 0603","translatedManufacturerPartNumber":"MCWR06X1002FTL",
@@ -2505,7 +2505,7 @@ TEST_CASE("Osifont letters with sharp corners carry no spurs on their tips") {
     const std::map<std::string, std::size_t> strokes = {{"M", 3}, {"N", 3}, {"W", 3}, {"V", 2}, {"A", 5}};
     for (const auto& [letter, count] : strokes) {
         INFO(letter);
-        REQUIRE(ctrlboard::core::emText(letter, ctrlboard::core::StrokeFace::Osifont).runs.size() <= count);
+        REQUIRE(ctrleda::core::emText(letter, ctrleda::core::StrokeFace::Osifont).runs.size() <= count);
     }
 }
 
@@ -2618,7 +2618,7 @@ TEST_CASE("An EAGLE file whose elements do not close in order is refused", "[che
 }
 
 TEST_CASE("A damaged model file is refused before anything is taken from it", "[checked]") {
-    const std::filesystem::path path = std::filesystem::temp_directory_path() / ("ctrlboard_models_" + std::to_string(std::random_device{}()) + ".ctrlmodels");
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / ("ctrleda_models_" + std::to_string(std::random_device{}()) + ".ctrlmodels");
     Mesh3 mesh;
     mesh.vertices = {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1};
     mesh.colours = {0xff0000, 0x00ff00};
@@ -2654,7 +2654,7 @@ TEST_CASE("A damaged model file is refused before anything is taken from it", "[
 }
 
 TEST_CASE("Models set aside one at a time make the same file", "[io]") {
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("ctrlboard_aside_" + std::to_string(std::random_device{}()));
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("ctrleda_aside_" + std::to_string(std::random_device{}()));
     std::filesystem::create_directories(folder);
     const auto part = [](float size) {
         Mesh3 mesh;

@@ -33,22 +33,22 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QXmlStreamReader>
-#ifdef CTRLBOARD_PDF
+#ifdef CTRLEDA_PDF
 #include <QPdfDocument>
 #include <QPdfView>
 #endif
 
 #include "GerberViewer.h"
 #include "Icons.h"
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Mechanical.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/io/Stl.h"
-#include "ctrlboard/io/View3d.h"
-#include "ctrlboard/step/Step.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Mechanical.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/io/Stl.h"
+#include "ctrleda/io/View3d.h"
+#include "ctrleda/step/Step.h"
 
-namespace core = ctrlboard::core;
-namespace io = ctrlboard::io;
+namespace core = ctrleda::core;
+namespace io = ctrleda::io;
 
 namespace {
 
@@ -217,7 +217,7 @@ QWidget* DocumentPage::contents() {
     const QString ending = QFileInfo(m_path).suffix().toLower();
     switch (m_kind) {
         case Kind::Pdf: {
-#ifdef CTRLBOARD_PDF
+#ifdef CTRLEDA_PDF
             auto* document = new QPdfDocument(this);
             if (document->load(m_path); document->status() != QPdfDocument::Status::Ready) return notShown(tr("The PDF file cannot be read."));
             auto* box = new QWidget(this);
@@ -327,9 +327,9 @@ QWidget* DocumentPage::contents() {
                 mesh.vertices = io::readStl(readAll(m_path).toStdString());
                 model = core::finishMesh(std::move(mesh));
             } else if (ending == QStringLiteral("wrl")) {
-                model = ctrlboard::step::readVrml(readAll(m_path).toStdString());
+                model = ctrleda::step::readVrml(readAll(m_path).toStdString());
             } else {
-                model = ctrlboard::step::readStep(m_path.toStdString());
+                model = ctrleda::step::readStep(m_path.toStdString());
             }
             if (!model || model->triangles() == 0) return notShown(tr("The model has no surfaces to show."));
             return new ModelView(model, this);

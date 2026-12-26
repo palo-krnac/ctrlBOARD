@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Converts the KiCad library of a manufacturer into a ctrlBOARD library with
+# Converts the KiCad library of a manufacturer into a ctrlEDA library with
 # its 3D models (STEP files). Run it again to take in new parts.
 #
-#   tools/import_vendor_libraries.sh <ctrlboard-cli> espressif <checkout> <output folder>
-#   tools/import_vendor_libraries.sh <ctrlboard-cli> wurth     <checkout> <output folder>
+#   tools/import_vendor_libraries.sh <ctrleda-cli> espressif <checkout> <output folder>
+#   tools/import_vendor_libraries.sh <ctrleda-cli> wurth     <checkout> <output folder>
 #
 # The checkouts are
 #   https://github.com/espressif/kicad-libraries          (comes with the program: libraries/Espressif)
 #   https://github.com/WurthElektronik/KiCad-Library      (a library pack, see .github/workflows/library-packs.yml)
 #
-# ctrlboard-cli must be built with Open CASCADE, which reads the STEP files.
+# ctrleda-cli must be built with Open CASCADE, which reads the STEP files.
 set -euo pipefail
 cli=$1; which=$2; source=$3; out=$4
-note="Converted from the KiCad format to the ctrlBOARD format by ctrlBOARD; not the original file"
+note="Converted from the KiCad format to the ctrlEDA format by ctrlEDA; not the original file"
 mkdir -p "$out"
 
 case "$which" in

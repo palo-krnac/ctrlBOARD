@@ -6,8 +6,8 @@
 #include <QDialog>
 #include <string>
 
-#include "ctrlboard/core/Logo.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/core/Logo.h"
+#include "ctrleda/mcp/Session.h"
 
 class LengthBox;
 class QCheckBox;
@@ -20,10 +20,10 @@ class QTimer;
 class LogoDialog : public QDialog {
     Q_OBJECT
 public:
-    LogoDialog(ctrlboard::mcp::Session& session, QWidget* parent = nullptr);
+    LogoDialog(ctrleda::mcp::Session& session, QWidget* parent = nullptr);
 
     bool openPicture(const QString& path);   // false: it cannot be read; the window says why
-    const ctrlboard::core::Logo& logo() const { return m_logo; }
+    const ctrleda::core::Logo& logo() const { return m_logo; }
     int placed() const { return m_placed; }  // the first of its drawings on the board, -1 before
 
 protected:
@@ -31,9 +31,9 @@ protected:
 
 private:
     void trace();
-    ctrlboard::mcp::Session& m_session;
+    ctrleda::mcp::Session& m_session;
     std::string m_bytes;
-    ctrlboard::core::Logo m_logo;
+    ctrleda::core::Logo m_logo;
     int m_placed = -1;
     QLabel* m_file = nullptr;
     QLabel* m_words = nullptr;

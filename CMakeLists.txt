@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(ctrlBOARD VERSION 0.8.0 LANGUAGES CXX)
+project(ctrlEDA VERSION 0.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,11 +8,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # AUTO = build the application when Qt 6 is found, ON = require it, OFF = skip it.
-set(CTRLBOARD_BUILD_APP "AUTO" CACHE STRING "Build the Qt 6 desktop application (AUTO, ON, OFF)")
-option(CTRLBOARD_BUILD_TESTS "Build the unit tests" ON)
+set(CTRLEDA_BUILD_APP "AUTO" CACHE STRING "Build the Qt 6 desktop application (AUTO, ON, OFF)")
+option(CTRLEDA_BUILD_TESTS "Build the unit tests" ON)
 
 # Windows: every program gets the manifest that makes the narrow file functions take UTF-8 paths.
-function(ctrlboard_utf8_paths target)
+function(ctrleda_utf8_paths target)
   if(WIN32)
     target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/cmake/utf8.manifest)
   endif()
@@ -37,7 +37,7 @@ if(NOT nlohmann_json_FOUND)
   FetchContent_MakeAvailable(nlohmann_json)
 endif()
 
-if(CTRLBOARD_BUILD_TESTS)
+if(CTRLEDA_BUILD_TESTS)
   enable_testing()
 endif()
 
@@ -51,8 +51,8 @@ add_subdirectory(step)   # 3D models of components from STEP files (Open CASCADE
 add_subdirectory(mcp)    # Model Context Protocol server: lets AI agents drive a session
 add_subdirectory(cli)    # headless command line tool, hosts the MCP server
 
-if(NOT CTRLBOARD_BUILD_APP STREQUAL "OFF")
-  if(CTRLBOARD_BUILD_APP STREQUAL "ON")
+if(NOT CTRLEDA_BUILD_APP STREQUAL "OFF")
+  if(CTRLEDA_BUILD_APP STREQUAL "ON")
     find_package(Qt6 REQUIRED COMPONENTS Widgets Svg Network PrintSupport OpenGL OpenGLWidgets)
   else()
     find_package(Qt6 QUIET COMPONENTS Widgets Svg Network PrintSupport OpenGL OpenGLWidgets)
@@ -62,10 +62,10 @@ if(NOT CTRLBOARD_BUILD_APP STREQUAL "OFF")
     find_package(Qt6 QUIET COMPONENTS Pdf PdfWidgets)
     add_subdirectory(app)   # desktop application, also serves MCP on the open board
   else()
-    message(STATUS "ctrlBOARD: Qt 6 not found, the desktop application is not built")
+    message(STATUS "ctrlEDA: Qt 6 not found, the desktop application is not built")
   endif()
 endif()
 
-if(CTRLBOARD_BUILD_TESTS)
+if(CTRLEDA_BUILD_TESTS)
   add_subdirectory(tests)
 endif()

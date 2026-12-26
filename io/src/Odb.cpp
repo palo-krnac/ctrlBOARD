@@ -1,4 +1,4 @@
-#include "ctrlboard/io/Odb.h"
+#include "ctrleda/io/Odb.h"
 
 #include <algorithm>
 #include <chrono>
@@ -10,14 +10,14 @@
 #include <sstream>
 #include <vector>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/Outputs.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 constexpr double kPi = 3.14159265358979323846;
 
@@ -476,8 +476,8 @@ std::map<std::string, std::string> odbFiles(const Board& board, const std::strin
 
     // ---- misc and the step ------------------------------------------------------------------------------
     const std::string now = today();
-    files[job + "/misc/info"] = "JOB_NAME=" + job + "\nUNITS=MM\nODB_VERSION_MAJOR=8\nODB_VERSION_MINOR=1\nODB_SOURCE=ctrlBOARD\nCREATION_DATE=" + now +
-                                "\nSAVE_DATE=" + now + "\nSAVE_APP=ctrlBOARD\nSAVE_USER=\nMAX_UID=0\n";
+    files[job + "/misc/info"] = "JOB_NAME=" + job + "\nUNITS=MM\nODB_VERSION_MAJOR=8\nODB_VERSION_MINOR=1\nODB_SOURCE=ctrlEDA\nCREATION_DATE=" + now +
+                                "\nSAVE_DATE=" + now + "\nSAVE_APP=ctrlEDA\nSAVE_USER=\nMAX_UID=0\n";
     files[step + "stephdr"] = "UNITS=MM\nX_DATUM=0\nY_DATUM=0\nX_ORIGIN=0\nY_ORIGIN=0\nTOP_ACTIVE=0\nBOTTOM_ACTIVE=0\nRIGHT_ACTIVE=0\nLEFT_ACTIVE=0\nAFFECTING_BOM=\nAFFECTING_BOM_CHANGED=0\n";
     Features profile;
     if (board.outline.size() >= 3) profile.surface({board.outline}, board.cutouts);
@@ -506,7 +506,7 @@ std::map<std::string, std::string> odbFiles(const Board& board, const std::strin
         }
     }
     std::ostringstream eda;
-    eda << "HDR ctrlBOARD\nUNITS=MM\nLYR";
+    eda << "HDR ctrlEDA\nUNITS=MM\nLYR";
     for (const std::string& layerName : edaLayers) eda << " " << layerName;
     eda << "\n" << records.str();
     for (const std::string& pkg : packages) eda << pkg;
@@ -516,4 +516,4 @@ std::map<std::string, std::string> odbFiles(const Board& board, const std::strin
 
 std::string odbArchive(const Board& board, const std::string& name) { return zipArchive(odbFiles(board, name)); }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

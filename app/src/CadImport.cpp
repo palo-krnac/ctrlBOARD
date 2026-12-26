@@ -20,12 +20,12 @@
 #include <algorithm>
 #include <cmath>
 
-#include "ctrlboard/core/Arrange.h"
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Geometry.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/Arrange.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Geometry.h"
+#include "ctrleda/core/Zones.h"
 
-using namespace ctrlboard;
+using namespace ctrleda;
 
 namespace {
 

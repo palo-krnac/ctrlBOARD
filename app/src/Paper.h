@@ -15,9 +15,9 @@
 #include <string>
 #include <vector>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/io/GerberView.h"
-#include "ctrlboard/io/Style.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/io/GerberView.h"
+#include "ctrleda/io/Style.h"
 
 class QCheckBox;
 class QComboBox;
@@ -44,10 +44,10 @@ struct PaperOptions {
 
 class Paper {
 public:
-    Paper(const ctrlboard::core::Board& board, const PaperOptions& options);
+    Paper(const ctrleda::core::Board& board, const PaperOptions& options);
 
     // What can be drawn of the board: the key for PaperOptions::board and its name for people.
-    static std::vector<std::pair<QString, QString>> boardPages(const ctrlboard::core::Board& board);
+    static std::vector<std::pair<QString, QString>> boardPages(const ctrleda::core::Board& board);
 
     int count() const { return static_cast<int>(m_pages.size()); }
     QString title(int page) const { return m_pages[static_cast<std::size_t>(page)].title; }
@@ -69,23 +69,23 @@ private:
         std::string svg;             // of a sheet
         QSizeF natural;              // millimetres
     };
-    const ctrlboard::io::GerberImage& made(const QString& layer) const;
+    const ctrleda::io::GerberImage& made(const QString& layer) const;
     void paintBoard(QPainter& painter, const Page& page) const;
-    ctrlboard::core::Board m_board;
+    ctrleda::core::Board m_board;
     PaperOptions m_options;
     std::vector<Page> m_pages;
-    ctrlboard::io::DrawingStyle m_style;
+    ctrleda::io::DrawingStyle m_style;
     double m_left = 0, m_right = 0, m_bottom = 0, m_top = 0;   // the room of the board, millimetres
     QSizeF m_size;                                             // of the board itself
     mutable std::map<std::string, std::string> m_files;
-    mutable std::map<QString, ctrlboard::io::GerberImage> m_images;
+    mutable std::map<QString, ctrleda::io::GerberImage> m_images;
 };
 
 class PaperDialog : public QDialog {
     Q_OBJECT
 public:
     // `sheet`: the sheet of the schematic that is open, by the indices of its boxes. `path`: the file proposed.
-    PaperDialog(const ctrlboard::core::Board& board, std::vector<int> sheet, QString path, QWidget* parent = nullptr);
+    PaperDialog(const ctrleda::core::Board& board, std::vector<int> sheet, QString path, QWidget* parent = nullptr);
     PaperOptions options() const;
     int pages() const;
     QString written() const { return m_written; }
@@ -95,7 +95,7 @@ private:
     void turnTo(int page);
     void savePdf();
     void printIt();
-    const ctrlboard::core::Board& m_board;
+    const ctrleda::core::Board& m_board;
     std::vector<int> m_sheet;
     QString m_path, m_written;
     std::unique_ptr<Paper> m_paper;

@@ -2,11 +2,11 @@
 
 #include <utility>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/io/KicadImport.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/io/KicadImport.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
 // Reads a file into a board without risking it: `read` works on a copy, the copy is checked as a whole, and only
 // then does it take the place of the board (and what was told, of the report). When anything goes wrong the board
@@ -21,4 +21,4 @@ void intoBoard(core::Board& board, KicadProjectReport* report, Read read) {
     if (report) *report = std::move(told);
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

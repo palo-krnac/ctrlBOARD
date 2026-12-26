@@ -1,42 +1,40 @@
-# Doplnky
+# Plugins
 
-Doplnok je váš vlastný program, ktorý pracuje s doskou otvorenou v ctrlBOARDe. Môže byť napísaný v čomkoľvek,
-čo sa dá spustiť na príkazovom riadku (Python, Node.js, PowerShell, skompilovaný program). S doskou sa rozpráva
-cez **MCP** – tie isté nástroje, ktoré používajú AI agenti a `ctrlboard-cli mcp`. Čo doplnok zmení, sa hneď
-ukáže na doske a dá sa vrátiť späť (Ctrl+Z).
+A plugin is a program of your own that works with the board open in ctrlEDA. It can be written in anything that runs from
+the command line (Python, Node.js, PowerShell, a compiled program). It talks to the board through **MCP**, the same tools
+that AI agents and `ctrleda-cli mcp` use. What a plugin changes is seen on the board at once and can be undone (Ctrl+Z).
 
-Doplnky sa spravujú v **Nástroje → Doplnky → Správca doplnkov…**. Nainštalované doplnky sú v tom istom
-menu a spúšťajú sa jedným kliknutím. Ich výpis (chybový výstup) sa ukáže v okne správcu.
+Plugins are managed in **Tools → Plugins → Plugin Manager…**. Installed plugins are in the same menu and start with one
+click. What they print (standard error) is shown in the manager window.
 
-## Čo je doplnok
+## What a plugin is
 
-Priečinok so súborom `plugin.json` a so súbormi programu:
+A folder with the file `plugin.json` and the files of the program:
 
 ```json
 {
   "id": "board-stamp",
   "name": "Board Stamp",
-  "description": "Napíše na potlač meno dosky a dnešný dátum.",
+  "description": "Writes the name of the board and today's date on the silkscreen.",
   "version": "1.0",
-  "author": "Meno",
+  "author": "Name",
   "command": ["python3", "stamp.py"],
   "command_windows": ["python", "stamp.py"]
 }
 ```
 
-- `id` – písmená, číslice, bodky, pomlčky a podčiarkovníky; je to aj meno priečinka po inštalácii.
-- `command` – program a jeho argumenty (pole alebo jeden reťazec). Slovo, ktoré je menom súboru doplnku
-  (`stamp.py`, `bin/tool`), sa doplní na úplnú cestu; ostatné (`python3`, `node`) sa hľadajú v PATH.
-- `command_windows`, `command_macos`, `command_linux` – príkaz pre daný systém, ak sa líši.
-- Doplnok sa spúšťa v svojom priečinku; premenné prostredia `CTRLBOARD_PLUGIN` (id) a
-  `CTRLBOARD_PLUGIN_FOLDER` (priečinok).
+- `id` – letters, digits, dots, hyphens and underscores; also the name of the folder once installed.
+- `command` – the program and its arguments (an array or one string). A word that is the name of a file of the plugin
+  (`stamp.py`, `bin/tool`) becomes its full path; the others (`python3`, `node`) are looked for in PATH.
+- `command_windows`, `command_macos`, `command_linux` – the command for that system, if it differs.
+- A plugin runs in its own folder, with the environment variables `CTRLEDA_PLUGIN` (id) and `CTRLEDA_PLUGIN_FOLDER`
+  (folder).
 
-## Ako sa doplnok rozpráva s doskou
+## How a plugin talks to the board
 
-Doplnok píše na **štandardný výstup** jednu požiadavku JSON-RPC 2.0 na riadok a na **štandardnom vstupe**
-dostane jednu odpoveď na riadok. Najprv `initialize`, potom `tools/list` (zoznam nástrojov s popisom) a
-`tools/call`. Na **chybový výstup** píše, čo má vidieť používateľ. Keď doplnok skončí, okno ukáže jeho
-návratový kód.
+It writes one JSON-RPC 2.0 request per line to **standard output** and gets one answer per line on **standard input**:
+first `initialize`, then `tools/list` (the list of tools with descriptions) and `tools/call`. What the user should see goes
+to **standard error**. When the plugin ends, the window shows its exit code.
 
 ```python
 import json, sys
@@ -51,13 +49,13 @@ info = call(2, "tools/call", {"name": "board_info", "arguments": {}})
 print(info["result"]["content"][0]["text"][:200], file=sys.stderr)
 ```
 
-Celý príklad je v [examples/plugins/board-stamp](../examples/plugins/board-stamp). Doplnok sa dá vyskúšať aj
-bez okna: `ctrlboard-cli mcp` má na vstupe a výstupe to isté.
+A whole example is in [examples/plugins/board-stamp](../examples/plugins/board-stamp). A plugin can be tried without the
+window too: `ctrleda-cli mcp` has the same on its input and output.
 
-## Inštalácia a bezpečnosť
+## Installing and safety
 
-- **Inštalovať z priečinka…** skopíruje priečinok doplnku do priečinka doplnkov (Otvoriť priečinok
-  doplnkov). Novšia verzia nahradí staršiu.
-- Doplnok je program, ktorý beží s vašimi právami. Pred prvým spustením sa ctrlBOARD opýta; voľba „pri tejto
-  verzii sa už nepýtať“ platí, kým sa `plugin.json` nezmení.
-- Iný priečinok doplnkov určí premenná prostredia `CTRLBOARD_PLUGINS`.
+- **Install from Folder…** copies the folder of the plugin into the folder of plugins (Open Plugins Folder). A newer
+  version replaces the older one.
+- A plugin is a program that runs with your rights. ctrlEDA asks before it starts for the first time; "do not ask again for
+  this version" holds until `plugin.json` changes.
+- The environment variable `CTRLEDA_PLUGINS` names another folder of plugins.

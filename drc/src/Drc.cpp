@@ -1,7 +1,7 @@
-#include "ctrlboard/drc/Drc.h"
+#include "ctrleda/drc/Drc.h"
 
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Length.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Length.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,9 +9,9 @@
 #include <map>
 #include <tuple>
 
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/Copper.h"
 
-namespace ctrlboard::drc {
+namespace ctrleda::drc {
 namespace {
 
 using core::CopperItem;
@@ -1348,4 +1348,4 @@ Report check(const core::Board& board) {
     return report;
 }
 
-}  // namespace ctrlboard::drc
+}  // namespace ctrleda::drc

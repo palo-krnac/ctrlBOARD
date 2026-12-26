@@ -1,5 +1,5 @@
-#include "ctrlboard/core/Calc.h"
-#include "ctrlboard/core/PowerLoss.h"
+#include "ctrleda/core/Calc.h"
+#include "ctrleda/core/PowerLoss.h"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -7,25 +7,25 @@
 #include <cmath>
 #include <functional>
 
-#include "ctrlboard/core/StrokeFont.h"
+#include "ctrleda/core/StrokeFont.h"
 #include <array>
 #include <map>
 #include <numeric>
 #include <filesystem>
-#include "ctrlboard/core/Model3d.h"
-#include "ctrlboard/core/OutlineFont.h"
-#include "ctrlboard/core/BasicLibrary.h"
-#include "ctrlboard/core/Ipc7351.h"
-#include "ctrlboard/core/Arrange.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Length.h"
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/core/Model3d.h"
+#include "ctrleda/core/OutlineFont.h"
+#include "ctrleda/core/BasicLibrary.h"
+#include "ctrleda/core/Ipc7351.h"
+#include "ctrleda/core/Arrange.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Length.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/Outputs.h"
 #include "helpers.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 TEST_CASE("Pads follow the position, rotation and side of their footprint") {
     Footprint part = test::chip("R1", 10, 5);
@@ -193,7 +193,7 @@ TEST_CASE("A pad can be a rectangle with round corners") {
     // Kept in the file.
     Board board;
     board.footprints.push_back(part);
-    const Board back = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    const Board back = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     CHECK(back.footprints[0].pads[0].shape == PadShape::RoundRect);
     CHECK(back.footprints[0].pads[0].cornerRatio == 0.25);
 }
@@ -572,9 +572,9 @@ TEST_CASE("An enclosure with a lid and an opening in a wall") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));
     board.parts.push_back(box);
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-lid.ctrlboard").string();
-    ctrlboard::io::saveBoard(board, path);
-    const Board read = ctrlboard::io::loadBoard(path);
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-lid.ctrlboard").string();
+    ctrleda::io::saveBoard(board, path);
+    const Board read = ctrleda::io::loadBoard(path);
     REQUIRE(read.parts[0].lid);
     REQUIRE(read.parts[0].openings == box.openings);
     REQUIRE(read.parts[0].openings.back().round);
@@ -630,9 +630,9 @@ TEST_CASE("A text that begins or ends at its place, and one written mirrored") {
     Board board;
     board.setRectangularOutline(fromMm(20), fromMm(10));
     board.drawings.push_back(text);
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-text-align.ctrlboard").string();
-    ctrlboard::io::saveBoard(board, path);
-    const Board read = ctrlboard::io::loadBoard(path);
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-text-align.ctrlboard").string();
+    ctrleda::io::saveBoard(board, path);
+    const Board read = ctrleda::io::loadBoard(path);
     REQUIRE(read.drawings[0].align == -1);
     REQUIRE(read.drawings[0].mirrored);
 
@@ -664,9 +664,9 @@ TEST_CASE("A text that begins or ends at its place, and one written mirrored") {
     // Left to right it stays where it was, and it comes back from the file.
     tall.align = 0;
     board.drawings.push_back(tall);
-    ctrlboard::io::saveBoard(board, path);
-    REQUIRE(ctrlboard::io::loadBoard(path).drawings[1].valign == 1);
-    REQUIRE(ctrlboard::io::loadBoard(path).drawings[0].valign == 0);
+    ctrleda::io::saveBoard(board, path);
+    REQUIRE(ctrleda::io::loadBoard(path).drawings[1].valign == 1);
+    REQUIRE(ctrleda::io::loadBoard(path).drawings[0].valign == 0);
 }
 
 TEST_CASE("An arc is one drawing: on a footprint it turns and flips with it, on the board it lies as drawn") {
@@ -734,7 +734,7 @@ TEST_CASE("An arc is one drawing: on a footprint it turns and flips with it, on 
     FootprintGraphic own = flat;
     own.layer = DrawLayer::Drawings;
     board.drawings = {own};
-    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    const Board loaded = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(loaded.drawings.size() == 1);
     REQUIRE(loaded.drawings[0].kind == FootprintGraphic::Kind::Arc);
     REQUIRE(loaded.drawings[0].a == own.a);
@@ -816,14 +816,14 @@ TEST_CASE("A dimension on a layer follows the footprint and the outline corner i
     board.footprints[0].reference = "R7";
     REQUIRE(refreshLayerDimensions(board) == 0);
     REQUIRE(board.layerDimensions[0].b.footprint == "R7");
-    Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    Board loaded = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(loaded.layerDimensions.size() == 1);
     REQUIRE(loaded.layerDimensions[0].b.footprint == "R7");
     REQUIRE(loaded.layerDimensions[0].a.outline == 0);
     REQUIRE(refreshLayerDimensions(loaded) == 0);
     loaded.footprints[0].position.y += fromMm(1);
     REQUIRE(refreshLayerDimensions(loaded) == 1);
-    REQUIRE(ctrlboard::io::writeBoard(Board{}).find("layer_dimensions") == std::string::npos);
+    REQUIRE(ctrleda::io::writeBoard(Board{}).find("layer_dimensions") == std::string::npos);
 
     // The footprint is gone: that end stays where it was; the other still follows.
     const Point last = board.layerDimensions[0].b.at;
@@ -891,9 +891,9 @@ TEST_CASE("A dimension on a layer holds on to a via and follows it when it is mo
     REQUIRE(refreshLayerDimensions(board) == 1);
     REQUIRE(numberOf(first) == "13.00");  // hypot(12, 5)
     // Kept in the file: the via's number and what the end holds on to.
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard_via_dimension.ctrlboard").string();
-    ctrlboard::io::saveBoard(board, path);
-    Board read = ctrlboard::io::loadBoard(path);
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda_via_dimension.ctrlboard").string();
+    ctrleda::io::saveBoard(board, path);
+    Board read = ctrleda::io::loadBoard(path);
     std::filesystem::remove(path);
     REQUIRE(read.layerDimensions.size() == 2);
     REQUIRE(read.layerDimensions[0].b.via == 1);
@@ -948,7 +948,7 @@ TEST_CASE("A dimension on a layer holds on to a track and follows it when the tr
     REQUIRE(refreshLayerDimensions(board) == 1);
     REQUIRE(number(board) == "11.80");   // 7 + 0.4 * 12
     // Kept in the file.
-    const Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    const Board read = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(read.tracks[0].id == 1);
     REQUIRE(read.layerDimensions[0].b.track == 1);
     REQUIRE(read.layerDimensions[0].b.along == Catch::Approx(0.4));
@@ -1011,7 +1011,7 @@ TEST_CASE("A dimension on a layer holds on to drawings of the board and of footp
     CHECK(board.layerDimensions[0].b.at == Point{fromMm(30), fromMm(10)});
     CHECK(board.drawings.back().text == "20.00");
     // Kept in the file.
-    Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    Board read = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(read.layerDimensions.size() == 1);
     CHECK(read.layerDimensions[0].b.drawing == 2);
     CHECK(read.layerDimensions[0].b.side == 1);
@@ -1116,7 +1116,7 @@ TEST_CASE("A dimension holds on to a corner of a cutout and keeps it when the ri
     REQUIRE(refreshLayerDimensions(board) == 1);
     REQUIRE(number() == "17.89");  // hypot(16, 8)
     // Kept in the file with its cutout.
-    Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    Board loaded = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(loaded.layerDimensions[0].b.cutout == 0);
     REQUIRE(loaded.layerDimensions[0].b.outline == 1);
     REQUIRE(loaded.layerDimensions[0].b.corners == 4);
@@ -1222,7 +1222,7 @@ TEST_CASE("The tracks and vias between the footprints of a group join it and mov
     REQUIRE(board.vias[1].group == group + 1);
 
     // Kept in the file.
-    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    const Board loaded = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(loaded.tracks[0].group == group);
     REQUIRE(loaded.tracks[1].group == 0);
     REQUIRE(loaded.vias[0].group == group);
@@ -1401,18 +1401,18 @@ TEST_CASE("The build of a board: copper and dielectric layers that add up to its
     const double mixed = trackSurround(board, 1).epsilon;
     REQUIRE(mixed > 4.5);
     REQUIRE(mixed < 4.6);
-    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    const Board loaded = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(loaded.stackup == own);
     REQUIRE(loaded.thickness == board.thickness);
-    REQUIRE(ctrlboard::io::writeBoard(Board{}).find("stackup") == std::string::npos);
+    REQUIRE(ctrleda::io::writeBoard(Board{}).find("stackup") == std::string::npos);
     {
         // A file whose thickness disagrees with its layers: the layers decide.
-        std::string text = ctrlboard::io::writeBoard(board);
+        std::string text = ctrleda::io::writeBoard(board);
         const std::string was = "\"thickness\":" + std::to_string(board.thickness);
         const std::size_t at = text.find(was);
         if (at != std::string::npos) {
             text.replace(at, was.size(), "\"thickness\":999000");
-            REQUIRE(ctrlboard::io::readBoard(text).thickness == board.thickness);
+            REQUIRE(ctrleda::io::readBoard(text).thickness == board.thickness);
         }
     }
     // One that does not fit is refused and the board keeps what it had; an empty one goes back to the usual build.
@@ -1489,23 +1489,23 @@ TEST_CASE("A via joins the whole board or only some of its layers") {
     // Kept in the file by the names of its layers; a through via says nothing.
     board.vias.push_back(through);
     board.vias.back().position = {fromMm(20), fromMm(10)};
-    const std::string text = ctrlboard::io::writeBoard(board);
+    const std::string text = ctrleda::io::writeBoard(board);
     REQUIRE(text.find("\"layers\"") != std::string::npos);
     {
         Board plain = board;
         plain.vias.erase(plain.vias.begin());
-        REQUIRE(ctrlboard::io::writeBoard(plain).find("\"layers\"") == std::string::npos);
+        REQUIRE(ctrleda::io::writeBoard(plain).find("\"layers\"") == std::string::npos);
     }
-    const Board loaded = ctrlboard::io::readBoard(text);
+    const Board loaded = ctrleda::io::readBoard(text);
     REQUIRE(loaded.vias.size() == 2);
     REQUIRE(viaFirstLayer(loaded, loaded.vias[0]) == 0);
     REQUIRE(viaLastLayer(loaded, loaded.vias[0]) == 1);
     REQUIRE(viaIsThrough(loaded, loaded.vias[1]));
-    REQUIRE(ctrlboard::io::writeBoard(loaded) == text);
+    REQUIRE(ctrleda::io::writeBoard(loaded) == text);
 
     // A group turned to the other side takes its blind via along: front..In1 becomes In2..back.
     Board flipped = board;
-    flipped.footprints.push_back(ctrlboard::core::Footprint{});
+    flipped.footprints.push_back(ctrleda::core::Footprint{});
     flipped.footprints[0].reference = "U1";
     flipped.footprints[0].position = {fromMm(5), fromMm(5)};
     flipped.footprints[0].group = 7;
@@ -1586,8 +1586,8 @@ TEST_CASE("A panel of a board to be broken off tabs with mouse bites") {
     }
     REQUIRE(holes == made.bites);
     // Nothing to buy or to place.
-    REQUIRE(ctrlboard::io::bomCsv(panel).find("MB1") == std::string::npos);
-    REQUIRE(ctrlboard::io::placementCsv(panel).find("MB1") == std::string::npos);
+    REQUIRE(ctrleda::io::bomCsv(panel).find("MB1") == std::string::npos);
+    REQUIRE(ctrleda::io::placementCsv(panel).find("MB1") == std::string::npos);
     // Two tabs on an edge: one more piece of slot between them on each edge along the width.
     PanelOptions two = options;
     two.tabsPerEdge = 2;
@@ -1808,7 +1808,7 @@ TEST_CASE("A panel of a board to be parted along V-cuts") {
         REQUIRE(marks == 3);
         REQUIRE(holes == 4);
         // They bring no finding of the rule check with them: the panel has as many as without them.
-        REQUIRE(ctrlboard::drc::check(equipped).violations.size() == ctrlboard::drc::check(panel).violations.size());
+        REQUIRE(ctrleda::drc::check(equipped).violations.size() == ctrleda::drc::check(panel).violations.size());
         // No two of them on each other, and the corner without a mark is the upper right one.
         for (std::size_t i = 12; i < equipped.footprints.size(); ++i) {
             for (std::size_t k = i + 1; k < equipped.footprints.size(); ++k) {
@@ -1840,10 +1840,10 @@ TEST_CASE("A panel of a board to be parted along V-cuts") {
         line.columns = 3;
         line.toolingHole = fromMm(3);
         REQUIRE(makePanel(board, line, equipped).done);
-        const std::string bom = ctrlboard::io::bomCsv(equipped);
+        const std::string bom = ctrleda::io::bomCsv(equipped);
         REQUIRE(bom.find("PH1") == std::string::npos);
         REQUIRE(bom.find("FID1") == std::string::npos);
-        REQUIRE(ctrlboard::io::placementCsv(equipped).find("PH1") == std::string::npos);
+        REQUIRE(ctrleda::io::placementCsv(equipped).find("PH1") == std::string::npos);
     }
     // The board itself is as it was, and a board that is no rectangle gives no panel.
     REQUIRE(board.footprints.size() == 2);
@@ -1852,7 +1852,7 @@ TEST_CASE("A panel of a board to be parted along V-cuts") {
 }
 
 TEST_CASE("The calculators: width of a track for a current and the impedance of a track") {
-    namespace calc = ctrlboard::core::calc;
+    namespace calc = ctrleda::core::calc;
     // IPC-2221: 1 A with a rise of 10 degrees in 35 um copper needs 0.30 mm outside and 0.78 mm inside.
     REQUIRE(calc::trackWidth(1, 10, 0.035, true) == Catch::Approx(0.300).margin(0.002));
     REQUIRE(calc::trackWidth(1, 10, 0.035, false) == Catch::Approx(0.781).margin(0.002));
@@ -1885,8 +1885,8 @@ TEST_CASE("The calculators: width of a track for a current and the impedance of 
 }
 
 TEST_CASE("Both tracks of a pair are laid along the line between them") {
-    using ctrlboard::core::offsetPair;
-    using ctrlboard::core::PairPaths;
+    using ctrleda::core::offsetPair;
+    using ctrleda::core::PairPaths;
     // A straight line to the right: the left track above it (Y up), the right one below.
     PairPaths straight = offsetPair({{0, 0}, {fromMm(5), 0}, {fromMm(5), 0}, {fromMm(10), 0}}, fromMm(0.2));
     REQUIRE(straight.left == std::vector<Point>{{0, fromMm(0.2)}, {fromMm(10), fromMm(0.2)}});
@@ -1918,20 +1918,20 @@ TEST_CASE("Both tracks of a pair are laid along the line between them") {
     Board board;
     board.setRectangularOutline(fromMm(40), fromMm(20));
     const int p = board.addNet("USB_DP"), n = board.addNet("USB_DM");
-    const std::vector<ctrlboard::core::DiffPair> pairs = ctrlboard::core::findDiffPairs(board);
+    const std::vector<ctrleda::core::DiffPair> pairs = ctrleda::core::findDiffPairs(board);
     REQUIRE(pairs.size() == 1);
-    REQUIRE(ctrlboard::core::routePairAlong(board, pairs[0], {{fromMm(5), fromMm(5)}, {fromMm(15), fromMm(5)}, {fromMm(20), fromMm(10)}, {fromMm(30), fromMm(10)}}, 0, fromMm(0.15), fromMm(0.2)) == 6);
+    REQUIRE(ctrleda::core::routePairAlong(board, pairs[0], {{fromMm(5), fromMm(5)}, {fromMm(15), fromMm(5)}, {fromMm(20), fromMm(10)}, {fromMm(30), fromMm(10)}}, 0, fromMm(0.15), fromMm(0.2)) == 6);
     REQUIRE(board.tracks.size() == 6);
     REQUIRE(board.tracks[0].net == p);
     REQUIRE(board.tracks[3].net == n);
     REQUIRE(board.tracks[0].a.y > board.tracks[3].a.y);   // the positive one on the left of a line going right: above
     REQUIRE(board.tracks[0].width == fromMm(0.2));
-    const ctrlboard::core::DiffPairCoupling coupling = ctrlboard::core::diffPairCoupling(board, pairs[0], fromMm(0.15));
+    const ctrleda::core::DiffPairCoupling coupling = ctrleda::core::diffPairCoupling(board, pairs[0], fromMm(0.15));
     REQUIRE(coupling.coupled > 20e6);
     REQUIRE(coupling.off == 0);
     board.rules.diffPairGap = fromMm(0.15);
     board.rules.clearance = fromMm(0.15);
-    for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+    for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
         REQUIRE(violation.type != "diff_pair_gap");
         REQUIRE(violation.type != "clearance");
     }
@@ -1940,10 +1940,10 @@ TEST_CASE("Both tracks of a pair are laid along the line between them") {
     mirrored.setRectangularOutline(fromMm(40), fromMm(20));
     mirrored.addNet("USB_DP");
     mirrored.addNet("USB_DM");
-    ctrlboard::core::routePairAlong(mirrored, pairs[0], {{fromMm(5), fromMm(5)}, {fromMm(15), fromMm(5)}}, 0, fromMm(0.15), fromMm(0.2), false);
+    ctrleda::core::routePairAlong(mirrored, pairs[0], {{fromMm(5), fromMm(5)}, {fromMm(15), fromMm(5)}}, 0, fromMm(0.15), fromMm(0.2), false);
     REQUIRE(mirrored.tracks[0].a.y < mirrored.tracks[1].a.y);
-    REQUIRE_THROWS_AS(ctrlboard::core::routePairAlong(mirrored, pairs[0], {{0, 0}, {fromMm(5), 0}}, 5, fromMm(0.15), fromMm(0.2)), std::invalid_argument);
-    REQUIRE_THROWS_AS(ctrlboard::core::routePairAlong(mirrored, pairs[0], {{0, 0}, {fromMm(5), 0}}, 0, 0, fromMm(0.2)), std::invalid_argument);
+    REQUIRE_THROWS_AS(ctrleda::core::routePairAlong(mirrored, pairs[0], {{0, 0}, {fromMm(5), 0}}, 5, fromMm(0.15), fromMm(0.2)), std::invalid_argument);
+    REQUIRE_THROWS_AS(ctrleda::core::routePairAlong(mirrored, pairs[0], {{0, 0}, {fromMm(5), 0}}, 0, 0, fromMm(0.2)), std::invalid_argument);
     REQUIRE(mirrored.tracks.size() == 2);
 }
 
@@ -1952,7 +1952,7 @@ TEST_CASE("A track is parted at the edge of an area that has a track width of it
     board.setRectangularOutline(fromMm(40), fromMm(20));
     board.rules.trackWidth = fromMm(0.3);
     const int net = board.addNet("SIG");
-    using ctrlboard::core::layTrack;
+    using ctrleda::core::layTrack;
     // No such area: one track of the width of the net.
     REQUIRE(layTrack(board, net, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}) == 1);
     REQUIRE(board.tracks[0].width == fromMm(0.3));
@@ -1989,7 +1989,7 @@ TEST_CASE("A track is parted at the edge of an area that has a track width of it
     REQUIRE(layTrack(board, net, 0, {fromMm(5), fromMm(11)}, {fromMm(35), fromMm(11)}) == 1);
     board.ruleAreas[0].layer = -1;
     // Kept in the file.
-    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    const Board loaded = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(loaded.ruleAreas == board.ruleAreas);
     REQUIRE(loaded.ruleAreas[0].trackWidth == fromMm(0.1));
 }
@@ -2026,7 +2026,7 @@ TEST_CASE("Placing all parts anew leaves a connector that reaches over the edge 
 }
 
 TEST_CASE("The values of the fields of a transistor are read with their units, the Foster network too") {
-    namespace loss = ctrlboard::core::loss;
+    namespace loss = ctrleda::core::loss;
     REQUIRE(loss::quantity("7 mOhm at VGS 5 V") == Catch::Approx(0.007));
     REQUIRE(loss::quantity("6 nC") == Catch::Approx(6e-9));
     REQUIRE(loss::quantity("8.519 K/W") == Catch::Approx(8.519));
@@ -2047,7 +2047,7 @@ TEST_CASE("The values of the fields of a transistor are read with their units, t
 }
 
 TEST_CASE("An IGBT switch of a three-phase inverter loses by its forward lines and its switching energies") {
-    using namespace ctrlboard::core::loss;
+    using namespace ctrleda::core::loss;
     const std::map<std::string, std::string> fields = {
         {"mpn", "TEST-IGBT"}, {"VCE(sat)", "1.65 V at 15 A"}, {"VCE0", "0.8 V"}, {"VF", "1.7 V at 15 A"}, {"VF0", "0.9 V"},
         {"Eon", "0.4 mJ at 300 V, 15 A"}, {"Eoff", "0.5 mJ at 300 V, 15 A"}, {"Err", "0.2 mJ at 300 V, 15 A"},
@@ -2080,7 +2080,7 @@ TEST_CASE("An IGBT switch of a three-phase inverter loses by its forward lines a
 }
 
 TEST_CASE("A silicon MOSFET pays the recovery of the opposite body diode when it switches on hard") {
-    using namespace ctrlboard::core::loss;
+    using namespace ctrleda::core::loss;
     Transistor t;
     t.rds = 0.01, t.qgs = 5e-9, t.qgd = 3e-9, t.qrr = 100e-9;
     Operation op;  // 48 V, 500 kHz, hard switched
@@ -2092,8 +2092,8 @@ TEST_CASE("A silicon MOSFET pays the recovery of the opposite body diode when it
 namespace {
 
 // Connectivity as it was found before the sweep: every pair of a net tried, joined at once.
-std::vector<int> groupsPairByPair(const ctrlboard::core::Board& board) {
-    using namespace ctrlboard::core;
+std::vector<int> groupsPairByPair(const ctrleda::core::Board& board) {
+    using namespace ctrleda::core;
     const std::vector<CopperItem> items = collectCopper(board);
     const int count = static_cast<int>(items.size());
     std::vector<int> parent(count);
@@ -2127,7 +2127,7 @@ std::vector<int> groupsPairByPair(const ctrlboard::core::Board& board) {
 }  // namespace
 
 TEST_CASE("connectivity found by a sweep gives the very groups every pair tried one by one gave") {
-    using namespace ctrlboard;
+    using namespace ctrleda;
     // A board of pours, tracks, vias and pads: the example of the eval board, and a made-up one with stacked items.
     core::Board board;
     board.setRectangularOutline(core::fromMm(40), core::fromMm(30));
@@ -2143,7 +2143,7 @@ TEST_CASE("connectivity found by a sweep gives the very groups every pair tried 
     const std::vector<int> expected = groupsPairByPair(board);
     REQUIRE(core::findConnectivity(board).group == expected);
 
-    const std::string example = std::string(CTRLBOARD_TEST_DATA) + "/../../examples/ctrl32-eval/";
+    const std::string example = std::string(CTRLEDA_TEST_DATA) + "/../../examples/ctrl32-eval/";
     for (const auto& entry : std::filesystem::directory_iterator(example)) {
         if (entry.path().extension() != ".ctrlboard") continue;
         const core::Board real = io::loadBoard(entry.path().string());
@@ -2153,7 +2153,7 @@ TEST_CASE("connectivity found by a sweep gives the very groups every pair tried 
 }
 
 TEST_CASE("IPC-7351B land patterns are worked out from the dimensions of the package") {
-    namespace ipc = ctrlboard::core::ipc;
+    namespace ipc = ctrleda::core::ipc;
     using Catch::Approx;
     const auto padsOf = [](const ipc::Package& package) { return makePackage(ipc::ipcPackage(package)).pads; };
     // The very pads of KiCad's library, which works them out by the same equations from the same
@@ -2309,7 +2309,7 @@ TEST_CASE("IPC-7351B land patterns are worked out from the dimensions of the pac
 }
 
 TEST_CASE("IPC-7351B: SOT packages with unlike sides and ball grids") {
-    namespace ipc = ctrlboard::core::ipc;
+    namespace ipc = ctrleda::core::ipc;
     using Catch::Approx;
     // SOT-23-5 (JEDEC MO-178 AA): three leads down the left, two at the ends of the right.
     ipc::Package sot;
@@ -2405,7 +2405,7 @@ TEST_CASE("IPC-7351B: SOT packages with unlike sides and ball grids") {
 }
 
 TEST_CASE("IPC-7351B: MELF end caps, and pads with rounded corners by IPC-7351C") {
-    namespace ipc = ctrlboard::core::ipc;
+    namespace ipc = ctrleda::core::ipc;
     // A MiniMELF diode (SOD-80): 3.3 to 3.7 mm long, 1.4 to 1.6 mm across, end caps 0.25 to 0.5 mm.
     ipc::Package melf;
     melf.family = ipc::Family::MelfDiode;
@@ -2506,7 +2506,7 @@ TEST_CASE("A text in a font drawn as outlines is filled with strokes of a fine p
     board.setRectangularOutline(fromMm(30), fromMm(20));
     FootprintGraphic text;
     text.kind = FootprintGraphic::Kind::Text;
-    text.text = "ctrlBOARD";
+    text.text = "ctrlEDA";
     text.size = height;
     text.a = {fromMm(15), fromMm(10)};
     text.font = "Sans Bold";
@@ -2516,10 +2516,10 @@ TEST_CASE("A text in a font drawn as outlines is filled with strokes of a fine p
     const std::vector<PlacedGraphic> placed = placedGraphics(board);
     const auto drawn = std::find_if(placed.begin(), placed.end(), [](const PlacedGraphic& g) { return g.graphic && g.graphic->kind == FootprintGraphic::Kind::Text; });
     REQUIRE(drawn != placed.end());
-    REQUIRE(placedTextStrokes(*drawn) == outlineTextStrokes("ctrlBOARD", "Sans Bold", {fromMm(15), fromMm(10)}, height));
-    REQUIRE(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board)).drawings[0].font == "Sans Bold");
+    REQUIRE(placedTextStrokes(*drawn) == outlineTextStrokes("ctrlEDA", "Sans Bold", {fromMm(15), fromMm(10)}, height));
+    REQUIRE(ctrleda::io::readBoard(ctrleda::io::writeBoard(board)).drawings[0].font == "Sans Bold");
     board.drawings[0].font.clear();
-    REQUIRE(ctrlboard::io::writeBoard(board).find("\"font\"") == std::string::npos);
+    REQUIRE(ctrleda::io::writeBoard(board).find("\"font\"") == std::string::npos);
 }
 
 TEST_CASE("The packages of the basic library wear a body, silkscreen and a courtyard around their pads") {
@@ -2590,7 +2590,7 @@ TEST_CASE("Areas between the footprints of a group join it and move, turn and fl
     REQUIRE(board.keepouts[0].group == group);
     REQUIRE(board.ruleAreas[0].group == group);
     // Kept in the file.
-    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    const Board loaded = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(loaded.zones[0].group == group);
     REQUIRE(loaded.keepouts[0].group == group);
     REQUIRE(loaded.ruleAreas[0].group == group);
@@ -2620,7 +2620,7 @@ TEST_CASE("Areas between the footprints of a group join it and move, turn and fl
 }
 
 TEST_CASE("IPC-7351B: SOD, DPAK with its heat tab, and the standard outlines to start from") {
-    namespace ipc = ctrlboard::core::ipc;
+    namespace ipc = ctrleda::core::ipc;
     using Catch::Approx;
     // Every standard outline gives a land pattern, each under its own name.
     std::set<std::string> names;
@@ -2723,7 +2723,7 @@ TEST_CASE("A group in a group moves, turns and flips with the outer one, and com
     CHECK(board.groupCopper(outer) == 1);
     CHECK(board.tracks[1].group == outer);
     // Kept in the file.
-    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    const Board loaded = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     CHECK(loaded.groupParents == board.groupParents);
     // The outer group moves everything; C2 stays.
     REQUIRE(board.moveGroup(outer, {fromMm(1), fromMm(2)}) == 3 + 2);
@@ -2778,10 +2778,10 @@ TEST_CASE("An open group picks what is inside it, takes new groups into itself, 
 }
 
 TEST_CASE("Placeholders among other words of a footprint's text are filled in") {
-    ctrlboard::core::Footprint part;
+    ctrleda::core::Footprint part;
     part.reference = "Q3", part.value = "BC549B", part.fields["mpn"] = "BC549BTA";
-    ctrlboard::core::FootprintGraphic text;
-    const auto filled = [&](const char* words) { text.text = words; return ctrlboard::core::graphicText(part, text); };
+    ctrleda::core::FootprintGraphic text;
+    const auto filled = [&](const char* words) { text.text = words; return ctrleda::core::graphicText(part, text); };
     CHECK(filled("3x${VALUE}") == "3xBC549B");
     CHECK(filled("${REFERENCE}: ${mpn} (${VALUE})") == "Q3: BC549BTA (BC549B)");
     CHECK(filled("${SHEETNAME} 5${") == "${SHEETNAME} 5${");

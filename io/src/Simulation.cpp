@@ -1,4 +1,4 @@
-#include "ctrlboard/io/Simulation.h"
+#include "ctrleda/io/Simulation.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -27,9 +27,9 @@
 #include <stdexcept>
 #include <sstream>
 
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/io/Outputs.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
 std::string spiceNode(const std::string& name) {
     std::string upper;
@@ -103,7 +103,7 @@ std::string simulationDeck(const core::Schematic& schematic, const SimAnalysis& 
         const bool hidden = word.rfind("*#", 0) == 0 || word.rfind("*ng_script", 0) == 0;
         if (start) commands = true;
         if (!start && !end && !hidden && !commands) kept += line + "\n";
-        else if (title0) kept += "* ctrlBOARD\n";   // the first line is the title, whatever it says
+        else if (title0) kept += "* ctrlEDA\n";   // the first line is the title, whatever it says
         if (end) commands = false;
     }
     return kept + deck.substr(ours);
@@ -253,7 +253,7 @@ SimResult runSimulation(const core::Schematic& schematic, const SimAnalysis& ana
     }
     namespace fs = std::filesystem;
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const fs::path folder = fs::temp_directory_path() / ("ctrlboard-sim-" + std::to_string(stamp));
+    const fs::path folder = fs::temp_directory_path() / ("ctrleda-sim-" + std::to_string(stamp));
     std::error_code error;
     fs::create_directories(folder, error);
     const fs::path deckPath = folder / "circuit.cir", rawPath = folder / "result.raw", logPath = folder / "ngspice.log";
@@ -303,11 +303,11 @@ SimResult runSimulation(const core::Schematic& schematic, const SimAnalysis& ana
     return result;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io
 
 // ---- several runs ---------------------------------------------------------------------------------------
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
 namespace {
 
@@ -598,4 +598,4 @@ void useSpiceModel(core::SchSymbol& symbol, const SpiceLibraryModel& model) {
     else symbol.fields.erase("spice_pins");
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

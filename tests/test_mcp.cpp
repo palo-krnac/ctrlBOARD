@@ -5,8 +5,8 @@
 #include <chrono>
 #include <cmath>
 
-#include "ctrlboard/core/Length.h"
-#include "ctrlboard/io/BoardFile.h"
+#include "ctrleda/core/Length.h"
+#include "ctrleda/io/BoardFile.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -17,14 +17,14 @@
 
 #include <nlohmann/json.hpp>
 
-#include "ctrlboard/io/Simulation.h"
-#include "ctrlboard/mcp/Server.h"
-#include "ctrlboard/mcp/Session.h"
-#include "ctrlboard/step/Step.h"
+#include "ctrleda/io/Simulation.h"
+#include "ctrleda/mcp/Server.h"
+#include "ctrleda/mcp/Session.h"
+#include "ctrleda/step/Step.h"
 #include "helpers.h"
 
 using json = nlohmann::json;
-using ctrlboard::mcp::Server;
+using ctrleda::mcp::Server;
 
 namespace {
 
@@ -65,7 +65,7 @@ struct TempFolder {
         // A folder of its own: ctest runs the cases side by side, each in its own process.
         static int made = 0;
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        path = std::filesystem::temp_directory_path() / ("ctrlboard_test_mcp_" + std::to_string(stamp) + "_" + std::to_string(++made));
+        path = std::filesystem::temp_directory_path() / ("ctrleda_test_mcp_" + std::to_string(stamp) + "_" + std::to_string(++made));
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
     }
@@ -102,7 +102,7 @@ TEST_CASE("The server answers the MCP handshake and lists its tools") {
     Server server;
     const json init = rpc(server, "initialize", {{"protocolVersion", "2025-03-26"}});
     REQUIRE(init["result"]["protocolVersion"] == "2025-03-26");
-    REQUIRE(init["result"]["serverInfo"]["name"] == "ctrlboard");
+    REQUIRE(init["result"]["serverInfo"]["name"] == "ctrleda");
 
     REQUIRE(server.handleMessage(R"({"jsonrpc":"2.0","method":"notifications/initialized"})").empty());
     REQUIRE(rpc(server, "ping")["result"].is_object());
@@ -355,7 +355,7 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     REQUIRE(placement.str().find("R4,,R_Demo,25,15,0,back") != std::string::npos);
     REQUIRE(placement.str().find("R1,") == std::string::npos);
 
-    // The library goes to ctrlBOARD's own format and back.
+    // The library goes to ctrlEDA's own format and back.
     call(server, "library_save", {{"path", folder.file("demo.ctrllib")}});
     Server other;
     const json opened = call(other, "library_open", {{"path", folder.file("demo.ctrllib")}});
@@ -496,7 +496,7 @@ TEST_CASE("The build of the board is read and set through the MCP tools") {
 }
 
 TEST_CASE("A differential pair is laid in one stroke through the MCP tools") {
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     Server server(session);
     call(server, "board_new", {{"name", "pair"}, {"width", 40}, {"height", 20}});
     session.board.addNet("USB_DP");
@@ -531,7 +531,7 @@ TEST_CASE("A differential pair is laid in one stroke through the MCP tools") {
 }
 
 TEST_CASE("The width for an impedance and a class that asks for one, through the MCP tools") {
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     Server server(session);
     call(server, "board_new", {{"name", "rf"}, {"width", 40}, {"height", 20}, {"layers", 4}});
     session.board.addNet("RF_OUT");
@@ -559,9 +559,9 @@ TEST_CASE("The width for an impedance and a class that asks for one, through the
     REQUIRE(call(server, "board_info")["rules"]["classes"][0]["impedance"] == 50.0);
     // A track drawn without a width gets the one that fits the layer, and the check is content with it.
     call(server, "track_add", {{"net", "RF_OUT"}, {"layer", "F.Cu"}, {"points", {{5, 10}, {20, 10}}}});
-    REQUIRE(ctrlboard::core::toMm(session.board.tracks.back().width) == outer["width"].get<double>());
+    REQUIRE(ctrleda::core::toMm(session.board.tracks.back().width) == outer["width"].get<double>());
     call(server, "track_add", {{"net", "RF_OUT"}, {"layer", "In1.Cu"}, {"points", {{5, 12}, {20, 12}}}});
-    REQUIRE(ctrlboard::core::toMm(session.board.tracks.back().width) == inner["width"].get<double>());
+    REQUIRE(ctrleda::core::toMm(session.board.tracks.back().width) == inner["width"].get<double>());
     const json again = call(server, "drc_check");
     found = 0;
     for (const json& violation : again["violations"]) found += violation["type"] == "impedance";
@@ -572,7 +572,7 @@ TEST_CASE("The width for an impedance and a class that asks for one, through the
 }
 
 TEST_CASE("A pair is laid with the gap its class asks for, through the MCP tools") {
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     Server server(session);
     call(server, "board_new", {{"name", "usb"}, {"width", 40}, {"height", 20}, {"layers", 4}});
     session.board.addNet("USB_DP");
@@ -601,7 +601,7 @@ TEST_CASE("A pair is laid with the gap its class asks for, through the MCP tools
 }
 
 TEST_CASE("A track drawn through an area with a track width of its own, through the MCP tools") {
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     Server server(session);
     call(server, "board_new", {{"name", "fine"}, {"width", 40}, {"height", 20}});
     session.board.addNet("SIG");
@@ -609,15 +609,15 @@ TEST_CASE("A track drawn through an area with a track width of its own, through 
     callExpectingToolError(server, "rule_area_add", {{"name", "nothing"}, {"x", 15}, {"y", 5}, {"width", 10}, {"height", 10}});
     call(server, "rule_area_add", {{"name", "fine"}, {"x", 15}, {"y", 5}, {"width", 10}, {"height", 10}, {"track_width", 0.1}});
     REQUIRE(call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{5, 10}, {35, 10}}}})["tracks_added"] == 3);
-    REQUIRE(session.board.tracks[1].width == ctrlboard::core::fromMm(0.1));
-    REQUIRE(session.board.tracks[0].width == ctrlboard::core::fromMm(0.3));
+    REQUIRE(session.board.tracks[1].width == ctrleda::core::fromMm(0.1));
+    REQUIRE(session.board.tracks[0].width == ctrleda::core::fromMm(0.3));
     // With a width of its own the track stays whole.
     REQUIRE(call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{5, 12}, {35, 12}}}, {"width", 0.4}, {"locked", true}})["tracks_added"] == 1);
     REQUIRE(session.board.tracks.back().locked);
 }
 
 TEST_CASE("A micro via through the MCP tools") {
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     Server server(session);
     call(server, "board_new", {{"name", "hdi"}, {"width", 30}, {"height", 20}, {"layers", 4}});
     session.board.addNet("SIG");
@@ -628,8 +628,8 @@ TEST_CASE("A micro via through the MCP tools") {
     REQUIRE(call(server, "board_info")["rules"]["micro_via_drill"] == 0.1);
     // Between neighbouring layers: a micro via. Further, or through the board: the via of the net.
     call(server, "via_add", {{"net", "SIG"}, {"x", 5}, {"y", 5}, {"from_layer", "F.Cu"}, {"to_layer", "In1.Cu"}});
-    REQUIRE(session.board.vias.back().diameter == ctrlboard::core::fromMm(0.3));
-    REQUIRE(session.board.vias.back().drill == ctrlboard::core::fromMm(0.1));
+    REQUIRE(session.board.vias.back().diameter == ctrleda::core::fromMm(0.3));
+    REQUIRE(session.board.vias.back().drill == ctrleda::core::fromMm(0.1));
     call(server, "via_add", {{"net", "SIG"}, {"x", 10}, {"y", 5}, {"from_layer", "F.Cu"}, {"to_layer", "In2.Cu"}});
     REQUIRE(session.board.vias.back().diameter == session.board.rules.viaDiameter);
     call(server, "via_add", {{"net", "SIG"}, {"x", 15}, {"y", 5}});
@@ -664,24 +664,24 @@ TEST_CASE("A call that goes wrong is answered and the server goes on") {
 }
 
 TEST_CASE("A meander with round corners through the MCP tools") {
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     Server server(session);
     call(server, "board_new", {{"name", "tune"}, {"width", 60}, {"height", 30}});
     const int net = session.board.addNet("CLK");
-    session.board.tracks.push_back({net, 0, {ctrlboard::core::fromMm(5), ctrlboard::core::fromMm(15)}, {ctrlboard::core::fromMm(45), ctrlboard::core::fromMm(15)}, ctrlboard::core::fromMm(0.2)});
+    session.board.tracks.push_back({net, 0, {ctrleda::core::fromMm(5), ctrleda::core::fromMm(15)}, {ctrleda::core::fromMm(45), ctrleda::core::fromMm(15)}, ctrleda::core::fromMm(0.2)});
     const json tuned = call(server, "track_tune_length", {{"net", "CLK"}, {"x", 25}, {"y", 15}, {"target", 50}, {"corners", "round"}});
     REQUIRE(tuned["bumps"].get<int>() >= 1);
     REQUIRE(tuned["length"].get<double>() == Catch::Approx(50).margin(0.001));
     REQUIRE(session.board.tracks.size() > 20);
     callExpectingParamError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"corners", "wavy"}});
     // Both tracks of a pair together.
-    using ctrlboard::core::fromMm;
+    using ctrleda::core::fromMm;
     const int p = session.board.addNet("USB_P"), n = session.board.addNet("USB_N");
     session.board.tracks.push_back({p, 0, {fromMm(5), fromMm(25)}, {fromMm(45), fromMm(25)}, fromMm(0.2)});
     session.board.tracks.push_back({n, 0, {fromMm(5), fromMm(25.35)}, {fromMm(45), fromMm(25.35)}, fromMm(0.2)});
     const json pair = call(server, "track_tune_length", {{"net", "USB_N"}, {"x", 20}, {"y", 25.35}, {"target", 44}, {"corners", "45"}, {"pair", true}});
     REQUIRE(pair["length"].get<double>() == Catch::Approx(44).margin(0.02));
-    REQUIRE(ctrlboard::core::netLength(session.board, p) == Catch::Approx(ctrlboard::core::netLength(session.board, n)).margin(0.02e6));
+    REQUIRE(ctrleda::core::netLength(session.board, p) == Catch::Approx(ctrleda::core::netLength(session.board, n)).margin(0.02e6));
     REQUIRE(callExpectingToolError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"pair", true}}).find("pair") != std::string::npos);
     // A track beside it is pushed aside when asked, the bumps around the point given.
     for (const auto& [name, y] : {std::pair{"PUSHED", 7.0}, std::pair{"WALL", 7.8}, std::pair{"WALL2", 6.2}}) {
@@ -694,7 +694,7 @@ TEST_CASE("A meander with round corners through the MCP tools") {
 }
 
 TEST_CASE("A blind via is placed through the MCP tools") {
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     Server server(session);
     call(server, "board_new", {{"name", "four"}, {"width", 30}, {"height", 20}, {"layers", 4}});
     session.board.addNet("SIG");
@@ -741,14 +741,14 @@ TEST_CASE("The board is searched and its texts replaced through the MCP tools") 
 
 TEST_CASE("Length groups are kept, listed and tuned through the MCP tools") {
     TempFolder folder;
-    using ctrlboard::core::fromMm;
-    ctrlboard::core::Board board;
+    using ctrleda::core::fromMm;
+    ctrleda::core::Board board;
     board.setRectangularOutline(fromMm(60), fromMm(30));
     const int a = board.addNet("D0"), b = board.addNet("D1"), c = board.addNet("D2");
     board.tracks.push_back({a, 0, {fromMm(10), fromMm(5)}, {fromMm(50), fromMm(5)}, fromMm(0.2)});
     board.tracks.push_back({b, 0, {fromMm(10), fromMm(12)}, {fromMm(46), fromMm(12)}, fromMm(0.2)});
     board.tracks.push_back({c, 0, {fromMm(10), fromMm(20)}, {fromMm(40), fromMm(20)}, fromMm(0.2)});
-    ctrlboard::io::saveBoard(board, folder.file("bus.ctrlboard"));
+    ctrleda::io::saveBoard(board, folder.file("bus.ctrlboard"));
     Server server;
     call(server, "board_open", {{"path", folder.file("bus.ctrlboard")}});
     REQUIRE(call(server, "length_group_list")["groups"].empty());
@@ -870,7 +870,7 @@ TEST_CASE("Sets of signals of a bus are named through the MCP tools") {
     callExpectingToolError(server, "sch_bus_alias", {{"members", "X"}});
     callExpectingToolError(server, "sch_bus_alias", {{"name", "NOPE"}, {"members", ""}});
     // Kept with the project and taken away again.
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-bus-sets.ctrlboard").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-bus-sets.ctrlboard").string();
     call(server, "board_save", {{"path", path}});
     Server other;
     call(other, "board_open", {{"path", path}});
@@ -976,14 +976,14 @@ TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
     REQUIRE(call(server, "sch_no_connect", {{"pins", {"R1.1", "R1.2"}}})["marked"] == 2);
     callExpectingToolError(server, "sch_no_connect", {{"pins", {"R9.1"}}});
 
-    const json sheet = call(server, "sch_sheet", {{"title", "Voltage divider"}, {"revision", "C"}, {"paper", "A3"}, {"frame", "ctrlBOARD full"}});
+    const json sheet = call(server, "sch_sheet", {{"title", "Voltage divider"}, {"revision", "C"}, {"paper", "A3"}, {"frame", "ctrlEDA full"}});
     REQUIRE(sheet["width_mm"] == 420);
     REQUIRE(sheet["drawing_fits"] == true);
     REQUIRE(call(server, "sch_sheet", {{"paper", "A5"}, {"landscape", false}})["drawing_fits"] == true);
     call(server, "sch_place", {{"symbol", "R"}, {"x", 400}, {"y", 50.8}});
     REQUIRE(call(server, "sch_sheet", {{"title", "Voltage divider"}})["drawing_fits"] == false);
     call(server, "sch_sheet", {{"paper", "A3"}, {"landscape", true}});
-    REQUIRE(sheet["frame"] == "ctrlBOARD full");
+    REQUIRE(sheet["frame"] == "ctrlEDA full");
     callExpectingToolError(server, "sch_sheet", {{"paper", "B7"}});
     callExpectingToolError(server, "sch_sheet", {{"frame", "nothing"}});
     // A frame of one's own.
@@ -999,7 +999,7 @@ TEST_CASE("The library is looked through by category, and a part is a symbol wit
     REQUIRE(categories["parts"]["Resistors"].get<int>() >= 1);
     REQUIRE(categories["footprints"]["Resistors"].get<int>() >= 1);
     REQUIRE(categories["footprints"]["IC packages"].get<int>() >= 1);
-    REQUIRE(categories["libraries"]["ctrlBOARD"].get<int>() >= 2);
+    REQUIRE(categories["libraries"]["ctrlEDA"].get<int>() >= 2);
 
     const json resistors = call(server, "library_list", {{"category", "Resistors"}, {"limit", 500}});
     REQUIRE(resistors["total"].get<int>() == categories["footprints"]["Resistors"].get<int>());
@@ -1200,7 +1200,7 @@ TEST_CASE("From a schematic to a routed board through the MCP tools") {
         REQUIRE((noSource.contains("error") || noSource["result"].value("isError", false)));
         const json noNumber = rpc(server, "tools/call", {{"name", "sch_simulate"}, {"arguments", {{"analysis", "tran"}, {"step", "fast"}, {"stop", "1m"}}}});
         REQUIRE((noNumber.contains("error") || noNumber["result"].value("isError", false)));
-        if (!ctrlboard::io::findNgspice().empty()) {
+        if (!ctrleda::io::findNgspice().empty()) {
             const json rest = call(server, "sch_simulate", {{"analysis", "op"}});
             REQUIRE(rest["points"] == 1);
             REQUIRE(rest["values"].is_object());
@@ -1307,7 +1307,7 @@ TEST_CASE("Parts carry their parameters from the library to the bill of material
 
     // The same parts come back from a library file read as a whole folder.
     call(server, "library_save", {{"path", folder.file("all.ctrllib")}});
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     session.symbols.clear();
     session.library.clear();
     REQUIRE(session.loadLibraries(folder.path.string()) == 1);
@@ -1318,7 +1318,7 @@ TEST_CASE("Parts carry their parameters from the library to the bill of material
 
 TEST_CASE("An agent builds the board into an enclosure with dimensions") {
     // The parts of the library have 3D models: only such parts are solid things.
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     session.library.at("R_0603").model = test::blockModel(1.6, 0.8, 0.45);
     session.library.at("PinHeader_1x04_P2.54mm").model = test::blockModel(2.5, 10.2, 8.5);
     Server server(session);
@@ -1447,19 +1447,19 @@ TEST_CASE("An agent makes its own footprint and keeps it in a library file") {
     const json saved = call(server, "library_save", {{"path", path}, {"own_only", true}});
     REQUIRE(saved["footprints"] == 1);
     REQUIRE(saved["symbols"] == 1);
-    ctrlboard::mcp::Session other;
+    ctrleda::mcp::Session other;
     REQUIRE(other.loadOwnLibrary(path));
     REQUIRE(other.ownFootprints.count("MY_SOT") == 1);
     REQUIRE(other.library.at("MY_SOT").pads.size() == 5);
 }
 
 TEST_CASE("A part gets its 3D model from a STEP file") {
-    if (!ctrlboard::step::available()) {
+    if (!ctrleda::step::available()) {
         SUCCEED("This build has no Open CASCADE: nothing to check");
         return;
     }
     Server server;
-    const std::string file = std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step";
+    const std::string file = std::string(CTRLEDA_TEST_DATA) + "/R_0603.step";
     call(server, "board_new", {{"width", 20}, {"height", 20}});
     REQUIRE(call(server, "footprint_place", {{"footprint", "R_0603"}, {"reference", "R1"}, {"x", 10}, {"y", 10}})["model"].is_null());
     const json part = call(server, "footprint_update", {{"reference", "R1"}, {"model", file}, {"model_rotate", json::array({0, 0, 90})}});
@@ -1748,7 +1748,7 @@ TEST_CASE("A part of several units is defined and placed through the server") {
 TEST_CASE("The outline of the board comes from a DXF drawing through the server") {
     Server server;
     call(server, "board_new", {{"name", "t"}, {"width", 20}, {"height", 20}});
-    const auto file = std::filesystem::temp_directory_path() / "ctrlboard-outline-test.dxf";
+    const auto file = std::filesystem::temp_directory_path() / "ctrleda-outline-test.dxf";
     {
         std::ofstream out(file);
         // An L-shaped board of lines in millimetres with a round hole, and a note on another layer.
@@ -1772,12 +1772,12 @@ TEST_CASE("The outline of the board comes from a DXF drawing through the server"
 TEST_CASE("A panel with marks and tooling holes is written through the server") {
     Server server;
     call(server, "board_new", {{"name", "small"}, {"width", 20}, {"height", 10}});
-    const auto file = std::filesystem::temp_directory_path() / "ctrlboard-panel-test.ctrlboard";
+    const auto file = std::filesystem::temp_directory_path() / "ctrleda-panel-test.ctrlboard";
     const json made = call(server, "board_panel", {{"path", file.string()}, {"columns", 3}, {"rows", 2}, {"fiducials", true}, {"tooling_hole", 3}});
     REQUIRE(made["boards"] == 6);
-    const ctrlboard::core::Board panel = ctrlboard::io::loadBoard(file.string());
+    const ctrleda::core::Board panel = ctrleda::io::loadBoard(file.string());
     int marks = 0, holes = 0;
-    for (const ctrlboard::core::Footprint& part : panel.footprints) {
+    for (const ctrleda::core::Footprint& part : panel.footprints) {
         marks += part.reference.rfind("FID", 0) == 0;
         holes += part.reference.rfind("PH", 0) == 0;
     }
@@ -1792,7 +1792,7 @@ TEST_CASE("A panel with marks and tooling holes is written through the server") 
     REQUIRE(tabbed["tabs"] == 17);
     REQUIRE(tabbed["bites"] == 24 * 7);
     REQUIRE(tabbed["tabs_on_copper"] == 0);
-    REQUIRE(ctrlboard::io::loadBoard(file.string()).cutouts.size() == 12);
+    REQUIRE(ctrleda::io::loadBoard(file.string()).cutouts.size() == 12);
     REQUIRE(callExpectingToolError(server, "board_panel", {{"path", file.string()}, {"parting", "tabs"}, {"gap", 0.5}}).find("slot") != std::string::npos);
     REQUIRE(rpc(server, "tools/call", {{"name", "board_panel"}, {"arguments", {{"path", file.string()}, {"parting", "laser"}}}})["error"]["code"] == -32602);
     std::filesystem::remove(file);
@@ -1869,7 +1869,7 @@ TEST_CASE("The losses of the IGBTs of a three-phase inverter come from the value
 
 TEST_CASE("Library files are read several at once and added in the order of their paths") {
     namespace fs = std::filesystem;
-    using namespace ctrlboard;
+    using namespace ctrleda;
     TempFolder folder;
     fs::create_directories(fs::path(folder.path) / "b");
     // Twelve files, more than there are threads; the later ones by path are the smaller ones, so the
@@ -1912,19 +1912,19 @@ TEST_CASE("Library files are read several at once and added in the order of thei
 }
 
 TEST_CASE("An agent puts thermal vias into the pad under a QFN and lets the router fan ball grids out") {
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     Server server(session);
     call(server, "board_new", {{"width", 30}, {"height", 20}});
     call(server, "footprint_place", {{"footprint", "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"}, {"reference", "U1"}, {"x", 15}, {"y", 10}});
-    ctrlboard::core::Footprint& qfn = session.board.footprints.back();
+    ctrleda::core::Footprint& qfn = session.board.footprints.back();
     const int gnd = session.board.addNet("GND");
-    for (ctrlboard::core::Pad& pad : qfn.pads) {
+    for (ctrleda::core::Pad& pad : qfn.pads) {
         if (pad.name == "33") pad.net = gnd;
     }
     const json done = call(server, "fanout", {{"reference", "U1"}, {"thermal_vias", true}, {"thermal_pitch", 1.2}, {"via_diameter", 0.5}, {"via_drill", 0.25}});
     REQUIRE(done["thermal_vias"].get<int>() == 9);   // 3 x 3 at 1.2 mm: the outer ones 1.2 + 0.25 mm from the middle, inside 1.725
     REQUIRE(done["vias_added"].get<int>() == 9);
-    for (const ctrlboard::core::Via& via : session.board.vias) REQUIRE(via.net == gnd);
+    for (const ctrleda::core::Via& via : session.board.vias) REQUIRE(via.net == gnd);
     // Micro vias on a board of two layers: refused with the reason, nothing laid.
     const json micro = call(server, "fanout", {{"reference", "U1"}, {"micro_vias", true}, {"via_in_pad", true}});
     REQUIRE(micro["vias_added"].get<int>() == 0);
@@ -1935,7 +1935,7 @@ TEST_CASE("An agent puts thermal vias into the pad under a QFN and lets the rout
 }
 
 TEST_CASE("An agent keeps supplier offers with the board and prices it for a batch, quantity discounts included") {
-    ctrlboard::mcp::Session session;
+    ctrleda::mcp::Session session;
     Server server(session);
     call(server, "board_new", {{"width", 30}, {"height", 20}});
     for (int i = 1; i <= 4; ++i) {
@@ -1957,7 +1957,7 @@ TEST_CASE("An agent keeps supplier offers with the board and prices it for a bat
     CHECK(cost["total"].get<double>() == Catch::Approx(0.80));
     CHECK(cost["per_board"].get<double>() == Catch::Approx(0.04));
     // Kept in the file, offered back as a table.
-    REQUIRE(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(session.board)).offers.size() == 2);
+    REQUIRE(ctrleda::io::readBoard(ctrleda::io::writeBoard(session.board)).offers.size() == 2);
     CHECK(call(server, "offers_list", {{"format", "csv"}})["csv"].get<std::string>().find("TME,RC0603-10K,RC0603FR-0710KL") != std::string::npos);
     // A break that is not a pair is refused.
     const json bad = rpc(server, "tools/call", {{"name", "offers_set"}, {"arguments", {{"offers", json::array({{{"mpn", "X"}, {"breaks", json::array({5})}}})}}}});

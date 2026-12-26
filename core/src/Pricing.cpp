@@ -1,10 +1,10 @@
-#include "ctrlboard/core/Pricing.h"
+#include "ctrleda/core/Pricing.h"
 
 #include <algorithm>
 #include <cmath>
 #include <set>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 
 std::optional<Purchase> cheapestPurchase(const Offer& offer, int needed) {
     if (needed <= 0) return std::nullopt;
@@ -59,4 +59,4 @@ std::optional<Purchase> cheapestPurchase(const Offer& offer, int needed) {
     return best;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

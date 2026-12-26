@@ -30,10 +30,10 @@
 
 #include "Appearance.h"
 #include "LibraryEditor.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/Outputs.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 // The picture of the sheet, kept in its shape.
 class FramePreview : public QWidget {
@@ -111,7 +111,7 @@ std::vector<FrameTemplate> FrameEditor::ownFrames() {
     const QDir folder(framesFolder());
     for (const QString& name : folder.entryList({QStringLiteral("*.ctrlframe")}, QDir::Files, QDir::Name)) {
         try {
-            frames.push_back(ctrlboard::io::readFrame(ctrlboard::io::readTextFile(folder.filePath(name).toStdString())));
+            frames.push_back(ctrleda::io::readFrame(ctrleda::io::readTextFile(folder.filePath(name).toStdString())));
         } catch (const std::exception&) {
             // A file that is not a frame is passed over.
         }
@@ -334,7 +334,7 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
             return;
         }
         try {
-            setFrame(ctrlboard::io::readFrame(ctrlboard::io::readTextFile(path.toStdString())));
+            setFrame(ctrleda::io::readFrame(ctrleda::io::readTextFile(path.toStdString())));
         } catch (const std::exception& error) {
             QMessageBox::warning(this, tr("Frame from File"), findings::inLanguage(error.what()));
         }
@@ -348,7 +348,7 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
             path += QStringLiteral(".ctrlframe");
         }
         try {
-            ctrlboard::io::writeTextFile(path.toStdString(), ctrlboard::io::writeFrame(this->frame()));
+            ctrleda::io::writeTextFile(path.toStdString(), ctrleda::io::writeFrame(this->frame()));
         } catch (const std::exception& error) {
             QMessageBox::warning(this, tr("Frame to File"), findings::inLanguage(error.what()));
         }
@@ -566,7 +566,7 @@ bool FrameEditor::saveOwn(const QString& name) {
         return false;
     }
     try {
-        ctrlboard::io::writeTextFile((framesFolder() + '/' + fileNameOf(name) + QStringLiteral(".ctrlframe")).toStdString(), ctrlboard::io::writeFrame(own));
+        ctrleda::io::writeTextFile((framesFolder() + '/' + fileNameOf(name) + QStringLiteral(".ctrlframe")).toStdString(), ctrleda::io::writeFrame(own));
     } catch (const std::exception&) {
         return false;
     }
@@ -579,7 +579,7 @@ bool FrameEditor::removeOwn(const QString& name) {
     if (!QFile::exists(path) || !QFile::remove(path)) {
         return false;
     }
-    setFrame(builtinFrame("ctrlBOARD"));
+    setFrame(builtinFrame("ctrlEDA"));
     return true;
 }
 
@@ -592,6 +592,6 @@ void FrameEditor::refresh() {
     empty.sheet = sheet();
     empty.sheet.origin = {};
     empty.frame = frame();
-    m_previewSvg = QString::fromStdString(ctrlboard::io::renderSchematicSvg(empty, Appearance::style(), m_project.toStdString()));
+    m_previewSvg = QString::fromStdString(ctrleda::io::renderSchematicSvg(empty, Appearance::style(), m_project.toStdString()));
     m_preview->setPicture(m_previewSvg.toUtf8(), QString::fromStdString(Appearance::style().paper));
 }

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Makes ctrlBOARD-<version>-linux-x86_64.AppImage from the build in build/qt:
+# Makes ctrlEDA-<version>-linux-x86_64.AppImage from the build in build/qt:
 # the program, the command line tool, Qt, Open CASCADE and every library they
 # need, with the libraries, examples and fonts beside the program.
 # Needs qmake of the Qt used for the build on PATH (install-qt-action puts it there).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-version=$(sed -n 's/^project(ctrlBOARD VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+version=$(sed -n 's/^project(ctrlEDA VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
 [ -n "$version" ] || { echo "No version in CMakeLists.txt"; exit 1; }
 
 rm -rf AppDir appimage-out && mkdir -p AppDir/usr/bin appimage-out
-cp build/qt/app/ctrlBOARD build/qt/cli/ctrlboard-cli AppDir/usr/bin/
+cp build/qt/app/ctrlEDA build/qt/cli/ctrleda-cli AppDir/usr/bin/
 # The program looks for these beside itself.
-cp -r libraries examples AppDir/usr/bin/
+for data in libraries examples; do cmake -DFROM=$data -DTO=AppDir/usr/bin/$data -P cmake/CopyData.cmake; done
 packaging/licenses.sh AppDir/usr/bin/licenses
 mkdir -p AppDir/usr/bin/fonts
 
@@ -52,12 +52,12 @@ else
   export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so"
 fi
 export EXTRA_QT_MODULES="svg"
-export LDAI_OUTPUT="appimage-out/ctrlBOARD-$version-linux-x86_64.AppImage"
+export LDAI_OUTPUT="appimage-out/ctrlEDA-$version-linux-x86_64.AppImage"
 export OUTPUT="$LDAI_OUTPUT"
 "$tools/linuxdeploy-x86_64.AppImage" --appdir AppDir \
-  --executable AppDir/usr/bin/ctrlBOARD --executable AppDir/usr/bin/ctrlboard-cli ${spice[@]+"${spice[@]}"} \
-  --desktop-file packaging/linux/ctrlboard.desktop \
-  --icon-file packaging/ctrlBOARD.png --icon-filename ctrlboard \
+  --executable AppDir/usr/bin/ctrlEDA --executable AppDir/usr/bin/ctrleda-cli ${spice[@]+"${spice[@]}"} \
+  --desktop-file packaging/linux/ctrleda.desktop \
+  --icon-file packaging/ctrlEDA.png --icon-filename ctrleda \
   --plugin qt --output appimage
 [ -f "$OUTPUT" ] || { echo "The AppImage was not made"; exit 1; }
 echo "$OUTPUT"

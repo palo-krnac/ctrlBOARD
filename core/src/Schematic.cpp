@@ -1,5 +1,5 @@
-#include "ctrlboard/core/Schematic.h"
-#include "ctrlboard/core/StrokeFont.h"
+#include "ctrleda/core/Schematic.h"
+#include "ctrleda/core/StrokeFont.h"
 
 #include <sstream>
 #include <cmath>
@@ -10,7 +10,7 @@
 #include <numeric>
 #include <set>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 int findRoot(std::vector<int>& parent, int i) {
@@ -1373,10 +1373,10 @@ SymbolDef makeBoxSymbol(const std::string& name, const std::string& prefix, cons
 std::vector<FrameTemplate> builtinFrames() {
     FrameTemplate simple;
     simple.lines = {{48, 0, 48, 10, 0.15}};
-    simple.texts = {{2, 6.8, "${TITLE}", 3.2, true, false}, {50, 5.9, "ctrlBOARD", 2.6, true, true}};
+    simple.texts = {{2, 6.8, "${TITLE}", 3.2, true, false}, {50, 5.9, "ctrlEDA", 2.6, true, true}};
 
     FrameTemplate full;
-    full.name = "ctrlBOARD full";
+    full.name = "ctrlEDA full";
     full.margin = 5;
     full.gap = 5;
     full.zones = true;
@@ -1386,7 +1386,7 @@ std::vector<FrameTemplate> builtinFrames() {
                   {40, 18, 40, 32, 0.15}, {80, 18, 80, 32, 0.15}};
     const auto caption = [](double x, double y, const char* text) { return FrameText{x, y, text, 1.5, false, false}; };
     full.texts = {caption(1, 2.3, "Company"),  {1, 6.6, "${COMPANY}", 3.0, false, false},
-                  {86, 5.6, "ctrlBOARD", 3.0, true, true},
+                  {86, 5.6, "ctrlEDA", 3.0, true, true},
                   caption(1, 10.3, "Title"),   {1, 16.2, "${TITLE}", 4.2, true, false},
                   caption(1, 20.3, "Number"),  {12, 23.4, "${NUMBER}", 2.6, false, false},
                   caption(41, 20.3, "Rev."),   {52, 23.4, "${REV}", 2.6, true, false},
@@ -1492,9 +1492,9 @@ std::string frameText(const std::string& text, const SheetInfo& sheet, const std
     return result;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 
 const char* pinTypeName(PinType type) {
     switch (type) {
@@ -1640,9 +1640,9 @@ std::map<std::string, std::string> annotateSchematic(Schematic& schematic, const
     return changed;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 
 namespace {
 
@@ -1805,4 +1805,4 @@ int alignToGrid(Schematic& sheet) {
     return moved;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

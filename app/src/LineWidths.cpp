@@ -8,7 +8,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-using ctrlboard::io::DrawingStyle;
+using ctrleda::io::DrawingStyle;
 
 LineWidthsDialog::LineWidthsDialog(const DrawingStyle& style, const DrawingStyle& base, QWidget* parent) : QDialog(parent), m_style(style), m_base(base) {
     setObjectName(QStringLiteral("lineWidths"));
@@ -50,7 +50,7 @@ LineWidthsDialog::LineWidthsDialog(const DrawingStyle& style, const DrawingStyle
         m_boxes[key] = box;
         connect(box, &QDoubleSpinBox::valueChanged, this, [this, key = std::string(key)](double value) {
             if (m_filling) return;
-            for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+            for (const ctrleda::io::StyleSetting& setting : ctrleda::io::styleSettings()) {
                 if (key == setting.key && setting.number) m_style.*setting.number = value;
             }
             emit changed(changes());
@@ -74,12 +74,12 @@ LineWidthsDialog::LineWidthsDialog(const DrawingStyle& style, const DrawingStyle
     fill(style);
 }
 
-QString LineWidthsDialog::changes() const { return QString::fromStdString(ctrlboard::io::styleChanges(m_style, m_base)); }
+QString LineWidthsDialog::changes() const { return QString::fromStdString(ctrleda::io::styleChanges(m_style, m_base)); }
 
 void LineWidthsDialog::fill(const DrawingStyle& style) {
     m_style = style;
     m_filling = true;
-    for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+    for (const ctrleda::io::StyleSetting& setting : ctrleda::io::styleSettings()) {
         if (const auto box = m_boxes.find(setting.key); box != m_boxes.end()) box->second->setValue(style.*setting.number);
     }
     m_filling = false;

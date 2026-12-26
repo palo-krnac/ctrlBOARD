@@ -17,7 +17,7 @@
 
 #include "Cad.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
 namespace {
 
@@ -1057,4 +1057,4 @@ CadDrawing readDwg(const std::string& bytes) {
     return Reader(parts, version).read();
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

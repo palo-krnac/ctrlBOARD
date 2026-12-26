@@ -35,8 +35,8 @@
 
 #include "Theme.h"
 
-using ctrlboard::io::SimAnalysis;
-using ctrlboard::io::SimResult;
+using ctrleda::io::SimAnalysis;
+using ctrleda::io::SimResult;
 
 namespace {
 
@@ -464,7 +464,7 @@ void SimulationPlot::leaveEvent(QEvent*) {
     update();
 }
 
-SimulationWindow::SimulationWindow(ctrlboard::mcp::Session& session, QWidget* parent) : QDialog(parent), m_session(session) {
+SimulationWindow::SimulationWindow(ctrleda::mcp::Session& session, QWidget* parent) : QDialog(parent), m_session(session) {
     setObjectName(QStringLiteral("simulation"));
     setWindowTitle(tr("Simulation"));
     resize(1000, 640);
@@ -614,7 +614,7 @@ SimulationWindow::SimulationWindow(ctrlboard::mcp::Session& session, QWidget* pa
         column->addWidget(models);
     }
     auto* programRow = new QHBoxLayout;
-    m_program = new QLineEdit(QSettings().value(QStringLiteral("simulation/ngspice"), QString::fromStdString(ctrlboard::io::findNgspice())).toString(), left);
+    m_program = new QLineEdit(QSettings().value(QStringLiteral("simulation/ngspice"), QString::fromStdString(ctrleda::io::findNgspice())).toString(), left);
     m_program->setObjectName(QStringLiteral("ngspice"));
     m_program->setPlaceholderText(tr("ngspice was not found"));
     auto* browse = new QPushButton(tr("..."), left);
@@ -724,7 +724,7 @@ void SimulationWindow::refreshNets() {
         if (m_nets->item(i)->checkState() == Qt::Checked) checked << m_nets->item(i)->text();
     }
     m_nets->clear();
-    for (const std::string& node : ctrlboard::io::spiceNodes(m_session.board.schematic)) {
+    for (const std::string& node : ctrleda::io::spiceNodes(m_session.board.schematic)) {
         auto* item = new QListWidgetItem(QString::fromStdString(node), m_nets);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(checked.contains(item->text()) ? Qt::Checked : Qt::Unchecked);
@@ -732,7 +732,7 @@ void SimulationWindow::refreshNets() {
     // The sources to sweep: parts whose reference starts with V or I.
     const QString source = m_source->currentText();
     m_source->clear();
-    for (const auto& symbol : ctrlboard::core::flattenSchematic(m_session.board.schematic).symbols) {
+    for (const auto& symbol : ctrleda::core::flattenSchematic(m_session.board.schematic).symbols) {
         const char first = symbol.reference.empty() ? ' ' : static_cast<char>(std::toupper(static_cast<unsigned char>(symbol.reference.front())));
         if ((first == 'V' || first == 'I') && m_source->findText(QString::fromStdString(symbol.reference)) < 0) m_source->addItem(QString::fromStdString(symbol.reference));
     }
@@ -740,44 +740,44 @@ void SimulationWindow::refreshNets() {
     // Every part can be swept.
     const QString part = m_sweepPart->currentText();
     m_sweepPart->clear();
-    for (const auto& symbol : ctrlboard::core::flattenSchematic(m_session.board.schematic).symbols) {
+    for (const auto& symbol : ctrleda::core::flattenSchematic(m_session.board.schematic).symbols) {
         if (symbol.reference.empty() || symbol.reference.front() == '#' || symbol.symbol.power) continue;
         if (m_sweepPart->findText(QString::fromStdString(symbol.reference)) < 0) m_sweepPart->addItem(QString::fromStdString(symbol.reference));
     }
     if (!part.isEmpty()) m_sweepPart->setCurrentText(part);
 }
 
-std::vector<ctrlboard::io::SimRun> SimulationWindow::runs() const {
+std::vector<ctrleda::io::SimRun> SimulationWindow::runs() const {
     if (m_runs->currentIndex() == 1) {
         const auto read = [](const QLineEdit* edit) {
             double value = 0;
-            if (!ctrlboard::io::spiceNumber(edit->text().toStdString(), value)) throw std::invalid_argument(tr("%1 is no number").arg(edit->text()).toStdString());
+            if (!ctrleda::io::spiceNumber(edit->text().toStdString(), value)) throw std::invalid_argument(tr("%1 is no number").arg(edit->text()).toStdString());
             return value;
         };
-        return ctrlboard::io::parameterSweep(m_sweepPart->currentText().trimmed().toStdString(), read(m_sweepStart), read(m_sweepStop),
+        return ctrleda::io::parameterSweep(m_sweepPart->currentText().trimmed().toStdString(), read(m_sweepStart), read(m_sweepStop),
                                              m_sweepDecade->value() > 0 ? 0 : read(m_sweepStep), m_sweepDecade->value());
     }
     if (m_runs->currentIndex() == 2) {
-        return ctrlboard::io::monteCarlo(m_session.board.schematic, m_mcRuns->value(), m_mcTolerance->value() / 100.0, static_cast<unsigned>(m_mcSeed->value()),
+        return ctrleda::io::monteCarlo(m_session.board.schematic, m_mcRuns->value(), m_mcTolerance->value() / 100.0, static_cast<unsigned>(m_mcSeed->value()),
                                          m_mcGaussian->isChecked());
     }
     return {};
 }
 
 bool SimulationWindow::giveModel(const std::string& reference, const std::string& name) {
-    const ctrlboard::io::SpiceLibraryModel* model = ctrlboard::io::findSpiceModel(name);
+    const ctrleda::io::SpiceLibraryModel* model = ctrleda::io::findSpiceModel(name);
     if (!model) return false;
     bool found = false;
-    const std::function<void(const ctrlboard::core::Schematic&)> look = [&](const ctrlboard::core::Schematic& sheet) {
+    const std::function<void(const ctrleda::core::Schematic&)> look = [&](const ctrleda::core::Schematic& sheet) {
         for (const auto& symbol : sheet.symbols) found = found || symbol.reference == reference;
         for (const auto& child : sheet.children) look(child);
     };
     look(m_session.board.schematic);
     if (!found) return false;
     m_session.checkpoint();
-    const std::function<void(ctrlboard::core::Schematic&)> give = [&](ctrlboard::core::Schematic& sheet) {
+    const std::function<void(ctrleda::core::Schematic&)> give = [&](ctrleda::core::Schematic& sheet) {
         for (auto& symbol : sheet.symbols) {
-            if (symbol.reference == reference) ctrlboard::io::useSpiceModel(symbol, *model);
+            if (symbol.reference == reference) ctrleda::io::useSpiceModel(symbol, *model);
         }
         for (auto& child : sheet.children) give(child);
     };
@@ -795,7 +795,7 @@ void SimulationWindow::chooseModel(const QString& reference) {
     auto* part = new QComboBox(&dialog);
     part->setObjectName(QStringLiteral("modelPart"));
     part->setEditable(true);
-    for (const auto& symbol : ctrlboard::core::flattenSchematic(m_session.board.schematic).symbols) {
+    for (const auto& symbol : ctrleda::core::flattenSchematic(m_session.board.schematic).symbols) {
         if (symbol.reference.empty() || symbol.reference.front() == '#' || symbol.symbol.power) continue;
         if (part->findText(QString::fromStdString(symbol.reference)) < 0) part->addItem(QString::fromStdString(symbol.reference));
     }
@@ -808,7 +808,7 @@ void SimulationWindow::chooseModel(const QString& reference) {
                                                   {"Zener diode", tr("Zener diode")}, {"NPN transistor", tr("NPN transistor")},
                                                   {"PNP transistor", tr("PNP transistor")}, {"N-channel MOSFET", tr("N-channel MOSFET")},
                                                   {"P-channel MOSFET", tr("P-channel MOSFET")}, {"op-amp", tr("op-amp")}};
-    for (const auto& model : ctrlboard::io::spiceLibrary()) {
+    for (const auto& model : ctrleda::io::spiceLibrary()) {
         const auto kind = kinds.find(model.kind);
         auto* item = new QListWidgetItem(QStringLiteral("%1  —  %2, %3").arg(QString::fromStdString(model.name), kind == kinds.end() ? QString::fromStdString(model.kind) : kind->second,
                                                                               QString::fromStdString(model.rating)), list);
@@ -833,7 +833,7 @@ SimAnalysis SimulationWindow::analysis() const {
     analysis.kind = static_cast<SimAnalysis::Kind>(m_kind->currentData().toInt());
     const auto read = [](const QLineEdit* edit) {
         double value = 0;
-        ctrlboard::io::spiceNumber(edit->text().toStdString(), value);
+        ctrleda::io::spiceNumber(edit->text().toStdString(), value);
         return value;
     };
     switch (analysis.kind) {
@@ -879,7 +879,7 @@ bool SimulationWindow::run() {
     }
     QSettings().setValue(QStringLiteral("simulation/ngspice"), m_program->text());
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    std::vector<ctrlboard::io::SimRun> several;
+    std::vector<ctrleda::io::SimRun> several;
     try {
         several = runs();
     } catch (const std::invalid_argument& wrong) {
@@ -888,8 +888,8 @@ bool SimulationWindow::run() {
         return false;
     }
     const std::vector<std::string> looked = wanted.kind == SimAnalysis::Kind::Op ? std::vector<std::string>{} : probes();
-    m_result = several.empty() ? ctrlboard::io::runSimulation(m_session.board.schematic, wanted, looked, m_program->text().trimmed().toStdString(), m_session.board.name)
-                               : ctrlboard::io::runSimulations(m_session.board.schematic, wanted, looked, several, m_program->text().trimmed().toStdString(), m_session.board.name);
+    m_result = several.empty() ? ctrleda::io::runSimulation(m_session.board.schematic, wanted, looked, m_program->text().trimmed().toStdString(), m_session.board.name)
+                               : ctrleda::io::runSimulations(m_session.board.schematic, wanted, looked, several, m_program->text().trimmed().toStdString(), m_session.board.name);
     QApplication::restoreOverrideCursor();
     if (!m_result.error.empty()) {
         // The lines of ngspice that tell what went wrong.

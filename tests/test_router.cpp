@@ -10,24 +10,24 @@
 #include <map>
 #include <string>
 
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/route/Bundle.h"
-#include "ctrlboard/route/Follow.h"
-#include "ctrlboard/route/Hand.h"
-#include "ctrlboard/route/Router.h"
-#include "ctrlboard/route/Walk.h"
-#include "ctrlboard/route/Shove.h"
-#include "ctrlboard/route/PairRoute.h"
-#include "ctrlboard/route/Fanout.h"
-#include "ctrlboard/io/Fabrication.h"
-#include "ctrlboard/route/Tune.h"
-#include "ctrlboard/core/Length.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/route/Bundle.h"
+#include "ctrleda/route/Follow.h"
+#include "ctrleda/route/Hand.h"
+#include "ctrleda/route/Router.h"
+#include "ctrleda/route/Walk.h"
+#include "ctrleda/route/Shove.h"
+#include "ctrleda/route/PairRoute.h"
+#include "ctrleda/route/Fanout.h"
+#include "ctrleda/io/Fabrication.h"
+#include "ctrleda/route/Tune.h"
+#include "ctrleda/core/Length.h"
 #include "helpers.h"
 
-using namespace ctrlboard::core;
-using namespace ctrlboard;
+using namespace ctrleda::core;
+using namespace ctrleda;
 
 namespace {
 
@@ -413,7 +413,7 @@ TEST_CASE("A layer for horizontal tracks carries the vertical ones at a price; a
     REQUIRE(route::autoroute(power).routed == 1);
     REQUIRE(lengthOn(power, 1) > 20);
     // It comes back from the file.
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-layer-use.ctrlboard").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-layer-use.ctrlboard").string();
     io::saveBoard(crossed, path);
     REQUIRE(io::loadBoard(path).rules.layerUse == crossed.rules.layerUse);
 }
@@ -2583,7 +2583,7 @@ TEST_CASE("Tracks go through an area that keeps out only vias or poured copper")
     };
     Board open = make(false), closed = make(true);
     REQUIRE(route::autoroute(open).routed == 1);
-    REQUIRE(ctrlboard::drc::check(open).violations.empty());
+    REQUIRE(ctrleda::drc::check(open).violations.empty());
     // Straight across, no via in the area.
     double length = 0;
     for (const Track& track : open.tracks) length += std::hypot(static_cast<double>(track.a.x - track.b.x), static_cast<double>(track.a.y - track.b.y));
@@ -2812,7 +2812,7 @@ TEST_CASE("Straightening moves a via that only joins two tracks, and leaves arcs
 }
 
 TEST_CASE("The conductors of one net are the same whether found for that net or for the whole board") {
-    const Board board = io::loadBoard(std::string(CTRLBOARD_TEST_DATA) + "/../../examples/ctrl32-eval/ctrl32-eval-s3.ctrlboard");
+    const Board board = io::loadBoard(std::string(CTRLEDA_TEST_DATA) + "/../../examples/ctrl32-eval/ctrl32-eval-s3.ctrlboard");
     const Connectivity all = findConnectivity(board);
     for (int net = 1; net < static_cast<int>(board.nets.size()); net += 7) {
         const Connectivity one = findConnectivity(board, net);
@@ -2860,7 +2860,7 @@ TEST_CASE("The autorouter uses the blind vias of the rules where through vias ha
     }
     requireClean(blind);
     // Saved and read again, the spans stay.
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-via-spans.ctrlboard").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-via-spans.ctrlboard").string();
     io::saveBoard(blind, path);
     const Board again = io::loadBoard(path);
     CHECK(again.rules.viaSpans == std::vector<std::pair<int, int>>{{0, 1}, {1, 2}});

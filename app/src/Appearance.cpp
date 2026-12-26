@@ -9,11 +9,11 @@
 #include <QDir>
 #include <QFontDatabase>
 
-#include "ctrlboard/core/StrokeFont.h"
+#include "ctrleda/core/StrokeFont.h"
 
 namespace {
 
-ctrlboard::io::DrawingStyle g_style = ctrlboard::io::drawingStyle();
+ctrleda::io::DrawingStyle g_style = ctrleda::io::drawingStyle();
 QString g_family;      // the font asked for
 QString g_usedFamily;  // the font that is used: the one asked for, or a stand-in
 
@@ -27,23 +27,23 @@ void Appearance::loadFonts() {
     }
 }
 
-ctrlboard::io::DrawingStyle Appearance::styleOf(const QString& coloursId, const QString& changes) {
-    return ctrlboard::io::styleWithChanges(ctrlboard::io::drawingStyle(coloursId.toStdString()), changes.toStdString());
+ctrleda::io::DrawingStyle Appearance::styleOf(const QString& coloursId, const QString& changes) {
+    return ctrleda::io::styleWithChanges(ctrleda::io::drawingStyle(coloursId.toStdString()), changes.toStdString());
 }
 
 void Appearance::apply(const QString& coloursId, const QString& fontFamily, const QString& changes) {
     g_style = styleOf(coloursId, changes);
     g_family = fontFamily.isEmpty() ? QString::fromStdString(g_style.font) : fontFamily;
-    ctrlboard::core::StrokeFace face = ctrlboard::core::StrokeFace::Osifont;
-    if (ctrlboard::core::strokeFaceNamed(g_family.toStdString(), face)) {
+    ctrleda::core::StrokeFace face = ctrleda::core::StrokeFace::Osifont;
+    if (ctrleda::core::strokeFaceNamed(g_family.toStdString(), face)) {
         // A lettering of strokes: the pictures write their texts as strokes in it, and so does the
         // silkscreen. What the window writes itself (names, numbers on the canvas) is in osifont.
-        ctrlboard::core::setStrokeFace(face);
+        ctrleda::core::setStrokeFace(face);
         g_usedFamily = QStringLiteral("osifont");
         g_style.font = g_family.toStdString();
     } else {
         // A font of the system: the silkscreen keeps the strokes of osifont, as a board needs strokes.
-        ctrlboard::core::setStrokeFace(ctrlboard::core::StrokeFace::Osifont);
+        ctrleda::core::setStrokeFace(ctrleda::core::StrokeFace::Osifont);
         g_usedFamily = fontAvailable() ? g_family : QFont().family();
         // The picture of the schematic is drawn by a renderer that takes one font name.
         g_style.font = g_usedFamily.toStdString();
@@ -51,7 +51,7 @@ void Appearance::apply(const QString& coloursId, const QString& fontFamily, cons
     g_style.singleFont = true;
 }
 
-const ctrlboard::io::DrawingStyle& Appearance::style() { return g_style; }
+const ctrleda::io::DrawingStyle& Appearance::style() { return g_style; }
 
 QColor Appearance::colour(const std::string& hex) { return QColor(QString::fromStdString(hex)); }
 
@@ -62,8 +62,8 @@ QFont Appearance::font(int pixelSize) {
 }
 
 bool Appearance::fontAvailable() {
-    ctrlboard::core::StrokeFace face;
-    return ctrlboard::core::strokeFaceNamed(g_family.toStdString(), face) || QFontDatabase::families().contains(g_family, Qt::CaseInsensitive);
+    ctrleda::core::StrokeFace face;
+    return ctrleda::core::strokeFaceNamed(g_family.toStdString(), face) || QFontDatabase::families().contains(g_family, Qt::CaseInsensitive);
 }
 
 namespace {

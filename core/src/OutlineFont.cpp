@@ -1,4 +1,4 @@
-#include "ctrlboard/core/OutlineFont.h"
+#include "ctrleda/core/OutlineFont.h"
 
 #include <algorithm>
 #include <cctype>
@@ -35,7 +35,7 @@
 #pragma warning(pop)
 #endif
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace fonts {
 extern const unsigned char kDejaVuSans[];
 extern const std::size_t kDejaVuSansSize;
@@ -422,4 +422,4 @@ std::vector<std::pair<Point, Point>> outlineTextStrokes(const std::string& text,
     return strokes;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

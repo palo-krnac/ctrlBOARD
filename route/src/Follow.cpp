@@ -1,4 +1,4 @@
-#include "ctrlboard/route/Follow.h"
+#include "ctrleda/route/Follow.h"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 
 #include "WalkField.h"
 
-namespace ctrlboard::route {
+namespace ctrleda::route {
 
 using namespace detail;
 using core::Board;
@@ -461,4 +461,4 @@ HandWay scribbleWay(const Board& board, int net, int layer, Point from, const st
     return result;
 }
 
-}  // namespace ctrlboard::route
+}  // namespace ctrleda::route

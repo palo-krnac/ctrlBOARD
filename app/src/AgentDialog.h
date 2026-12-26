@@ -8,8 +8,8 @@ class McpHttpServer;
 class QLineEdit;
 class QPlainTextEdit;
 
-// How an AI agent is let in to the open board: the address, the key it must send, and the command
-// that tells Claude Code both. A new key shuts out every agent that has the old one.
+// How an AI agent is let in to the open board: the address, the key it must send, and the entry for
+// the settings of an MCP client. A new key shuts out every agent that has the old one.
 class AgentDialog : public QDialog {
     Q_OBJECT
 public:

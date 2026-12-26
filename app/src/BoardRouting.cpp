@@ -10,15 +10,15 @@
 
 #include "Appearance.h"
 #include "BoardView.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Length.h"
-#include "ctrlboard/route/Follow.h"
-#include "ctrlboard/route/Router.h"
-#include "ctrlboard/route/Tune.h"
-#include "ctrlboard/route/Walk.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Length.h"
+#include "ctrleda/route/Follow.h"
+#include "ctrleda/route/Router.h"
+#include "ctrleda/route/Tune.h"
+#include "ctrleda/route/Walk.h"
 
-using namespace ctrlboard::core;
-namespace route = ctrlboard::route;
+using namespace ctrleda::core;
+namespace route = ctrleda::route;
 
 namespace {
 

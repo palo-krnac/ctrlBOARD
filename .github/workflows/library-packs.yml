@@ -45,8 +45,8 @@ jobs:
 
       - name: Build the converter
         run: |
-          cmake --preset dev -DCTRLBOARD_WITH_OCCT=ON
-          cmake --build --preset dev --target ctrlboard-cli
+          cmake --preset dev -DCTRLEDA_WITH_OCCT=ON
+          cmake --build --preset dev --target ctrleda-cli
 
       - name: Get the Würth Elektronik KiCad library
         run: |
@@ -57,18 +57,18 @@ jobs:
       - name: Convert
         run: |
           mkdir -p pack/Wurth_Elektronik
-          tools/import_vendor_libraries.sh build/dev/cli/ctrlboard-cli wurth wurth pack/Wurth_Elektronik
+          tools/import_vendor_libraries.sh build/dev/cli/ctrleda-cli wurth wurth pack/Wurth_Elektronik
           ls -la pack/Wurth_Elektronik
           # Nothing worth shipping when the models did not come along.
           test "$(ls pack/Wurth_Elektronik/*.ctrlmodels | wc -l)" -ge 10
 
       - name: Zip
-        run: cd pack && zip -r -q ../ctrlBOARD-library-Wurth_Elektronik.zip Wurth_Elektronik && ls -la ..
+        run: cd pack && zip -r -q ../ctrlEDA-library-Wurth_Elektronik.zip Wurth_Elektronik && ls -la ..
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ctrlBOARD-library-Wurth_Elektronik
-          path: ctrlBOARD-library-Wurth_Elektronik.zip
+          name: ctrlEDA-library-Wurth_Elektronik
+          path: ctrlEDA-library-Wurth_Elektronik.zip
           retention-days: 30
           compression-level: 0
 
@@ -80,25 +80,25 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: ctrlBOARD-library-Wurth_Elektronik
+          name: ctrlEDA-library-Wurth_Elektronik
       - name: Installer
         shell: pwsh
         run: |
-          Expand-Archive ctrlBOARD-library-Wurth_Elektronik.zip -DestinationPath unpacked
+          Expand-Archive ctrlEDA-library-Wurth_Elektronik.zip -DestinationPath unpacked
           Move-Item unpacked/Wurth_Elektronik pack
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup could not be installed" }
           }
-          $env:CTRLBOARD_PACK = "Wurth_Elektronik"
-          $env:CTRLBOARD_PACK_TITLE = "Wurth Elektronik"
+          $env:CTRLEDA_PACK = "Wurth_Elektronik"
+          $env:CTRLEDA_PACK_TITLE = "Wurth Elektronik"
           & $iscc tools\installer\library-pack.iss
           if ($LASTEXITCODE -ne 0) { throw "The installer could not be built" }
           Get-ChildItem installer-out
       - uses: actions/upload-artifact@v4
         with:
-          name: ctrlBOARD-library-Wurth_Elektronik-setup
+          name: ctrlEDA-library-Wurth_Elektronik-setup
           path: installer-out/*.exe
           retention-days: 30
           compression-level: 0
@@ -110,5 +110,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "ctrlBOARD $GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" ctrlBOARD-library-Wurth_Elektronik.zip installer-out/*.exe --clobber
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "ctrlEDA $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" ctrlEDA-library-Wurth_Elektronik.zip installer-out/*.exe --clobber

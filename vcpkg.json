@@ -1,7 +1,7 @@
 {
-  "name": "ctrlboard",
+  "name": "ctrleda",
   "version-string": "0.3.0",
-  "description": "ctrlBOARD PCB design: Open CASCADE reads the STEP files of 3D models",
+  "description": "ctrlEDA PCB design: Open CASCADE reads the STEP files of 3D models",
   "dependencies": [
     "opencascade"
   ]

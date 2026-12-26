@@ -1,8 +1,8 @@
-#include "ctrlboard/core/Model3d.h"
+#include "ctrleda/core/Model3d.h"
 
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/Copper.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <stdexcept>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -744,6 +744,104 @@ static bool modelHitsBox(const Board& board, const Footprint& footprint, const B
     return false;
 }
 
+namespace {
+struct Triangle {
+    Vec3 v[3];
+    Bounds3 b;
+};
+// The triangles of a footprint's model that reach into the room `within`, as they lie on the board, from low X to high.
+std::vector<Triangle> trianglesIn(const Board& board, const Footprint& footprint, Bounds3 within) {
+    std::vector<Triangle> out;
+    // The rooms compared are a little smaller than the bodies: their outer faces count all the same.
+    within.min = {within.min.x - 1, within.min.y - 1, within.min.z - 1};
+    within.max = {within.max.x + 1, within.max.y + 1, within.max.z + 1};
+    const std::vector<float>& m = footprint.model->vertices;
+    for (std::size_t i = 0; i + 8 < m.size(); i += 9) {
+        Triangle t;
+        for (int k = 0; k < 3; ++k) {
+            const Vec3 p = t.v[k] = modelPoint(board, footprint, {m[i + 3 * k], m[i + 3 * k + 1], m[i + 3 * k + 2]});
+            if (k == 0) t.b = {p, p};
+            t.b.min = {std::min(t.b.min.x, p.x), std::min(t.b.min.y, p.y), std::min(t.b.min.z, p.z)};
+            t.b.max = {std::max(t.b.max.x, p.x), std::max(t.b.max.y, p.y), std::max(t.b.max.z, p.z)};
+        }
+        if (t.b.min.x < within.max.x && t.b.max.x > within.min.x && t.b.min.y < within.max.y && t.b.max.y > within.min.y && t.b.min.z < within.max.z && t.b.max.z > within.min.z) {
+            out.push_back(t);
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const Triangle& a, const Triangle& b) { return a.b.min.x < b.b.min.x; });
+    return out;
+}
+// Whether an edge of `a` goes through `b`. Surfaces that only lie on each other do not.
+bool edgeThrough(const Triangle& a, const Triangle& b) {
+    const auto cross = [](Vec3 u, Vec3 w) { return Vec3{u.y * w.z - u.z * w.y, u.z * w.x - u.x * w.z, u.x * w.y - u.y * w.x}; };
+    const auto dot = [](Vec3 u, Vec3 w) { return u.x * w.x + u.y * w.y + u.z * w.z; };
+    Vec3 n = cross(sub(b.v[1], b.v[0]), sub(b.v[2], b.v[0]));
+    const double length = std::sqrt(dot(n, n));
+    if (length < 1e-9) return false;
+    n = {n.x / length, n.y / length, n.z / length};
+    double far[3];
+    for (int k = 0; k < 3; ++k) far[k] = dot(sub(a.v[k], b.v[0]), n);
+    for (int k = 0; k < 3; ++k) {
+        const double p = far[k], q = far[(k + 1) % 3];
+        if (!((p > kTouch && q < -kTouch) || (p < -kTouch && q > kTouch))) continue;
+        const double part = p / (p - q);
+        const Vec3 from = a.v[k], to = a.v[(k + 1) % 3];
+        const Vec3 at{from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part, from.z + (to.z - from.z) * part};
+        bool inside = true;
+        for (int e = 0; e < 3 && inside; ++e) {
+            const Vec3 side = sub(b.v[(e + 1) % 3], b.v[e]);
+            const double reach = std::sqrt(dot(side, side));
+            inside = reach < 1e-9 || dot(cross(side, sub(at, b.v[e])), n) / reach > kTouch;
+        }
+        if (inside) return true;
+    }
+    return false;
+}
+// Whether the surfaces of two models go through each other.
+bool modelsCross(const Board& board, const Footprint& first, const Footprint& second, const Bounds3& a, const Bounds3& b) {
+    const std::vector<Triangle> one = trianglesIn(board, first, b), two = trianglesIn(board, second, a);
+    std::size_t begin = 0;
+    double widest = 0;
+    for (const Triangle& t : two) widest = std::max(widest, t.b.max.x - t.b.min.x);
+    for (const Triangle& t : one) {
+        while (begin < two.size() && two[begin].b.min.x + widest < t.b.min.x) ++begin;
+        for (std::size_t i = begin; i < two.size() && two[i].b.min.x < t.b.max.x; ++i) {
+            const Triangle& o = two[i];
+            if (o.b.max.x <= t.b.min.x || o.b.max.y <= t.b.min.y || o.b.min.y >= t.b.max.y || o.b.max.z <= t.b.min.z || o.b.min.z >= t.b.max.z) continue;
+            if (edgeThrough(t, o) || edgeThrough(o, t)) return true;
+        }
+    }
+    return false;
+}
+// Whether a piece of the surface of `first` lies in the solid `second`: two bodies that share their faces do not go
+// through each other and are in each other all the same.
+bool modelInside(const Board& board, const Footprint& first, const Footprint& second, const Bounds3& b) {
+    const std::vector<Triangle> pieces = trianglesIn(board, first, b), body = trianglesIn(board, second, b);
+    const Vec3 ray{0.5377, 0.6183, 0.5732};   // along no axis, so that it meets no edge
+    const std::size_t step = std::max<std::size_t>(1, pieces.size() / 200);
+    for (std::size_t i = 0; i < pieces.size(); i += step) {
+        const Triangle& t = pieces[i];
+        const Vec3 from{(t.v[0].x + t.v[1].x + t.v[2].x) / 3, (t.v[0].y + t.v[1].y + t.v[2].y) / 3, (t.v[0].z + t.v[1].z + t.v[2].z) / 3};
+        int through = 0;
+        bool onSurface = false;
+        for (const Triangle& o : body) {
+            const Vec3 u = sub(o.v[1], o.v[0]), w = sub(o.v[2], o.v[0]), s = sub(from, o.v[0]);
+            const Vec3 h{ray.y * w.z - ray.z * w.y, ray.z * w.x - ray.x * w.z, ray.x * w.y - ray.y * w.x};
+            const double d = u.x * h.x + u.y * h.y + u.z * h.z;
+            if (std::abs(d) < 1e-12) continue;
+            const double p = (s.x * h.x + s.y * h.y + s.z * h.z) / d;
+            const Vec3 q{s.y * u.z - s.z * u.y, s.z * u.x - s.x * u.z, s.x * u.y - s.y * u.x};
+            const double r = (ray.x * q.x + ray.y * q.y + ray.z * q.z) / d, along = (w.x * q.x + w.y * q.y + w.z * q.z) / d;
+            if (p < 0 || r < 0 || p + r > 1) continue;
+            if (std::abs(along) < 2 * kTouch) onSurface = true;
+            else if (along > 0) ++through;
+        }
+        if (!onSurface && through % 2 == 1) return true;
+    }
+    return false;
+}
+}  // namespace
+
 std::vector<Collision> findCollisions(const Board& board) {
     struct Solid {
         std::string name;
@@ -874,6 +972,12 @@ std::vector<Collision> findCollisions(const Board& board) {
                 // An enclosure is meant to have the others inside it: only its walls, floor and lid count.
                 const bool boxA = a.model && isEnclosure(*a.model), boxB = b.model && isEnclosure(*b.model);
                 hit = (a.model && !boxB && shapeHits(a, b)) || (b.model && !boxA && shapeHits(b, a));
+                // With both shapes known they have to go through each other or be in each other, not only in the box around
+                // the other; in an enclosure everything is.
+                if (hit && a.model && b.model && a.model->model && b.model->model) {
+                    hit = modelsCross(board, *a.model, *b.model, a.bounds, b.bounds) ||
+                          (!boxA && !boxB && (modelInside(board, *a.model, *b.model, b.bounds) || modelInside(board, *b.model, *a.model, a.bounds)));
+                }
             }
             if (hit) {
                 found.push_back({a.name, b.name, at});
@@ -902,4 +1006,4 @@ MechPart makeEnclosure(const Board& board, const std::string& name, Coord gap, C
     return part;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

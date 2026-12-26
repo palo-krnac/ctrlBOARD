@@ -1,4 +1,4 @@
-#include "ctrlboard/route/PairRoute.h"
+#include "ctrleda/route/PairRoute.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,11 +7,11 @@
 #include <stdexcept>
 
 #include "WalkField.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/route/Tune.h"
-#include "ctrlboard/route/Walk.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/route/Tune.h"
+#include "ctrleda/route/Walk.h"
 
-namespace ctrlboard::route {
+namespace ctrleda::route {
 
 using namespace detail;
 
@@ -587,4 +587,4 @@ PairRouteResult routeDiffPair(core::Board& board, const core::DiffPair& pair, co
     return result;
 }
 
-}   // namespace ctrlboard::route
+}   // namespace ctrleda::route

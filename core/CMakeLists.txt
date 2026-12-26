@@ -1,4 +1,4 @@
-add_library(ctrlboard_core STATIC
+add_library(ctrleda_core STATIC
   src/Geometry.cpp
   src/Checked.cpp
   src/BoardShape.cpp
@@ -26,9 +26,9 @@ add_library(ctrlboard_core STATIC
   src/third_party/clipper2/clipper.offset.cpp
   src/third_party/clipper2/clipper.rectclip.cpp
 )
-add_library(ctrlboard::core ALIAS ctrlboard_core)
+add_library(ctrleda::core ALIAS ctrleda_core)
 
-# The lettering drawn as outlines that comes with ctrlBOARD (DejaVu Sans, see fonts/LICENSE-DejaVu.txt),
+# The lettering drawn as outlines that comes with ctrlEDA (DejaVu Sans, see fonts/LICENSE-DejaVu.txt),
 # built into the library so every board writes the same letters on every machine.
 foreach(font IN ITEMS DejaVuSans DejaVuSans-Bold)
   string(REPLACE "-" "" symbol "k${font}")
@@ -39,13 +39,13 @@ foreach(font IN ITEMS DejaVuSans DejaVuSans-Bold)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/fonts/embed.cmake
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fonts/${font}.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/fonts/embed.cmake"
     COMMENT "Building in the font ${font}")
-  target_sources(ctrlboard_core PRIVATE "${out}")
+  target_sources(ctrleda_core PRIVATE "${out}")
 endforeach()
 
-target_include_directories(ctrlboard_core PUBLIC include PRIVATE src/third_party/clipper2)
+target_include_directories(ctrleda_core PUBLIC include PRIVATE src/third_party/clipper2)
 # Pours are worked out by several threads.
 find_package(Threads REQUIRED)
-target_link_libraries(ctrlboard_core PUBLIC Threads::Threads)
-target_compile_definitions(ctrlboard_core PUBLIC
-  CTRLBOARD_VERSION="${PROJECT_VERSION}"
+target_link_libraries(ctrleda_core PUBLIC Threads::Threads)
+target_compile_definitions(ctrleda_core PUBLIC
+  CTRLEDA_VERSION="${PROJECT_VERSION}"
 )

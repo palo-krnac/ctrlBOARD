@@ -7,6 +7,8 @@
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -67,12 +69,12 @@ AgentDialog::AgentDialog(McpHttpServer* server, Switch turn, QWidget* parent) : 
     form->addRow(tr("Key"), keyRow);
     layout->addLayout(form);
 
-    layout->addWidget(new QLabel(tr("For Claude Code, once in a terminal:"), this));
+    layout->addWidget(new QLabel(tr("For the settings of an MCP client:"), this));
     m_command = new QPlainTextEdit(this);
     m_command->setObjectName(QStringLiteral("agentCommand"));
     m_command->setReadOnly(true);
     m_command->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    m_command->setMaximumHeight(m_command->fontMetrics().lineSpacing() * 5);
+    m_command->setMaximumHeight(m_command->fontMetrics().lineSpacing() * 13);
     layout->addWidget(m_command);
     auto* commandRow = new QHBoxLayout;
     commandRow->addStretch();
@@ -105,6 +107,8 @@ void AgentDialog::showKey(const QString& key) {
     m_key->setText(key);
     m_key->setCursorPosition(0);
     const QString address = m_server ? m_server->address() : QString();
-    m_command->setPlainText(QStringLiteral("claude mcp add --transport http ctrlboard %1 --header \"Authorization: Bearer %2\"")
-                                .arg(address.isEmpty() ? QStringLiteral("http://127.0.0.1:%1/mcp").arg(Settings::load().mcpPort) : address, key));
+    const QJsonObject server{{QStringLiteral("type"), QStringLiteral("http")},
+                             {QStringLiteral("url"), address.isEmpty() ? QStringLiteral("http://127.0.0.1:%1/mcp").arg(Settings::load().mcpPort) : address},
+                             {QStringLiteral("headers"), QJsonObject{{QStringLiteral("Authorization"), QStringLiteral("Bearer ") + key}}}};
+    m_command->setPlainText(QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("mcpServers"), QJsonObject{{QStringLiteral("ctrleda"), server}}}}).toJson()));
 }

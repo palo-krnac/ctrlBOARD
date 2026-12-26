@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "ctrlboard/io/GerberView.h"
+#include "ctrleda/io/GerberView.h"
 
 class QListWidget;
 
@@ -18,7 +18,7 @@ class GerberCanvas : public QWidget {
 public:
     struct Layer {
         QString name;
-        ctrlboard::io::GerberImage image;
+        ctrleda::io::GerberImage image;
         QColor colour;
         bool shown = true;
     };
@@ -32,9 +32,9 @@ public:
     bool measuring() const { return m_measuring; }
     int measurePoints() const { return m_measurePoints; }
     double measuredMm() const;  // the length between the two points; 0 until both are set
-    QPointF toScreen(ctrlboard::core::Point point) const;
-    ctrlboard::core::Point toPicture(QPointF screen) const;
-    ctrlboard::core::Point snapped(QPointF screen) const;
+    QPointF toScreen(ctrleda::core::Point point) const;
+    ctrleda::core::Point toPicture(QPointF screen) const;
+    ctrleda::core::Point snapped(QPointF screen) const;
 
 signals:
     void measured(const QString& text);
@@ -57,7 +57,7 @@ private:
     QPoint m_pressedAt;
     bool m_measuring = false;
     int m_measurePoints = 0;
-    ctrlboard::core::Point m_measureA, m_measureB;
+    ctrleda::core::Point m_measureA, m_measureB;
     void tellMeasure();
 };
 

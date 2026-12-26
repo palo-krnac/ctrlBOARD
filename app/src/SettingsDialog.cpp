@@ -2,9 +2,9 @@
 
 #include "Recovery.h"
 
-#include "ctrlboard/core/Schematic.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/io/Style.h"
+#include "ctrleda/core/Schematic.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/io/Style.h"
 
 #include <QCoreApplication>
 #include <algorithm>
@@ -12,7 +12,7 @@
 
 #include "Theme.h"
 #include "Translator.h"
-#include "ctrlboard/io/Style.h"
+#include "ctrleda/io/Style.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -89,8 +89,8 @@ QWidget* SettingsDialog::appearancePage() {
     m_scheme->setCurrentIndex(std::max(0, m_scheme->findData(m_settings.scheme)));
     m_colours = new QComboBox(page);
     m_colours->setObjectName(QStringLiteral("drawingColours"));
-    for (const std::string& id : ctrlboard::io::drawingStyleIds()) {
-        m_colours->addItem(QCoreApplication::translate("Style", ctrlboard::io::drawingStyle(id).name.c_str()), QString::fromStdString(id));
+    for (const std::string& id : ctrleda::io::drawingStyleIds()) {
+        m_colours->addItem(QCoreApplication::translate("Style", ctrleda::io::drawingStyle(id).name.c_str()), QString::fromStdString(id));
     }
     m_colours->setCurrentIndex(std::max(0, m_colours->findData(m_settings.drawingColours)));
     // The two letterings of strokes, as KiCad writes its texts, then every font of the system.
@@ -115,7 +115,7 @@ QWidget* SettingsDialog::appearancePage() {
     form->addRow(tr("Drawing colours"), m_colours);
     form->addRow(tr("Drawing font"), m_font);
     form->addRow(tr("Language"), m_language);
-    form->addRow(new QLabel(tr("The language changes when ctrlBOARD is started again."), page));
+    form->addRow(new QLabel(tr("The language changes when ctrlEDA is started again."), page));
     connect(m_scheme, &QComboBox::activated, this, [this] { lookChanged(); });
     // Other drawing colours: the changes made to the ones before go with them.
     connect(m_colours, &QComboBox::activated, this, [this] {
@@ -189,8 +189,8 @@ const ColourName kColourNames[] = {
 };
 
 // A colour of the style by its key, as it is drawn: one not set is the colour it falls back on.
-std::string colourOf(const ctrlboard::io::DrawingStyle& style, const std::string& key) {
-    using S = ctrlboard::io::DrawingStyle;
+std::string colourOf(const ctrleda::io::DrawingStyle& style, const std::string& key) {
+    using S = ctrleda::io::DrawingStyle;
     if (key.size() == 6 && key.rfind("inner", 0) == 0) return style.inner[key[5] - '1'];
     if (key == "value" || key == "pinName" || key == "notes") return S::orElse(key == "value" ? style.value : key == "pinName" ? style.pinName : style.notes, style.text);
     if (key == "junction") return S::orElse(style.junction, style.wire);
@@ -198,7 +198,7 @@ std::string colourOf(const ctrlboard::io::DrawingStyle& style, const std::string
     if (key == "sheet") return S::orElse(style.sheet, style.symbol);
     if (key == "netName") return S::orElse(style.netName, style.label);
     if (key == "hierLabel") return S::orElse(style.hierLabel, S::orElse(style.sheet, style.symbol));
-    for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+    for (const ctrleda::io::StyleSetting& setting : ctrleda::io::styleSettings()) {
         if (key == setting.key && setting.colour) return style.*setting.colour;
     }
     return "#000000";
@@ -206,8 +206,8 @@ std::string colourOf(const ctrlboard::io::DrawingStyle& style, const std::string
 
 // A small schematic that shows every colour: a resistor, a capacitor and an LED, a chip with named
 // pins, power, ground, a net name and a pin left open.
-ctrlboard::core::Schematic sampleSchematic() {
-    using namespace ctrlboard::core;
+ctrleda::core::Schematic sampleSchematic() {
+    using namespace ctrleda::core;
     Schematic schematic;
     schematic.frame = builtinFrame("None");
     const auto place = [&](const SymbolDef& symbol, const std::string& reference, const std::string& value, double x, double y, int rotation = 0) {
@@ -268,8 +268,8 @@ ctrlboard::core::Schematic sampleSchematic() {
 
 }  // namespace
 
-ctrlboard::io::DrawingStyle SettingsDialog::currentStyle() const {
-    return ctrlboard::io::styleWithChanges(ctrlboard::io::drawingStyle(m_colours->currentData().toString().toStdString()), m_changes.toStdString());
+ctrleda::io::DrawingStyle SettingsDialog::currentStyle() const {
+    return ctrleda::io::styleWithChanges(ctrleda::io::drawingStyle(m_colours->currentData().toString().toStdString()), m_changes.toStdString());
 }
 
 QWidget* SettingsDialog::coloursPage() {
@@ -300,7 +300,7 @@ QWidget* SettingsDialog::coloursPage() {
         const std::string key = entry.key;
         const QString name = tr(entry.name);
         bool isNumber = false;
-        for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+        for (const ctrleda::io::StyleSetting& setting : ctrleda::io::styleSettings()) {
             if (key == setting.key) isNumber = setting.number != nullptr;
         }
         if (isNumber) {
@@ -342,7 +342,7 @@ QWidget* SettingsDialog::coloursPage() {
 
 void SettingsDialog::showColours() {
     if (!m_preview) return;
-    const ctrlboard::io::DrawingStyle style = currentStyle();
+    const ctrleda::io::DrawingStyle style = currentStyle();
     m_showing = true;
     for (const auto& [key, button] : m_colourButtons) {
         const QColor shown(QString::fromStdString(colourOf(style, key)));
@@ -352,16 +352,16 @@ void SettingsDialog::showColours() {
         button->setText(shown.name());
     }
     for (const auto& [key, box] : m_sizeBoxes) {
-        for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+        for (const ctrleda::io::StyleSetting& setting : ctrleda::io::styleSettings()) {
             if (key == setting.key && setting.number) box->setValue(style.*setting.number);
         }
     }
     m_showing = false;
     // The small schematic in these colours, in the font chosen.
-    ctrlboard::io::DrawingStyle drawn = style;
+    ctrleda::io::DrawingStyle drawn = style;
     drawn.font = m_font ? m_font->currentData().toString().toStdString() : style.font;
     drawn.singleFont = true;
-    QSvgRenderer renderer(QByteArray::fromStdString(ctrlboard::io::renderSchematicSvg(sampleSchematic(), drawn)));
+    QSvgRenderer renderer(QByteArray::fromStdString(ctrleda::io::renderSchematicSvg(sampleSchematic(), drawn)));
     const QSize size(std::max(360, m_preview->width() - 8), std::max(170, m_preview->height() - 8));
     QSizeF picture = renderer.defaultSize();
     picture.scale(size, Qt::KeepAspectRatio);
@@ -382,25 +382,25 @@ void SettingsDialog::lookChanged() {
 QColor SettingsDialog::colour(const std::string& key) const { return QColor(QString::fromStdString(colourOf(currentStyle(), key))); }
 
 void SettingsDialog::setColour(const std::string& key, const QColor& chosen) {
-    ctrlboard::io::DrawingStyle style = currentStyle();
+    ctrleda::io::DrawingStyle style = currentStyle();
     const std::string hex = chosen.name().toStdString();
     if (key.size() == 6 && key.rfind("inner", 0) == 0) {
         style.inner[key[5] - '1'] = hex;
     } else {
-        for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+        for (const ctrleda::io::StyleSetting& setting : ctrleda::io::styleSettings()) {
             if (key == setting.key && setting.colour) style.*setting.colour = hex;
         }
     }
-    m_changes = QString::fromStdString(ctrlboard::io::styleChanges(style, ctrlboard::io::drawingStyle(m_colours->currentData().toString().toStdString())));
+    m_changes = QString::fromStdString(ctrleda::io::styleChanges(style, ctrleda::io::drawingStyle(m_colours->currentData().toString().toStdString())));
     lookChanged();
 }
 
 void SettingsDialog::setSize(const std::string& key, double millimetres) {
-    ctrlboard::io::DrawingStyle style = currentStyle();
-    for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+    ctrleda::io::DrawingStyle style = currentStyle();
+    for (const ctrleda::io::StyleSetting& setting : ctrleda::io::styleSettings()) {
         if (key == setting.key && setting.number) style.*setting.number = millimetres;
     }
-    m_changes = QString::fromStdString(ctrlboard::io::styleChanges(style, ctrlboard::io::drawingStyle(m_colours->currentData().toString().toStdString())));
+    m_changes = QString::fromStdString(ctrleda::io::styleChanges(style, ctrleda::io::drawingStyle(m_colours->currentData().toString().toStdString())));
     lookChanged();
 }
 
@@ -449,14 +449,14 @@ QWidget* SettingsDialog::profilesPage() {
         }
     });
     connect(button(tr("Export..."), "exportProfile"), &QPushButton::clicked, this, [this, selected] {
-        const QString name = selected().isEmpty() ? tr("ctrlBOARD settings") : selected();
+        const QString name = selected().isEmpty() ? tr("ctrlEDA settings") : selected();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export the Profile"), QDir::home().filePath(name + QStringLiteral(".ctrlprofile")),
-                                                          tr("ctrlBOARD profile (*.ctrlprofile)"));
+                                                          tr("ctrlEDA profile (*.ctrlprofile)"));
         if (!path.isEmpty() && !exportProfile(selected(), path)) QMessageBox::warning(this, tr("Profile"), tr("The file could not be written."));
     });
     connect(button(tr("Import..."), "importProfile"), &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Import a Profile"), QDir::homePath(), tr("ctrlBOARD profile (*.ctrlprofile)"));
-        if (!path.isEmpty() && importProfile(path).isEmpty()) QMessageBox::warning(this, tr("Profile"), tr("This is not a profile of ctrlBOARD."));
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import a Profile"), QDir::homePath(), tr("ctrlEDA profile (*.ctrlprofile)"));
+        if (!path.isEmpty() && importProfile(path).isEmpty()) QMessageBox::warning(this, tr("Profile"), tr("This is not a profile of ctrlEDA."));
     });
     buttons->addStretch(1);
     column->addLayout(buttons);
@@ -544,7 +544,7 @@ QWidget* SettingsDialog::savingPage() {
     m_autosave->setSpecialValueText(tr("Never"));
     m_autosave->setValue(m_settings.autosaveMinutes);
     form->addRow(tr("Copy of unsaved changes every"), m_autosave);
-    auto* about = new QLabel(tr("The copy is kept in %1 and deleted when the board is saved or closed. If ctrlBOARD ends without "
+    auto* about = new QLabel(tr("The copy is kept in %1 and deleted when the board is saved or closed. If ctrlEDA ends without "
                                 "saving (a crash, a power cut), it offers the copy at the next start.")
                                  .arg(QDir::toNativeSeparators(Recovery::folder())), page);
     about->setWordWrap(true);
@@ -696,7 +696,7 @@ QWidget* SettingsDialog::keyboardPage() {
     preset->addItem(QStringLiteral("KiCad"), QStringLiteral("kicad"));
     preset->addItem(QStringLiteral("Altium Designer"), QStringLiteral("altium"));
     preset->addItem(QStringLiteral("EAGLE"), QStringLiteral("eagle"));
-    preset->addItem(tr("ctrlBOARD up to 0.7"), QStringLiteral("before"));
+    preset->addItem(tr("ctrlEDA up to 0.7"), QStringLiteral("before"));
     connect(preset, &QComboBox::activated, this, [this, preset](int index) {
         const QString program = preset->itemData(index).toString();
         if (program.isEmpty()) return;
@@ -731,7 +731,7 @@ QWidget* SettingsDialog::keyboardPage() {
                 {QStringLiteral("3D"), QKeySequence(Qt::Key_3)},
             };
         } else if (program == QLatin1String("before")) {
-            // The keys ctrlBOARD came with before it took those of KiCad.
+            // The keys ctrlEDA came with before it took those of KiCad.
             keys = {
                 {QStringLiteral("Flip / Mirror"), QKeySequence(Qt::Key_B)},
                 {QStringLiteral("Fit"), QKeySequence(Qt::Key_F)},

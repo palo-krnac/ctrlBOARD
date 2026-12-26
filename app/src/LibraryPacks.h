@@ -35,8 +35,9 @@ struct Pack {
     qint64 size() const;
 };
 
-// Where the list is read from; the environment variable CTRLBOARD_PACK_INDEX names another one.
-QUrl indexAddress();
+// Where the lists are read from, libraries and enclosures; the environment variable CTRLEDA_PACK_INDEX names another one
+// instead of them.
+std::vector<QUrl> indexAddresses();
 // The packs of a list. Entries that could write outside their folder, or whose files have no
 // checksum, are left out. Throws nothing: a broken list gives no packs and says why in problem.
 std::vector<Pack> parseIndex(const QByteArray& json, QString* problem = nullptr);
@@ -64,7 +65,7 @@ public:
     void removePack(int index);
 
 private:
-    void fetchIndex();
+    void fetchIndex(std::size_t which = 0);
     void say(const QString& text);
     void fill();
     void fetchNextFile();
@@ -75,6 +76,7 @@ private:
     QNetworkAccessManager* m_net;
     QNetworkReply* m_reply = nullptr;
     std::vector<packs::Pack> m_packs;
+    QString m_trouble;   // why one of the lists could not be read
     QTreeWidget* m_list;
     QLabel* m_message;
     QProgressBar* m_progress;

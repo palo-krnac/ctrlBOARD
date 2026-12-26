@@ -9,12 +9,12 @@
 #include <QSvgRenderer>
 
 #include "Appearance.h"
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Arrange.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/io/View3d.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Arrange.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/io/View3d.h"
 
-using namespace ctrlboard;
+using namespace ctrleda;
 
 PartPreview::PartPreview(QWidget* parent) : QWidget(parent) {
     m_symbol = new QSvgRenderer(this);
