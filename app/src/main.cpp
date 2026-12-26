@@ -112,6 +112,7 @@ int main(int argc, char* argv[]) {
             window.offerRecovery();
             if (!foreign.isEmpty()) window.openInPlace(foreign);
             window.restoreSeparateWindows();
+            QTimer::singleShot(8000, &window, [&window] { window.lookForPackUpdates(); });   // when the libraries are read
             // Not over work just recovered.
             const auto& board = window.session().board;
             if (!fileGiven && board.footprints.empty() && board.tracks.empty() && board.schematic.symbols.empty()) window.showWelcome();

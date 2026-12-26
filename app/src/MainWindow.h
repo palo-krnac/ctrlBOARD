@@ -133,6 +133,10 @@ public:
     BoardView* boardView() const { return m_view; }
     ctrleda::mcp::Session& session() { return m_session; }
 
+public:
+    // Says in the status bar when an installed library pack has a new version. now: also when it was looked for today.
+    void lookForPackUpdates(bool now = false);
+
 signals:
     // The libraries are read (at the start, after the library folders changed).
     void librariesReady();
@@ -318,7 +322,8 @@ private:
     bool m_schematicChecked = false;
     std::vector<ctrleda::core::SchProblem> m_schematicProblems;
     void insertEnclosure();
-    void libraryPacks();   // fetches libraries and enclosures of manufacturers from the net
+    void libraryPacks(const QString& wanted = {});   // libraries of manufacturers from the net and other sources; wanted: a part to look for
+    QLabel* m_packNews = nullptr;   // in the status bar: packs with a new version
     void insertStl();
     void pickModel();
     void addDimension();

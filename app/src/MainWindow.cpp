@@ -61,6 +61,7 @@
 #include <QMimeData>
 #include <QCollator>
 #include <QComboBox>
+#include <QDate>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -302,6 +303,11 @@ MainWindow::MainWindow() {
     connect(m_agent, &QLabel::linkActivated, this, [this] {
         if (QAction* action = findChild<QAction*>(QStringLiteral("cmd:AI Agent (MCP)..."))) action->trigger();
     });
+    m_packNews = new QLabel(this);
+    m_packNews->setObjectName(QStringLiteral("packNews"));
+    m_packNews->hide();
+    connect(m_packNews, &QLabel::linkActivated, this, [this] { libraryPacks(); });
+    statusBar()->addPermanentWidget(m_packNews);
     statusBar()->addPermanentWidget(m_agent);
     statusBar()->addPermanentWidget(m_open);
     statusBar()->addPermanentWidget(m_position);
@@ -6827,6 +6833,15 @@ void MainWindow::placeFootprint() {
     form->addRow(note);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
+    // What the installed libraries lack may be in a pack.
+    bool inPacks = false;
+    auto* more = buttons->addButton(tr("Search in Library Packs..."), QDialogButtonBox::ResetRole);
+    more->setObjectName(QStringLiteral("searchPacks"));
+    more->setAutoDefault(false);
+    connect(more, &QPushButton::clicked, &dialog, [&] {
+        inPacks = true;
+        dialog.reject();
+    });
     const auto chosen = [&]() -> const core::Footprint* {
         const QTreeWidgetItem* item = list->currentItem();
         if (!item || !item->parent()) return nullptr;
@@ -6882,7 +6897,9 @@ void MainWindow::placeFootprint() {
     fill();
     filter->installEventFilter(new ListKeys(list, &dialog));
     filter->setFocus();
-    if (dialog.exec() != QDialog::Accepted) return;
+    const int answer = dialog.exec();
+    if (inPacks) libraryPacks(filter->text().trimmed());
+    if (answer != QDialog::Accepted) return;
     core::Footprint part = *chosen();
     part.reference = reference->text().trimmed().toStdString();
     part.value = value->text().toStdString();
@@ -8537,6 +8554,15 @@ void MainWindow::placeSymbol() {
     form->addRow(note);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
+    // What the installed libraries lack may be in a pack.
+    bool inPacks = false;
+    auto* more = buttons->addButton(tr("Search in Library Packs..."), QDialogButtonBox::ResetRole);
+    more->setObjectName(QStringLiteral("searchPacks"));
+    more->setAutoDefault(false);
+    connect(more, &QPushButton::clicked, &dialog, [&] {
+        inPacks = true;
+        dialog.reject();
+    });
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(list, &QTreeWidget::itemDoubleClicked, &dialog, [&](QTreeWidgetItem* item) {
@@ -8579,7 +8605,9 @@ void MainWindow::placeSymbol() {
     fill();
     filter->installEventFilter(new ListKeys(list, &dialog));
     filter->setFocus();
-    if (dialog.exec() != QDialog::Accepted || !list->currentItem() || !list->currentItem()->parent()) {
+    const int answer = dialog.exec();
+    if (inPacks) libraryPacks(filter->text().trimmed());
+    if (answer != QDialog::Accepted || !list->currentItem() || !list->currentItem()->parent()) {
         return;
     }
     const auto found = m_session.symbols.find(list->currentItem()->text(0).toStdString());
@@ -9117,12 +9145,32 @@ std::string freeName(const core::Board& board, const QString& wanted) {
 
 }  // namespace
 
-void MainWindow::libraryPacks() {
+void MainWindow::libraryPacks(const QString& wanted) {
     const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
     QDir().mkpath(folder);
-    LibraryPacksDialog dialog(folder, this);
+    m_packNews->hide();
+    LibraryPacksDialog dialog(folder, this, wanted);
     dialog.exec();
     if (dialog.changed()) readLibraries();
+}
+
+// The installed packs against the lists of their sources, quietly and once a day.
+void MainWindow::lookForPackUpdates(bool now) {
+    const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
+    QSettings settings;
+    const QString key = QStringLiteral("libraries/lastLook"), today = QDate::currentDate().toString(Qt::ISODate);
+    if (!packs::lookForUpdates() || !packs::anyInstalled(folder) || (!now && settings.value(key).toString() == today)) return;
+    auto* lists = new PackLists(this);
+    connect(lists, &PackLists::ready, this, [this, lists, folder, key, today] {
+        lists->deleteLater();
+        if (lists->packs().empty()) return;   // no net: asked again at the next start
+        QSettings().setValue(key, today);
+        const auto news = std::count_if(lists->packs().begin(), lists->packs().end(), [&](const packs::Pack& pack) { return packs::hasUpdate(folder, pack); });
+        if (news == 0) return;
+        m_packNews->setText(QStringLiteral("<a href=\"packs\">%1</a>").arg(tr("Library packs with a new version: %1").arg(news)));
+        m_packNews->show();
+    });
+    lists->read(false);
 }
 
 void MainWindow::insertEnclosure() {
