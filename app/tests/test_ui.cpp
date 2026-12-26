@@ -4445,7 +4445,7 @@ private slots:
         QCOMPARE(problems->count(), 0);
     }
 
-    // Checks taken from KiCad's fixes of undo and redo (docs/kicad-opravy.csv, U1-U15).
+    // Checks taken from KiCad's fixes of undo and redo.
     void undoAndRedoBehaveAsKiCadsFixesAsk() {
         MainWindow window;
         window.resize(1280, 800);
@@ -4596,7 +4596,7 @@ private slots:
         QVERIFY(window.session().undoStack.empty());
     }
 
-    // Checks taken from KiCad's fixes of copy, paste and duplicate (docs/kicad-opravy.csv, P1-P11).
+    // Checks taken from KiCad's fixes of copy, paste and duplicate.
     void copyPasteAndDuplicateBehaveAsKiCadsFixesAsk() {
         MainWindow window;
         window.resize(1280, 800);
@@ -4713,7 +4713,7 @@ private slots:
         QCOMPARE(editor->footprint().pads[2].name, std::string());
     }
 
-    // Checks taken from KiCad's fixes of rotating and mirroring (docs/kicad-opravy.csv, R1-R12).
+    // Checks taken from KiCad's fixes of rotating and mirroring.
     void aBlockTurnsAndMirrorsAsOneAndTheBoardIsSeenFromBelow() {
         ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
@@ -4798,7 +4798,7 @@ private slots:
         QVERIFY(!shown->flipped() && !flip->isChecked());
     }
 
-    // Checks taken from KiCad's fixes of snapping and the grid (docs/kicad-opravy.csv, S1-S6).
+    // Checks taken from KiCad's fixes of snapping and the grid.
     void escapeInTheMiddleOfADragPutsItBack() {
         // As KiCad: Esc while dragging gives the drag up; nothing is left to undo or redo.
         ctrleda::mcp::Session session;
