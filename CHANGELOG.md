@@ -41,6 +41,7 @@ Versions are numbered MAJOR.MINOR.PATCH. Before version 1.0, MINOR means new fea
 - **Hammond 1551V** (`Hammond_1551V`): all 21 vented enclosures, 7 sizes (40 x 40 to 80 x 80 mm, round 45, 60 and 80 mm) in black, grey and white. Each has the shape of the largest board with openings for the snaps, four screw holes and the original Hammond 3D model.
 - **Euroclamp CEM** (`Euroclamp_CEM`): 12 DIN-rail housings 17.5, 22.5 and 35.8 mm wide with upright and lying boards, their terminals and headers prepared in their places.
 - **Italtronic Cbox** (`Italtronic_Cbox`): three enclosures for wall boxes, 25 mm high (12.0000006, 12.0000011, 12.0100006), with 8, 10 and 18 poles of terminals prepared.
+- **Italtronic iTouch** (`Italtronic_iTouch`): 48 enclosures for a 4.3 inch display, STD shape and iShape, H10 to H25, with a rear box for wall boxes 503 or D60, for the wall or for the hand. Each has places for up to four boards.
 - **Collisions by shape:** the check compares the shapes of the 3D models and no longer the boxes around them, so a terminal in the opening of a housing is not reported. An enclosure can ask for its thickness of the board.
 
 ### 3D and windows
