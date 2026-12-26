@@ -1874,7 +1874,7 @@
  "New Key": "Nuova chiave",
  "Agents that have the old key are let in no more": "Gli agenti con la vecchia chiave non possono più entrare",
  "Key": "Chiave",
- "For Claude Code, once in a terminal:": "Per Claude Code, una volta in un terminale:",
+ "For the settings of an MCP client:": "Per le impostazioni di un client MCP:",
  "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Gli altri programmi la inviano con ogni richiesta, nell'intestazione Authorization: Bearer e la chiave.",
  "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Indirizzo per gli agenti IA. Lavorano sulla scheda aperta qui. Fai clic per vedere la chiave di cui hanno bisogno.",
  "MCP: off": "MCP: spento",

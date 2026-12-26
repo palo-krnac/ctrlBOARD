@@ -1874,7 +1874,7 @@
  "New Key": "Nový klíč",
  "Agents that have the old key are let in no more": "Agenti se starým klíčem se už dovnitř nedostanou",
  "Key": "Klíč",
- "For Claude Code, once in a terminal:": "Pro Claude Code, jednou v terminálu:",
+ "For the settings of an MCP client:": "Do nastavení klienta MCP:",
  "Other programs send it with every request, in the header Authorization: Bearer and the key.": "Jiné programy ho posílají s každým požadavkem v hlavičce Authorization: Bearer a klíč.",
  "Address for AI agents. They work on the board that is open here. Click for the key they need.": "Adresa pro AI agenty. Pracují na desce otevřené zde. Kliknutím ukáže klíč, který potřebují.",
  "MCP: off": "MCP: vypnuto",

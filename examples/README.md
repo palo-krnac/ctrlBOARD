@@ -1,11 +1,11 @@
-# Príklady
+# Examples
 
-Skutočné projekty kreslené v ctrlEDA a známe otvorené projekty prenesené z KiCadu.
+Projects drawn in ctrlEDA and well-known open projects brought over from KiCad.
 
-| Príklad | Čo to je | Stav |
+| Example | What it is | State |
 |---|---|---|
-| [ctrl32-eval](ctrl32-eval/README.md) | Päť procesorových dosiek ctrl32 eval vo formáte Arduino Nano XL Link a spoločná nosná doska | špecifikácia; doska S3: kreslená schéma, 3D modely, rozmiestnenie hlavných súčiastok |
-| [stmbl](stmbl/README.md) | Servoménič STMBL 4.0 (pôvodný, KiCad 5) a 5.0 (fork jstjst) | prenesené z KiCadu: schéma aj doska |
-| [zx-spectrum](zx-spectrum/README.md) | ZX Spectrum: pôvodná doska Sinclair Issue Two (1982) a moderný klon Sizif-512 so skutočným Z80 | prenesené z KiCadu: Issue Two súčiastky a potlač bez spojov a schémy, Sizif-512 schéma aj doska |
-| [inoswitch](inoswitch/README.md) | 5-portový gigabitový prepínač s RTL8367RB (spodná doska inoSWITCH) | kreslená schéma; súčiastky odložené pod doskou |
-| [drony](drony/README.md) | ESC: OpenESC-20x20, OpenESC-30x30, VESC 4.12; riadiace jednotky: OpenFC-Lite, HADES | prenesené z KiCadu: schéma aj doska |
+| [ctrl32-eval](ctrl32-eval/README.md) | Five ctrl32 eval processor boards in the Arduino Nano XL Link format and a common carrier board | specification; board S3: schematic, 3D models, main parts placed |
+| [stmbl](stmbl/README.md) | The servo drive STMBL 4.0 (the original, KiCad 5) and 5.0 (the jstjst fork) | from KiCad: schematic and board |
+| [zx-spectrum](zx-spectrum/README.md) | ZX Spectrum: the original Sinclair Issue Two board (1982) and the modern clone Sizif-512 with a real Z80 | from KiCad: Issue Two parts and silkscreen without tracks and schematic, Sizif-512 schematic and board |
+| [inoswitch](inoswitch/README.md) | A 5-port gigabit switch with the RTL8367RB (lower board of inoSWITCH) | schematic; parts laid out below the board |
+| [drony](drony/README.md) | Drones. ESC: OpenESC-20x20, OpenESC-30x30, VESC 4.12; flight controllers: OpenFC-Lite, HADES | from KiCad: schematic and board |

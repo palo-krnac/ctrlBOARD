@@ -12051,7 +12051,8 @@ private slots:
         AgentDialog dialog(&server);
         QCOMPARE(dialog.findChild<QLineEdit*>("agentAddress")->text(), server.address());
         QCOMPARE(dialog.findChild<QLineEdit*>("agentKey")->text(), before);
-        QVERIFY(dialog.findChild<QPlainTextEdit*>("agentCommand")->toPlainText().contains(server.address() + " --header \"Authorization: Bearer " + before + "\""));
+        QVERIFY(dialog.findChild<QPlainTextEdit*>("agentCommand")->toPlainText().contains(server.address()));
+        QVERIFY(dialog.findChild<QPlainTextEdit*>("agentCommand")->toPlainText().contains("\"Authorization\": \"Bearer " + before + "\""));
         dialog.findChild<QPushButton*>("agentNewKey")->click();
         const QString after = Settings::agentKey();
         QVERIFY(after != before);

@@ -1,23 +1,23 @@
-# Krabičky apra Rail DB
+# apra Rail DB enclosures
 
-`rail_library.py` vyrobí knižnicu `libraries/Enclosures/apra_Rail_DB`. 3D modely sú originály apra-norm, `original3d.cpp` ich len otočí, zafarbí a prečíta z nich miery:
+`rail_library.py` makes the library `libraries/Enclosures/apra_Rail_DB`. The 3D models are the originals of apra-norm; `original3d.cpp` only turns and colours them and reads measures from them:
 
 ```
 L="-lTKXDESTEP -lTKSTEP -lTKXCAF -lTKLCAF -lTKCAF -lTKXSBase -lTKFillet -lTKBO -lTKBool -lTKPrim -lTKShHealing -lTKTopAlgo -lTKBRep -lTKGeomAlgo -lTKG3d -lTKGeomBase -lTKMath -lTKernel -lTKCDF"
 g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/apra/original3d.cpp -o original3d $L
 g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/apra/rail3d.cpp -o rail3d $L
-python3 tools/apra/rail_library.py build/dev/cli/ctrleda-cli ./original3d ./rail3d <priečinok s originálmi>
+python3 tools/apra/rail_library.py build/dev/cli/ctrleda-cli ./original3d ./rail3d <folder of the originals>
 ```
 
-Originály v repozitári nie sú. Ponúka ich TraceParts po prihlásení (apra norm, apra Rail DB, STEP AP214); v priečinku sa hľadajú ako `449-xxx-xx.stp` alebo `.step`, aj v podpriečinkoch. Typ, ktorého originál tam nie je, dostane zjednodušený model z `rail3d.cpp`, povie to jeho pole `license` aj `Design note` a skript ho na konci vypíše.
+The originals are not in the repository. TraceParts offers them after signing in (apra norm, apra Rail DB, STEP AP214); in the folder and below it they are looked for as `449-xxx-xx.stp` or `.step`. A type whose original is not there gets a simplified model from `rail3d.cpp`; its fields `license` and `Design note` say so, and the script lists such types at the end.
 
-Z katalógu (Enclosure system apra Rail, vydanie 15, strany 36 až 38) sú: šírky, výška 90 mm, hĺbka 58 mm, rozmery dosiek PCB1 až PCB6, objednávacie čísla, čelné panely, farby a dómiky 2,7 x 8 mm.
+From the catalogue (Enclosure system apra Rail, edition 15, pages 36 to 38) come the widths, the height of 90 mm, the depth of 58 mm, the board sizes PCB1 to PCB6, order numbers, front panels, colours and the domes 2.7 x 8 mm.
 
-Z originálov, lebo katalóg to neuvádza (od chrbta krabičky):
+From the originals, because the catalogue does not give it (measured from the back of the enclosure):
 
-- **PCB1** leží na dómikoch vysokých 10 mm. Dómiky sú dva, po uhlopriečke, pri 12 moduloch štyri; dieru v doske majú 3,2 mm.
-- **PCB2, PCB3, PCB4** idú do drážok držiakov. Drážky sú vysoké 2 mm a ich dno je na 25,7, 28,5, 31,3, 42,7, 45,5 a 48,3 mm. PCB2 je v prvej, PCB3 v druhej a štvrtej, PCB4 v poslednej: vyššie by PCB3 narazila do schodu krytu.
-- **PCB5** stojí v drážkach na -11, 0 a 11 mm od stredu.
-- **PCB6** stojí medzi stenou a rebrami krytu, na mieste držiakov. Tie sú v modeli stále.
+- **PCB1** lies on domes 10 mm high. There are two, on a diagonal; four in the enclosure of 12 modules. Their holes in the board are 3.2 mm.
+- **PCB2, PCB3, PCB4** go into the slots of the holders. The slots are 2 mm high, their floors at 25.7, 28.5, 31.3, 42.7, 45.5 and 48.3 mm. PCB2 is in the first, PCB3 in the second and the fourth, PCB4 in the last: any higher, PCB3 would hit the step of the cover.
+- **PCB5** stands in the slots at -11, 0 and 11 mm from the middle.
+- **PCB6** stands between the wall and the ribs of the cover, instead of the holders, which are always in the model.
 
-Skript skontroluje, že drážky sú vo všetkých origináloch rovnaké a dómiky rovnaké v každej šírke. Že sa každá doska na svoje miesto zmestí, skúša `tests/test_shape.cpp`.
+The script checks that the slots are the same in all originals and the domes the same in each width. `tests/test_shape.cpp` checks that every board fits its place.
