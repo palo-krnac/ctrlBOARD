@@ -280,6 +280,13 @@ private:
     bool pageActive(const QWidget* page) const;
     void showPage(QWidget* page);
     void detachPage(QWidget* page);
+    // The same, dropped with the mouse at a place of the screen: there it opens, filling another monitor.
+    void detachPageTo(QWidget* page, QPoint where);
+    void detachDocument(QWidget* page, const QPoint* where = nullptr);
+    void windowAt(QWidget* window, QPoint where);
+    // The other boards in the enclosure of this one, read again when their files changed.
+    void readNeighbours();
+    void enclosureBoards();
     QString startFolder() const;
     static void keepFolder(const QString& file);
     // Cross-probing, as KiCad does it: a part selected in the schematic is selected on the board (2D and the

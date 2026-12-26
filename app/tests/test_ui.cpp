@@ -5413,17 +5413,16 @@ private slots:
         window.showLibrary(QString());
         picture("library");
 
-        // No tabs above the pages: they are opened from the panel, the View menu or Ctrl+Alt+1/2/3.
+        // The pages are tabs, to be pulled out with the mouse; the panel, the View menu and Ctrl+Alt+1/2/3 open them too.
         auto* pages = window.findChild<QTabWidget*>();
-        QVERIFY(pages && !pages->tabBar()->isVisible());
+        QVERIFY(pages && pages->tabBar()->isVisible());
         window.findChild<QAction*>("cmd:Go to the Schematic")->trigger();
         QVERIFY(window.findChild<SchematicView*>()->isVisible());
         window.findChild<QAction*>("cmd:Go to the Board")->trigger();
         QVERIFY(window.findChild<BoardView*>()->isVisible());
-        // A page taken into its own window and back: still no tabs.
+        // A page taken into its own window and back.
         window.findChild<QAction*>("cmd:Schematic in Its Own Window")->trigger();
         window.findChild<QAction*>("cmd:All Windows Back into One")->trigger();
-        QVERIFY(!pages->tabBar()->isVisible());
         QCOMPARE(pages->count(), 3);
     }
 
@@ -5857,10 +5856,9 @@ private slots:
         QVERIFY(!named.join(QLatin1Char('|')).contains(QStringLiteral("missing")));
         emit recent->itemActivated(recent->item(0));
         QCOMPARE(window.session().board.name, std::string("on the disk"));
-        // Closed: the tabs above go too.
+        // Closed: the three pages stay.
         emit tabs->tabCloseRequested(tabs->indexOf(page));
         QCOMPARE(tabs->count(), 3);
-        QVERIFY(!tabs->tabBar()->isVisible());
     }
 
     void aDownloadedKicadProjectBecomesABoardAndItsFilesOpenOnTabs() {
@@ -8443,6 +8441,115 @@ private slots:
         QVERIFY(pixel(on3d(30, 5)) != pixel(QPoint(790, 590)));
         view.set3d(false);
         QVERIFY(!bar->isVisible());
+    }
+
+    void aTabIsPulledOutIntoAWindowOfItsOwn() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* tabs = window.findChild<QTabWidget*>();
+        QTabBar* bar = tabs->tabBar();
+        const auto pull = [&](QWidget* from, QPoint start, QPoint by) {
+            const auto send = [&](QEvent::Type type, QPoint at, Qt::MouseButton button, Qt::MouseButtons held) {
+                QMouseEvent event(type, QPointF(at), QPointF(from->mapToGlobal(at)), button, held, Qt::NoModifier);
+                QCoreApplication::sendEvent(from, &event);
+            };
+            send(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
+            send(QEvent::MouseMove, start + by / 2, Qt::NoButton, Qt::LeftButton);
+            send(QEvent::MouseMove, start + by, Qt::NoButton, Qt::LeftButton);
+            send(QEvent::MouseButtonRelease, start + by, Qt::LeftButton, Qt::NoButton);
+        };
+        QWidget* schematic = tabs->widget(1);
+        // Along the bar nothing happens; away from it the page is a window there.
+        pull(bar, bar->tabRect(1).center(), {30, 5});
+        QCOMPARE(tabs->count(), 3);
+        pull(bar, bar->tabRect(1).center(), {60, 300});
+        QCOMPARE(tabs->count(), 2);
+        QVERIFY(schematic->isWindow() && schematic->isVisible());
+        QVERIFY(!QGuiApplication::overrideCursor());
+        schematic->close();   // and back at its place
+        QCOMPARE(tabs->count(), 3);
+        QCOMPARE(tabs->widget(1), schematic);
+
+        QCOMPARE(tabs->currentWidget(), schematic);
+        // On another monitor (run with two: QT_QPA_PLATFORM=offscreen:configfile=...) it fills that one.
+        if (const QList<QScreen*> screens = QGuiApplication::screens(); screens.size() > 1) {
+            const QScreen* other = screens[0] == window.screen() ? screens[1] : screens[0];
+            const QPoint start = bar->tabRect(1).center();
+            pull(bar, start, other->geometry().center() - bar->mapToGlobal(start));
+            QVERIFY(schematic->isMaximized());
+            QCOMPARE(schematic->screen(), other);
+            QCOMPARE(tabs->currentWidget(), tabs->widget(0));   // the board stays in the main window
+            schematic->close();
+        }
+
+        // From the tree of the project: 3D.
+        auto* tree = window.findChild<QTreeWidget*>("sheetTree");
+        QTreeWidgetItem* solid = nullptr;
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) if ((*it)->text(0) == QStringLiteral("3D")) solid = *it;
+        QVERIFY(solid);
+        tree->scrollToItem(solid);
+        pull(tree->viewport(), tree->visualItemRect(solid).center(), {500, 60});
+        auto* apart = window.findChild<BoardView*>("view3dWindow");
+        QVERIFY(apart && apart->isVisible() && apart->is3d());
+    }
+
+    void anEnclosureOfTheLibraryTakesMoreBoards() {
+        QTemporaryDir folder;
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        session.addLibraries(ctrlboard::mcp::Session::readLibraryFolder(CTRLBOARD_EXAMPLES "/../libraries/Enclosures"));
+        session.board.setRectangularOutline(fromMm(50), fromMm(40));
+        const QString main = folder.filePath("main.ctrlboard"), front = folder.filePath("front.ctrlboard");
+        ctrlboard::io::saveBoard(session.board, main.toStdString());
+        QVERIFY(window.openQuietly(main));
+
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("insertEnclosure");
+            QVERIFY(dialog);
+            dialog->findChild<QLineEdit*>("enclosureFilter")->setText("449-360-50");
+            auto* list = dialog->findChild<QTreeWidget*>("enclosureList");
+            QCOMPARE(list->topLevelItemCount(), 1);
+            QCOMPARE(list->currentItem()->text(0), QStringLiteral("449-360-50"));
+            auto* places = dialog->findChild<QComboBox*>("enclosurePlace");
+            QCOMPARE(places->count(), 10);
+            places->setCurrentIndex(1);
+            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) dialog->grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + "/insert-enclosure.png");
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Insert Enclosure...")->trigger();
+        QCOMPARE(session.board.footprints.size(), std::size_t{1});
+        QCOMPARE(session.board.footprints[0].place, 1);
+        QCOMPARE(toMm(ctrlboard::core::outlineSize(session.board.outline).height()), 85.6);
+
+        // Another board, made for PCB4 before, is put there; this one moves to PCB1.
+        ctrlboard::io::saveBoard(ctrlboard::core::boardForPlace(session.board, 0, 4, "main.ctrlboard"), front.toStdString());
+        session.board.footprints[0].neighbours.push_back({"PCB4", "front.ctrlboard", nullptr});
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("enclosureBoards");
+            QVERIFY(dialog);
+            auto* list = dialog->findChild<QTreeWidget*>("boardPlaces");
+            QCOMPARE(list->topLevelItemCount(), 10);
+            list->setCurrentItem(list->topLevelItem(0));
+            QVERIFY(!dialog->findChild<QPushButton*>("boardOpen")->isEnabled());
+            dialog->findChild<QPushButton*>("boardHere")->click();
+            QCOMPARE(session.board.footprints[0].place, 0);
+            QVERIFY(session.board.footprints[0].neighbours[0].mesh);
+            QCOMPARE(list->topLevelItem(4)->text(3), QStringLiteral("front.ctrlboard"));
+            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) dialog->grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + "/enclosure-boards.png");
+            list->setCurrentItem(list->topLevelItem(4));
+            window.findChild<QAction*>("cmd:Save")->trigger();
+            dialog->findChild<QPushButton*>("boardOpen")->click();
+        });
+        window.findChild<QAction*>("cmd:Boards in the Enclosure...")->trigger();
+        // The other board is open now and shows the first.
+        QCOMPARE(toMm(ctrlboard::core::outlineSize(session.board.outline).height()), 40.6);
+        QCOMPARE(session.board.footprints[0].neighbours.size(), std::size_t{1});
+        QVERIFY(session.board.footprints[0].neighbours[0].mesh);
     }
 
     void theSettingsHaveChaptersForTheMouseAndTheShortcuts() {

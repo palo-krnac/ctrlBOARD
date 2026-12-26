@@ -683,6 +683,28 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         }
     }
 
+    // The other boards in the same enclosure.
+    for (std::size_t i = 0; i < board.footprints.size(); ++i) {
+        const Footprint& box = board.footprints[i];
+        for (const EnclosureNeighbour& other : box.neighbours) {
+            const auto place = std::find_if(box.places.begin(), box.places.end(), [&](const EnclosurePlace& p) { return p.name == other.place; });
+            if (!other.mesh || place == box.places.end() || box.doNotPlace) continue;
+            build.surface = Surface::Neighbour;
+            const Mesh3& m = *other.mesh;
+            const Vec3 origin = neighbourPoint(board, box, *place, {0, 0, 0});
+            const auto at = [&](const float* v) { return neighbourPoint(board, box, *place, {v[0], v[1], v[2]}); };
+            for (std::size_t t = 0; t < m.triangles(); ++t) {
+                const float* v = &m.vertices[t * 9];
+                build.triangle(at(v), at(v + 3), at(v + 6), m.colours[t], 0);
+                if (m.normals.size() == m.vertices.size()) {
+                    const float* n = &m.normals[t * 9];
+                    Triangle& added = scene.triangles.back();
+                    added.na = sub(at(n), origin), added.nb = sub(at(n + 3), origin), added.nc = sub(at(n + 6), origin);
+                }
+            }
+        }
+    }
+
     // Mechanical parts.
     if (options.parts) {
         for (std::size_t i = 0; i < board.parts.size(); ++i) {
@@ -712,7 +734,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
     for (std::size_t t = 0; t < scene.triangles.size(); ++t) {
         Triangle& triangle = scene.triangles[t];
         const std::uint32_t c = triangle.colour;
-        if (t < firstModel) {
+        if (t < firstModel || (triangle.surface == Surface::Neighbour && (c == kMask || c == kMaskCopper || c == kMaskPour || c == kLaminate))) {
             triangle.material = c == kMask || c == kMaskCopper || c == kMaskPour ? Material::Mask
                                 : c == kTin                                       ? Material::Metal
                                                                                   : Material::Matte;
@@ -772,6 +794,7 @@ void setOpacity(Scene& scene, const Opacity& opacity) {
         const double wanted = t.surface == Surface::Board       ? opacity.board
                               : t.surface == Surface::Body      ? opacity.bodies
                               : t.surface == Surface::Enclosure ? opacity.enclosure
+                              : t.surface == Surface::Neighbour ? opacity.neighbours
                                                                 : -1;
         t.opacity = wanted < 0 ? t.ownOpacity : static_cast<float>(std::min(wanted, 1.0));
     }

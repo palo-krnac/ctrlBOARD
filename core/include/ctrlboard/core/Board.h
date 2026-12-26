@@ -134,6 +134,26 @@ struct LayerDimension {
     Coord textSize = 1'000'000;
 };
 
+// A place for a board in an enclosure. Its frame is that of the board put there: the middle of the enclosure's
+// footprint is 0, 0 and z = 0 is the top of the board. `origin`, `x` and `y` say where that frame lies in the
+// frame of the enclosure's 3D model (mm; x and y are unit directions, z is what stands on both).
+struct EnclosurePlace {
+    std::string name;                            // "PCB2"
+    std::vector<std::vector<Point>> rings;       // the largest board that fits, then the openings in it
+    std::vector<std::pair<Point, Coord>> holes;  // for its screws: where and how wide
+    std::array<double, 3> origin{0, 0, 0};
+    std::array<double, 3> x{1, 0, 0}, y{0, 1, 0};
+    bool operator==(const EnclosurePlace&) const = default;
+};
+
+// Another board in the same enclosure: the file it is in, from the folder of this board, and its picture, read
+// from that file and not kept in this one.
+struct EnclosureNeighbour {
+    std::string place;
+    std::string file;
+    std::shared_ptr<const Mesh3> mesh;
+};
+
 struct Footprint {
     std::string reference;  // "R1", "U3"
     std::string value;      // "10k", "ESP32-C6-MINI-1"
@@ -180,6 +200,10 @@ struct Footprint {
     // Everything that is not copper: silkscreen, fabrication outline,
     // courtyard, texts. In the footprint's own coordinates, as the pads.
     std::vector<FootprintGraphic> graphics;
+    // Of an enclosure for more than one board: the places there are, the one this board takes, the other boards.
+    std::vector<EnclosurePlace> places;
+    int place = 0;
+    std::vector<EnclosureNeighbour> neighbours;
 };
 
 struct Net {

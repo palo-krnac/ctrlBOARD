@@ -1,6 +1,6 @@
 # Krabičky Hammond 1551V
 
-`hammond_library.py` vyrobí knižnicu `libraries/ctrlLIBRARY/fab_HAMMOND`. 3D modely sú originálne súbory STEP firmy Hammond; `original3d.cpp` ich iba otočí, posunie na dosku a zafarbí:
+`hammond_library.py` vyrobí knižnicu `libraries/Enclosures/Hammond_1551V`. 3D modely sú originálne súbory STEP firmy Hammond; `original3d.cpp` ich iba otočí, posunie na dosku a zafarbí:
 
 ```
 g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/hammond/original3d.cpp -o original3d -lTKXDESTEP -lTKSTEP -lTKXCAF -lTKLCAF -lTKCAF -lTKXSBase -lTKTopAlgo -lTKBRep -lTKG3d -lTKGeomBase -lTKMath -lTKernel -lTKCDF
