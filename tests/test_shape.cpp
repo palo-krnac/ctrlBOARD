@@ -517,6 +517,7 @@ TEST_CASE("An enclosure of the library gives the board its shape and holes") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
     const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/Hammond_1551V/Hammond_1551V";
+    if (!std::filesystem::exists(folder + ".ctrllib")) SKIP("the enclosures are not here");
     ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     REQUIRE(footprints.size() == 21);
@@ -577,6 +578,7 @@ TEST_CASE("A part fits into an enclosure or runs into its cover") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
     const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/Hammond_1551V/Hammond_1551V";
+    if (!std::filesystem::exists(folder + ".ctrllib")) SKIP("the enclosures are not here");
     ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     Board board;
@@ -604,6 +606,7 @@ TEST_CASE("A part fits into an enclosure or runs into its cover") {
 }
 
 TEST_CASE("An enclosure drawn in the schematic comes to the board with its shape") {
+    if (!std::filesystem::exists(CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs")) SKIP("the enclosures are not here");
     mcp::Session session;
     mcp::Server server(session);
     call(server, "board_new", {{"name", "box"}, {"width", 100}, {"height", 80}});
@@ -640,6 +643,7 @@ TEST_CASE("An enclosure takes several boards, each in its place") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
     const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/apra_Rail_DB/apra_Rail_DB";
+    if (!std::filesystem::exists(folder + ".ctrllib")) SKIP("the enclosures are not here");
     ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     REQUIRE(footprints.size() == 56);
@@ -689,6 +693,7 @@ TEST_CASE("Boards of one enclosure see each other") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
     const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/apra_Rail_DB/apra_Rail_DB";
+    if (!std::filesystem::exists(folder + ".ctrllib")) SKIP("the enclosures are not here");
     ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     const std::filesystem::path work = std::filesystem::temp_directory_path() / "ctrleda-enclosure";
@@ -853,6 +858,7 @@ TEST_CASE("An enclosure brings its connectors to the board and to the schematic"
 }
 
 TEST_CASE("The places of an enclosure are taken and filled by the MCP server") {
+    if (!std::filesystem::exists(CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs")) SKIP("the enclosures are not here");
     mcp::Session session;
     mcp::Server server(session);
     const std::filesystem::path work = std::filesystem::temp_directory_path() / "ctrleda-enclosure-mcp";

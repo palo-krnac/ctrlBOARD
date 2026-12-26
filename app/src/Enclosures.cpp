@@ -185,14 +185,7 @@ bool choose(QWidget* parent, const mcp::Session& session, bool outline, Choice& 
     tabs->addTab(own, tr("Own, by Its Sizes"));
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    auto* more = buttons->addButton(tr("More Enclosures..."), QDialogButtonBox::ResetRole);
-    more->setObjectName(QStringLiteral("moreEnclosures"));
-    more->setToolTip(tr("Enclosures of manufacturers come as library packs from the net"));
     all->addWidget(buttons);
-    QObject::connect(more, &QPushButton::clicked, &dialog, [&] {
-        choice.morePacks = true;
-        dialog.reject();
-    });
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 

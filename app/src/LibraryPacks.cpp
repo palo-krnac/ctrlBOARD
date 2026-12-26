@@ -57,8 +57,7 @@ std::vector<QUrl> indexAddresses() {
         const QString given = qEnvironmentVariable("CTRLEDA_PACK_INDEX");
         return {given.contains(QStringLiteral("://")) ? QUrl(given) : QUrl::fromLocalFile(given)};
     }
-    return {QUrl(QStringLiteral("https://raw.githubusercontent.com/ctrlEDA/ctrlEDA_library/main/index.json")),
-            QUrl(QStringLiteral("https://raw.githubusercontent.com/ctrlEDA/ctrlEDA_enclosure/main/index.json"))};
+    return {QUrl(QStringLiteral("https://raw.githubusercontent.com/ctrlEDA/ctrlEDA_library/main/index.json"))};
 }
 
 std::vector<Pack> parseIndex(const QByteArray& json, QString* problem) {

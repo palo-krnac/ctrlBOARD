@@ -9129,7 +9129,6 @@ void MainWindow::insertEnclosure() {
     core::Board& board = m_session.board;
     enclosures::Choice choice;
     if (!enclosures::choose(this, m_session, board.outline.size() >= 3, choice)) {
-        if (choice.morePacks) libraryPacks();
         return;
     }
     if (choice.own) {

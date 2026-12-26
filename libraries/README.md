@@ -13,21 +13,22 @@ The program reads all `.ctrllib` files of the folder `libraries` beside it (or o
 | basic (in the program, no file) | chip parts 0402 to 2512, SOT, SOIC, TSSOP, QFN, pin headers, mounting holes, a test point; symbols R, C, L, D, LED, GND, supply, connectors | CC0-1.0, own work of ctrlEDA |
 | `Basic/` | the footprints of the basic library with 3D models from the KiCad library | models CC-BY-SA 4.0 with the design exception, see `Basic/LICENSE_KiCad_models.md` |
 | `ctrlLIBRARY/` | the repository [ctrlEDA_library](https://github.com/ctrlEDA/ctrlEDA_library): over a hundred libraries named by kind as in KiCad (`STM32_MCU_F4`, `NXP_MCU_MCX_N`, `Regulator_Switching`, `Interface_CAN`, `Connector_USB`, `Package_SO`…) in packs: common parts, STM32, NXP MCX, power modules, GaN, open hardware projects, a selection of Würth Elektronik | of each pack, in its folder; see the README of that repository |
-| `Enclosures/` | the repository [ctrlEDA_enclosure](https://github.com/ctrlEDA/ctrlEDA_enclosure): enclosures of manufacturers with places for boards, and connectors and pads where they belong to them | symbols and footprints ctrlEDA (GPL-3.0); the 3D models are the property of the manufacturers |
 | `Espressif/` | Espressif modules, chips and development boards with 3D models | CC-BY-SA 4.0 with the design exception, see `Espressif/LICENSE.md` |
 
-`ctrlLIBRARY` and `Enclosures` are git submodules: `git clone --recurse-submodules`, or `git submodule update --init` in a clone that lacks them. They also hold parts and 3D models of manufacturers, which remain their property and stay under their licence terms; the licence files in the packs say which.
+`ctrlLIBRARY` is a git submodule: `git clone --recurse-submodules`, or `git submodule update --init` in a clone that lacks them. It also holds parts and 3D models of manufacturers, which remain their property and stay under their licence terms; the licence files in the packs say which.
+
+Enclosures do not come with the program. A library of enclosures (`.ctrllib` with its `.ctrlmodels`) put into the folder of your own libraries is read like any other, and **3D → Save the Enclosure with Its Connectors…** makes one.
 
 ## Library packs
 
 | Pack | Content | Licence |
 | --- | --- | --- |
 | Würth Elektronik | parts of Würth Elektronik by kind (capacitors, inductors, connectors, LEDs, transformers...) with 3D models | licence terms of Würth Elektronik eiSos, the file `License_Terms_WE_KiCad_library.pdf` in the pack |
-| the packs of `ctrlLIBRARY` and `Enclosures` | the newest state of what came with the program | see above |
+| the packs of `ctrlLIBRARY` | the newest state of what came with the program | see above |
 
 Install a pack in the program: **File → Library Packs…** The program reads the list of packs from the repository [ctrlEDA_library](https://github.com/ctrlEDA/ctrlEDA_library), downloads the files, checks them with SHA-256 and puts them into a subfolder of the folder of your libraries; the libraries are read at once. The same window updates and removes a pack.
 
-The packs are made by the workflow "Packs" in GitHub Actions of the repository ctrlEDA_library from the manufacturer's KiCad library; the other packs lie there in the folder `packs`. The program reads the list of ctrlEDA_enclosure too. The workflow "Library packs" of this repository makes the same pack as a zip and a Windows installer for installing by hand.
+The packs are made by the workflow "Packs" in GitHub Actions of the repository ctrlEDA_library from the manufacturer's KiCad library; the other packs lie there in the folder `packs`.  The workflow "Library packs" of this repository makes the same pack as a zip and a Windows installer for installing by hand.
 
 File → My Libraries Folder opens the folder of your libraries. The installed packs are there, and your own library `own.ctrllib`.
 
