@@ -1,16 +1,16 @@
-#include "ctrlboard/route/Shove.h"
+#include "ctrleda/route/Shove.h"
 
 #include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
 
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/route/Walk.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/route/Walk.h"
 
-namespace ctrlboard::route {
+namespace ctrleda::route {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -810,4 +810,4 @@ Drag dragCorner(const Board& board, int index, bool atB, Point to, bool shove) {
     return settle(board, tracks, pieces, shove);
 }
 
-}  // namespace ctrlboard::route
+}  // namespace ctrleda::route

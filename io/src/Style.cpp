@@ -1,22 +1,22 @@
-#include "ctrlboard/io/Style.h"
+#include "ctrleda/io/Style.h"
 
 #include <nlohmann/json.hpp>
 
 #include <cctype>
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
 using json = nlohmann::json;
 
-// ctrlBOARD's own look. The schematic takes what draftsmen of KiCad, Eagle, OrCAD and Altium all know - dark
+// ctrlEDA's own look. The schematic takes what draftsmen of KiCad, Eagle, OrCAD and Altium all know - dark
 // red bodies on cream, green wires, blue buses - and calms it: one cream for every body, teal names of
 // pins and parts, a graphite frame, warm white paper. The board: red copper on the front and blue on the
 // back, on a slate board.
 DrawingStyle ownStyle() {
     DrawingStyle s;
-    s.id = "ctrlboard";
-    s.name = "ctrlBOARD";
+    s.id = "ctrleda";
+    s.name = "ctrlEDA";
     s.font = "osifont";
     s.paper = "#fbfbf8";
     s.wire = "#1e7b3a";
@@ -117,7 +117,7 @@ DrawingStyle kicadStyle() {
     return s;
 }
 
-// The colours of ctrlBOARD before: a blue drawing-office schematic with bodies tinted by kind.
+// The colours of ctrlEDA before: a blue drawing-office schematic with bodies tinted by kind.
 DrawingStyle classicStyle() {
     DrawingStyle s;
     s.id = "classic";
@@ -347,4 +347,4 @@ DrawingStyle styleWithChanges(const DrawingStyle& base, const std::string& chang
     return style;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

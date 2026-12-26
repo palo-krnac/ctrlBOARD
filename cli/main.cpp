@@ -1,9 +1,9 @@
-// ctrlboard-cli: headless ctrlBOARD.
+// ctrleda-cli: headless ctrlEDA.
 //
-//   ctrlboard-cli mcp        run the Model Context Protocol server on stdin/stdout
-//   ctrlboard-cli convert-kicad <folder or file>... -o <library.ctrllib>
-//                            convert KiCad (and Altium) footprints and symbols to a ctrlBOARD library
-//   ctrlboard-cli --version  print the version
+//   ctrleda-cli mcp        run the Model Context Protocol server on stdin/stdout
+//   ctrleda-cli convert-kicad <folder or file>... -o <library.ctrllib>
+//                            convert KiCad (and Altium) footprints and symbols to a ctrlEDA library
+//   ctrleda-cli --version  print the version
 
 #include <algorithm>
 #include <cctype>
@@ -17,105 +17,105 @@
 #include <string_view>
 #include <vector>
 
-#include "ctrlboard/core/BasicLibrary.h"
-#include "ctrlboard/core/Schematic.h"
-#include "ctrlboard/io/AltiumImport.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/ModelFile.h"
-#include "ctrlboard/io/EagleImport.h"
-#include "ctrlboard/io/EasyEdaImport.h"
-#include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/core/BasicLibrary.h"
+#include "ctrleda/core/Schematic.h"
+#include "ctrleda/io/AltiumImport.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/ModelFile.h"
+#include "ctrleda/io/EagleImport.h"
+#include "ctrleda/io/EasyEdaImport.h"
+#include "ctrleda/io/KicadImport.h"
+#include "ctrleda/mcp/Session.h"
 
-#include "ctrlboard/mcp/Server.h"
-#include "ctrlboard/step/Step.h"
+#include "ctrleda/mcp/Server.h"
+#include "ctrleda/step/Step.h"
 
 namespace {
 
 void printUsage(std::ostream& out) {
-    out << "ctrlboard-cli " << CTRLBOARD_VERSION << "\n\n"
+    out << "ctrleda-cli " << CTRLEDA_VERSION << "\n\n"
         << "Usage:\n"
-        << "  ctrlboard-cli mcp        Run the MCP server on stdin/stdout (for AI agents)\n"
-        << "  ctrlboard-cli convert-kicad <folder or file>... -o <library.ctrllib>\n"
+        << "  ctrleda-cli mcp        Run the MCP server on stdin/stdout (for AI agents)\n"
+        << "  ctrleda-cli convert-kicad <folder or file>... -o <library.ctrllib>\n"
         << "                            Convert KiCad footprints (.kicad_mod) and symbols (.kicad_sym), and Altium\n"
         << "                            libraries (.PcbLib, .SchLib), found in the folders and below them, to one\n"
-        << "                            ctrlBOARD library. A KiCad part replaces an Altium part of the same name.\n"
+        << "                            ctrlEDA library. A KiCad part replaces an Altium part of the same name.\n"
         << "                            --field name=value        add a field to every part (repeatable)\n"
         << "                            --only-used-footprints    leave out footprints no symbol uses\n"
         << "                            --models <folder>         STEP files of the 3D models the footprints name; may be given more than once\n"
         << "                            --prefer-altium           an Altium part replaces a KiCad part of the same name\n"
-        << "  ctrlboard-cli import-project <project> -o <board.ctrlboard> [--board <name>]\n"
+        << "  ctrleda-cli import-project <project> -o <board.ctrlboard> [--board <name>]\n"
         << "                            Bring a whole project over, its schematic with all sheets and its board: KiCad\n"
         << "                            (.kicad_pro .pro .kicad_sch .sch .kicad_pcb), Altium Designer (.PrjPcb .PcbDoc\n"
         << "                            .SchDoc), EAGLE (.brd .sch) or EasyEDA (.json .epro .epro2 .zip); --board names\n"
         << "                            one of several boards in a project of EasyEDA Pro. import-kicad is the same.\n"
-        << "  ctrlboard-cli footprint-graphics <folder or file>... --into <library.ctrllib>\n"
+        << "  ctrleda-cli footprint-graphics <folder or file>... --into <library.ctrllib>\n"
         << "                            Give the footprints of a library their silkscreen, fabrication outline,\n"
         << "                            courtyard and texts from KiCad footprints of the same name.\n"
-        << "  ctrlboard-cli basic-models <folder> -o <file.ctrllib>   the basic library with 3D models from KiCad's STEP files\n"
-        << "  ctrlboard-cli basic-models --names                      the model files that command looks for\n"
-        << "  ctrlboard-cli --version  Print the version\n";
+        << "  ctrleda-cli basic-models <folder> -o <file.ctrllib>   the basic library with 3D models from KiCad's STEP files\n"
+        << "  ctrleda-cli basic-models --names                      the model files that command looks for\n"
+        << "  ctrleda-cli --version  Print the version\n";
 }
 
 // The board and schematic of a project of KiCad, Altium Designer, EAGLE or EasyEDA, told apart by the file.
-ctrlboard::core::Board importProject(const std::string& path, ctrlboard::io::KicadProjectReport* report, const std::string& which) {
+ctrleda::core::Board importProject(const std::string& path, ctrleda::io::KicadProjectReport* report, const std::string& which) {
     std::string ending = std::filesystem::path(path).extension().string();
     std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (ending == ".prjpcb" || ending == ".schdoc" || ending == ".pcbdoc") return ctrlboard::io::importAltiumProject(path, report);
-    if (ending == ".json" || ending == ".zip" || ending == ".epro" || ending == ".epro2") return ctrlboard::io::importEasyEdaProject(path, report, which);
+    if (ending == ".prjpcb" || ending == ".schdoc" || ending == ".pcbdoc") return ctrleda::io::importAltiumProject(path, report);
+    if (ending == ".json" || ending == ".zip" || ending == ".epro" || ending == ".epro2") return ctrleda::io::importEasyEdaProject(path, report, which);
     // KiCad 5 and EAGLE both call a schematic .sch.
-    if (ending == ".brd" || (ending == ".sch" && ctrlboard::io::readTextFile(path).substr(0, 200).find("EESchema") == std::string::npos)) {
-        return ctrlboard::io::importEagleProject(path, report);
+    if (ending == ".brd" || (ending == ".sch" && ctrleda::io::readTextFile(path).substr(0, 200).find("EESchema") == std::string::npos)) {
+        return ctrleda::io::importEagleProject(path, report);
     }
-    return ctrlboard::io::importKicadProject(path, report);
+    return ctrleda::io::importKicadProject(path, report);
 }
 
 // Converts every KiCad footprint and symbol under the given paths into one library file.
-void writeLibraryWithModels(const std::string& output, std::vector<ctrlboard::core::Footprint> footprints,
-                            const std::vector<ctrlboard::core::SymbolDef>& symbols, ctrlboard::io::ModelFileWriter* aside = nullptr);
+void writeLibraryWithModels(const std::string& output, std::vector<ctrleda::core::Footprint> footprints,
+                            const std::vector<ctrleda::core::SymbolDef>& symbols, ctrleda::io::ModelFileWriter* aside = nullptr);
 
 // Where the desktop program keeps the user's libraries: installed library
 // packs and the user's own parts. Empty when the home folder is not known.
 std::filesystem::path userLibraryFolder() {
 #if defined(_WIN32)
     const char* base = std::getenv("LOCALAPPDATA");
-    return base ? std::filesystem::path(base) / "ctrl32" / "ctrlBOARD" / "libraries" : std::filesystem::path();
+    return base ? std::filesystem::path(base) / "ctrl32" / "ctrlEDA" / "libraries" : std::filesystem::path();
 #elif defined(__APPLE__)
     const char* home = std::getenv("HOME");
-    return home ? std::filesystem::path(home) / "Library" / "Application Support" / "ctrl32" / "ctrlBOARD" / "libraries" : std::filesystem::path();
+    return home ? std::filesystem::path(home) / "Library" / "Application Support" / "ctrl32" / "ctrlEDA" / "libraries" : std::filesystem::path();
 #else
     if (const char* data = std::getenv("XDG_DATA_HOME")) {
-        return std::filesystem::path(data) / "ctrl32" / "ctrlBOARD" / "libraries";
+        return std::filesystem::path(data) / "ctrl32" / "ctrlEDA" / "libraries";
     }
     const char* home = std::getenv("HOME");
-    return home ? std::filesystem::path(home) / ".local" / "share" / "ctrl32" / "ctrlBOARD" / "libraries" : std::filesystem::path();
+    return home ? std::filesystem::path(home) / ".local" / "share" / "ctrl32" / "ctrlEDA" / "libraries" : std::filesystem::path();
 #endif
 }
 
 int convertKicad(const std::vector<std::string>& inputs, const std::string& output,
                  const std::map<std::string, std::string>& fields, bool onlyUsedFootprints,
                  const std::vector<std::string>& models, bool preferAltium) {
-    std::unique_ptr<ctrlboard::step::ModelFinder> finder;
-    std::unique_ptr<ctrlboard::io::ModelFileWriter> aside;  // the models: thousands of them do not fit in memory
+    std::unique_ptr<ctrleda::step::ModelFinder> finder;
+    std::unique_ptr<ctrleda::io::ModelFileWriter> aside;  // the models: thousands of them do not fit in memory
     if (!models.empty()) {
-        if (!ctrlboard::step::available()) {
-            std::cerr << "This build of ctrlBOARD cannot read STEP files (it was made without Open CASCADE)\n";
+        if (!ctrleda::step::available()) {
+            std::cerr << "This build of ctrlEDA cannot read STEP files (it was made without Open CASCADE)\n";
             return 1;
         }
-        finder = std::make_unique<ctrlboard::step::ModelFinder>(models.front());
+        finder = std::make_unique<ctrleda::step::ModelFinder>(models.front());
         for (std::size_t i = 1; i < models.size(); ++i) {
             finder->addFolder(models[i]);
         }
         try {
-            aside = std::make_unique<ctrlboard::io::ModelFileWriter>(std::filesystem::path(output).replace_extension(".ctrlmodels").string());
+            aside = std::make_unique<ctrleda::io::ModelFileWriter>(std::filesystem::path(output).replace_extension(".ctrlmodels").string());
         } catch (const std::exception& error) {
             std::cerr << error.what() << '\n';
             return 1;
         }
-        finder->onRead([&aside](const ctrlboard::core::Mesh3& mesh) { return aside->add(mesh); });
+        finder->onRead([&aside](const ctrleda::core::Mesh3& mesh) { return aside->add(mesh); });
     }
     namespace fs = std::filesystem;
-    using namespace ctrlboard;
+    using namespace ctrleda;
     std::map<std::string, io::KicadModel> named;  // the model each footprint names
     std::vector<fs::path> files;
     for (const std::string& input : inputs) {
@@ -316,9 +316,9 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
 // Writes a library and, beside it, the file with the 3D models of its
 // footprints. In the library the footprints only name their models. `aside` holds
 // the models when they were set aside as they were read.
-void writeLibraryWithModels(const std::string& output, std::vector<ctrlboard::core::Footprint> footprints,
-                            const std::vector<ctrlboard::core::SymbolDef>& symbols, ctrlboard::io::ModelFileWriter* aside) {
-    using namespace ctrlboard;
+void writeLibraryWithModels(const std::string& output, std::vector<ctrleda::core::Footprint> footprints,
+                            const std::vector<ctrleda::core::SymbolDef>& symbols, ctrleda::io::ModelFileWriter* aside) {
+    using namespace ctrleda;
     std::map<std::string, std::shared_ptr<const core::Mesh3>> models;
     std::map<const core::Mesh3*, std::string> names;
     for (core::Footprint& footprint : footprints) {
@@ -351,7 +351,7 @@ void writeLibraryWithModels(const std::string& output, std::vector<ctrlboard::co
 }
 
 // The name of the 3D model in KiCad's model library for a footprint of
-// ctrlBOARD's basic library; empty when there is none.
+// ctrlEDA's basic library; empty when there is none.
 std::string basicModelName(const std::string& name) {
     static const std::map<std::string, std::string> metric = {{"0402", "1005"}, {"0603", "1608"}, {"0805", "2012"}, {"1206", "3216"},
                                                               {"1210", "3225"}, {"2010", "5025"}, {"2512", "6332"}};
@@ -388,7 +388,7 @@ std::string basicModelName(const std::string& name) {
 int footprintGraphics(const std::vector<std::string>& inputs, const std::string& library,
                       const std::map<std::string, std::string>& aliases) {
     namespace fs = std::filesystem;
-    using namespace ctrlboard;
+    using namespace ctrleda;
     std::map<std::string, fs::path> byName;
     for (const std::string& input : inputs) {
         std::error_code error;
@@ -453,7 +453,7 @@ int footprintGraphics(const std::vector<std::string>& inputs, const std::string&
 // KiCad's STEP models and writes them as a library. A model that does not
 // sit on the pads of its footprint is left out and named.
 int basicModels(const std::string& folder, const std::string& output, bool namesOnly) {
-    using namespace ctrlboard;
+    using namespace ctrleda;
     if (namesOnly) {
         for (const auto& [name, footprint] : core::basicFootprints()) {
             const std::string model = basicModelName(name);
@@ -464,7 +464,7 @@ int basicModels(const std::string& folder, const std::string& output, bool names
         return 0;
     }
     if (!step::available()) {
-        std::cerr << "This build of ctrlBOARD cannot read STEP files (it was made without Open CASCADE)\n";
+        std::cerr << "This build of ctrlEDA cannot read STEP files (it was made without Open CASCADE)\n";
         return 1;
     }
     step::ModelFinder finder(folder);
@@ -525,10 +525,10 @@ int main(int argc, char* argv[]) {
         // stdout carries protocol messages only; diagnostics go to stderr.
         std::ios::sync_with_stdio(false);
         // The libraries that come with the program sit next to it.
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         std::error_code error;
         const std::filesystem::path beside = std::filesystem::weakly_canonical(std::filesystem::path(argv[0]), error).parent_path() / "libraries";
-        if (const char* folder = std::getenv("CTRLBOARD_LIBRARIES")) {
+        if (const char* folder = std::getenv("CTRLEDA_LIBRARIES")) {
             session.loadLibraries(folder);
         } else {
             if (std::filesystem::is_directory(beside, error)) {
@@ -541,7 +541,7 @@ int main(int argc, char* argv[]) {
                 session.loadOwnLibrary((mine / "own.ctrllib").string());
             }
         }
-        ctrlboard::mcp::Server server(session);
+        ctrleda::mcp::Server server(session);
         server.run(std::cin, std::cout);
         return 0;
     }
@@ -581,28 +581,28 @@ int main(int argc, char* argv[]) {
             return 2;
         }
         try {
-            ctrlboard::io::KicadProjectReport report;
-            ctrlboard::core::Board board = importProject(input, &report, which);
+            ctrleda::io::KicadProjectReport report;
+            ctrleda::core::Board board = importProject(input, &report, which);
             // The STEP files the footprints name, from the project's folder and KiCad's model folders.
             std::vector<std::string> folders{std::filesystem::path(input).parent_path().string()};
-            for (const std::string& folder : ctrlboard::step::kicadModelFolders()) folders.push_back(folder);
-            const int modelled = ctrlboard::step::kicadModels(board, folders);
-            ctrlboard::io::saveBoard(board, output);
+            for (const std::string& folder : ctrleda::step::kicadModelFolders()) folders.push_back(folder);
+            const int modelled = ctrleda::step::kicadModels(board, folders);
+            ctrleda::io::saveBoard(board, output);
             std::cout << "3D models: " << modelled << " of " << board.footprints.size() << " parts\n";
             std::cout << "Schematic: " << report.sheets << " sheets, " << report.symbols << " parts, " << report.wires << " wires, " << report.labels
                       << " net names\nBoard: " << report.footprints << " footprints, " << report.tracks << " tracks, " << report.vias << " vias, "
                       << report.zones << " zones, " << board.copperLayers << " copper layers\n";
             // How well the two agree: the pins of each net of the schematic should lie on one net of the board.
             std::map<std::pair<std::string, std::string>, int> padNet;
-            for (const ctrlboard::core::Footprint& part : board.footprints) {
-                for (const ctrlboard::core::Pad& pad : part.pads) padNet[{part.reference, pad.name}] = pad.net;
+            for (const ctrleda::core::Footprint& part : board.footprints) {
+                for (const ctrleda::core::Pad& pad : part.pads) padNet[{part.reference, pad.name}] = pad.net;
             }
-            const ctrlboard::core::SchConnectivity nets = ctrlboard::core::findSchematicNets(board.schematic);
+            const ctrleda::core::SchConnectivity nets = ctrleda::core::findSchematicNets(board.schematic);
             int agree = 0, differ = 0, absent = 0;
-            for (const ctrlboard::core::SchNet& net : nets.nets) {
+            for (const ctrleda::core::SchNet& net : nets.nets) {
                 std::map<int, int> seen;
                 for (const auto& [reference, pin] : net.pins) {
-                    for (const std::string& pad : ctrlboard::core::expandPinNumber(pin)) {
+                    for (const std::string& pad : ctrleda::core::expandPinNumber(pin)) {
                         const auto found = padNet.find({reference, pad});
                         if (found == padNet.end()) {
                             ++absent;
@@ -617,7 +617,7 @@ int main(int argc, char* argv[]) {
                 differ += all - most;
             }
             std::map<std::string, int> problems;
-            for (const ctrlboard::core::SchProblem& problem : nets.problems) ++problems[problem.type];
+            for (const ctrleda::core::SchProblem& problem : nets.problems) ++problems[problem.type];
             if (!board.footprints.empty() && !nets.nets.empty()) {
                 std::cout << "Pins of the schematic on the net the board has them on: " << agree << ", on another: " << differ << ", not on the board: " << absent << "\n";
             }
@@ -686,7 +686,7 @@ int main(int argc, char* argv[]) {
         return convertKicad(inputs, output, fields, onlyUsedFootprints, models, preferAltium);
     }
     if (command == "--version" || command == "-v") {
-        std::cout << CTRLBOARD_VERSION << '\n';
+        std::cout << CTRLEDA_VERSION << '\n';
         return 0;
     }
     printUsage(command.empty() || command == "--help" || command == "-h" ? std::cout : std::cerr);

@@ -1,9 +1,0 @@
-{
-  "id": "board-stamp",
-  "name": "Board Stamp",
-  "description": "Writes the name of the board and today's date on the front silkscreen, in the lower left corner of the outline.",
-  "version": "1.0",
-  "author": "ctrlBOARD",
-  "command": ["python3", "stamp.py"],
-  "command_windows": ["python", "stamp.py"]
-}

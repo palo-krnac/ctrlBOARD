@@ -1,4 +1,4 @@
-#include "ctrlboard/io/Specctra.h"
+#include "ctrleda/io/Specctra.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,12 +7,12 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/Copper.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -113,7 +113,7 @@ std::string specctraDsn(const Board& board) {
     for (const Zone& zone : board.zones) poured.insert(zone.net);
 
     out << "(pcb " << quoted(board.name.empty() ? "board" : board.name) << "\n"
-        << "  (parser\n    (string_quote \")\n    (space_in_quoted_tokens on)\n    (host_cad \"ctrlBOARD\")\n    (host_version \"1\")\n  )\n"
+        << "  (parser\n    (string_quote \")\n    (space_in_quoted_tokens on)\n    (host_cad \"ctrlEDA\")\n    (host_version \"1\")\n  )\n"
         << "  (resolution um 10)\n  (unit um)\n  (structure\n";
     for (int i = 0; i < layers; ++i) {
         const bool power = i < static_cast<int>(board.rules.layerUse.size()) && board.rules.layerUse[static_cast<std::size_t>(i)] == LayerUse::Power;
@@ -360,4 +360,4 @@ SessionReport applySpecctraSession(Board& board, const std::string& session) {
     return report;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

@@ -28,12 +28,12 @@
 
 #include "BoardView.h"
 #include "Folders.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/PowerMap.h"
-#include "ctrlboard/io/View3d.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/PowerMap.h"
+#include "ctrleda/io/View3d.h"
 
-using namespace ctrlboard;
-using namespace ctrlboard::core;
+using namespace ctrleda;
+using namespace ctrleda::core;
 
 namespace {
 

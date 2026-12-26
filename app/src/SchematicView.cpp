@@ -1,7 +1,7 @@
 #include "SchematicView.h"
 
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/core/SchEdit.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/core/SchEdit.h"
 
 #include <algorithm>
 #include <functional>
@@ -23,7 +23,7 @@
 
 #include "Appearance.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -61,7 +61,7 @@ QRectF symbolBox(const SchSymbol& symbol) {
 }
 
 bool onSegment(Point p, Point a, Point b) {
-    return ctrlboard::core::crossOf(a, b, p) == 0 && p.x >= std::min(a.x, b.x) &&
+    return ctrleda::core::crossOf(a, b, p) == 0 && p.x >= std::min(a.x, b.x) &&
            p.x <= std::max(a.x, b.x) && p.y >= std::min(a.y, b.y) && p.y <= std::max(a.y, b.y);
 }
 
@@ -77,7 +77,7 @@ Point pinInner(const SymbolPin& pin) {
 
 }  // namespace
 
-SchematicView::SchematicView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
+SchematicView::SchematicView(ctrleda::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
     setMinimumSize(320, 240);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
@@ -240,7 +240,7 @@ void SchematicView::refresh() {
         if (const Schematic* same = ofVariant.sheetAt(m_path)) drawn = same;
     }
     const auto globals = globalNameSheets(m_session.board.schematic);
-    const std::string svg = ctrlboard::io::renderSchematicSvg(*drawn, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()), &globals);
+    const std::string svg = ctrleda::io::renderSchematicSvg(*drawn, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()), &globals);
     if (svg != m_svg) {
         m_svg = svg;
         m_netWires.clear();   // the numbers of the wires may be others now
@@ -249,7 +249,7 @@ void SchematicView::refresh() {
         ++m_svgSerial;
         m_sheetPicture.reset();
         m_renderer.load(QByteArray::fromStdString(svg));
-        m_frame = ctrlboard::io::schematicFrame(schematic);
+        m_frame = ctrleda::io::schematicFrame(schematic);
     }
     pruneSelection();
     if (m_floating && m_selected.empty()) m_floating = m_dragging = false;  // undone under the cursor
@@ -547,7 +547,7 @@ void SchematicView::pruneSelection() {
 
 // The room a note takes, in nanometres.
 static QRectF textBox(const SchText& text) {
-    const auto [low, high] = ctrlboard::core::noteRoom(text);
+    const auto [low, high] = ctrleda::core::noteRoom(text);
     return QRectF(static_cast<double>(low.x), static_cast<double>(low.y), static_cast<double>(high.x - low.x), static_cast<double>(high.y - low.y));
 }
 
@@ -786,7 +786,7 @@ bool SchematicView::pinUprightAt(Point point) const {
 
 void SchematicView::repin(int symbol, const std::vector<Point>& before) {
     Schematic& schematic = sheet();
-    ctrlboard::core::followTurnedPins(schematic, symbol, before);
+    ctrleda::core::followTurnedPins(schematic, symbol, before);
     tidy();
 }
 
@@ -886,7 +886,7 @@ bool SchematicView::transformBlock(bool mirror) {
             case Selection::Kind::Symbol: {
                 SchSymbol& symbol = schematic.symbols[item.index];
                 symbol.position = moved(symbol.position);
-                ctrlboard::core::turnPart(symbol, mirror);
+                ctrleda::core::turnPart(symbol, mirror);
                 break;
             }
             case Selection::Kind::Wire: {
@@ -986,7 +986,7 @@ void SchematicView::rotateSelected() {
         if (item.kind == Selection::Kind::Symbol) {
             const std::vector<Point> before = pinsOf(item.index);
             SchSymbol& symbol = schematic.symbols[item.index];
-            ctrlboard::core::turnPart(symbol, false);
+            ctrleda::core::turnPart(symbol, false);
             repin(item.index, before);
         } else if (item.kind == Selection::Kind::Label) {
             // A quarter turn to the left from the way it runs now: right, up, left, down.
@@ -1109,7 +1109,7 @@ void SchematicView::mirrorSelected() {
         }
         if (item.kind != Selection::Kind::Symbol) continue;
         const std::vector<Point> before = pinsOf(item.index);
-        ctrlboard::core::turnPart(schematic.symbols[item.index], true);
+        ctrleda::core::turnPart(schematic.symbols[item.index], true);
         repin(item.index, before);
     }
     finishEdit();
@@ -1206,7 +1206,7 @@ void SchematicView::copySelected() {
     kept.children = m_clipboard.sheets;
     try {
         auto* data = new QMimeData;
-        data->setData(QStringLiteral("application/x-ctrlboard-schematic"), QByteArray::fromStdString(ctrlboard::io::writeBoard(carrier)));
+        data->setData(QStringLiteral("application/x-ctrleda-schematic"), QByteArray::fromStdString(ctrleda::io::writeBoard(carrier)));
         QGuiApplication::clipboard()->setMimeData(data);
     } catch (const std::exception&) {
     }
@@ -1216,9 +1216,9 @@ void SchematicView::copySelected() {
 // What another window of the program (or this one) put on the clipboard of the system.
 void SchematicView::takeSystemClipboard() {
     const QMimeData* data = QGuiApplication::clipboard()->mimeData();
-    if (!data || !data->hasFormat(QStringLiteral("application/x-ctrlboard-schematic"))) return;
+    if (!data || !data->hasFormat(QStringLiteral("application/x-ctrleda-schematic"))) return;
     try {
-        const Board carrier = ctrlboard::io::readBoard(data->data(QStringLiteral("application/x-ctrlboard-schematic")).toStdString());
+        const Board carrier = ctrleda::io::readBoard(data->data(QStringLiteral("application/x-ctrleda-schematic")).toStdString());
         Clipboard taken;
         const Schematic& kept = carrier.schematic;
         taken.symbols = kept.symbols;
@@ -1499,8 +1499,8 @@ namespace {
 // As the board: the picture follows the wheel at once and is drawn sharp beside it, by other threads; where there is no
 // screen to show it on (the tests), it is drawn straight away.
 bool sheetSmooth() {
-    if (qEnvironmentVariableIsSet("CTRLBOARD_NO_SMOOTH_ZOOM")) return false;
-    if (qEnvironmentVariableIsSet("CTRLBOARD_SMOOTH_ZOOM")) return true;
+    if (qEnvironmentVariableIsSet("CTRLEDA_NO_SMOOTH_ZOOM")) return false;
+    if (qEnvironmentVariableIsSet("CTRLEDA_SMOOTH_ZOOM")) return true;
     return QGuiApplication::platformName() != QLatin1String("offscreen") && QGuiApplication::platformName() != QLatin1String("minimal");
 }
 }  // namespace
@@ -1856,7 +1856,7 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
         m_banding = true;
         m_bandAdds = adds;
         m_bandFrom = m_bandTo = event->pos();
-        m_bandOnFrame = !adds && ctrlboard::io::onSheetFrame(schematic, raw, static_cast<Coord>(4 / m_scale * 1e6));
+        m_bandOnFrame = !adds && ctrleda::io::onSheetFrame(schematic, raw, static_cast<Coord>(4 / m_scale * 1e6));
         if (!adds) {
             select({});
         }
@@ -2143,7 +2143,7 @@ void SchematicView::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     if (m_tool == Tool::Select && !m_dragging && !m_resizing) {
-        const bool over = ctrlboard::io::onSheetFrame(sheet(), toSchematic(event->position()), static_cast<Coord>(4 / m_scale * 1e6)) &&
+        const bool over = ctrleda::io::onSheetFrame(sheet(), toSchematic(event->position()), static_cast<Coord>(4 / m_scale * 1e6)) &&
                           hit(toSchematic(event->position())).kind == Selection::Kind::None;
         if (over != m_overFrame) {
             m_overFrame = over;
@@ -2475,7 +2475,7 @@ void SchematicView::drawSheet(QPainter& painter) {
     // The picture has the paper in it, so that it needs no blending: it is laid down as it is.
     const QColor paper = Appearance::colour(Appearance::style().paper);
     const bool sameSheet = !m_sheetImage.isNull() && m_sheetSerial == m_svgSerial && m_sheetPaper == paper && m_sheetImage.size() == pixels &&
-                           !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
+                           !qEnvironmentVariableIsSet("CTRLEDA_NO_PAINT_CACHE");
     const bool sameView = sameSheet && m_sheetScale == m_scale && m_sheetCentreX == m_centreX && m_sheetCentreY == m_centreY;
     const QPointF corner = toScreen({static_cast<Coord>(m_frame.minX), static_cast<Coord>(m_frame.maxY)});
     const QSizeF size((m_frame.maxX - m_frame.minX) / 1e6 * m_scale, (m_frame.maxY - m_frame.minY) / 1e6 * m_scale);

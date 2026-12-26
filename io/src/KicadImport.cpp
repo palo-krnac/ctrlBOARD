@@ -1,18 +1,18 @@
-#include "ctrlboard/io/KicadImport.h"
+#include "ctrleda/io/KicadImport.h"
 
-#include "ctrlboard/core/Teardrops.h"
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/OutlineFont.h"
+#include "ctrleda/core/Teardrops.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/OutlineFont.h"
 #include "IntoBoard.h"
 
-#include "ctrlboard/core/Schematic.h"
-#include "ctrlboard/core/StrokeFont.h"
+#include "ctrleda/core/Schematic.h"
+#include "ctrleda/core/StrokeFont.h"
 
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/Zones.h"
 
-#include "ctrlboard/core/SchEdit.h"
-#include "ctrlboard/io/BoardFile.h"
+#include "ctrleda/core/SchEdit.h"
+#include "ctrleda/io/BoardFile.h"
 
 #include <utility>
 #include <cmath>
@@ -32,14 +32,14 @@
 #include <stdexcept>
 #include <vector>
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
 // Millimetres of the file as the board keeps them; one no board can have is refused (core::fromMm would hold it to the largest).
 core::Coord fromMm(double mm) { return core::checkedCoord(mm * 1e6); }
 
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 // A node of an S-expression: an atom (text) or a list.
 struct Node {
@@ -218,7 +218,7 @@ bool isHidden(const Node& item) {
     return false;
 }
 
-// KiCad's Y axis points down, ctrlBOARD's points up.
+// KiCad's Y axis points down, ctrlEDA's points up.
 Point flipped(const Node& node) {
     return {fromMm(node.number(0)), -fromMm(node.number(1))};
 }
@@ -475,7 +475,7 @@ Footprint footprintFromNode(const Node& root, bool onBack, double placedAt) {
         }
 
         if (const Node* at = item.child("at")) {
-            // KiCad's Y axis points down, ctrlBOARD's points up.
+            // KiCad's Y axis points down, ctrlEDA's points up.
             pad.offset = {fromMm(at->number(0)), -fromMm(at->number(1))};
             pad.rotation = at->number(2);
         }
@@ -2595,7 +2595,7 @@ void readKicadProjectRules(const std::string& text, Board& board, KicadProjectRe
     try {
         project = nlohmann::json::parse(text);
     } catch (const std::exception&) {
-        if (report) report->notes.push_back("The .kicad_pro could not be read; the board has the design rules of ctrlBOARD.");
+        if (report) report->notes.push_back("The .kicad_pro could not be read; the board has the design rules of ctrlEDA.");
         return;
     }
     const auto mm = [](const nlohmann::json& from, const char* name, Coord& into) {
@@ -2747,4 +2747,4 @@ Board importKicadProject(const std::string& path, KicadProjectReport* report) {
 }
 
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

@@ -4,19 +4,19 @@
 #include <algorithm>
 #include <filesystem>
 
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/core/Calc.h"
-#include "ctrlboard/core/Length.h"
-#include "ctrlboard/io/BoardFile.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/core/Calc.h"
+#include "ctrleda/core/Length.h"
+#include "ctrleda/io/BoardFile.h"
 #include <set>
-#include "ctrlboard/core/Arrange.h"
-#include "ctrlboard/core/BasicLibrary.h"
+#include "ctrleda/core/Arrange.h"
+#include "ctrleda/core/BasicLibrary.h"
 #include "helpers.h"
-#include "ctrlboard/core/Schematic.h"
+#include "ctrleda/core/Schematic.h"
 
-using namespace ctrlboard::core;
-using namespace ctrlboard;
+using namespace ctrleda::core;
+using namespace ctrleda;
 
 namespace {
 
@@ -243,7 +243,7 @@ TEST_CASE("Mask and paste openings of one part and one pad, the stencil and the 
     REQUIRE_FALSE(board.hasPaste(board.footprints[0], board.footprints[0].pads[0]));
 
     // All of it comes back from the file.
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-openings.ctrlboard").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-openings.ctrlboard").string();
     io::saveBoard(board, path);
     const Board read = io::loadBoard(path);
     REQUIRE(read.footprints[0].maskExpansion == board.footprints[0].maskExpansion);
@@ -358,13 +358,13 @@ TEST_CASE("An area where parts are not allowed") {
     REQUIRE(count(drc::check(board), "keepout") == 1);
     board.keepouts[0].vias = false;
     REQUIRE(count(drc::check(board), "keepout") == 0);
-    const std::string kept = (std::filesystem::temp_directory_path() / "ctrlboard-keepout-vias.ctrlboard").string();
+    const std::string kept = (std::filesystem::temp_directory_path() / "ctrleda-keepout-vias.ctrlboard").string();
     io::saveBoard(board, kept);
     REQUIRE(io::loadBoard(kept).keepouts == board.keepouts);
     board.vias.pop_back();
     board.keepouts[0].tracks = board.keepouts[0].vias = true;
 
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-keepout-parts.ctrlboard").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-keepout-parts.ctrlboard").string();
     board.keepouts[0].copper = false;
     io::saveBoard(board, path);
     REQUIRE(io::loadBoard(path).keepouts == board.keepouts);
@@ -700,13 +700,13 @@ TEST_CASE("Texts printed over pads are moved beside them") {
     REQUIRE(over(board) > 0);
     const Point stays = board.footprints[1].graphics.back().a;
     int stuck = -1;
-    CHECK(ctrlboard::core::tidySilkTexts(board, &stuck) == 1);
+    CHECK(ctrleda::core::tidySilkTexts(board, &stuck) == 1);
     CHECK(stuck == 0);
     CHECK(over(board) == 0);
     CHECK(board.footprints[1].graphics.back().a == stays);  // the text that was clear stayed
     const Point now = board.footprints[0].graphics.back().a;
     CHECK(std::hypot(static_cast<double>(now.x), static_cast<double>(now.y)) < 4e6);  // near, not across the board
-    CHECK(ctrlboard::core::tidySilkTexts(board) == 0);
+    CHECK(ctrleda::core::tidySilkTexts(board) == 0);
 }
 
 TEST_CASE("The limits of every board maker can be put into the rules") {
@@ -1169,10 +1169,10 @@ TEST_CASE("The silkscreen of the basic packages stays off their pads") {
     }
 }
 
-TEST_CASE("The RTL8367RB of fab_ETH_SW: every pin of the symbol has its pad, the silkscreen stays off them") {
+TEST_CASE("The RTL8367RB of Interface_Ethernet_Switch: every pin of the symbol has its pad, the silkscreen stays off them") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    io::readLibraryParts(io::readTextFile(CTRLBOARD_TEST_DATA "/../../libraries/ctrlLIBRARY/fab_ETH_SW.ctrllib"), footprints, symbols);
+    io::readLibraryParts(io::readTextFile(CTRLEDA_TEST_DATA "/../../libraries/ctrlLIBRARY/packs/Common/Interface_Ethernet_Switch.ctrllib"), footprints, symbols);
     REQUIRE(footprints.size() == 1);
     REQUIRE(symbols.size() == 1);
     const SymbolDef& rtl = symbols[0];
@@ -1193,7 +1193,7 @@ TEST_CASE("The RTL8367RB of fab_ETH_SW: every pin of the symbol has its pad, the
 }
 
 TEST_CASE("The switch example around the RTL8367RB: its schematic has no problem, every pin of the chip is used or marked open") {
-    const Board board = io::loadBoard(std::string(CTRLBOARD_TEST_DATA) + "/../../examples/inoswitch/rtl8367rb-5port.ctrlboard");
+    const Board board = io::loadBoard(std::string(CTRLEDA_TEST_DATA) + "/../../examples/inoswitch/rtl8367rb-5port.ctrlboard");
     const SchConnectivity found = findSchematicNets(board.schematic);
     CHECK(found.problems.empty());
     for (const SchProblem& problem : found.problems) INFO(problem.type + ": " + problem.message);

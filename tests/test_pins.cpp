@@ -8,11 +8,11 @@
 
 #include <nlohmann/json.hpp>
 
-#include "ctrlboard/core/BasicLibrary.h"
-#include "ctrlboard/core/PinMap.h"
-#include "ctrlboard/core/Schematic.h"
+#include "ctrleda/core/BasicLibrary.h"
+#include "ctrleda/core/PinMap.h"
+#include "ctrleda/core/Schematic.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 

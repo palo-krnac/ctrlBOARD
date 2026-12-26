@@ -1,14 +1,14 @@
-#include "ctrlboard/core/Checked.h"
+#include "ctrleda/core/Checked.h"
 
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Mechanical.h"
-#include "ctrlboard/core/Schematic.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Mechanical.h"
+#include "ctrleda/core/Schematic.h"
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 [[noreturn]] void refuse(const std::string& why) { throw std::runtime_error("The file is damaged: " + why); }
@@ -177,4 +177,4 @@ void checkBoard(const Board& board) {
     checkSchematic(board.schematic);
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

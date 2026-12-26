@@ -1,6 +1,6 @@
-#include "ctrlboard/core/Length.h"
+#include "ctrleda/core/Length.h"
 
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/Copper.h"
 
 #include <algorithm>
 
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <map>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 
 double netLength(const Board& board, int net) {
     double length = 0;
@@ -304,4 +304,4 @@ int routePairAlong(Board& board, const DiffPair& pair, const std::vector<Point>&
     return added;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

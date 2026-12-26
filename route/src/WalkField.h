@@ -6,10 +6,10 @@
 #include <algorithm>
 #include <vector>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Copper.h"
 
-namespace ctrlboard::route::detail {
+namespace ctrleda::route::detail {
 
 using core::Coord;
 using core::Point;
@@ -116,4 +116,4 @@ inline bool segmentFree(const Field& field, Vec2 a, Vec2 b) {
 }
 
 
-}  // namespace ctrlboard::route::detail
+}  // namespace ctrleda::route::detail

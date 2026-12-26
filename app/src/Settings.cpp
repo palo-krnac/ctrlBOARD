@@ -3,6 +3,8 @@
 #include "McpHttpServer.h"
 
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -12,6 +14,42 @@
 #include <QJsonObject>
 #include <QSettings>
 #include <QStandardPaths>
+
+void Settings::takeOver(const QString& formerName) {
+    QSettings now;
+    if (now.contains(QStringLiteral("takenOver"))) return;
+    // The folders first: the settings name some of them.
+    std::vector<std::pair<QString, QString>> moved;
+    for (const auto place : {QStandardPaths::AppLocalDataLocation, QStandardPaths::AppDataLocation}) {
+        const QString to = QDir::cleanPath(QStandardPaths::writableLocation(place));
+        const QString from = QFileInfo(to).path() + QLatin1Char('/') + formerName;
+        if (to == from || !QFileInfo(from).isDir()) continue;
+        QDir().rmdir(to);   // an empty one may have been made already; one with something in it stays
+        if (!QFileInfo::exists(to) && QDir().rename(from, to)) moved.emplace_back(from, to);
+    }
+    const auto renamed = [&](const QString& text) {
+        for (const auto& [from, to] : moved) {
+            const QString path = QDir::fromNativeSeparators(text);
+            if (path == from || path.startsWith(from + QLatin1Char('/'))) return to + path.mid(from.size());
+        }
+        return text;
+    };
+    const QSettings former(now.format(), now.scope(), now.organizationName(), formerName);
+    for (const QString& key : former.allKeys()) {
+        if (now.contains(key)) continue;
+        const QVariant value = former.value(key);
+        if (value.typeId() == QMetaType::QString) {
+            now.setValue(key, renamed(value.toString()));
+        } else if (value.typeId() == QMetaType::QStringList) {
+            QStringList list = value.toStringList();
+            std::transform(list.begin(), list.end(), list.begin(), renamed);
+            now.setValue(key, list);
+        } else {
+            now.setValue(key, value);
+        }
+    }
+    now.setValue(QStringLiteral("takenOver"), formerName);
+}
 
 Settings Settings::load() {
     Settings settings;
@@ -113,7 +151,7 @@ QString Settings::newAgentKey() {
 
 QByteArray Settings::toJson() const {
     QJsonObject json;
-    json[QStringLiteral("format")] = QStringLiteral("ctrlBOARD profile");
+    json[QStringLiteral("format")] = QStringLiteral("ctrlEDA profile");
     json[QStringLiteral("version")] = 1;
     json[QStringLiteral("scheme")] = scheme;
     json[QStringLiteral("language")] = language;
@@ -147,7 +185,7 @@ bool Settings::fromJson(const QByteArray& text, Settings& settings) {
     QJsonParseError error;
     const QJsonDocument document = QJsonDocument::fromJson(text, &error);
     const QJsonObject json = document.object();
-    if (error.error != QJsonParseError::NoError || json.value(QStringLiteral("format")).toString() != QStringLiteral("ctrlBOARD profile")) {
+    if (error.error != QJsonParseError::NoError || json.value(QStringLiteral("format")).toString() != QStringLiteral("ctrlEDA profile")) {
         return false;
     }
     Settings read;  // what a profile leaves out stays as it comes
@@ -190,7 +228,7 @@ bool Settings::fromJson(const QByteArray& text, Settings& settings) {
 }
 
 QString Settings::profileFolder() {
-    const QString chosen = qEnvironmentVariable("CTRLBOARD_PROFILES");
+    const QString chosen = qEnvironmentVariable("CTRLEDA_PROFILES");
     const QString folder = !chosen.isEmpty() ? chosen : QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("profiles"));
     QDir().mkpath(folder);
     return folder;

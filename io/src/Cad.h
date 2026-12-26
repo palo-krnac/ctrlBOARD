@@ -7,9 +7,9 @@
 #include <string>
 #include <vector>
 
-#include "ctrlboard/io/CadDrawing.h"
+#include "ctrleda/io/CadDrawing.h"
 
-namespace ctrlboard::io::cad {
+namespace ctrleda::io::cad {
 
 using Way = std::function<std::vector<CadPoint>(double)>;
 
@@ -48,4 +48,4 @@ void place(CadDrawing& drawing, const std::vector<Entity>& entities, const std::
 
 double unitOf(int insUnits);        // $INSUNITS -> millimetres, 0 = none
 
-}  // namespace ctrlboard::io::cad
+}  // namespace ctrleda::io::cad

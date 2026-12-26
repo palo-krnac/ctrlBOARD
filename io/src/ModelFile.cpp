@@ -1,6 +1,6 @@
-#include "ctrlboard/io/ModelFile.h"
+#include "ctrleda/io/ModelFile.h"
 
-#include "ctrlboard/core/Checked.h"
+#include "ctrleda/core/Checked.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
 constexpr char kMagic[] = "CTRLMDL1";
@@ -215,7 +215,7 @@ ModelFile::ModelFile(const std::string& path) : m_path(path) {
     std::ifstream in(path, std::ios::binary);
     std::string head(12, '\0');
     if (!in.read(head.data(), 12) || head.compare(0, 8, kMagic, 8) != 0) {
-        throw std::runtime_error("Not a ctrlBOARD model file: " + path);
+        throw std::runtime_error("Not a ctrlEDA model file: " + path);
     }
     Cursor start{head, 8};
     const std::uint32_t count = start.get<std::uint32_t>();
@@ -272,4 +272,4 @@ std::shared_ptr<const core::Mesh3> ModelFile::load(const std::string& name) {
     }
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

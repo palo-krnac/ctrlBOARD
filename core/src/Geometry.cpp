@@ -1,8 +1,8 @@
-#include "ctrlboard/core/Geometry.h"
+#include "ctrleda/core/Geometry.h"
 
 #include <algorithm>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 double cross(Vec2 o, Vec2 a, Vec2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
@@ -183,4 +183,4 @@ double distance(const Shape& first, const Shape& second) {
     return std::max(0.0, segmentDistance(first.a, first.b, second.a, second.b) - first.r - second.r);
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

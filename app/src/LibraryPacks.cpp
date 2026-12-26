@@ -1,5 +1,7 @@
 #include "LibraryPacks.h"
 
+#include <algorithm>
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -50,12 +52,12 @@ qint64 Pack::size() const {
     return sum;
 }
 
-QUrl indexAddress() {
-    if (qEnvironmentVariableIsSet("CTRLBOARD_PACK_INDEX")) {
-        const QString given = qEnvironmentVariable("CTRLBOARD_PACK_INDEX");
-        return given.contains(QStringLiteral("://")) ? QUrl(given) : QUrl::fromLocalFile(given);
+std::vector<QUrl> indexAddresses() {
+    if (qEnvironmentVariableIsSet("CTRLEDA_PACK_INDEX")) {
+        const QString given = qEnvironmentVariable("CTRLEDA_PACK_INDEX");
+        return {given.contains(QStringLiteral("://")) ? QUrl(given) : QUrl::fromLocalFile(given)};
     }
-    return QUrl(QStringLiteral("https://raw.githubusercontent.com/palo-krnac/ctrlBOARD-libraries/main/index.json"));
+    return {QUrl(QStringLiteral("https://raw.githubusercontent.com/ctrlEDA/ctrlEDA_library/main/index.json"))};
 }
 
 std::vector<Pack> parseIndex(const QByteArray& json, QString* problem) {
@@ -188,24 +190,33 @@ void LibraryPacksDialog::say(const QString& text) {
     m_message->setText(text);
 }
 
-void LibraryPacksDialog::fetchIndex() {
+void LibraryPacksDialog::fetchIndex(std::size_t which) {
     say(tr("Reading the list of packs..."));
-    QNetworkRequest request(packs::indexAddress());
+    const std::vector<QUrl> addresses = packs::indexAddresses();
+    QNetworkRequest request(addresses[which]);
     request.setTransferTimeout(20000);
     m_reply = m_net->get(request);
-    connect(m_reply, &QNetworkReply::finished, this, [this] {
+    connect(m_reply, &QNetworkReply::finished, this, [this, which, last = which + 1 >= addresses.size()] {
         QNetworkReply* reply = m_reply;
         m_reply = nullptr;
         reply->deleteLater();
+        QString problem;
         if (reply->error() != QNetworkReply::NoError) {
-            say(tr("The list of packs cannot be read: %1").arg(reply->errorString()));
-            fill();
+            m_trouble = tr("The list of packs cannot be read: %1").arg(reply->errorString());
+        } else {
+            // A pack of a later list does not take the place of one of the same name.
+            for (packs::Pack& pack : packs::parseIndex(reply->readAll(), &problem)) {
+                if (std::none_of(m_packs.begin(), m_packs.end(), [&](const packs::Pack& other) { return other.id == pack.id; })) m_packs.push_back(std::move(pack));
+            }
+            if (!problem.isEmpty()) m_trouble = tr("The list holds no packs.") + QLatin1Char(' ') + problem;
+        }
+        if (!last) {
+            fetchIndex(which + 1);
             return;
         }
-        QString problem;
-        m_packs = packs::parseIndex(reply->readAll(), &problem);
-        say(m_packs.empty() ? tr("The list holds no packs.") + (problem.isEmpty() ? QString() : QStringLiteral(" ") + problem)
-                             : tr("Packs on offer: %1").arg(m_packs.size()));
+        QString text = !m_packs.empty() ? tr("Packs on offer: %1").arg(m_packs.size()) : m_trouble.isEmpty() ? tr("The list holds no packs.") : m_trouble;
+        if (!m_packs.empty() && !m_trouble.isEmpty()) text += QStringLiteral(". ") + m_trouble;
+        say(text);
         m_list->clear();
         for (const packs::Pack& pack : m_packs) {
             auto* item = new QTreeWidgetItem(m_list);

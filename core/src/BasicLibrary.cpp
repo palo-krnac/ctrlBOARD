@@ -1,6 +1,6 @@
-#include "ctrlboard/core/BasicLibrary.h"
+#include "ctrleda/core/BasicLibrary.h"
 
-#include "ctrlboard/core/BoardShape.h"
+#include "ctrleda/core/BoardShape.h"
 
 #include <set>
 
@@ -12,12 +12,12 @@
 #include <cstdlib>
 #include <vector>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 const std::map<std::string, std::string> kFields = {
     {"license", "CC0-1.0"},
-    {"source", "ctrlBOARD basic library"},
+    {"source", "ctrlEDA basic library"},
     {"note", "Typical land pattern; check it against the datasheet of the part"},
 };
 
@@ -606,4 +606,4 @@ PartFit partFit(const SymbolDef& symbol, const Footprint& footprint) {
     return fit;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

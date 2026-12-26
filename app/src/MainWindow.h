@@ -16,8 +16,8 @@
 #include <QMainWindow>
 #include <QString>
 
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/mcp/Session.h"
 #include "Recovery.h"
 
 class QFrame;
@@ -64,7 +64,7 @@ public:
     bool m_panelsRestored = false;
     bool m_probing = false;  // a selection is being passed on: the views it reaches do not pass it back
     // The window of a drawing or a text of the board itself: a new one, or the one with this index.
-    void editBoardDrawing(int index = -1, ctrlboard::core::Point at = {5'000'000, 5'000'000});
+    void editBoardDrawing(int index = -1, ctrleda::core::Point at = {5'000'000, 5'000'000});
     // The finding in this row of the Problems list is in order: the rule check leaves it out from now on.
     void excludeFinding(int row);
     void checkRules();
@@ -87,7 +87,7 @@ public:
     bool recoverCopy(const Recovery::Entry& entry);
 
     bool openFile(const QString& path);
-    // The same for a file of any program known here: a board of ctrlBOARD is opened, a project of another one brought in.
+    // The same for a file of any program known here: a board of ctrlEDA is opened, a project of another one brought in.
     bool openAny(const QString& path);
     // For work without anybody at the screen (--pdf, --screenshot): no question and no message box, what is wrong
     // goes to `problem`. Projects of other programs too.
@@ -117,12 +117,12 @@ public:
         Kind kind = Kind::Other;
         QString reference, text;
     };
-    static std::vector<BoardChange> boardChanges(const ctrlboard::core::Board& before, const ctrlboard::core::Board& now);
-    bool boardAt(const QString& revision, ctrlboard::core::Board& board) const;
+    static std::vector<BoardChange> boardChanges(const ctrleda::core::Board& before, const ctrleda::core::Board& now);
+    bool boardAt(const QString& revision, ctrleda::core::Board& board) const;
     QStringList gitBranches() const;   // local first, then remote ones not yet checked out
     bool gitSwitch(const QString& branch, bool create);
     // Size, build and contents of a board, as the rows of a small table.
-    static QString boardInfoText(const ctrlboard::core::Board& board);
+    static QString boardInfoText(const ctrleda::core::Board& board);
     // Opens a file of another program's project (KiCad, EAGLE, Altium, EasyEDA) as the board made from it; false when it
     // is no such file, or the user thought better of it.
     bool openForeign(const QString& path);
@@ -131,7 +131,7 @@ public:
     // Opens the library tab on a footprint (or, failing that, a symbol) of this name.
     void showLibrary(const QString& name);
     BoardView* boardView() const { return m_view; }
-    ctrlboard::mcp::Session& session() { return m_session; }
+    ctrleda::mcp::Session& session() { return m_session; }
 
 signals:
     // The libraries are read (at the start, after the library folders changed).
@@ -174,7 +174,7 @@ private:
     bool finishesOnF(const char* name);
     void markBoardTool();
     void lightTool(QAction* action);
-    bool askAboutFootprints(ctrlboard::core::Board& board);
+    bool askAboutFootprints(ctrleda::core::Board& board);
     void placeFootprint();
     void addPour();
     void listPours();   // Board -> Copper Pours: every pour in a list
@@ -196,8 +196,8 @@ private:
     BoardView* activeView() const;
     bool onLibrary() const;
     void placeSymbol();
-    void askLabel(ctrlboard::core::Point at);
-    void askText(ctrlboard::core::Point at);
+    void askLabel(ctrleda::core::Point at);
+    void askText(ctrleda::core::Point at);
     void placePower();
     void editSheet();
     void workMenu(const QPoint& global);   // of the right button, on the board and in the schematic
@@ -255,12 +255,12 @@ private:
     std::vector<std::pair<QDockWidget*, int>> m_pagePanels;
     void readLibraries();
     // The parts read from the library folders (a list per folder, in their order) become the library.
-    void librariesRead(std::vector<std::vector<ctrlboard::mcp::Session::LibraryFile>>&& read, const QStringList& missing);
+    void librariesRead(std::vector<std::vector<ctrleda::mcp::Session::LibraryFile>>&& read, const QStringList& missing);
     int m_libraryReading = 0;
     QList<QThread*> m_libraryThreads;
     void editLibraryFolders();
-    void askSheet(ctrlboard::core::Point at);
-    void askSheetPin(int box, ctrlboard::core::Point at);
+    void askSheet(ctrleda::core::Point at);
+    void askSheetPin(int box, ctrleda::core::Point at);
     void buildSchematicTools(QToolBar* bar);
     void editSymbol(int index);
     void editProperties();
@@ -287,6 +287,7 @@ private:
     // The other boards in the enclosure of this one, read again when their files changed.
     void readNeighbours();
     void enclosureBoards();
+    void keepEnclosure();
     QString startFolder() const;
     static void keepFolder(const QString& file);
     // Cross-probing, as KiCad does it: a part selected in the schematic is selected on the board (2D and the
@@ -315,8 +316,9 @@ private:
     void checkSchematic();
     void checkSchematicQuietly();  // the findings again after an edit, once the schematic has been checked
     bool m_schematicChecked = false;
-    std::vector<ctrlboard::core::SchProblem> m_schematicProblems;
+    std::vector<ctrleda::core::SchProblem> m_schematicProblems;
     void insertEnclosure();
+    void libraryPacks();   // fetches libraries and enclosures of manufacturers from the net
     void insertStl();
     void pickModel();
     void addDimension();
@@ -324,9 +326,9 @@ private:
     void checkCollisions();
     void editThickness();
     void about();
-    void showProblems(const QStringList& lines, const std::vector<ctrlboard::core::Point>& places);
+    void showProblems(const QStringList& lines, const std::vector<ctrleda::core::Point>& places);
 
-    ctrlboard::mcp::Session m_session;
+    ctrleda::mcp::Session m_session;
     BoardView* m_view = nullptr;
     SchematicView* m_schematic = nullptr;
     QWidget* m_schematicPage = nullptr;      // the schematic with its tools on the left
@@ -371,7 +373,7 @@ private:
     QLabel* m_boardInfo = nullptr;
     std::vector<class QPushButton*> m_unitButtons;
     QListWidget* m_problems = nullptr;
-    std::vector<ctrlboard::core::Point> m_problemPlaces;
+    std::vector<ctrleda::core::Point> m_problemPlaces;
     std::vector<std::string> m_problemTypes;  // of the findings of the rule check, row by row
 
     QLabel* m_propertyTitle = nullptr;

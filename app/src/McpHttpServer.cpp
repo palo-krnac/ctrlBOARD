@@ -48,7 +48,7 @@ bool sameKey(const QByteArray& given, const QByteArray& key) {
 
 }  // namespace
 
-McpHttpServer::McpHttpServer(ctrlboard::mcp::Session& session, const QString& key, QObject* parent)
+McpHttpServer::McpHttpServer(ctrleda::mcp::Session& session, const QString& key, QObject* parent)
     : QObject(parent), m_server(session), m_listener(new QTcpServer(this)), m_key(key.toLatin1()), m_later(new QTimer(this)) {
     m_later->setSingleShot(true);
     connect(m_later, &QTimer::timeout, this, &McpHttpServer::work);
@@ -164,8 +164,8 @@ bool McpHttpServer::readHeaders(QTcpSocket* socket, Client& client, const QByteA
     }
     const QByteArray authorization = headers.value("authorization");
     if (authorization.left(7).toLower() != "bearer " || !sameKey(authorization.mid(7).trimmed(), m_key)) {
-        refuse(socket, 401, "Unauthorized", "The key of ctrlBOARD is needed: Authorization: Bearer <key>, see Tools, AI Agent (MCP) in the program",
-               "WWW-Authenticate: Bearer realm=\"ctrlBOARD\"\r\n");
+        refuse(socket, 401, "Unauthorized", "The key of ctrlEDA is needed: Authorization: Bearer <key>, see Tools, AI Agent (MCP) in the program",
+               "WWW-Authenticate: Bearer realm=\"ctrlEDA\"\r\n");
         return false;
     }
     if (path != "/mcp") {

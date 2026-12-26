@@ -4,14 +4,14 @@
 #include <set>
 #include <vector>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/route/Router.h"
-#include "ctrlboard/route/Walk.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/route/Router.h"
+#include "ctrleda/route/Walk.h"
 
-namespace ctrlboard::route {
+namespace ctrleda::route {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 int roundCorners(Board& board, const std::vector<std::size_t>& tracks, Coord radius) {
     if (radius <= 0) return 0;
@@ -135,4 +135,4 @@ int roundCorners(Board& board, const std::vector<std::size_t>& tracks, Coord rad
     return rounded;
 }
 
-}  // namespace ctrlboard::route
+}  // namespace ctrleda::route

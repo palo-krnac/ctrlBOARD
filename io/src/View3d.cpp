@@ -1,4 +1,4 @@
-#include "ctrlboard/io/View3d.h"
+#include "ctrleda/io/View3d.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -11,14 +11,14 @@
 #include <cstdlib>
 #include <limits>
 
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Zones.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr std::uint32_t kAccent = 0xff9d3c;
@@ -1274,4 +1274,4 @@ std::string encodePng(const Frame& frame) {
     return std::string("\x89PNG\r\n\x1a\n", 8) + chunk("IHDR", header) + chunk("IDAT", deflate(raw)) + chunk("IEND", "");
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

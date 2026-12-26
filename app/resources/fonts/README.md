@@ -1,33 +1,32 @@
-# Písma pribalené k programu
+# Fonts that come with the program
 
-Súbory `.ttf` a `.otf` v tomto priečinku sa pri zostavení pribalia do programu a sú dostupné v nastavení Vzhľad bez inštalácie do systému.
+The `.ttf` and `.otf` files of this folder are built into the program and offered in Appearance without being installed in
+the system.
 
-Predvolené písmo výkresov je **osifont** – technické písmo podľa normy ISO 3098 (medzinárodná obdoba TGL 0-17
-a DIN 6776), ktoré má všetky písmená jazykov programu (č, ď, ľ, ť …) aj Ω, µ, ±, °, šípky. Na výber ostávajú
-**TGL 31034-1** (úzke technické písmo podľa normy TGL 31034) a jeho širší rez **TGL 31034-2**.
+The default font of drawings is **osifont**, a technical font to ISO 3098 (the international counterpart of TGL 0-17 and
+DIN 6776). It has every letter of the languages of the program (č, ď, ľ, ť …) and Ω, µ, ±, °, arrows. **TGL 31034-1** (a
+narrow technical font to TGL 31034) and its wider cut **TGL 31034-2** can be chosen too.
 
-- `osifont.ttf` – © Zefram Cochrane a prispievatelia, <https://github.com/hikikomori82/osifont>, licencia
-  GNU GPL 3 s výnimkou pre písma (GPL font exception). Súbor je pribalený bez zmeny.
+- `osifont.ttf` – © Zefram Cochrane and contributors, <https://github.com/hikikomori82/osifont>, GNU GPL 3 with the GPL
+  font exception. Unchanged.
+- `TGL_31034-1.ttf`, `TGL_31034-2.ttf` – © 2009 Peter Wiegel,
+  [Creative Commons Attribution 3.0 Germany](http://creativecommons.org/licenses/by/3.0/de/). Unchanged.
 
-- `TGL_31034-1.ttf`, `TGL_31034-2.ttf` – © 2009 Peter Wiegel, licencia
-  [Creative Commons Uvedenie autora 3.0 Nemecko](http://creativecommons.org/licenses/by/3.0/de/).
-  Súbory sú pribalené bez zmeny.
+The TGL fonts have no č, ď, ĺ, ľ, ň, ŕ, ť and Ω; those are drawn with a sans-serif font instead.
 
-Písma TGL nemajú znaky č, ď, ĺ, ľ, ň, ŕ, ť a Ω; tie sa nimi kreslia náhradným bezpätkovým písmom.
+Fonts can also be added without building the program: into the folder `fonts` beside it.
 
-Písma sa dajú pridať aj bez zostavenia: do priečinka `fonts` vedľa programu.
+## Stroke fonts
 
-## Čiarové písmo
+Texts of drawings and of the silkscreen are drawn with strokes of a pen. Their data are in `core/src/StrokeFontData.inc`,
+made by `tools/stroke_fonts.py`:
 
-Texty výkresov a potlače sa kreslia čiarami pera. Ich dáta sú v `core/src/StrokeFontData.inc`; robí ich
-`tools/stroke_fonts.py`:
-
-- **osifont** – stredové čiary písmen `osifont.ttf` (každé písmeno vykreslené veľké, stenčené na čiaru
-  široké jeden bod a prevedené na niekoľko rovných úsekov). Licencia ako osifont: GNU GPL 3 s výnimkou pre písma.
-- **newstroke** – čiarové písmo KiCadu (© 2010 Vladimir Uryvaev, CC0), zo súboru `common/newstroke_font.cpp`
-  zdrojov KiCadu, bez čínskych, japonských a kórejských znakov.
+- **osifont** – the centre lines of the letters of `osifont.ttf` (each letter drawn large, thinned to a line one point wide
+  and turned into a few straight pieces). Licence as osifont: GNU GPL 3 with the font exception.
+- **newstroke** – the stroke font of KiCad (© 2010 Vladimir Uryvaev, CC0), from `common/newstroke_font.cpp` of the KiCad
+  sources, without Chinese, Japanese and Korean characters.
 
 ```
 python3 tools/stroke_fonts.py --osifont app/resources/fonts/osifont.ttf \
-    --newstroke <kicad>/common/newstroke_font.cpp -o core/src/StrokeFontData.inc --sheet hárok.png
+    --newstroke <kicad>/common/newstroke_font.cpp -o core/src/StrokeFontData.inc --sheet sheet.png
 ```

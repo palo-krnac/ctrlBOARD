@@ -13,26 +13,26 @@
 #include <map>
 #include <string>
 
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/BasicLibrary.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/io/Fabrication.h"
-#include "ctrlboard/io/Ipc2581.h"
-#include "ctrlboard/io/Odb.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/BasicLibrary.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/io/Fabrication.h"
+#include "ctrleda/io/Ipc2581.h"
+#include "ctrleda/io/Odb.h"
+#include "ctrleda/core/Zones.h"
 #include <cstdio>
 #include <sstream>
-#include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/io/CadDrawing.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/io/Specctra.h"
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/io/GerberView.h"
+#include "ctrleda/io/KicadImport.h"
+#include "ctrleda/io/CadDrawing.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/io/Specctra.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/io/GerberView.h"
 #include "helpers.h"
 
-using namespace ctrlboard::core;
-using namespace ctrlboard;
+using namespace ctrleda::core;
+using namespace ctrleda;
 
 namespace {
 
@@ -186,7 +186,7 @@ TEST_CASE("The netlist for the electrical test, the turned placement and the arc
         REQUIRE(book.find("<pane ySplit=\"1\"") != std::string::npos);
         REQUIRE(book.find("<col min=\"3\" max=\"3\" width=\"11\" customWidth=\"1\"/>") != std::string::npos);
         REQUIRE(book.find("<autoFilter ref=\"A1:C2\"/>") != std::string::npos);
-        std::ofstream((std::filesystem::temp_directory_path() / "ctrlboard-bom-test.xlsx").string(), std::ios::binary) << book;
+        std::ofstream((std::filesystem::temp_directory_path() / "ctrleda-bom-test.xlsx").string(), std::ios::binary) << book;
         REQUIRE(io::assemblyExtras(assembled, "x").count("x-cpl-jlcpcb.csv") == 1);
 
         // As PCBWay's own KiCad plugin writes them: equal parts in one row, a part not placed in a row of its
@@ -490,7 +490,7 @@ TEST_CASE("The board as DXF for a mechanical CAD program") {
 }
 
 TEST_CASE("The outline of a board is read from a DXF drawing of a mechanical CAD program") {
-    using ctrlboard::core::toMm;
+    using ctrleda::core::toMm;
     const auto box = [](const std::vector<Point>& loop) {
         Coord x0 = loop[0].x, x1 = x0, y0 = loop[0].y, y1 = y0;
         for (const Point& p : loop) {
@@ -1021,8 +1021,8 @@ TEST_CASE("The board as one IPC-2581 file: layers, packages, nets, copper, holes
 
     // Checked against the schema of IPC-2581C where xmllint is there to do it.
     namespace fs = std::filesystem;
-    const fs::path schema = fs::path(CTRLBOARD_TEST_DATA) / "ipc2581" / "IPC-2581C.xsd";
-    const fs::path file = fs::temp_directory_path() / "ctrlboard-ipc2581-test.xml";
+    const fs::path schema = fs::path(CTRLEDA_TEST_DATA) / "ipc2581" / "IPC-2581C.xsd";
+    const fs::path file = fs::temp_directory_path() / "ctrleda-ipc2581-test.xml";
     { std::ofstream(file) << xml; }
 #ifndef _WIN32
     if (std::system("xmllint --version >/dev/null 2>&1") == 0) {
@@ -1335,7 +1335,7 @@ TEST_CASE("The board as an ODB++ job: matrix, layers, profile, parts and nets th
 TEST_CASE("Every example board makes an ODB++ job that holds together") {
     namespace fs = std::filesystem;
     int checked = 0;
-    for (const auto& entry : fs::recursive_directory_iterator(fs::path(CTRLBOARD_TEST_DATA) / ".." / ".." / "examples")) {
+    for (const auto& entry : fs::recursive_directory_iterator(fs::path(CTRLEDA_TEST_DATA) / ".." / ".." / "examples")) {
         if (entry.path().extension() != ".ctrlboard") continue;
         const Board board = io::loadBoard(entry.path().string());
         INFO(entry.path().string());
@@ -1719,7 +1719,7 @@ TEST_CASE("The copper in the Gerber files is the copper of the board, read by an
 }
 
 TEST_CASE("Blocks, splines, ellipses and gaps of a CAD drawing") {
-    using ctrlboard::core::toMm;
+    using ctrleda::core::toMm;
     const std::string head = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nLAYER\n2\nHELP\n70\n1\n62\n7\n0\nENDSEC\n"
                              "0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nHOLE\n10\n1\n20\n1\n0\nCIRCLE\n8\n0\n10\n1\n20\n1\n40\n2\n0\nENDBLK\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n";
     const std::string tail = "0\nENDSEC\n0\nEOF\n";
@@ -1778,7 +1778,7 @@ TEST_CASE("DWG drawings of AutoCAD 2000 to 2018") {
              {"2013-constraints.dwg", 25.4, 2, 1, 1, 3.760, 13.916, 13.467, 20.759},
              {"2018-constraints.dwg", 25.4, 2, 1, 1, 3.760, 13.916, 13.467, 20.759}}) {
         INFO(known.file);
-        const std::string bytes = io::readTextFile(std::string(CTRLBOARD_TEST_DATA) + "/dwg/" + known.file);
+        const std::string bytes = io::readTextFile(std::string(CTRLEDA_TEST_DATA) + "/dwg/" + known.file);
         const io::CadDrawing drawing = io::readCad(bytes);
         REQUIRE(drawing.unit == Catch::Approx(known.unit));
         REQUIRE(drawing.pieces.size() == known.pieces);

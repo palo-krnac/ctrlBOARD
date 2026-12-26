@@ -1,4 +1,4 @@
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/Copper.h"
 
 #include "BoxGrid.h"
 
@@ -7,7 +7,7 @@
 #include <map>
 #include <numeric>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 int findRoot(std::vector<int>& parent, int i) {
@@ -294,4 +294,4 @@ std::vector<Airwire> findAirwires(const Board& board) {
     return airwires;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

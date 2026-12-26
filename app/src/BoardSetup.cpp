@@ -23,9 +23,9 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-#include "ctrlboard/drc/Drc.h"
+#include "ctrleda/drc/Drc.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -217,7 +217,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     auto* pairNote = new QLabel(tr("Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. "
                                    "Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts."), classesPage);
     pairNote->setWordWrap(true);
-    auto* pairText = new QPlainTextEdit(QString::fromStdString(ctrlboard::core::pairClearanceText(rules.pairClearances)), classesPage);
+    auto* pairText = new QPlainTextEdit(QString::fromStdString(ctrleda::core::pairClearanceText(rules.pairClearances)), classesPage);
     pairText->setObjectName(QStringLiteral("pair_clearances"));
     pairText->setMaximumHeight(90);
     classesLayout->addWidget(pairNote);
@@ -240,7 +240,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     m_checks->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_checks->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_checks->setSelectionMode(QAbstractItemView::NoSelection);
-    for (const ctrlboard::drc::CheckType& known : ctrlboard::drc::checkTypes()) {
+    for (const ctrleda::drc::CheckType& known : ctrleda::drc::checkTypes()) {
         const int at = m_checks->rowCount();
         m_checks->insertRow(at);
         auto* meaning = new QTableWidgetItem(tr(known.meaning));
@@ -249,7 +249,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
         auto* weight = new QComboBox(m_checks);
         weight->setObjectName(QStringLiteral("weight_") + QString::fromLatin1(known.type));
         weight->addItems({tr("Error"), tr("Warning"), tr("Ignore")});
-        weight->setCurrentIndex(static_cast<int>(ctrlboard::drc::severityOf(board, known.type)));
+        weight->setCurrentIndex(static_cast<int>(ctrleda::drc::severityOf(board, known.type)));
         m_checks->setCellWidget(at, 1, weight);
     }
     checksLayout->addWidget(m_checks);
@@ -425,16 +425,16 @@ Rules BoardSetup::rules(QString* problem) const {
     for (int layer = 0;; ++layer) {
         const auto* use = findChild<QComboBox*>(QStringLiteral("layer_use_%1").arg(layer));
         if (!use) break;
-        rules.layerUse.push_back(static_cast<ctrlboard::core::LayerUse>(use->currentIndex()));
+        rules.layerUse.push_back(static_cast<ctrleda::core::LayerUse>(use->currentIndex()));
     }
-    if (std::all_of(rules.layerUse.begin(), rules.layerUse.end(), [](ctrlboard::core::LayerUse use) { return use == ctrlboard::core::LayerUse::Any; })) rules.layerUse.clear();
+    if (std::all_of(rules.layerUse.begin(), rules.layerUse.end(), [](ctrleda::core::LayerUse use) { return use == ctrleda::core::LayerUse::Any; })) rules.layerUse.clear();
     if (problem && rules.viaDrill >= rules.viaDiameter) {
         *problem = tr("The via drill must be smaller than the via diameter.");
     }
 
     if (const auto* pairText = findChild<QPlainTextEdit*>(QStringLiteral("pair_clearances"))) {
         int badLine = 0;
-        if (!ctrlboard::core::parsePairClearances(pairText->toPlainText().toStdString(), rules.pairClearances, nullptr, &badLine) && problem) {
+        if (!ctrleda::core::parsePairClearances(pairText->toPlainText().toStdString(), rules.pairClearances, nullptr, &badLine) && problem) {
             *problem = tr("Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5").arg(badLine);
         }
     }
@@ -471,7 +471,7 @@ Rules BoardSetup::rules(QString* problem) const {
     }
 
     rules.severity.clear();
-    for (const ctrlboard::drc::CheckType& known : ctrlboard::drc::checkTypes()) {
+    for (const ctrleda::drc::CheckType& known : ctrleda::drc::checkTypes()) {
         const QComboBox* weight = weightOf(QString::fromLatin1(known.type));
         const Severity chosen = static_cast<Severity>(weight ? weight->currentIndex() : static_cast<int>(known.severity));
         if (chosen != known.severity) {

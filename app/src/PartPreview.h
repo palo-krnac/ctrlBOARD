@@ -5,11 +5,11 @@
 #include <QPixmap>
 #include <QWidget>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Schematic.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Schematic.h"
 
 class QSvgRenderer;
-namespace ctrlboard::io {
+namespace ctrleda::io {
 struct Scene;
 }
 
@@ -23,8 +23,8 @@ public:
 
     // Null pointers leave the picture empty with a note in its place. `model` is the 3D model of a
     // footprint that only names its model (libraries keep the models in a file of their own).
-    void show(const ctrlboard::core::SymbolDef* symbol, const ctrlboard::core::Footprint* footprint,
-              std::shared_ptr<const ctrlboard::core::Mesh3> model = nullptr);
+    void show(const ctrleda::core::SymbolDef* symbol, const ctrleda::core::Footprint* footprint,
+              std::shared_ptr<const ctrleda::core::Mesh3> model = nullptr);
 
     bool hasSymbol() const { return m_hasSymbol; }
     bool hasFootprint() const { return m_hasFootprint; }
@@ -53,7 +53,7 @@ private:
     void renderSolid(bool fine);
     void resetView();
 
-    std::shared_ptr<ctrlboard::io::Scene> m_scene;   // the part on its piece of board; null without a model
+    std::shared_ptr<ctrleda::io::Scene> m_scene;   // the part on its piece of board; null without a model
     double m_yaw = -35, m_pitch = 40, m_zoom = 1;
     QPointF m_shift;        // the picture moved by so many points
     QPoint m_last;

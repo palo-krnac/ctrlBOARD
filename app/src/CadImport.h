@@ -7,8 +7,8 @@
 
 #include <memory>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/io/CadDrawing.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/io/CadDrawing.h"
 
 class QCheckBox;
 class QComboBox;
@@ -20,18 +20,18 @@ class QPushButton;
 class CadImportDialog : public QDialog {
     Q_OBJECT
 public:
-    CadImportDialog(const ctrlboard::core::Board& board, ctrlboard::io::CadDrawing drawing, const QString& name, QWidget* parent = nullptr);
+    CadImportDialog(const ctrleda::core::Board& board, ctrleda::io::CadDrawing drawing, const QString& name, QWidget* parent = nullptr);
     // The board with what was chosen on it. Valid while the button OK is enabled.
-    ctrlboard::core::Board result(QString* note = nullptr) const;
-    const ctrlboard::io::CadOutline& shapes() const { return m_shapes; }
+    ctrleda::core::Board result(QString* note = nullptr) const;
+    const ctrleda::io::CadOutline& shapes() const { return m_shapes; }
 
 private:
     void again();
-    ctrlboard::io::CadOptions options() const;
+    ctrleda::io::CadOptions options() const;
     bool asOutline() const;
-    const ctrlboard::core::Board& m_board;
-    ctrlboard::io::CadDrawing m_drawing;
-    ctrlboard::io::CadOutline m_shapes;   // where they will be on the board
+    const ctrleda::core::Board& m_board;
+    ctrleda::io::CadDrawing m_drawing;
+    ctrleda::io::CadOutline m_shapes;   // where they will be on the board
     QListWidget* m_layers = nullptr;
     QComboBox* m_target = nullptr;
     QComboBox* m_unit = nullptr;

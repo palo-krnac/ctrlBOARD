@@ -1,4 +1,4 @@
-#include "ctrlboard/core/StrokeFont.h"
+#include "ctrleda/core/StrokeFont.h"
 
 #include <algorithm>
 #include <atomic>
@@ -6,7 +6,7 @@
 #include <limits>
 #include <map>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 #include "StrokeFontData.inc"
@@ -269,4 +269,4 @@ std::vector<std::pair<Point, Point>> textStrokes(const std::string& text, Point 
     return strokes;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

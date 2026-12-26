@@ -9,7 +9,7 @@ if(NOT Catch2_FOUND)
   list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 endif()
 
-add_executable(ctrlboard_tests
+add_executable(ctrleda_tests
   test_geometry.cpp
   test_board.cpp
   test_shape.cpp
@@ -27,11 +27,11 @@ add_executable(ctrlboard_tests
   test_mcp.cpp
   test_consistency.cpp
 )
-target_link_libraries(ctrlboard_tests PRIVATE ctrlboard::core ctrlboard::io ctrlboard::drc ctrlboard::route
-  ctrlboard::mcp nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
+target_link_libraries(ctrleda_tests PRIVATE ctrleda::core ctrleda::io ctrleda::drc ctrleda::route
+  ctrleda::mcp nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
 
-ctrlboard_utf8_paths(ctrlboard_tests)
-target_compile_definitions(ctrlboard_tests PRIVATE CTRLBOARD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+ctrleda_utf8_paths(ctrleda_tests)
+target_compile_definitions(ctrleda_tests PRIVATE CTRLEDA_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
 include(Catch)
-catch_discover_tests(ctrlboard_tests)
+catch_discover_tests(ctrleda_tests PROPERTIES SKIP_RETURN_CODE 4)   # what Catch2 returns when a test is skipped

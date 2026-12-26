@@ -1,6 +1,6 @@
-#include "ctrlboard/step/Step.h"
+#include "ctrleda/step/Step.h"
 
-#include "ctrlboard/core/Model3d.h"
+#include "ctrleda/core/Model3d.h"
 
 #include <algorithm>
 #include <vector>
@@ -18,7 +18,7 @@
 #include <iterator>
 #include <stdexcept>
 
-#ifdef CTRLBOARD_HAVE_OCCT
+#ifdef CTRLEDA_HAVE_OCCT
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -63,9 +63,9 @@
 #include <XCAFDoc_ShapeTool.hxx>
 #endif
 
-namespace ctrlboard::step {
+namespace ctrleda::step {
 
-#ifdef CTRLBOARD_HAVE_OCCT
+#ifdef CTRLEDA_HAVE_OCCT
 
 namespace {
 
@@ -225,7 +225,7 @@ Damage damageOf(const Handle(StepData_StepModel)& model) {
 }
 
 std::shared_ptr<const core::Mesh3> readStepFile(const std::string& path, const Placement& placement) {
-    Handle(TDocStd_Document) document = new TDocStd_Document("ctrlboard");
+    Handle(TDocStd_Document) document = new TDocStd_Document("ctrleda");
     // Brackets in brackets without an end would run the kernel out of stack.
     {
         std::ifstream in(path, std::ios::binary);
@@ -289,7 +289,7 @@ namespace {
 // its reference. Written by hand after the board: Open CASCADE turns every triangle into a full face with
 // edges (2.5 kB each); a face bounded by a poly loop takes a tenth of that. Returns how many were written.
 int appendComponents(const core::Board& board, const std::string& path) {
-    using namespace ctrlboard::core;
+    using namespace ctrleda::core;
     std::string text;
     {
         std::ifstream in(path, std::ios::binary);
@@ -478,7 +478,7 @@ int appendComponents(const core::Board& board, const std::string& path) {
 }  // namespace
 
 BoardStepResult writeBoardStep(const core::Board& board, const std::string& path, bool parts) {
-    using namespace ctrlboard::core;
+    using namespace ctrleda::core;
     BoardStepResult result;
     if (board.outline.size() < 3) throw std::runtime_error("The board has no outline to write");
     try {
@@ -547,7 +547,7 @@ BoardStepResult writeBoardStep(const core::Board& board, const std::string& path
         if (!face.IsDone()) throw std::runtime_error("The outline of the board does not make a face");
         const TopoDS_Shape body = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, toMm(board.thickness))).Shape();
 
-        Handle(TDocStd_Document) document = new TDocStd_Document("ctrlboard");
+        Handle(TDocStd_Document) document = new TDocStd_Document("ctrleda");
         Handle(XCAFDoc_ShapeTool) shapes = XCAFDoc_DocumentTool::ShapeTool(document->Main());
         Handle(XCAFDoc_ColorTool) colours = XCAFDoc_DocumentTool::ColorTool(document->Main());
         const auto add = [&](const TopoDS_Shape& shape, const std::string& name, double r, double g, double b) {
@@ -593,11 +593,11 @@ BoardStepResult writeBoardStep(const core::Board& board, const std::string& path
 bool available() { return false; }
 
 BoardStepResult writeBoardStep(const core::Board&, const std::string& path, bool) {
-    throw std::runtime_error("This build of ctrlBOARD cannot write STEP files (it was made without Open CASCADE): " + path);
+    throw std::runtime_error("This build of ctrlEDA cannot write STEP files (it was made without Open CASCADE): " + path);
 }
 
 std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Placement&) {
-    throw std::runtime_error("This build of ctrlBOARD cannot read STEP files (it was made without Open CASCADE): " + path);
+    throw std::runtime_error("This build of ctrlEDA cannot read STEP files (it was made without Open CASCADE): " + path);
 }
 
 #endif
@@ -803,4 +803,4 @@ int kicadModels(core::Board& board, ModelFinder& finder) {
     return given;
 }
 
-}  // namespace ctrlboard::step
+}  // namespace ctrleda::step

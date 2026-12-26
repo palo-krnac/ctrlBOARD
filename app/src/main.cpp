@@ -19,12 +19,14 @@
 
 int main(int argc, char* argv[]) {
     Application app(argc, argv);
-    QApplication::setApplicationName("ctrlBOARD");
+    QApplication::setApplicationName("ctrlEDA");
     QApplication::setOrganizationName("ctrl32");
-    QApplication::setApplicationVersion(CTRLBOARD_VERSION);
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/app/ctrlBOARD.svg")));
-    // On Linux the window finds its icon and its menu entry by this name (ctrlboard.desktop).
-    QGuiApplication::setDesktopFileName(QStringLiteral("ctrlboard"));
+    QApplication::setApplicationVersion(CTRLEDA_VERSION);
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/app/ctrlEDA.svg")));
+    // On Linux the window finds its icon and its menu entry by this name (ctrleda.desktop).
+    QGuiApplication::setDesktopFileName(QStringLiteral("ctrleda"));
+
+    Settings::takeOver();
 
     // The window is written in English; any other language comes from a table.
     const Settings settings = Settings::load();
