@@ -18,6 +18,7 @@
 #include <map>
 #include <ostream>
 #include <set>
+#include <utility>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -352,6 +353,8 @@ std::vector<Session::LibraryFile> Session::readLibraryFolder(const std::string& 
                 fs::path models = path;
                 models.replace_extension(".ctrlmodels");
                 std::error_code missing;
+                // Of a pack installed without its models there is their list only (io::FarModel).
+                if (!fs::exists(models, missing)) models.replace_extension(".ctrlfar");
                 if (fs::exists(models, missing)) file.models = std::make_shared<io::ModelFile>(models.string());
                 read[order[taken]] = std::move(file);
             } catch (const std::exception&) {
@@ -482,21 +485,37 @@ const SymbolDef* Session::symbolFor(const Footprint& footprint) const {
     return nullptr;
 }
 
-std::shared_ptr<const Mesh3> Session::findModel(const std::string& name, const std::string& footprint) const {
+io::ModelFile* Session::modelFileWith(const std::string& name, const std::string& footprint) const {
     if (!footprint.empty()) {
         const auto library = footprintLibrary.find(footprint);
         const auto file = library == footprintLibrary.end() ? modelFileOf.end() : modelFileOf.find(library->second);
-        if (file != modelFileOf.end() && file->second->has(name)) {
-            return file->second->load(name);
-        }
+        if (file != modelFileOf.end() && file->second->has(name)) return file->second.get();
     }
     // Later libraries win, as with footprints of the same name.
     for (auto file = modelFiles.rbegin(); file != modelFiles.rend(); ++file) {
-        if ((*file)->has(name)) {
-            return (*file)->load(name);
-        }
+        if ((*file)->has(name)) return file->get();
     }
     return nullptr;
+}
+
+std::shared_ptr<const Mesh3> Session::findModel(const std::string& name, const std::string& footprint) const {
+    io::ModelFile* file = modelFileWith(name, footprint);
+    return file ? file->load(name) : nullptr;
+}
+
+bool Session::modelComing(const std::string& name, const std::string& footprint) const {
+    const io::ModelFile* file = name.empty() ? nullptr : modelFileWith(name, footprint);
+    return file && file->coming(name);
+}
+
+int Session::modelsArrived() {
+    const auto lacking = [this] {
+        return static_cast<int>(std::count_if(board.footprints.begin(), board.footprints.end(), [](const Footprint& footprint) { return !footprint.model; }));
+    };
+    const int before = lacking();
+    resolveModels();
+    if (!m_waitForLike.empty()) modelsOfLikePackages();
+    return before - lacking();
 }
 
 void Session::takeEdges() {
@@ -602,6 +621,12 @@ void Session::resolveModels() {
     for (Footprint& footprint : board.footprints) {
         if (!footprint.model && !footprint.modelName.empty()) {
             footprint.model = findModel(footprint.modelName, footprint.name);
+            // As in modelsFromLibrary(): the footprint of the library may lie turned or mirrored against this one.
+            const auto pattern = library.find(footprint.name);
+            if (footprint.model && pattern != library.end() && pattern->second.modelName == footprint.modelName) {
+                const PadFit fit = padFit(pattern->second, footprint);
+                if (fit.turn >= 0 && !fit.identity()) footprint.model = fittedMesh(*footprint.model, fit.turn, fit.mirrored);
+            }
         }
     }
 }
@@ -717,7 +742,11 @@ std::filesystem::path repositoryOf(const std::filesystem::path& folder) {
 int Session::modelsOfLikePackages() {
     // Real models of the same package under another name: the model file the footprint names, the same name
     // written otherwise (SOT23-5, SOT-23-5), a chip part of the same kind and size. The pads must lie alike.
-    const auto wanted = [](const Footprint& footprint) { return !footprint.model && footprint.pads.size() >= 2; };
+    // Run again when models were fetched (modelsArrived), only for the footprints that waited.
+    const std::set<std::string> waited = std::exchange(m_waitForLike, {});
+    const auto wanted = [&](const Footprint& footprint) {
+        return !footprint.model && footprint.pads.size() >= 2 && (waited.empty() || waited.count(footprint.name)) && !modelComing(footprint.modelName, footprint.name);
+    };
     if (std::none_of(board.footprints.begin(), board.footprints.end(), wanted)) return 0;
     std::multimap<std::string, const Footprint*> known;
     for (const auto& [name, footprint] : library) {
@@ -743,6 +772,10 @@ int Session::modelsOfLikePackages() {
                 const PadFit fit = padFit(like, footprint, 400000);
                 if (fit.turn < 0) continue;
                 std::shared_ptr<const Mesh3> model = like.model ? like.model : findModel(like.modelName, like.name);
+                if (!model && modelComing(like.modelName, like.name)) {
+                    m_waitForLike.insert(footprint.name);
+                    break;
+                }
                 if (!model) continue;
                 if (!fit.identity()) {
                     auto& copy = turned[{model, fit.turn + (fit.mirrored ? 1000 : 0)}];
@@ -754,7 +787,7 @@ int Session::modelsOfLikePackages() {
                 footprint.modelPlacement = {};
                 ++given;
             }
-            if (footprint.model) break;
+            if (footprint.model || m_waitForLike.count(footprint.name)) break;
         }
     }
     return given;
@@ -2042,6 +2075,7 @@ struct Server::Impl {
                     std::filesystem::path models = text(args, "path");
                     models.replace_extension(".ctrlmodels");
                     std::error_code missing;
+                    if (!std::filesystem::exists(models, missing)) models.replace_extension(".ctrlfar");
                     if (std::filesystem::exists(models, missing)) session.modelFiles.push_back(std::make_shared<io::ModelFile>(models.string()));
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());

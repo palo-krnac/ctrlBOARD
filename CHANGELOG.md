@@ -19,6 +19,7 @@ Versions are numbered MAJOR.MINOR.PATCH. Before version 1.0, MINOR means new fea
 - **Search in all packs**, also in those not installed: File → Library Packs… finds a part by its name, value, order number or description (`100nF 50V 0603`), and the button installs its pack. The windows Place Part and Place Footprint have the button Search in Library Packs….
 - **Sources of your own:** Library Packs → Sources… adds the address of another list or a folder on the disk with libraries, for example a private repository.
 - **New versions:** once a day the program looks whether an installed pack has a new version and says so in the status bar; Update All fetches them. It can be turned off in the same window.
+- **3D models one by one.** A pack is installed without its 3D models, and each comes from the net when a part needs it: on a board, in a preview, in the library editor. Würth connectors take 28 MB instead of 388 MB. What was fetched stays on the disk and works without the net. The choice "Fetch 3D models only when a part needs them" in Library Packs turns it off; a pack installed then brings all its models. The command line tool fetches nothing.
 - Boards are not touched: a part on a board carries its footprint and model.
 
 ### Board outline as in KiCad

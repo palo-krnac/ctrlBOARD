@@ -32,6 +32,7 @@
 #include "ctrleda/io/AltiumImport.h"
 #include "ctrleda/route/PairRoute.h"
 #include "ctrleda/route/Fanout.h"
+#include "FarModels.h"
 #include "LibraryPacks.h"
 #include "Plugins.h"
 
@@ -444,6 +445,11 @@ MainWindow::MainWindow() {
     });
 
     m_session.onChange = [this] { sessionChanged(); };
+    FarModels::serve();
+    connect(&FarModels::instance(), &FarModels::arrived, this, [this] {
+        if (m_session.modelsArrived() > 0) m_session.notify();   // else it was for a preview
+    });
+    connect(&FarModels::instance(), &FarModels::failed, this, [this](const QString& reason) { statusBar()->showMessage(reason, 10000); });
 
     // AI agents reach the open board through this.
     serveAgents(Settings::load().mcpEnabled);
@@ -2840,11 +2846,15 @@ void MainWindow::buildActions() {
         for (const core::Footprint& footprint : m_session.board.footprints) {
             without += footprint.model ? 0 : 1;
         }
-        if (given == 0) {
+        const auto coming = std::count_if(m_session.board.footprints.begin(), m_session.board.footprints.end(),
+                                          [this](const core::Footprint& part) { return !part.model && m_session.modelComing(part.modelName, part.name); });
+        if (given == 0 && coming == 0) {
             m_session.forgetCheckpoint();
         }
         m_session.notify();
-        statusBar()->showMessage(tr("Models added: %1. Parts still without a model: %2.").arg(given).arg(without), 10000);
+        QString message = tr("Models added: %1. Parts still without a model: %2.").arg(given).arg(without);
+        if (coming > 0) message += QLatin1Char(' ') + tr("Being fetched for %1 of them.").arg(coming);
+        statusBar()->showMessage(message, 10000);
     });
     solid->addSeparator();
     // How it is looked at: the same as in the corner of the 3D view.
@@ -6880,6 +6890,11 @@ void MainWindow::placeFootprint() {
         preview->show(nullptr, footprint, model);
         if (footprint && !reference->isModified()) reference->setText(QString::fromStdString(freeReference(*footprint)));
     });
+    connect(&FarModels::instance(), &FarModels::arrived, &dialog, [&] {
+        if (const core::Footprint* footprint = chosen(); footprint && !footprint->model && !footprint->modelName.empty()) {
+            preview->show(nullptr, footprint, m_session.findModel(footprint->modelName, footprint->name));
+        }
+    });
     const auto finish = [&] {
         const std::string name = reference->text().trimmed().toStdString();
         if (!chosen() || name.empty() || m_session.board.findFootprint(name) >= 0) {
@@ -8601,6 +8616,13 @@ void MainWindow::placeSymbol() {
             value->setText(QString::fromStdString(found->second.power && !core::isGroundSymbol(found->second) ? std::string("+3V3") : named));
             value->setPlaceholderText(found->second.power ? tr("Name of the net, for example +3V3") : QString());
         }
+    });
+    connect(&FarModels::instance(), &FarModels::arrived, &dialog, [&] {
+        const QTreeWidgetItem* item = list->currentItem();
+        const auto symbol = item && item->parent() ? m_session.symbols.find(item->text(0).toStdString()) : m_session.symbols.end();
+        const auto footprint = symbol == m_session.symbols.end() ? m_session.library.end() : m_session.library.find(symbol->second.footprint);
+        if (footprint == m_session.library.end() || footprint->second.model || footprint->second.modelName.empty()) return;
+        preview->show(&symbol->second, &footprint->second, m_session.findModel(footprint->second.modelName, footprint->second.name));
     });
     fill();
     filter->installEventFilter(new ListKeys(list, &dialog));

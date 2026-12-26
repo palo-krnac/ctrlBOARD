@@ -560,6 +560,79 @@ TEST_CASE("The models of a library live in a file beside it and are read when a 
     CHECK(alone.footprints[0].model->triangles() == 12);
 }
 
+TEST_CASE("Models of a pack on the net come one by one, when a part needs them", "[3d]") {
+    struct Folder {
+        std::filesystem::path path = std::filesystem::temp_directory_path() / "ctrleda_test_far";
+        Folder() {
+            std::filesystem::remove_all(path);
+            std::filesystem::create_directories(path / "pack");
+        }
+        ~Folder() {
+            std::error_code ignored;
+            std::filesystem::remove_all(path, ignored);
+            io::ModelFile::wanted = nullptr;
+        }
+    } folder;
+    const std::string there = (folder.path / "there.ctrlmodels").string();
+    io::writeModelFile(there, {{"small.step", test::blockModel(3, 1, 0.45, 0x202020)}, {"tall.step", test::blockModel(5, 4, 8.5, 0xd6ad3c)}});
+    const std::string whole = io::readTextFile(there);
+
+    // The list alone; how much of the file it takes is told only when it is there whole.
+    const std::uint64_t list = io::modelListSize(whole);
+    REQUIRE(list == 12 + 2 * 14 + 10 + 9);
+    for (std::size_t cut = 0; cut < list; ++cut) CHECK(io::modelListSize(whole.substr(0, cut)) == 0);
+    CHECK_THROWS(io::modelListSize("something else altogether"));
+    const std::string note = (folder.path / "pack" / "Far.ctrlfar").string();
+    CHECK_THROWS(io::writeFarModelFile(note, "https://x/y", "\"1\"", whole.size(), whole.substr(0, 20)));
+    io::writeFarModelFile(note, "https://x/y", "\"1\"", whole.size(), whole.substr(0, static_cast<std::size_t>(list) + 3));
+
+    std::vector<io::FarModel> asked;
+    io::ModelFile::wanted = [&](const io::FarModel& model) { asked.push_back(model); };
+    const auto arrive = [&](const io::FarModel& model) { io::writeTextFile(model.path, whole.substr(static_cast<std::size_t>(model.offset), model.size)); };
+
+    // The library's part, one on the board as it is and one with its pads turned by a quarter.
+    Footprint part = basicFootprints().at("R_0603");
+    part.name = "FAR_R";
+    part.model.reset();
+    part.modelName = "small.step";
+    io::writeTextFile((folder.path / "pack" / "Far.ctrllib").string(), io::writeLibrary({part}, {}, false));
+    mcp::Session session;
+    REQUIRE(session.loadLibraries((folder.path / "pack").string()) == 1);
+    CHECK(asked.empty());
+    session.board.setRectangularOutline(fromMm(20), fromMm(20));
+    session.board.footprints = {part, part, part};
+    session.board.footprints[0].reference = "R1", session.board.footprints[1].reference = "R2", session.board.footprints[2].reference = "R3";
+    for (Pad& pad : session.board.footprints[1].pads) {
+        pad.offset = {-pad.offset.y, pad.offset.x};
+        std::swap(pad.width, pad.height);
+    }
+    // The third has another name and names no model: it takes that of the like package.
+    session.board.footprints[2].name = "far-r";
+    session.board.footprints[2].modelName.clear();
+    session.notify();
+    CHECK_FALSE(session.board.footprints[0].model);
+    CHECK(session.modelComing("small.step", "FAR_R"));
+    CHECK_FALSE(session.modelComing("other.step"));
+    CHECK(session.modelsOfLikePackages() == 0);
+    REQUIRE_FALSE(asked.empty());
+    CHECK(asked[0].url == "https://x/y");
+    CHECK(asked[0].whole == whole.size());
+    CHECK(session.modelsArrived() == 0);   // something else came
+    arrive(asked[0]);
+    CHECK_FALSE(session.modelComing("small.step", "FAR_R"));
+    CHECK(session.modelsArrived() == 3);
+    CHECK(session.board.footprints[0].model->max[0] == Approx(1.5));
+    CHECK(session.board.footprints[1].model->max[0] == Approx(0.5));   // turned with its pads
+    CHECK(session.board.footprints[1].model->max[1] == Approx(1.5));
+    CHECK(session.board.footprints[2].model->max[0] == Approx(1.5));
+
+    // Damage is told, not read.
+    io::writeTextFile(note, "{\"url\":5}");
+    CHECK_THROWS(io::ModelFile(note));
+    io::writeTextFile(note, "{\"url\":\"https://x/y\",\"size\":60}");
+    CHECK_THROWS(io::ModelFile(note));
+}
+
 TEST_CASE("Two clicks make a dimension: the nearest edges, along the wider way", "[3d]") {
     Board board = smallBoard();  // R1 at 10,10 (1.6 x 0.8), U1 at 25,15 (5 x 4), board 40 x 30
     board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));

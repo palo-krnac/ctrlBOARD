@@ -2562,5 +2562,11 @@
  "%1, new version": "%1, є нова версія",
  "Search in Library Packs...": "Шукати в пакетах бібліотек...",
  "Library packs with a new version: %1": "Пакети бібліотек із новою версією: %1",
- "with the program": "з програмою"
+ "with the program": "з програмою",
+ "%1 (3D: %2)": "%1 (3D: %2)",
+ "A 3D model cannot be fetched: %1": "Не вдалося завантажити 3D-модель: %1",
+ "A pack is installed without its 3D models, which are most of it. To have them all, turn this off and install the pack again.": "Пакет встановлюється без 3D-моделей, які становлять більшу його частину. Щоб мати їх усі, вимкніть це і встановіть пакет знову.",
+ "Being fetched for %1 of them.": "Для %1 з них завантажується.",
+ "Fetch 3D models only when a part needs them": "Завантажувати 3D-моделі лише тоді, коли вони потрібні компоненту",
+ "The library pack has a new version: update it to get the 3D models that are not here yet.": "Пакет бібліотек має нову версію: оновіть його, щоб отримати 3D-моделі, яких тут ще немає."
 }

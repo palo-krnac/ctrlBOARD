@@ -2631,5 +2631,11 @@
  "%1, new version": "%1, je nová verzia",
  "Search in Library Packs...": "Hľadať v balíkoch knižníc...",
  "Library packs with a new version: %1": "Balíky knižníc s novou verziou: %1",
- "with the program": "s programom"
+ "with the program": "s programom",
+ "%1 (3D: %2)": "%1 (3D: %2)",
+ "A 3D model cannot be fetched: %1": "3D model sa nedá stiahnuť: %1",
+ "A pack is installed without its 3D models, which are most of it. To have them all, turn this off and install the pack again.": "Balík sa nainštaluje bez 3D modelov, ktoré tvoria jeho väčšinu. Ak ich chcete mať všetky, vypnite to a nainštalujte balík znova.",
+ "Being fetched for %1 of them.": "Pre %1 z nich sa sťahuje.",
+ "Fetch 3D models only when a part needs them": "3D modely sťahovať, až keď ich súčiastka potrebuje",
+ "The library pack has a new version: update it to get the 3D models that are not here yet.": "Balík knižníc má novú verziu: aktualizujte ho, aby sa dali stiahnuť 3D modely, ktoré tu ešte nie sú."
 }
