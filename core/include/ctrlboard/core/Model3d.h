@@ -31,6 +31,9 @@ struct Bounds3 {
 bool bodyBox(const Board& board, const Footprint& footprint, Box3& box);
 // A point of the model of a placed component (footprint frame, mm) on the board.
 Vec3 modelPoint(const Board& board, const Footprint& footprint, Vec3 local);
+// A point of a neighbour in the same enclosure - in its own frame: mm from the middle of its enclosure, z = 0 the
+// top of it - on this board.
+Vec3 neighbourPoint(const Board& board, const Footprint& enclosure, const EnclosurePlace& place, Vec3 local);
 
 // The blocks a Box part is made of: one, or a floor and four walls.
 std::vector<Box3> partBoxes(const MechPart& part);

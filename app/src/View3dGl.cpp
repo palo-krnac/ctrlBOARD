@@ -205,6 +205,7 @@ void GlRenderer::upload(const Scene& scene) {
     {
         solid.reserve(scene.triangles.size() * 3 * kTriangleFloats);
         for (const Triangle& t : scene.triangles) {
+            if (t.opacity < 0.01f) continue;
             std::vector<float>& out = t.opacity < 0.999f ? glass : solid;
             const Vec3 face = [&] {
                 const Vec3 u{t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z}, v{t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z};

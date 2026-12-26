@@ -1181,6 +1181,7 @@ std::vector<BomRow> bomRows(const Board& board) {
     for (const Footprint& footprint : board.footprints) {
         if (isFiducial(footprint)) continue;  // a mark, nothing to buy
         if (isBareHole(footprint)) continue;  // a hole for a pin or a screw, nothing to buy either
+        if (isEnclosure(footprint) && boughtWithNeighbour(footprint)) continue;  // the board at an earlier place lists it
         groups[{footprint.doNotPlace, footprint.value, footprint.name, field(footprint, "manufacturer"),
                 field(footprint, "mpn"), field(footprint, "supplier"), field(footprint, "supplier_pn")}]
             .push_back(footprint.reference);

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
@@ -21,6 +22,7 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/ModelFile.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/View3d.h"
 #include "ctrlboard/mcp/Server.h"
 #include "ctrlboard/mcp/Session.h"
 
@@ -514,7 +516,7 @@ TEST_CASE("The outline, screw holes and edge connectors over MCP", "[mcp]") {
 TEST_CASE("An enclosure of the library gives the board its shape and holes") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/ctrlLIBRARY/fab_HAMMOND";
+    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V";
     ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
     REQUIRE(footprints.size() == 21);
@@ -574,7 +576,7 @@ TEST_CASE("An enclosure of the library gives the board its shape and holes") {
 TEST_CASE("A part fits into an enclosure or runs into its cover") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/ctrlLIBRARY/fab_HAMMOND";
+    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V";
     ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
     Board board;
@@ -605,7 +607,7 @@ TEST_CASE("An enclosure drawn in the schematic comes to the board with its shape
     mcp::Session session;
     mcp::Server server(session);
     call(server, "board_new", {{"name", "box"}, {"width", 100}, {"height", 80}});
-    call(server, "library_open", {{"path", CTRLBOARD_TEST_DATA "/../../libraries/ctrlLIBRARY/fab_HAMMOND.ctrllib"}});
+    call(server, "library_open", {{"path", CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V.ctrllib"}});
     call(server, "sch_place", {{"symbol", "1551V11WH"}, {"reference", "MP1"}, {"x", 50}, {"y", 50}});
     call(server, "sch_to_board", json::object());
     const Board& board = session.board;
@@ -632,4 +634,161 @@ TEST_CASE("An enclosure drawn in the schematic comes to the board with its shape
     REQUIRE(read.outline == board.outline);
     REQUIRE(isEnclosure(read.footprints[0]));
     REQUIRE(boardOf(read.footprints[0]) == board.outline);
+}
+
+TEST_CASE("An enclosure takes several boards, each in its place") {
+    std::vector<Footprint> footprints;
+    std::vector<SymbolDef> symbols;
+    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB";
+    ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
+    ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
+    REQUIRE(footprints.size() == 56);
+    REQUIRE(symbols.size() == 70);
+    // A block as large as the board of a place, for the collision check: against the walls it has to be free.
+    const auto slab = [](double w, double h, double from, double to) {
+        Mesh3 mesh;
+        const float x = static_cast<float>(w / 2), y = static_cast<float>(h / 2), a = static_cast<float>(from), b = static_cast<float>(to);
+        const float p[8][3] = {{-x, -y, a}, {x, -y, a}, {-x, y, a}, {x, y, a}, {-x, -y, b}, {x, -y, b}, {-x, y, b}, {x, y, b}};
+        const int faces[6][4] = {{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
+        for (const auto& f : faces) for (int k : {0, 1, 2, 0, 2, 3}) mesh.vertices.insert(mesh.vertices.end(), {p[f[k]][0], p[f[k]][1], p[f[k]][2]});
+        mesh.colours.assign(mesh.vertices.size() / 9, 0x202020);
+        return finishMesh(mesh);
+    };
+    for (const Footprint& footprint : footprints) {
+        REQUIRE(isEnclosure(footprint));
+        REQUIRE(footprint.places.size() == 10);
+        for (int place = 0; place < 10; ++place) {
+            CAPTURE(footprint.name, place);
+            Board board;
+            board.setRectangularOutline(fromMm(100), fromMm(80));
+            Footprint box = footprint;
+            box.reference = "MP1", box.position = {fromMm(50), fromMm(40)};
+            box.model = models.load(box.modelName);
+            REQUIRE(box.model);
+            board.footprints.push_back(box);
+            REQUIRE(takePlace(board, 0, place));
+            const OutlineSize size = outlineSize(board.outline);
+            REQUIRE(size.rectangle);
+            Footprint part = basicFootprints().at("R_0603");
+            part.reference = "U1", part.position = board.footprints[0].position;
+            part.model = slab(toMm(size.width()) - 0.02, toMm(size.height()) - 0.02, -toMm(board.thickness), 0);
+            board.footprints.push_back(part);
+            REQUIRE(findCollisions(board).empty());
+            board.footprints[1].model = slab(toMm(size.width()) + 6, 5, -1, 0);   // wider than the room: into the walls
+            if (place < 8) REQUIRE(findCollisions(board).size() == 1);
+        }
+    }
+}
+
+TEST_CASE("Boards of one enclosure see each other") {
+    std::vector<Footprint> footprints;
+    std::vector<SymbolDef> symbols;
+    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB";
+    ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
+    ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
+    const std::filesystem::path work = std::filesystem::temp_directory_path() / "ctrlboard-enclosure";
+    std::filesystem::remove_all(work);
+    std::filesystem::create_directories(work);
+    Board board;
+    board.copperLayers = 4;
+    Footprint box = *std::find_if(footprints.begin(), footprints.end(), [](const Footprint& f) { return f.name == "apra_449-360-50"; });
+    box.reference = "MP1", box.model = models.load(box.modelName);
+    board.footprints.push_back(box);
+    REQUIRE(takePlace(board, 0, 0));
+    REQUIRE(toMm(outlineSize(board.outline).width()) == 102.0);
+    REQUIRE(toMm(outlineSize(board.outline).height()) == 86.0);
+
+    // A new board for the upper level, and one standing at the end; both know this one, and the second the first.
+    Board upper = boardForPlace(board, 0, 3, "main.ctrlboard");
+    REQUIRE(upper.copperLayers == 4);
+    REQUIRE(toMm(outlineSize(upper.outline).height()) == 56.6);
+    REQUIRE(upper.footprints[0].neighbours.size() == 1);
+    REQUIRE(upper.footprints[0].neighbours[0].place == "PCB1");
+    ctrlboard::io::saveBoard(upper, (work / "upper.ctrlboard").string());
+    board.footprints[0].neighbours.push_back({"PCB3 upper", "upper.ctrlboard", nullptr});
+    const Board end = boardForPlace(board, 0, 8, "main.ctrlboard");
+    REQUIRE(end.footprints[0].neighbours.size() == 2);
+    ctrlboard::io::saveBoard(end, (work / "end.ctrlboard").string());
+    board.footprints[0].neighbours.push_back({"PCB6 left", "end.ctrlboard", nullptr});
+    board.footprints[0].neighbours.push_back({"PCB4", "gone.ctrlboard", nullptr});
+
+    // Written and read: the places, the one taken and the files, not the pictures.
+    ctrlboard::io::saveBoard(board, (work / "main.ctrlboard").string());
+    Board again = ctrlboard::io::loadBoard((work / "main.ctrlboard").string());
+    REQUIRE(again.footprints[0].places == board.footprints[0].places);
+    REQUIRE(again.footprints[0].neighbours.size() == 3);
+    REQUIRE(ctrlboard::io::readNeighbours(again, work.string()) == std::vector<std::string>{"gone.ctrlboard"});
+    REQUIRE(again.footprints[0].neighbours[0].mesh);
+    // Where they are seen: the upper one 38.4 mm above this one, the other standing at the left end.
+    const auto room = [&](std::size_t n) {
+        const EnclosureNeighbour& other = again.footprints[0].neighbours[n];
+        const auto place = std::find_if(box.places.begin(), box.places.end(), [&](const EnclosurePlace& p) { return p.name == other.place; });
+        Vec3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
+        for (std::size_t i = 0; i + 2 < other.mesh->vertices.size(); i += 3) {
+            const Vec3 p = neighbourPoint(again, again.footprints[0], *place, {other.mesh->vertices[i], other.mesh->vertices[i + 1], other.mesh->vertices[i + 2]});
+            low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+            high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+        }
+        return std::pair{low, high};
+    };
+    const double top = toMm(again.thickness);
+    REQUIRE(std::abs(room(0).second.z - (top + 38.4)) < 0.001);
+    REQUIRE(std::abs(room(0).second.x - room(0).first.x - 101.4) < 0.001);
+    REQUIRE(std::abs(room(1).second.x - (-53.5 + 4.0)) < 0.001);
+    REQUIRE(std::abs(room(1).second.z - room(1).first.z - 34.3) < 0.001);
+    REQUIRE(std::abs(room(1).second.y - room(1).first.y - 58.2) < 0.001);
+
+    // The enclosure is bought once: the board at the first place has it in its bill of materials.
+    REQUIRE(ctrlboard::io::bomCsv(again).find("449-360-50") != std::string::npos);
+    REQUIRE(ctrlboard::io::bomCsv(upper).find("449-360-50") == std::string::npos);
+
+    // A part 30 mm high is clear of the board above it, one of 38 mm runs into it.
+    const auto tall = [](float height) {
+        Mesh3 mesh;
+        for (const auto& [ax, ay, bx, by] : {std::array<float, 4>{-4, -4, 4, -4}, {4, -4, 4, 4}, {4, 4, -4, 4}, {-4, 4, -4, -4}}) {
+            for (float v : {ax, ay, 0.f, bx, by, 0.f, bx, by, height, ax, ay, 0.f, bx, by, height, ax, ay, height}) mesh.vertices.push_back(v);
+        }
+        mesh.colours.assign(mesh.vertices.size() / 9, 0x202020);
+        return finishMesh(mesh);
+    };
+    Footprint part = basicFootprints().at("R_0603");
+    part.reference = "C1", part.position = {0, 0};
+    part.model = tall(30);
+    again.footprints.push_back(part);
+    REQUIRE(findCollisions(again).empty());
+    again.footprints.back().model = tall(38);
+    const auto hits = findCollisions(again);
+    REQUIRE(hits.size() == 1);
+    REQUIRE((hits[0].first + hits[0].second).find("PCB3 upper (upper.ctrlboard)") != std::string::npos);
+    // Moved to the place of a neighbour, that one goes; the shape of the board follows.
+    REQUIRE(takePlace(again, 0, 3));
+    REQUIRE(again.footprints[0].neighbours.size() == 2);
+    REQUIRE(toMm(outlineSize(again.outline).height()) == 56.6);
+    std::filesystem::remove_all(work);
+}
+
+TEST_CASE("The places of an enclosure are taken and filled by the MCP server") {
+    mcp::Session session;
+    mcp::Server server(session);
+    const std::filesystem::path work = std::filesystem::temp_directory_path() / "ctrlboard-enclosure-mcp";
+    std::filesystem::remove_all(work);
+    std::filesystem::create_directories(work);
+    call(server, "enclosure_boards", json::object(), true);   // in none
+    call(server, "library_open", {{"path", CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB.ctrllib"}});
+    call(server, "footprint_place", {{"reference", "MP1"}, {"footprint", "apra_449-340-40"}, {"x", 50}, {"y", 50}});
+    const json told = call(server, "enclosure_boards", json::object());
+    REQUIRE(told["places"].size() == 10);
+    REQUIRE(told["places"][0]["board"] == "this board");
+    REQUIRE(told["places"][0]["largest_board"][0] == 67.0);
+    call(server, "enclosure_boards", {{"take", "PCB2"}});
+    REQUIRE(toMm(outlineSize(session.board.outline).width()) == 66.4);
+    call(server, "enclosure_boards", {{"take", "PCB9"}}, true);
+    call(server, "enclosure_boards", {{"place", "PCB2"}, {"file", "x.ctrlboard"}}, true);
+    const json made = call(server, "enclosure_boards", {{"place", "PCB4"}, {"file", "front.ctrlboard"}, {"create", true}, {"this_file", "main.ctrlboard"}, {"folder", work.string()}});
+    REQUIRE_FALSE(made.contains("cannot_be_read"));
+    REQUIRE(made["places"][4]["board"] == "front.ctrlboard");
+    REQUIRE(ctrlboard::io::loadBoard((work / "front.ctrlboard").string()).footprints[0].neighbours[0].file == "main.ctrlboard");
+    const json emptied = call(server, "enclosure_boards", {{"place", "PCB4"}, {"file", ""}});
+    REQUIRE_FALSE(emptied["places"][4].contains("board"));
+    std::filesystem::remove_all(work);
 }
