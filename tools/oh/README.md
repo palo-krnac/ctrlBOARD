@@ -1,9 +1,9 @@
 # Knižnice oh_* – súčiastky otvorených projektov z examples/
 
 `oh_libraries.py` zoberie dosky príkladov (`examples/stmbl`, `examples/drony`) a pôvodné projekty KiCad a do
-`libraries/ctrlLIBRARY/oh_*.ctrllib` zapíše puzdrá a značky, ktoré ostatné knižnice ctrlBOARD nemajú:
+`libraries/ctrlLIBRARY/oh_*.ctrllib` zapíše puzdrá a značky, ktoré ostatné knižnice ctrlEDA nemajú:
 
-    KICAD_FOOTPRINTS=<kicad-footprints> python3 tools/oh/oh_libraries.py build/dev/cli/ctrlboard-cli <zdroje> examples [cache modelov]
+    KICAD_FOOTPRINTS=<kicad-footprints> python3 tools/oh/oh_libraries.py build/dev/cli/ctrleda-cli <zdroje> examples [cache modelov]
 
 `<zdroje>` je priečinok s klonmi projektov (`stmbl/src` = rene-dev/stmbl, `stmbl/fork` = jstjst/stmbl,
 `drone/OpenESC_20X20`, `drone/OpenESC-30x30`, `drone/OpenFC-Lite`, `drone/bldc-hardware`, `drone/HadesFCS`).

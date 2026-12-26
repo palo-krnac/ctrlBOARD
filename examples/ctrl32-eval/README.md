@@ -78,7 +78,7 @@ RP2350B, CH343P, W25Q128JV a TLV62569 z knižnice značiek KiCad.
 
 Skripty v `mcp/`: `python3 pico.py` (`rp.py`, `s31.py`, `p4.py`) nakreslí schému danej dosky; `python3 s3draw.py` nakreslí schému S3 a zostaví dosku, `python3 s3small.py` vymení sedem súčiastok za menšie puzdrá
 (priečinok s puzdrami a modelmi STEP v premennej `SMALL_PARTS`), `python3 s3place.py` rozmiestni súčiastky. Potrebuje
-`ctrlboard-cli` (premenná `CTRLBOARD_CLI`), knižnice programu (`CTRLBOARD_LIBRARIES`), puzdrá KiCad (`KICAD_FOOTPRINTS`), modely KiCad packages3D (`KICAD_3D`)
+`ctrleda-cli` (premenná `CTRLEDA_CLI`), knižnice programu (`CTRLEDA_LIBRARIES`), puzdrá KiCad (`KICAD_FOOTPRINTS`), modely KiCad packages3D (`KICAD_3D`)
 a knižnicu KiCad-Library (`CTRL_LIBRARY`).
 
 Hodnoty, ktoré treba ešte určiť meraním alebo výpočtom: prispôsobenie antény (C17, L3, C18),

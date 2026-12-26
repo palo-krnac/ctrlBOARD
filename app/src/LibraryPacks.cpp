@@ -51,11 +51,11 @@ qint64 Pack::size() const {
 }
 
 QUrl indexAddress() {
-    if (qEnvironmentVariableIsSet("CTRLBOARD_PACK_INDEX")) {
-        const QString given = qEnvironmentVariable("CTRLBOARD_PACK_INDEX");
+    if (qEnvironmentVariableIsSet("CTRLEDA_PACK_INDEX")) {
+        const QString given = qEnvironmentVariable("CTRLEDA_PACK_INDEX");
         return given.contains(QStringLiteral("://")) ? QUrl(given) : QUrl::fromLocalFile(given);
     }
-    return QUrl(QStringLiteral("https://raw.githubusercontent.com/palo-krnac/ctrlBOARD-libraries/main/index.json"));
+    return QUrl(QStringLiteral("https://raw.githubusercontent.com/ctrlEDA/ctrlEDA_library/main/index.json"));
 }
 
 std::vector<Pack> parseIndex(const QByteArray& json, QString* problem) {

@@ -4,7 +4,7 @@ Tranzistory eGaN FET a integrované obvody (ePower Stage) firmy EPC – Efficien
 (https://epc-co.com). Knižnicu vyrába `epc_library.py` z toho, čo EPC dáva na stiahnutie:
 
 ```
-python3 tools/epc/epc_library.py build/qt/cli/ctrlboard-cli <priečinok so stiahnutými súbormi>
+python3 tools/epc/epc_library.py build/qt/cli/ctrleda-cli <priečinok so stiahnutými súbormi>
 ```
 
 Priečinok obsahuje:

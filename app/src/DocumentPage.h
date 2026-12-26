@@ -6,10 +6,10 @@
 
 #include <QWidget>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 struct Mesh3;
 }
-namespace ctrlboard::io {
+namespace ctrleda::io {
 struct Scene;
 }
 
@@ -48,7 +48,7 @@ private:
 class ModelView : public QWidget {
     Q_OBJECT
 public:
-    explicit ModelView(const std::shared_ptr<const ctrlboard::core::Mesh3>& model, QWidget* parent = nullptr);
+    explicit ModelView(const std::shared_ptr<const ctrleda::core::Mesh3>& model, QWidget* parent = nullptr);
     bool drawn() const;
 
 protected:
@@ -62,7 +62,7 @@ protected:
 
 private:
     void renderModel(bool fine);
-    std::shared_ptr<ctrlboard::io::Scene> m_scene;
+    std::shared_ptr<ctrleda::io::Scene> m_scene;
     QPixmap m_picture;
     double m_yaw = -35, m_pitch = 35, m_zoom = 1;
     QPointF m_shift;

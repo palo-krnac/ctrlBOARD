@@ -31,14 +31,14 @@
 #include <algorithm>
 #include <cmath>
 
-#include "ctrlboard/core/Arrange.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Geometry.h"
-#include "ctrlboard/core/Schematic.h"
-#include "ctrlboard/io/Fabrication.h"
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/core/Arrange.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Geometry.h"
+#include "ctrleda/core/Schematic.h"
+#include "ctrleda/io/Fabrication.h"
+#include "ctrleda/io/Outputs.h"
 
-using namespace ctrlboard;
+using namespace ctrleda;
 
 namespace {
 
@@ -65,7 +65,7 @@ io::DrawingStyle sheetStyle(PaperOptions::Colours colours) {
     // Lines meant for a dark sheet cannot be seen on white paper.
     if (QColor(QString::fromStdString(style.paper)).lightness() < 128) {
         const std::string font = style.font;
-        style = io::drawingStyle("ctrlboard");
+        style = io::drawingStyle("ctrleda");
         style.font = font;
     }
     style.paper = "#ffffff";
@@ -457,7 +457,7 @@ bool Paper::writePdf(const QString& path, QString* error) const {
     }
     QPdfWriter writer(path);
     writer.setTitle(QString::fromStdString(m_board.name));
-    writer.setCreator(QStringLiteral("ctrlBOARD"));
+    writer.setCreator(QStringLiteral("ctrlEDA"));
     writer.setResolution(600);
     QPainter painter;
     for (int i = 0; i < count(); ++i) {

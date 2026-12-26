@@ -155,8 +155,8 @@ def write_step(mesh, path, name):
     e(f"SHAPE_DEFINITION_REPRESENTATION(#{pds},#{rep})")
     e("MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(%s),#%d)" % (','.join(f'#{s}' for s in styles), ctx))
     with open(path, 'w') as f:
-        f.write("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ctrlBOARD package model'),'2;1');\n")
-        f.write(f"FILE_NAME('{os.path.basename(path)}','2026-12-14T00:00:00',('ctrlBOARD'),('ctrlBOARD'),'ctrlBOARD gen_packages.py','ctrlBOARD','');\n")
+        f.write("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ctrlEDA package model'),'2;1');\n")
+        f.write(f"FILE_NAME('{os.path.basename(path)}','2026-12-14T00:00:00',('ctrlEDA'),('ctrlEDA'),'ctrlEDA gen_packages.py','ctrlEDA','');\n")
         f.write("FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n")
         for i, s in enumerate(ents):
             f.write(f'#{i + 1}={s};\n')

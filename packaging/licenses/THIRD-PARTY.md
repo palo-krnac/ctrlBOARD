@@ -1,6 +1,6 @@
-# Čo je v ctrlBOARDe od iných / Third-party software
+# Čo je v ctrlEDA od iných / Third-party software
 
-ctrlBOARD je šírený pod GPL-3.0 (súbor `LICENSE`). Zdrojový kód: <https://github.com/palo-krnac/ctrlBOARD>
+ctrlEDA je šírený pod GPL-3.0 (súbor `LICENSE`). Zdrojový kód: <https://github.com/ctrlEDA/ctrlEDA>
 
 | Časť | Licencia | Text | Zdroj |
 | --- | --- | --- | --- |

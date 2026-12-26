@@ -2,10 +2,10 @@
 """Builds the IPM library (libraries/ctrlLIBRARY/fab_IPM): footprints, symbols and 3D models of
 intelligent power modules, from the data below and the makers' STEP models.
 
-    tools/ipm/ipm_library.py <ctrlboard-cli> <folder with the STEP files> [<output .ctrllib>] [--private]
+    tools/ipm/ipm_library.py <ctrleda-cli> <folder with the STEP files> [<output .ctrllib>] [--private]
 
 Mitsubishi Electric passes its CAD data (3D models included) on only with its consent; the author of
-ctrlBOARD has it for this library. A package marked model_shared=False keeps its model out of the library
+ctrlEDA has it for this library. A package marked model_shared=False keeps its model out of the library
 unless --private is given (a library one keeps for oneself).
 
 Pin places were measured on the makers' STEP models (pin tips) and checked against their outline
@@ -136,7 +136,7 @@ def footprint(name, pkg):
     pads = pin_list(pkg)
     xs = [p[1] for p in pads]
     ys = [p[2] for p in pads]
-    out = [f'(footprint {q(name)} (version 20240108) (generator "ctrlboard-ipm")',
+    out = [f'(footprint {q(name)} (version 20240108) (generator "ctrleda-ipm")',
            '  (layer "F.Cu")',
            f'  (descr {q(pkg["doc"])})',
            f'  (attr {"smd" if all(p[3] == 0 for p in pads) else "through_hole"})',
@@ -1197,7 +1197,7 @@ def main():
             with open(os.path.join(pretty, name + '.kicad_mod'), 'w') as f:
                 f.write(footprint(name, pkg))
         with open(os.path.join(work, 'IPM.kicad_sym'), 'w') as f:
-            f.write('(kicad_symbol_lib (version 20231120) (generator "ctrlboard-ipm")\n')
+            f.write('(kicad_symbol_lib (version 20231120) (generator "ctrleda-ipm")\n')
             ready = [p for p in PARTS if FOOTPRINT_OF.get(p['package'], p['package']) in PACKAGES or os.environ.get('IPM_PREVIEW')]
             f.write('\n'.join(symbol(p) for p in ready))
             f.write('\n)\n')

@@ -7,19 +7,19 @@
 #include <map>
 #include <string>
 
-#include "ctrlboard/core/BasicLibrary.h"
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/SchEdit.h"
-#include "ctrlboard/core/Schematic.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/io/Simulation.h"
+#include "ctrleda/core/BasicLibrary.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/SchEdit.h"
+#include "ctrleda/core/Schematic.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/KicadImport.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/io/Simulation.h"
 #include "helpers.h"
 
-using namespace ctrlboard::core;
-using namespace ctrlboard;
+using namespace ctrleda::core;
+using namespace ctrleda;
 
 namespace {
 
@@ -177,7 +177,7 @@ TEST_CASE("Buses, notes and not-connected marks are drawn but carry no signal") 
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));
     board.schematic = schematic;
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-sch-extras.ctrlboard").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-sch-extras.ctrlboard").string();
     io::saveBoard(board, path);
     const Board loaded = io::loadBoard(path);
     REQUIRE(loaded.schematic.wires.size() == 1);
@@ -196,10 +196,10 @@ TEST_CASE("The sheet has a frame with a title block that is filled in") {
     // As it comes: the name of the project is the title.
     std::string svg = io::renderSchematicSvg(schematic, io::drawingStyle(), "divider");
     REQUIRE(svg.find(">divider</title>") != std::string::npos);
-    REQUIRE(svg.find(">ctrlBOARD</title>") != std::string::npos);
+    REQUIRE(svg.find(">ctrlEDA</title>") != std::string::npos);
 
     // The full frame on A4: zones, and every field in its place.
-    schematic.frame = builtinFrame("ctrlBOARD full");
+    schematic.frame = builtinFrame("ctrlEDA full");
     schematic.sheet.title = "Voltage divider";
     schematic.sheet.number = "E-0042";
     schematic.sheet.revision = "B";
@@ -602,7 +602,7 @@ TEST_CASE("Sheets in sheets are one circuit") {
     const std::string svg = io::renderSchematicSvg(top, io::drawingStyle(), "amp");
     REQUIRE(svg.find(">filter<") != std::string::npos);
     REQUIRE(svg.find(">SPARE<") != std::string::npos);
-    top.frame = builtinFrame("ctrlBOARD full");
+    top.frame = builtinFrame("ctrlEDA full");
     REQUIRE(io::renderSchematicSvg(top, io::drawingStyle(), "amp", 2, 3).find(">2 / 3<") != std::string::npos);
 
     top.removeSheet(0);
@@ -1053,7 +1053,7 @@ TEST_CASE("The names of the pins start as far inside the body as the symbol says
     // Kept in the file.
     Board board;
     board.schematic = schematic;
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-pin-names.ctrlboard").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-pin-names.ctrlboard").string();
     io::saveBoard(board, path);
     REQUIRE(io::loadBoard(path).schematic.symbols[0].symbol.pinNameOffset == fromMm(2.0));
 }
@@ -1079,7 +1079,7 @@ TEST_CASE("A variant shows in the schematic: parts left out are crossed, its val
     REQUIRE(io::renderSchematicSvg(schematic).find("#d64545") == std::string::npos);
     REQUIRE(io::renderSchematicSvg(built).find("#d64545") != std::string::npos);
 
-    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-variant-fields.ctrlboard").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrleda-variant-fields.ctrlboard").string();
     board.shownVariant = "basic";
     io::saveBoard(board, path);
     const Board read = io::loadBoard(path);
@@ -1209,7 +1209,7 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     REQUIRE(own.find("rx=") == std::string::npos);
     REQUIRE(own.find("stroke-width=\"0.254\"") != std::string::npos);
     REQUIRE(own.find("stroke-linejoin=\"miter\"") != std::string::npos);
-    REQUIRE(own.find(io::drawingStyle("ctrlboard").wire) != std::string::npos);
+    REQUIRE(own.find(io::drawingStyle("ctrleda").wire) != std::string::npos);
 
     io::DrawingStyle classic = io::drawingStyle("classic");
     classic.font = "Osifont";
@@ -1218,10 +1218,10 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     REQUIRE(other.find(classic.paper) != std::string::npos);
     REQUIRE(other != own);
 
-    // An unknown id gives ctrlBOARD's own style; the two styles differ.
-    REQUIRE(io::drawingStyle("nothing").id == "ctrlboard");
-    REQUIRE(io::drawingStyle("classic").front != io::drawingStyle("ctrlboard").front);
-    REQUIRE(io::drawingStyleIds() == std::vector<std::string>{"ctrlboard", "kicad", "classic", "workshop", "workshop-dark", "blueprint", "paper", "graphite"});
+    // An unknown id gives ctrlEDA's own style; the two styles differ.
+    REQUIRE(io::drawingStyle("nothing").id == "ctrleda");
+    REQUIRE(io::drawingStyle("classic").front != io::drawingStyle("ctrleda").front);
+    REQUIRE(io::drawingStyleIds() == std::vector<std::string>{"ctrleda", "kicad", "classic", "workshop", "workshop-dark", "blueprint", "paper", "graphite"});
     // KiCad's colours, as KiCad comes: dark red bodies on pale yellow, green wires.
     const io::DrawingStyle& kicad = io::drawingStyle("kicad");
     REQUIRE(kicad.symbol == "#840000");
@@ -1246,26 +1246,26 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     }
 
     // Every colour and size may be changed; what was changed is kept as a short list and read back.
-    io::DrawingStyle mine = io::drawingStyle("ctrlboard");
-    REQUIRE(io::styleChanges(mine, io::drawingStyle("ctrlboard")).empty());
+    io::DrawingStyle mine = io::drawingStyle("ctrleda");
+    REQUIRE(io::styleChanges(mine, io::drawingStyle("ctrleda")).empty());
     mine.pinName = "#123456";
     mine.inner[2] = "#abcdef";
     mine.wireWidth = 0.4;
     mine.referenceSize = 2.0;
-    const std::string changes = io::styleChanges(mine, io::drawingStyle("ctrlboard"));
+    const std::string changes = io::styleChanges(mine, io::drawingStyle("ctrleda"));
     REQUIRE(changes.find("\"pinName\":\"#123456\"") != std::string::npos);
     REQUIRE(changes.find("\"inner3\":\"#abcdef\"") != std::string::npos);
-    const io::DrawingStyle back = io::styleWithChanges(io::drawingStyle("ctrlboard"), changes);
+    const io::DrawingStyle back = io::styleWithChanges(io::drawingStyle("ctrleda"), changes);
     REQUIRE(back.pinName == "#123456");
     REQUIRE(back.inner[2] == "#abcdef");
     REQUIRE(back.wireWidth == 0.4);
     REQUIRE(back.referenceSize == 2.0);
     REQUIRE(back.wire == mine.wire);
-    REQUIRE(io::styleChanges(back, io::drawingStyle("ctrlboard")) == changes);
+    REQUIRE(io::styleChanges(back, io::drawingStyle("ctrleda")) == changes);
     // Nonsense is left out: an unknown key, a colour that is not one, a size of nothing.
-    const io::DrawingStyle safe = io::styleWithChanges(io::drawingStyle("ctrlboard"), R"({"nothing":"#000000","wire":"green","busWidth":0,"pin":"#00ff00"})");
-    REQUIRE(safe.wire == io::drawingStyle("ctrlboard").wire);
-    REQUIRE(safe.busWidth == io::drawingStyle("ctrlboard").busWidth);
+    const io::DrawingStyle safe = io::styleWithChanges(io::drawingStyle("ctrleda"), R"({"nothing":"#000000","wire":"green","busWidth":0,"pin":"#00ff00"})");
+    REQUIRE(safe.wire == io::drawingStyle("ctrleda").wire);
+    REQUIRE(safe.busWidth == io::drawingStyle("ctrleda").busWidth);
     REQUIRE(safe.pin == "#00ff00");
     REQUIRE(io::styleWithChanges(io::drawingStyle("kicad"), "not json").wire == "#008400");
     // The changed colours and sizes are those the picture is drawn with.
@@ -1649,7 +1649,7 @@ TEST_CASE("Net names: plain on the wire, global on a flag, hierarchical after a 
     CHECK(std::any_of(checked.problems.begin(), checked.problems.end(), [](const SchProblem& p) { return p.type == "hierarchical_label_unconnected"; }));
 
     // The picture draws each the way of its kind: the plain name without a flag, the global one on a polygon.
-    const std::string svg = io::renderSchematicSvg(sheet, io::drawingStyle("ctrlboard"));
+    const std::string svg = io::renderSchematicSvg(sheet, io::drawingStyle("ctrleda"));
     CHECK(svg.find(">SDA</title>") != std::string::npos);
     CHECK(svg.find(">VBUS</title>") != std::string::npos);
 }
@@ -1777,7 +1777,7 @@ TEST_CASE("Pictures and tables on a sheet: their size, the file, the picture of 
     CHECK(read.images[0] == image);
     REQUIRE(read.tables.size() == 1);
     CHECK(read.tables[0] == table);
-    const std::string svg = io::renderSchematicSvg(sheet, io::drawingStyle("ctrlboard"));
+    const std::string svg = io::renderSchematicSvg(sheet, io::drawingStyle("ctrleda"));
     CHECK(svg.find("<image ") != std::string::npos);
     CHECK(svg.find("data:image/png;base64,") != std::string::npos);
     CHECK(svg.find(">2026-12-12</title>") != std::string::npos);
@@ -1801,7 +1801,7 @@ TEST_CASE("The name and the number of one pin are moved on their own and turn wi
         const std::size_t start = svg.rfind("<path", end);
         return svg.substr(start, end - start);
     };
-    io::DrawingStyle style = io::drawingStyle("ctrlboard");
+    io::DrawingStyle style = io::drawingStyle("ctrleda");
     const std::string before = io::renderSchematicSvg(sheet, style);
     sheet.symbols[0].symbol.pins[0].nameShift = {fromMm(2.54), 0};
     sheet.symbols[0].symbol.pins[0].numberShift = {0, fromMm(1.27)};
@@ -1882,7 +1882,7 @@ TEST_CASE("The schematic is simulated with ngspice: the deck, the results read b
 }
 
 TEST_CASE("Commands hidden in the parts of a project do not reach the simulator") {
-    const std::filesystem::path mark = std::filesystem::temp_directory_path() / "ctrlboard-simulator-mark";
+    const std::filesystem::path mark = std::filesystem::temp_directory_path() / "ctrleda-simulator-mark";
     std::filesystem::remove(mark);
     const std::string commands = ".CONTROL\nshell touch " + mark.string() + "\n.endc";
     Schematic schematic;
@@ -2182,7 +2182,7 @@ TEST_CASE("ngspice beside the program is found before any other") {
     fs::create_directories(folder);
     const fs::path program = folder / "ngspice";
     { std::ofstream(program) << "#!/bin/sh\n"; }
-    CHECK(ctrlboard::io::findNgspice() == program.string());
+    CHECK(ctrleda::io::findNgspice() == program.string());
     fs::remove(program);
     if (!there) fs::remove_all(self.parent_path() / "spice");
 }
@@ -2523,7 +2523,7 @@ TEST_CASE("Cells of a table are joined and line up their text to the left, the m
 
     // The picture: the title in the middle of the three cells, no line between them; the second row as asked.
     // Letters are drawn as strokes: the room of the strokes of a text tells where it stands.
-    const std::string svg = io::renderSchematicSvg(sheet, io::drawingStyle("ctrlboard"));
+    const std::string svg = io::renderSchematicSvg(sheet, io::drawingStyle("ctrleda"));
     const auto spread = [&](const std::string& words) {
         const std::size_t title = svg.find("<title>" + words + "</title>");
         REQUIRE(title != std::string::npos);
@@ -2586,15 +2586,15 @@ TEST_CASE("Lines of a sheet: a wire with a width of its own is kept, drawn and j
     sheet.symbols.push_back(placed);
 
     SECTION("saved and read again") {
-        const Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+        const Board read = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
         CHECK(read.schematic.wires == sheet.wires);
         REQUIRE(read.schematic.symbols.size() == 1);
         CHECK(read.schematic.symbols[0].symbol.graphics[0].width == fromMm(0.5));
     }
     SECTION("drawn") {
-        ctrlboard::io::DrawingStyle style;
+        ctrleda::io::DrawingStyle style;
         style.pinWidth = 0.123;
-        const std::string svg = ctrlboard::io::renderSchematicSvg(sheet, style);
+        const std::string svg = ctrleda::io::renderSchematicSvg(sheet, style);
         CHECK(svg.find("stroke-width=\"0.6\" stroke=\"#cc0000\" stroke-dasharray=") != std::string::npos);
         CHECK(svg.find("stroke-width=\"1.5\"") != std::string::npos);
         CHECK(svg.find("stroke-width=\"0.5\"") != std::string::npos);
@@ -2629,13 +2629,13 @@ TEST_CASE("A note of several lines is written line under line", "[schematic][lin
     const auto [low, high] = noteRoom(sheet.texts[0]);
     CHECK(low.y < fromMm(50 - 3 * 1.2 * 2));
     CHECK(high.x - low.x < fromMm(12));
-    const std::string svg = ctrlboard::io::renderSchematicSvg(sheet, {});
+    const std::string svg = ctrleda::io::renderSchematicSvg(sheet, {});
     CHECK(svg.find("first\nsecond") == std::string::npos);
 }
 
 TEST_CASE("Lines and notes of a KiCad sheet come over as they were drawn", "[schematic][lines]") {
     namespace fs = std::filesystem;
-    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-lines";
+    const fs::path folder = fs::temp_directory_path() / "ctrleda-kicad-lines";
     fs::remove_all(folder);
     fs::create_directories(folder);
     std::ofstream(folder / "t.kicad_sch") << R"X((kicad_sch (version 20231120) (generator "eeschema") (uuid "root") (paper "A4")
@@ -2649,7 +2649,7 @@ TEST_CASE("Lines and notes of a KiCad sheet come over as they were drawn", "[sch
       (text "one\ntwo" (at 100 100 0) (effects (font (size 2 2)) (justify left bottom)))
       (text "middle" (at 100 120 0) (effects (font (size 2 2))))
       (text_box "words that do not fit into one line" (at 100 130 0) (size 20 20) (effects (font (size 2 2)) (justify left top)))))X";
-    const Schematic sheet = ctrlboard::io::importKicadSchematic((folder / "t.kicad_sch").string());
+    const Schematic sheet = ctrleda::io::importKicadSchematic((folder / "t.kicad_sch").string());
     using Stroke = SymbolGraphic::Stroke;
     REQUIRE(sheet.wires.size() == 2);
     CHECK_FALSE(sheet.wires[0].line.own());
@@ -2668,7 +2668,7 @@ TEST_CASE("Lines and notes of a KiCad sheet come over as they were drawn", "[sch
 }
 
 TEST_CASE("The fields and the notes of a KiCad part keep their size, their turn and their place") {
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ctrlboard-fields";
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ctrleda-fields";
     std::filesystem::create_directories(folder);
     const std::filesystem::path file = folder / "fields.kicad_sch";
     // A capacitor whose value is written small and upwards, one turned by 90 degrees whose value is so level, a title in
@@ -2720,7 +2720,7 @@ TEST_CASE("The fields and the notes of a KiCad part keep their size, their turn 
     CHECK(sheet.texts[0].bold);
     CHECK(sheet.texts[0].italic);
     CHECK(std::abs(sheet.texts[0].size - fromMm(6.6667)) < fromMm(0.01));
-    // And all of it comes back from the file of ctrlBOARD.
+    // And all of it comes back from the file of ctrlEDA.
     Board board;
     board.schematic = sheet;
     const Schematic again = io::readBoard(io::writeBoard(board)).schematic;

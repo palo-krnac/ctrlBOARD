@@ -91,7 +91,7 @@
     ]
    ],
    "margin": 5.0,
-   "name": "ctrlBOARD full",
+   "name": "ctrlEDA full",
    "texts": [
     {
      "at": [
@@ -117,7 +117,7 @@
      ],
      "bold": true,
      "size": 3.0,
-     "text": "ctrlBOARD"
+     "text": "ctrlEDA"
     },
     {
      "at": [
@@ -19073,7 +19073,7 @@
     ],
     "fields": {
      "license": "CC0-1.0",
-     "source": "ctrlBOARD basic library"
+     "source": "ctrlEDA basic library"
     },
     "footprint": "PinHeader_2x15_P2.54mm",
     "reference": "J3",
@@ -19081,7 +19081,7 @@
     "symbol": {
      "fields": {
       "license": "CC0-1.0",
-      "source": "ctrlBOARD basic library"
+      "source": "ctrlEDA basic library"
      },
      "footprint": "PinHeader_2x15_P2.54mm",
      "graphics": [
@@ -19439,7 +19439,7 @@
     ],
     "fields": {
      "license": "CC0-1.0",
-     "source": "ctrlBOARD basic library"
+     "source": "ctrlEDA basic library"
     },
     "footprint": "PinHeader_2x15_P2.54mm",
     "reference": "J4",
@@ -19447,7 +19447,7 @@
     "symbol": {
      "fields": {
       "license": "CC0-1.0",
-      "source": "ctrlBOARD basic library"
+      "source": "ctrlEDA basic library"
      },
      "footprint": "PinHeader_2x15_P2.54mm",
      "graphics": [

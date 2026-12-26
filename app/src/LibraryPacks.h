@@ -35,7 +35,7 @@ struct Pack {
     qint64 size() const;
 };
 
-// Where the list is read from; the environment variable CTRLBOARD_PACK_INDEX names another one.
+// Where the list is read from; the environment variable CTRLEDA_PACK_INDEX names another one.
 QUrl indexAddress();
 // The packs of a list. Entries that could write outside their folder, or whose files have no
 // checksum, are left out. Throws nothing: a broken list gives no packs and says why in problem.

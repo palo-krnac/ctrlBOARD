@@ -1,4 +1,4 @@
-# ctrlBOARD
+# ctrlEDA
 
 Bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Dve veci má od prvého dňa v jadre: **autorouter** a **server MCP**, cez ktorý dosku kompletne ovláda AI agent (rozmiestnenie, siete, routing, kontrola pravidiel, výstupy).
 
@@ -21,7 +21,7 @@ Príklady skutočných projektov: [examples/](examples/README.md) – sú aj v p
 | `drc/` | Kontrola návrhových pravidiel. | `core` |
 | `route/` | Autorouter. | `core` |
 | `mcp/` | Server Model Context Protocol nad doskou. | všetko vyššie |
-| `cli/` | `ctrlboard-cli`, nástroj bez okna, v ktorom beží MCP server. | `mcp` |
+| `cli/` | `ctrleda-cli`, nástroj bez okna, v ktorom beží MCP server. | `mcp` |
 | `app/` | Desktopová aplikácia v Qt 6: plátno dosky, panely, MCP server nad otvorenou doskou. | všetko vyššie, Qt 6 |
 | `tests/` | Jednotkové testy (Catch2). | všetko vyššie |
 
@@ -51,9 +51,9 @@ ctest --preset qt
 
 Hotové balíky vyrába CI pri ručnom spustení (Actions → CI → Run workflow) a pri značke verzie; sú medzi artefaktmi behu, pri verzii aj vo vydaní:
 
-- **Windows** – priečinok (zip) aj inštalátor `ctrlBOARD-<verzia>-windows-x64-setup.exe`.
-- **Linux** – `ctrlBOARD-<verzia>-linux-x86_64.AppImage`: jeden súbor s Qt aj Open CASCADE; `chmod +x` a spustiť.
-- **macOS** – `ctrlBOARD-<verzia>-macos-arm64.dmg`: ctrlBOARD.app pretiahnuť do Aplikácií. Nie je podpísaný účtom Apple, preto ho prvýkrát treba otvoriť pravým klikom → Otvoriť.
+- **Windows** – priečinok (zip) aj inštalátor `ctrlEDA-<verzia>-windows-x64-setup.exe`.
+- **Linux** – `ctrlEDA-<verzia>-linux-x86_64.AppImage`: jeden súbor s Qt aj Open CASCADE; `chmod +x` a spustiť.
+- **macOS** – `ctrlEDA-<verzia>-macos-arm64.dmg`: ctrlEDA.app pretiahnuť do Aplikácií. Nie je podpísaný účtom Apple, preto ho prvýkrát treba otvoriť pravým klikom → Otvoriť.
 
 ## Okno aplikácie
 
@@ -79,7 +79,7 @@ Hotové balíky vyrába CI pri ručnom spustení (Actions → CI → Run workflo
 | Kóta | D, potom klik na prvú a na druhú vec (súčiastka, krabička, doska) pri hrane, od ktorej sa meria; so Shiftom výška. Dvojklik na kótu jej dá hodnotu a presunie súčiastku |
 | Kontrola kolízií | F11 |
 
-Klávesy sú predvolene ako v KiCade. Zmeniť sa dajú v nastaveniach; je tam aj predvoľba Altium Designer, EAGLE a pôvodné klávesy ctrlBOARD.
+Klávesy sú predvolene ako v KiCade. Zmeniť sa dajú v nastaveniach; je tam aj predvoľba Altium Designer, EAGLE a pôvodné klávesy ctrlEDA.
 
 **3D** je tá istá doska, nie zvláštny prehliadač: tlačidlo prepne plátno, pohľad ostane na mieste. V ponuke 3D sa vkladá krabička na mieru doske alebo model STL (v 2D sa nezobrazujú a do výroby nejdú), pridávajú sa kóty medzi doskou, súčiastkami a dielmi a spúšťa sa kontrola kolízií. Súčiastka je v 3D jej model zo súboru STEP; priradíš ho vo Vlastnostiach alebo v editore knižníc. Súčiastka bez modelu sa v 3D nekreslí. „3D modely z knižnice“ doplní modely súčiastkam na starších doskách.
 
@@ -109,18 +109,18 @@ Aplikácia po spustení počúva na adrese zobrazenej v stavovom riadku, predvol
 Pustí sa len agent, ktorý pošle kľúč. Adresu, kľúč a hotový príkaz ukáže **Nástroje → AI agent (MCP)** alebo klik na adresu v stavovom riadku; dá sa tam urobiť aj nový kľúč (starý prestane platiť) a prístup vypnúť. Do Claude Code sa pridá takto:
 
 ```
-claude mcp add --transport http ctrlboard http://127.0.0.1:8765/mcp --header "Authorization: Bearer KĽÚČ"
+claude mcp add --transport http ctrleda http://127.0.0.1:8765/mcp --header "Authorization: Bearer KĽÚČ"
 ```
 
 ## Ovládanie cez MCP
 
-Bez okna: `ctrlboard-cli mcp` spustí MCP server na štandardnom vstupe a výstupe, s vlastnou doskou v pamäti. Do klienta, ktorý spúšťa lokálne programy (napríklad Claude Desktop), sa pridá takto:
+Bez okna: `ctrleda-cli mcp` spustí MCP server na štandardnom vstupe a výstupe, s vlastnou doskou v pamäti. Do klienta, ktorý spúšťa lokálne programy (napríklad Claude Desktop), sa pridá takto:
 
 ```json
 {
   "mcpServers": {
-    "ctrlboard": {
-      "command": "C:/cesta/k/ctrlboard-cli.exe",
+    "ctrleda": {
+      "command": "C:/cesta/k/ctrleda-cli.exe",
       "args": ["mcp"]
     }
   }
@@ -177,13 +177,13 @@ Obvyklý postup agenta: `board_new` → `library_import_kicad` → schéma (`sch
 
 ## Knižnice
 
-ctrlBOARD má vlastný formát knižníc (`.ctrllib`: puzdrá aj symboly, jeden riadok na súčiastku). Každá súčiastka má polia, ktoré sa dajú pridávať: výrobca, objednávacie číslo, datasheet, parametre, licencia.
+ctrlEDA má vlastný formát knižníc (`.ctrllib`: puzdrá aj symboly, jeden riadok na súčiastku). Každá súčiastka má polia, ktoré sa dajú pridávať: výrobca, objednávacie číslo, datasheet, parametre, licencia.
 
 - **Základná knižnica** je priamo v programe: čipové súčiastky, SOT, SOIC, TSSOP, QFN, kolíkové lišty, montážne otvory.
 - K programu je pribalená základná knižnica s 3D modelmi, **ctrlLIBRARY** (vlastná knižnica autora: 809 puzdier, 1 156 symbolov, 665 s 3D modelom) a **Espressif** (65 symbolov, 68 puzdier, 42 s 3D modelom).
 - **Würth Elektronik** (približne 18 000 symbolov a 7 500 puzdier s 3D modelmi) je **balík knižníc**: inštaluje sa samostatne, inštalátorom pre Windows alebo rozbalením zipu do priečinka mojich knižníc (Súbor → Priečinok mojich knižníc). Balík vyrába postup „Library packs“ v GitHub Actions.
 - Licencie a pôvod: [libraries/README.md](libraries/README.md).
-- Ďalšie knižnice z KiCadu prevedie `ctrlboard-cli convert-kicad <priečinok> -o knižnica.ctrllib`.
+- Ďalšie knižnice z KiCadu prevedie `ctrleda-cli convert-kicad <priečinok> -o knižnica.ctrllib`.
 - Hľadanie: `symbol_list` a `library_list` berú viac slov a hľadajú aj v parametroch (napríklad „0603 green“ alebo „WE-PD 10uH“).
 
 ## Vzhľad

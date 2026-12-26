@@ -13,21 +13,21 @@
 
 #include <nlohmann/json.hpp>
 
-#include "ctrlboard/core/BasicLibrary.h"
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Geometry.h"
-#include "ctrlboard/core/Model3d.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/ModelFile.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/io/View3d.h"
-#include "ctrlboard/mcp/Server.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/core/BasicLibrary.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Geometry.h"
+#include "ctrleda/core/Model3d.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/ModelFile.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/io/View3d.h"
+#include "ctrleda/mcp/Server.h"
+#include "ctrleda/mcp/Session.h"
 
-using namespace ctrlboard;
-using namespace ctrlboard::core;
+using namespace ctrleda;
+using namespace ctrleda::core;
 using nlohmann::json;
 
 namespace {
@@ -156,7 +156,7 @@ TEST_CASE("The first shape on Edge.Cuts takes the place of the outline a new boa
         return drawing;
     };
     // It is kept through a file.
-    Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    Board read = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
     REQUIRE(read.outlineIsPreset());
     board.drawings.push_back(circle(50, 40, 20));
     REQUIRE(outlineFromEdgeDrawings(board) == EdgeOutline);
@@ -193,7 +193,7 @@ TEST_CASE("Where lines on Edge.Cuts do not meet is told") {
     line(0, 0, 60, 0), line(60, 0, 60, 40), line(60, 40, 0, 40), line(0, 40, 0, 0.3);
     REQUIRE(outlineFromEdgeDrawings(board) == EdgeNothing);
     REQUIRE(openEdgeEnds(board).size() == 2);
-    const auto report = ctrlboard::drc::check(board);
+    const auto report = ctrleda::drc::check(board);
     int told = 0;
     for (const auto& violation : report.violations) {
         if (violation.type != "open_outline") continue;
@@ -516,9 +516,9 @@ TEST_CASE("The outline, screw holes and edge connectors over MCP", "[mcp]") {
 TEST_CASE("An enclosure of the library gives the board its shape and holes") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V";
-    ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
-    ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
+    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V";
+    ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
+    ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     REQUIRE(footprints.size() == 21);
     REQUIRE(symbols.size() == 21);
     struct Type { const char* name; double boardX, boardY, holesX, holesY, sizeX, sizeY; };
@@ -565,7 +565,7 @@ TEST_CASE("An enclosure of the library gives the board its shape and holes") {
             REQUIRE_FALSE(seatEnclosures(board));
             REQUIRE(outlineFromFootprint(board, 0));
             REQUIRE(board.outline == shape);
-            for (const auto& violation : ctrlboard::drc::check(board).violations) {
+            for (const auto& violation : ctrleda::drc::check(board).violations) {
                 CAPTURE(violation.type, violation.message);
                 REQUIRE(violation.severity != core::Severity::Error);
             }
@@ -576,9 +576,9 @@ TEST_CASE("An enclosure of the library gives the board its shape and holes") {
 TEST_CASE("A part fits into an enclosure or runs into its cover") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V";
-    ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
-    ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
+    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V";
+    ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
+    ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     Board board;
     board.setRectangularOutline(fromMm(100), fromMm(80));
     Footprint box = *std::find_if(footprints.begin(), footprints.end(), [](const Footprint& f) { return f.name == "Hammond_1551V3BK"; });
@@ -607,7 +607,7 @@ TEST_CASE("An enclosure drawn in the schematic comes to the board with its shape
     mcp::Session session;
     mcp::Server server(session);
     call(server, "board_new", {{"name", "box"}, {"width", 100}, {"height", 80}});
-    call(server, "library_open", {{"path", CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V.ctrllib"}});
+    call(server, "library_open", {{"path", CTRLEDA_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V.ctrllib"}});
     call(server, "sch_place", {{"symbol", "1551V11WH"}, {"reference", "MP1"}, {"x", 50}, {"y", 50}});
     call(server, "sch_to_board", json::object());
     const Board& board = session.board;
@@ -639,9 +639,9 @@ TEST_CASE("An enclosure drawn in the schematic comes to the board with its shape
 TEST_CASE("An enclosure takes several boards, each in its place") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB";
-    ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
-    ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
+    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB";
+    ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
+    ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     REQUIRE(footprints.size() == 56);
     REQUIRE(symbols.size() == 70);
     // A block as large as the board of a place, for the collision check: against the walls it has to be free.
@@ -688,10 +688,10 @@ TEST_CASE("An enclosure takes several boards, each in its place") {
 TEST_CASE("Boards of one enclosure see each other") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB";
-    ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
-    ctrlboard::io::ModelFile models(folder + ".ctrlmodels");
-    const std::filesystem::path work = std::filesystem::temp_directory_path() / "ctrlboard-enclosure";
+    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB";
+    ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
+    ctrleda::io::ModelFile models(folder + ".ctrlmodels");
+    const std::filesystem::path work = std::filesystem::temp_directory_path() / "ctrleda-enclosure";
     std::filesystem::remove_all(work);
     std::filesystem::create_directories(work);
     Board board;
@@ -709,20 +709,20 @@ TEST_CASE("Boards of one enclosure see each other") {
     REQUIRE(toMm(outlineSize(upper.outline).height()) == 56.6);
     REQUIRE(upper.footprints[0].neighbours.size() == 1);
     REQUIRE(upper.footprints[0].neighbours[0].place == "PCB1");
-    ctrlboard::io::saveBoard(upper, (work / "upper.ctrlboard").string());
+    ctrleda::io::saveBoard(upper, (work / "upper.ctrlboard").string());
     board.footprints[0].neighbours.push_back({"PCB3 upper", "upper.ctrlboard", nullptr});
     const Board end = boardForPlace(board, 0, 8, "main.ctrlboard");
     REQUIRE(end.footprints[0].neighbours.size() == 2);
-    ctrlboard::io::saveBoard(end, (work / "end.ctrlboard").string());
+    ctrleda::io::saveBoard(end, (work / "end.ctrlboard").string());
     board.footprints[0].neighbours.push_back({"PCB6 left", "end.ctrlboard", nullptr});
     board.footprints[0].neighbours.push_back({"PCB4", "gone.ctrlboard", nullptr});
 
     // Written and read: the places, the one taken and the files, not the pictures.
-    ctrlboard::io::saveBoard(board, (work / "main.ctrlboard").string());
-    Board again = ctrlboard::io::loadBoard((work / "main.ctrlboard").string());
+    ctrleda::io::saveBoard(board, (work / "main.ctrlboard").string());
+    Board again = ctrleda::io::loadBoard((work / "main.ctrlboard").string());
     REQUIRE(again.footprints[0].places == board.footprints[0].places);
     REQUIRE(again.footprints[0].neighbours.size() == 3);
-    REQUIRE(ctrlboard::io::readNeighbours(again, work.string()) == std::vector<std::string>{"gone.ctrlboard"});
+    REQUIRE(ctrleda::io::readNeighbours(again, work.string()) == std::vector<std::string>{"gone.ctrlboard"});
     REQUIRE(again.footprints[0].neighbours[0].mesh);
     // Where they are seen: the upper one 32.7 mm above this one, the other standing at the left end.
     const auto room = [&](std::size_t n) {
@@ -744,8 +744,8 @@ TEST_CASE("Boards of one enclosure see each other") {
     REQUIRE(std::abs(room(1).second.y - room(1).first.y - 58.2) < 0.001);
 
     // The enclosure is bought once: the board at the first place has it in its bill of materials.
-    REQUIRE(ctrlboard::io::bomCsv(again).find("449-360-50") != std::string::npos);
-    REQUIRE(ctrlboard::io::bomCsv(upper).find("449-360-50") == std::string::npos);
+    REQUIRE(ctrleda::io::bomCsv(again).find("449-360-50") != std::string::npos);
+    REQUIRE(ctrleda::io::bomCsv(upper).find("449-360-50") == std::string::npos);
 
     // A part 30 mm high is clear of the board above it, one of 38 mm runs into it.
     const auto tall = [](float height) {
@@ -775,11 +775,11 @@ TEST_CASE("Boards of one enclosure see each other") {
 TEST_CASE("The places of an enclosure are taken and filled by the MCP server") {
     mcp::Session session;
     mcp::Server server(session);
-    const std::filesystem::path work = std::filesystem::temp_directory_path() / "ctrlboard-enclosure-mcp";
+    const std::filesystem::path work = std::filesystem::temp_directory_path() / "ctrleda-enclosure-mcp";
     std::filesystem::remove_all(work);
     std::filesystem::create_directories(work);
     call(server, "enclosure_boards", json::object(), true);   // in none
-    call(server, "library_open", {{"path", CTRLBOARD_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB.ctrllib"}});
+    call(server, "library_open", {{"path", CTRLEDA_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB.ctrllib"}});
     call(server, "footprint_place", {{"reference", "MP1"}, {"footprint", "apra_449-340-40"}, {"x", 50}, {"y", 50}});
     const json told = call(server, "enclosure_boards", json::object());
     REQUIRE(told["places"].size() == 10);
@@ -792,7 +792,7 @@ TEST_CASE("The places of an enclosure are taken and filled by the MCP server") {
     const json made = call(server, "enclosure_boards", {{"place", "PCB4"}, {"file", "front.ctrlboard"}, {"create", true}, {"this_file", "main.ctrlboard"}, {"folder", work.string()}});
     REQUIRE_FALSE(made.contains("cannot_be_read"));
     REQUIRE(made["places"][4]["board"] == "front.ctrlboard");
-    REQUIRE(ctrlboard::io::loadBoard((work / "front.ctrlboard").string()).footprints[0].neighbours[0].file == "main.ctrlboard");
+    REQUIRE(ctrleda::io::loadBoard((work / "front.ctrlboard").string()).footprints[0].neighbours[0].file == "main.ctrlboard");
     const json emptied = call(server, "enclosure_boards", {{"place", "PCB4"}, {"file", ""}});
     REQUIRE_FALSE(emptied["places"][4].contains("board"));
     std::filesystem::remove_all(work);

@@ -2,7 +2,7 @@
 """Gate drivers for GaN transistors (fab_GaN_DRV): land patterns, symbols and simple 3D models drawn from the
 manufacturers' datasheets.
 
-    python3 tools/gandrv/gandrv_library.py <ctrlboard-cli> [output.ctrllib]
+    python3 tools/gandrv/gandrv_library.py <ctrleda-cli> [output.ctrllib]
 
 EPC_GEN3D (or tools/ipm/gen3d) builds the STEP models; without it the footprints have none.
 
@@ -55,7 +55,7 @@ def footprints(folder, steps, gen3d):
         silk = [f'  (fp_line (start {a[0]:.3f} {a[1]:.3f}) (end {b[0]:.3f} {b[1]:.3f}) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))'
                 for a, b in (((-sx, -sy), (-sx + 0.3, -sy)), ((sx, -sy), (sx - 0.3, -sy)), ((sx, -sy), (sx, -sy + 0.3)),
                              ((-sx, sy), (-sx + 0.3, sy)), ((-sx, sy), (-sx, sy - 0.3)), ((sx, sy), (sx - 0.3, sy)), ((sx, sy), (sx, sy - 0.3)))]
-        text = [f'(footprint "{name}" (version 20240108) (generator "ctrlboard-gandrv") (layer "F.Cu")',
+        text = [f'(footprint "{name}" (version 20240108) (generator "ctrleda-gandrv") (layer "F.Cu")',
                 f'  (descr "{descr}")', '  (attr smd)',
                 f'  (fp_text reference "REF**" (at 0 {-ch / 2 - 0.6:.3f}) (layer "F.SilkS") (effects (font (size 0.8 0.8) (thickness 0.12))))',
                 f'  (fp_text value "{name}" (at 0 {ch / 2 + 0.6:.3f}) (layer "F.Fab") (effects (font (size 0.8 0.8) (thickness 0.12))))',

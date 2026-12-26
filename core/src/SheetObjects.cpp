@@ -2,9 +2,9 @@
 #include <cmath>
 #include <cstdint>
 
-#include "ctrlboard/core/Schematic.h"
+#include "ctrleda/core/Schematic.h"
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 
 namespace {
 
@@ -186,4 +186,4 @@ std::string fromBase64(const std::string& text) {
     return bytes;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

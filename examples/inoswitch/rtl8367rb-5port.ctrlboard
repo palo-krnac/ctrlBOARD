@@ -15,7 +15,7 @@
     "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
     "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
     "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-    "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+    "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
     "manufacturer": "Realtek Semiconductor",
     "mpn": "RTL8367RB-CG",
     "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -23831,7 +23831,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -23849,7 +23849,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -23995,7 +23995,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24013,7 +24013,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24160,7 +24160,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24178,7 +24178,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24325,7 +24325,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24343,7 +24343,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24490,7 +24490,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24508,7 +24508,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24655,7 +24655,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24673,7 +24673,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24880,7 +24880,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -24898,7 +24898,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -25105,7 +25105,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -25123,7 +25123,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -25354,7 +25354,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -25372,7 +25372,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -25627,7 +25627,7 @@
      "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
      "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
      "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-     "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+     "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
      "manufacturer": "Realtek Semiconductor",
      "mpn": "RTL8367RB-CG",
      "source": "ctrlLIBRARY, fab_ETH_SW"
@@ -25645,7 +25645,7 @@
       "Supply": "AVDDH, DVDDIO 3.3 V (3.135-3.465); DVDDIO_1, DVDDIO_2 3.3 V or 2.5 V for the extension ports; DVDDL, AVDDL, PLLVDDL0/1 1.0 V (0.95-1.05) (Table 37)",
       "datasheet": "https://file.elecfans.com/web2/M00/72/DB/pYYBAGNUvAKAOjMXABIoLdzifOI547.pdf",
       "description": "Layer 2 managed 5+2-port 10/100/1000M Ethernet switch: 5 Gigabit PHYs, 2 extension ports (RGMII/MII/RMII), 8051, 2K-entry MAC table, VLAN, QoS, IEEE 802.3az",
-      "license": "GPL-3.0 (drawn by ctrlBOARD from the datasheet)",
+      "license": "GPL-3.0 (drawn by ctrlEDA from the datasheet)",
       "manufacturer": "Realtek Semiconductor",
       "mpn": "RTL8367RB-CG",
       "source": "ctrlLIBRARY, fab_ETH_SW"

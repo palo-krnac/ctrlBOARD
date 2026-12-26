@@ -49,6 +49,7 @@
 #include <QStandardItemModel>
 #include <QScopeGuard>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTcpSocket>
 #include <QHostAddress>
 #include <QElapsedTimer>
@@ -77,19 +78,19 @@
 
 #include "Appearance.h"
 #include "Application.h"
-#include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/core/Length.h"
+#include "ctrleda/io/KicadImport.h"
+#include "ctrleda/core/Length.h"
 #include "BoardSetup.h"
 #include "BoardView.h"
 #include "View3dBar.h"
 #include "PowerWindow.h"
 #include "LogoDialog.h"
-#include "ctrlboard/core/BoardShape.h"
+#include "ctrleda/core/BoardShape.h"
 #include "DrawingList.h"
 #include "Findings.h"
 #include "FrameEditor.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/io/GerberView.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/io/GerberView.h"
 #include "LibraryEditor.h"
 #include "BomCost.h"
 #include "CadImport.h"
@@ -103,13 +104,13 @@
 #include "LibraryPacks.h"
 #include "Plugins.h"
 #include "View3dGl.h"
-#include "ctrlboard/io/Fabrication.h"
+#include "ctrleda/io/Fabrication.h"
 #include "PartPreview.h"
 #include "McpHttpServer.h"
 #include "Properties.h"
 #include "SchematicView.h"
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/core/SchEdit.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/core/SchEdit.h"
 #include "Settings.h"
 #include "Theme.h"
 #include "Icons.h"
@@ -121,21 +122,21 @@
 #include <QMenuBar>
 #include <QScreen>
 #include <QScrollArea>
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Model3d.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Model3d.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/mcp/Session.h"
 #include "AgentDialog.h"
 #include "McpHttpServer.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
-// With CTRLBOARD_SAVE_PICTURES set, the picture of a window goes to that folder: to look at it.
+// With CTRLEDA_SAVE_PICTURES set, the picture of a window goes to that folder: to look at it.
 void picture(QWidget* widget, const char* name) {
-    if (widget && qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
-        widget->grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QLatin1Char('/') + QLatin1String(name));
+    if (widget && qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
+        widget->grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QLatin1Char('/') + QLatin1String(name));
     }
 }
 
@@ -202,7 +203,7 @@ private slots:
     void cleanup() { QCOMPARE(TestApplication::errors, QStringList()); }
 
     void aPartIsSelectedMovedTurnedAndFlipped() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -250,7 +251,7 @@ private slots:
     }
 
     void severalPartsAreSelectedMovedLinedUpAndLocked() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         session.board.footprints[1].position.y = fromMm(14);
         BoardView view(session);
@@ -272,7 +273,7 @@ private slots:
         QCOMPARE(view.selectedFootprints().size(), std::size_t(2));
 
         // Lined up by their middles: R1 comes to the row of R2, which was clicked last.
-        view.alignSelected(ctrlboard::core::Align::CentreY);
+        view.alignSelected(ctrleda::core::Align::CentreY);
         QCOMPARE(session.board.footprints[0].position.y, fromMm(14));
 
         // Dragging one of them moves both, in one step of undo.
@@ -343,7 +344,7 @@ private slots:
             dialog->findChild<IconChoice*>("valign")->setCurrentIndex(0);
             dialog->findChild<IconChoice*>("align")->setCurrentIndex(2);
             picture(dialog, "board-text-dialog.png");
-            // In the font that comes with ctrlBOARD, bold.
+            // In the font that comes with ctrlEDA, bold.
             auto* font = dialog->findChild<QComboBox*>("font");
             QVERIFY(font);
             QCOMPARE(font->currentIndex(), 0);
@@ -435,7 +436,7 @@ private slots:
     }
 
     void aCutoutAndAnAreaWithItsOwnRulesAreDrawnWithTheSameTool() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -515,8 +516,8 @@ private slots:
         QCOMPARE(board.lengthGroups.size(), std::size_t{1});
         QCOMPARE(board.lengthGroups[0].name, std::string("DATA"));
         QCOMPARE(board.lengthGroups[0].nets, std::vector<std::string>{"D*"});
-        QVERIFY(std::abs(ctrlboard::core::netLength(board, c) - 40e6) < 10);
-        QCOMPARE(ctrlboard::core::lengthGroupState(board, board.lengthGroups[0]).off, 0);
+        QVERIFY(std::abs(ctrleda::core::netLength(board, c) - 40e6) < 10);
+        QCOMPARE(ctrleda::core::lengthGroupState(board, board.lengthGroups[0]).off, 0);
         // One step back takes both the bumps and the group away.
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.lengthGroups.empty());
@@ -549,7 +550,7 @@ private slots:
             dialog->accept();
         });
         action->trigger();
-        QVERIFY(std::abs(ctrlboard::core::netLength(board, c) - 44e6) < 10);
+        QVERIFY(std::abs(ctrleda::core::netLength(board, c) - 44e6) < 10);
         QCOMPARE(board.lengthGroups.size(), std::size_t{1});
         QCOMPARE(board.lengthGroups[0].target, fromMm(44));
         QTimer::singleShot(0, &window, [&] {
@@ -572,7 +573,7 @@ private slots:
 
     void theCursorIsAPointerASmallCrossOrACrossOverTheWholeWindow() {
         const Appearance::Cursor before = Appearance::cursor();
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -650,7 +651,7 @@ private slots:
     }
 
     void linesFramesCirclesAndDimensionsAreDrawnOnALayerWithTheMouse() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -707,11 +708,11 @@ private slots:
             QCOMPARE(drawn.b, (Point{fromMm(6), fromMm(22)}));
             Point centre;
             Coord radius = 0;
-            QVERIFY(ctrlboard::core::arcCentre(drawn, centre, radius));
+            QVERIFY(ctrleda::core::arcCentre(drawn, centre, radius));
             QCOMPARE(centre, (Point{fromMm(4), fromMm(22)}));
             QCOMPARE(radius, fromMm(2));
             Coord highest = 0;
-            for (Point p : ctrlboard::core::graphicPath(drawn)) highest = std::max(highest, p.y);
+            for (Point p : ctrleda::core::graphicPath(drawn)) highest = std::max(highest, p.y);
             QVERIFY(std::abs(highest - fromMm(24)) < fromMm(0.02));
             // It is picked by its curve, not by the line between its ends, and moved whole.
             view.setTool(BoardView::Tool::Select);
@@ -778,7 +779,7 @@ private slots:
 
         // A dimension put on a pad and on a corner of the board holds on to them: it follows the part.
         QVERIFY(!board.footprints.empty() && !board.footprints[0].pads.empty() && !board.outline.empty());
-        const Point pad = ctrlboard::core::padPosition(board.footprints[0], board.footprints[0].pads[0]);
+        const Point pad = ctrleda::core::padPosition(board.footprints[0], board.footprints[0].pads[0]);
         const Point corner = board.outline[0];
         view.setTool(BoardView::Tool::Draw);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(corner.x), toMm(corner.y)));
@@ -799,14 +800,14 @@ private slots:
         board.footprints[0].position.x += fromMm(2.5);
         session.notify();
         QVERIFY(numberOf() != first);
-        QCOMPARE(board.layerDimensions[0].b.at, ctrlboard::core::padPosition(board.footprints[0], board.footprints[0].pads[0]));
+        QCOMPARE(board.layerDimensions[0].b.at, ctrleda::core::padPosition(board.footprints[0], board.footprints[0].pads[0]));
         QVERIFY(session.undo());
         session.notify();
         QCOMPARE(numberOf(), first);
     }
 
     void groupedFootprintsArePickedTogether() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         Board& board = session.board;
         QVERIFY(board.footprints.size() >= 2);
@@ -934,7 +935,7 @@ private slots:
         QCOMPARE(fromMm(LengthBox::tableValue(LengthBox::tableText(0.123457))), fromMm(0.123457));
         LengthBox::setUnits("mm");
 
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         LibraryEditor editor(session);
         editor.resize(1300, 700);
         editor.show();
@@ -944,7 +945,7 @@ private slots:
         pattern.kind = PadPattern::Kind::TwoRows;
         pattern.pins = 8;
         editor.addPads(pattern);
-        const ctrlboard::core::Footprint before = editor.footprint();
+        const ctrleda::core::Footprint before = editor.footprint();
         QCOMPARE(editor.table()->item(0, 3)->text(), QString("-2.7"));
         QVERIFY(editor.table()->horizontalHeaderItem(3)->text().endsWith("(mm)"));
         // In mils: the same pads, other numbers, and the heads of the columns say so.
@@ -976,8 +977,8 @@ private slots:
 
     void aDrawingIsMadeAPolygonByItsKindInTheTable() {
         QTemporaryDir folder;
-        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
-        ctrlboard::mcp::Session session;
+        qputenv("CTRLEDA_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        ctrleda::mcp::Session session;
         LibraryEditor editor(session);
         editor.resize(1300, 700);
         editor.show();
@@ -1032,15 +1033,15 @@ private slots:
         // A rectangle of a symbol becomes its four corners.
         editor.setKind(LibraryEditor::Kind::Symbol);
         editor.startNew("BOX");
-        editor.addGraphic(ctrlboard::core::SymbolGraphic::Kind::Rect);
-        const ctrlboard::core::SymbolGraphic box = editor.symbol().graphics.back();
+        editor.addGraphic(ctrleda::core::SymbolGraphic::Kind::Rect);
+        const ctrleda::core::SymbolGraphic box = editor.symbol().graphics.back();
         const int row = static_cast<int>(editor.symbol().graphics.size()) - 1;
         table->item(row, 0)->setText(LibraryEditor::tr("Polygon"));
-        QCOMPARE(editor.symbol().graphics.back().kind, ctrlboard::core::SymbolGraphic::Kind::Polygon);
+        QCOMPARE(editor.symbol().graphics.back().kind, ctrleda::core::SymbolGraphic::Kind::Polygon);
         QCOMPARE(editor.symbol().graphics.back().points,
                  (std::vector<Point>{box.a, {box.b.x, box.a.y}, box.b, {box.a.x, box.b.y}}));
         table->item(row, 0)->setText(LibraryEditor::tr("Rectangle"));
-        QCOMPARE(editor.symbol().graphics.back().kind, ctrlboard::core::SymbolGraphic::Kind::Rect);
+        QCOMPARE(editor.symbol().graphics.back().kind, ctrleda::core::SymbolGraphic::Kind::Rect);
         QCOMPARE(std::min(editor.symbol().graphics.back().a.x, editor.symbol().graphics.back().b.x), std::min(box.a.x, box.b.x));
         QCOMPARE(std::max(editor.symbol().graphics.back().a.y, editor.symbol().graphics.back().b.y), std::max(box.a.y, box.b.y));
     }
@@ -1068,7 +1069,7 @@ private slots:
         put(below, "R3", 0);
         put(below, "R4", 25.4);
         below.wires.push_back({pinOf(below.symbols[0], 0), pinOf(below.symbols[1], 0)});
-        ctrlboard::core::SchSheetBox box;
+        ctrleda::core::SchSheetBox box;
         box.name = "sub";
         box.position = {fromMm(50.8), 0};
         drawing.boxes.push_back(box);
@@ -1203,16 +1204,16 @@ private slots:
         });
         window.findChild<QAction*>("cmd:Copper Pours...")->trigger();
         QCOMPARE(board.zones.back().priority, 3);
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
             QTest::qWait(50);
-            window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/pour-drawn.png"));
+            window.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/pour-drawn.png"));
         }
         view->deleteSelected();
         QCOMPARE(board.zones.size(), before);
     }
 
     void aCornerOfAPolygonPadIsPulledWithTheMouse() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         LibraryEditor editor(session);
         editor.resize(1300, 700);
         editor.show();
@@ -1224,17 +1225,17 @@ private slots:
         editor.addPads(pattern);
         // The first pad becomes a polygon: it gets the corners of an octagon; turned a quarter to see that the pull allows for it.
         editor.table()->item(0, 2)->setText("Polygon");
-        QCOMPARE(editor.footprint().pads[0].shape, ctrlboard::core::PadShape::Polygon);
+        QCOMPARE(editor.footprint().pads[0].shape, ctrleda::core::PadShape::Polygon);
         QCOMPARE(editor.footprint().pads[0].outline.size(), std::size_t{8});
         editor.table()->item(0, 7)->setText("90");
         QCOMPARE(editor.footprint().pads[0].rotation, 90.0);
         auto* canvas = editor.findChild<PartCanvas*>();
         QVERIFY(canvas);
         canvas->fit();
-        const ctrlboard::core::Pad before = editor.footprint().pads[0];
-        const std::vector<Point> corners = ctrlboard::core::padCorners(editor.footprint(), before, 0);
+        const ctrleda::core::Pad before = editor.footprint().pads[0];
+        const std::vector<Point> corners = ctrleda::core::padCorners(editor.footprint(), before, 0);
         // Corner 2 is pulled 0.5 mm away from the middle of the pad, along both axes.
-        const Point centre = ctrlboard::core::padPosition(editor.footprint(), before);
+        const Point centre = ctrleda::core::padPosition(editor.footprint(), before);
         const Point from = corners[2];
         const Point to{from.x + (from.x >= centre.x ? fromMm(0.5) : -fromMm(0.5)), from.y + (from.y >= centre.y ? fromMm(0.5) : -fromMm(0.5))};
         const QPoint p = canvas->toScreen(from).toPoint(), q = canvas->toScreen(to).toPoint();
@@ -1242,7 +1243,7 @@ private slots:
         QTest::mouseMove(canvas, (p + q) / 2);
         QTest::mouseMove(canvas, q);
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
-        const ctrlboard::core::Pad after = editor.footprint().pads[0];
+        const ctrleda::core::Pad after = editor.footprint().pads[0];
         QCOMPARE(after.offset, before.offset);  // the pad itself stays
         QCOMPARE(after.outline.size(), std::size_t{8});
         for (std::size_t i = 0; i < 8; ++i) {
@@ -1250,7 +1251,7 @@ private slots:
         }
         QVERIFY(after.outline[2] != before.outline[2]);
         // On the board the corner is where the mouse let it go, whatever the rotation of the pad.
-        const Point landed = ctrlboard::core::padCorners(editor.footprint(), after, 0)[2];
+        const Point landed = ctrleda::core::padCorners(editor.footprint(), after, 0)[2];
         QVERIFY(std::abs(toMm(landed.x) - toMm(to.x)) < 0.06);
         QVERIFY(std::abs(toMm(landed.y) - toMm(to.y)) < 0.06);
         // The box of the pad grew with it and the table shows the new corner.
@@ -1267,17 +1268,17 @@ private slots:
         QCOMPARE(editor.footprint().pads[0].outline, after.outline);
         // With Alt: a click on a corner takes it away, a click on a side puts one there.
         {
-            const ctrlboard::core::Pad pad = editor.footprint().pads[0];
-            const std::vector<Point> now = ctrlboard::core::padCorners(editor.footprint(), pad, 0);
+            const ctrleda::core::Pad pad = editor.footprint().pads[0];
+            const std::vector<Point> now = ctrleda::core::padCorners(editor.footprint(), pad, 0);
             QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(now[5]).toPoint());
             QCOMPARE(editor.footprint().pads[0].outline.size(), std::size_t{7});
             QCOMPARE(editor.footprint().pads[0].outline[5], pad.outline[6]);
             QCOMPARE(editor.footprint().pads[0].offset, pad.offset);  // nothing moved
-            const std::vector<Point> seven = ctrlboard::core::padCorners(editor.footprint(), editor.footprint().pads[0], 0);
+            const std::vector<Point> seven = ctrleda::core::padCorners(editor.footprint(), editor.footprint().pads[0], 0);
             const Point half{(seven[0].x + seven[1].x) / 2, (seven[0].y + seven[1].y) / 2};
             QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(half).toPoint());
             QCOMPARE(editor.footprint().pads[0].outline.size(), std::size_t{8});
-            const Point added = ctrlboard::core::padCorners(editor.footprint(), editor.footprint().pads[0], 0)[1];
+            const Point added = ctrleda::core::padCorners(editor.footprint(), editor.footprint().pads[0], 0)[1];
             QVERIFY(std::abs(toMm(added.x) - toMm(half.x)) < 0.06);
             QVERIFY(std::abs(toMm(added.y) - toMm(half.y)) < 0.06);
             QCOMPARE(editor.footprint().pads[0].offset, pad.offset);
@@ -1310,7 +1311,7 @@ private slots:
     }
 
     void aKeepoutAreaIsDrawnCornerByCornerAndDeletedOnItsOwn() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -1354,7 +1355,7 @@ private slots:
 
     void aDifferentialPairIsLaidInOneStroke() {
         // Two parts with the pads of a pair 1 mm apart, 20 mm from each other, the second one 4 mm higher.
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(40), fromMm(20));
         const int p = board.addNet("USB_DP"), n = board.addNet("USB_DM");
@@ -1414,7 +1415,7 @@ private slots:
         QCOMPARE(board.tracks.size(), std::size_t(10));
         // The positive track is the upper one, as its pads are; every track is of one of the two nets.
         int plus = 0, minus = 0;
-        for (const ctrlboard::core::Track& track : board.tracks) {
+        for (const ctrleda::core::Track& track : board.tracks) {
             QCOMPARE(track.width, fromMm(0.2));
             (track.net == p ? plus : minus) += 1;
             QVERIFY(track.net == p || track.net == n);
@@ -1422,15 +1423,15 @@ private slots:
         QCOMPARE(plus, 5);
         QCOMPARE(minus, 5);
         // Both nets are whole and nothing breaks a rule; where they run side by side the gap is the one of the rules.
-        const ctrlboard::drc::Report report = ctrlboard::drc::check(board);
-        for (const ctrlboard::drc::Violation& violation : report.violations) {
+        const ctrleda::drc::Report report = ctrleda::drc::check(board);
+        for (const ctrleda::drc::Violation& violation : report.violations) {
             QVERIFY2(violation.type != "clearance" && violation.type != "short" && violation.type != "unconnected" && violation.type != "diff_pair_gap",
                      violation.message.c_str());
         }
-        QVERIFY(ctrlboard::core::findAirwires(board).empty());
-        const std::vector<ctrlboard::core::DiffPair> pairs = ctrlboard::core::findDiffPairs(board);
-        QVERIFY(ctrlboard::core::diffPairCoupling(board, pairs[0], fromMm(0.15)).coupled > 15e6);
-        if (qEnvironmentVariableIsSet("CTRLBOARD_TEST_KEEP")) ctrlboard::io::saveBoard(board, qEnvironmentVariable("CTRLBOARD_TEST_KEEP").toStdString());
+        QVERIFY(ctrleda::core::findAirwires(board).empty());
+        const std::vector<ctrleda::core::DiffPair> pairs = ctrleda::core::findDiffPairs(board);
+        QVERIFY(ctrleda::core::diffPairCoupling(board, pairs[0], fromMm(0.15)).coupled > 15e6);
+        if (qEnvironmentVariableIsSet("CTRLEDA_TEST_KEEP")) ctrleda::io::saveBoard(board, qEnvironmentVariable("CTRLEDA_TEST_KEEP").toStdString());
         // One step back takes the whole stroke away.
         QVERIFY(session.undo());
         QVERIFY(board.tracks.empty());
@@ -1462,43 +1463,43 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 24, 6));
         QTest::keyClick(&view, Qt::Key_Escape);
         // Each net is one conductor from its pad through its via to the end on the back, and no rule is broken.
-        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+        for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
             QVERIFY2(violation.type != "clearance" && violation.type != "short" && violation.type != "hole_to_hole",
                      violation.message.c_str());
         }
         {
-            const ctrlboard::core::Connectivity joined = ctrlboard::core::findConnectivity(board);
+            const ctrleda::core::Connectivity joined = ctrleda::core::findConnectivity(board);
             std::map<int, std::set<int>> groups;   // net -> groups of its tracks and vias
             for (std::size_t i = 0; i < joined.items.size(); ++i) {
-                if (joined.items[i].kind != ctrlboard::core::CopperItem::Kind::Pad) groups[joined.items[i].net].insert(joined.group[i]);
+                if (joined.items[i].kind != ctrleda::core::CopperItem::Kind::Pad) groups[joined.items[i].net].insert(joined.group[i]);
             }
             QCOMPARE(groups[p].size(), std::size_t(1));
             QCOMPARE(groups[n].size(), std::size_t(1));
         }
-        if (qEnvironmentVariableIsSet("CTRLBOARD_TEST_KEEP")) ctrlboard::io::saveBoard(board, (qEnvironmentVariable("CTRLBOARD_TEST_KEEP") + ".via.ctrlboard").toStdString());
+        if (qEnvironmentVariableIsSet("CTRLEDA_TEST_KEEP")) ctrleda::io::saveBoard(board, (qEnvironmentVariable("CTRLEDA_TEST_KEEP") + ".via.ctrlboard").toStdString());
         QVERIFY(session.undo());
         QVERIFY(board.tracks.empty());
         QVERIFY(board.vias.empty());
 
         // Its class asks for 90 ohm between the two and 50 ohm each: the pair is laid as wide and as far apart as that takes.
         {
-            ctrlboard::core::NetClass usb;
+            ctrleda::core::NetClass usb;
             usb.name = "USB";
             usb.patterns = {"USB_*"};
             usb.impedance = 50;
             usb.diffImpedance = 90;
             board.rules.classes.push_back(usb);
-            const Coord width = board.trackWidthOn(p, 0), gap = ctrlboard::core::pairGapOn(board, p, n, 0, width);
+            const Coord width = board.trackWidthOn(p, 0), gap = ctrleda::core::pairGapOn(board, p, n, 0, width);
             QVERIFY(width != fromMm(0.2) && gap != fromMm(0.15));
             QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
             QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 6));
             QTest::keyClick(&view, Qt::Key_Escape);
-            const ctrlboard::core::Track& plus = board.tracks[1];    // after the stub from its pad
-            const ctrlboard::core::Track& minus = board.tracks[3];
+            const ctrleda::core::Track& plus = board.tracks[1];    // after the stub from its pad
+            const ctrleda::core::Track& minus = board.tracks[3];
             QCOMPARE(plus.width, width);
             QCOMPARE(minus.width, width);
             QCOMPARE(plus.a.y - minus.a.y, gap + width);
-            for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
                 QVERIFY2(violation.type != "diff_pair_gap" && violation.type != "impedance", violation.message.c_str());
             }
             QVERIFY(session.undo());
@@ -1527,13 +1528,13 @@ private slots:
         QVERIFY(findAirwires(board).empty());
         QVERIFY(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.a.y != t.b.y && t.a.x != t.b.x; }));
         QVERIFY(board.tracks.size() >= 10);   // a stub, three pieces and a stub each
-        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+        for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
             QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
         }
     }
 
     void aPairDrawnByHandGoesRoundWhatIsInItsWayAndTakesBlindVias() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(40), fromMm(20));
         const int p = board.addNet("USB_DP"), n = board.addNet("USB_DM"), gnd = board.addNet("GND");
@@ -1576,13 +1577,13 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 22, 6));
         QVERIFY(view.layingPair());
         QVERIFY(board.tracks.size() > 4);   // more corners than a straight piece
-        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+        for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
             QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
         }
         // Both tracks reach the cursor (each a little to its side of the line).
         for (const int net : {p, n}) {
             Coord furthest = 0;
-            for (const ctrlboard::core::Track& t : board.tracks) {
+            for (const ctrleda::core::Track& t : board.tracks) {
                 if (t.net == net) furthest = std::max({furthest, t.a.x, t.b.x});
             }
             QVERIFY(std::abs(furthest - fromMm(22)) <= fromMm(0.3));
@@ -1608,10 +1609,10 @@ private slots:
         view.changeLayer(1);
         QCOMPARE(board.vias.size(), std::size_t(2));
         QCOMPARE(view.activeLayer(), 1);
-        for (const ctrlboard::core::Via& via : board.vias) {
-            QVERIFY(ctrlboard::core::viaOnLayer(board, via, 0));
-            QVERIFY(ctrlboard::core::viaOnLayer(board, via, 1));
-            QVERIFY(!ctrlboard::core::viaOnLayer(board, via, 3));
+        for (const ctrleda::core::Via& via : board.vias) {
+            QVERIFY(ctrleda::core::viaOnLayer(board, via, 0));
+            QVERIFY(ctrleda::core::viaOnLayer(board, via, 1));
+            QVERIFY(!ctrleda::core::viaOnLayer(board, via, 3));
         }
         QTest::keyClick(&view, Qt::Key_Escape);
         QVERIFY(session.undo());
@@ -1624,7 +1625,7 @@ private slots:
         view.viaWhileDrawing(true);
         QCOMPARE(board.vias.size(), std::size_t(2));
         QCOMPARE(view.activeLayer(), 1);
-        QVERIFY(!ctrlboard::core::viaOnLayer(board, board.vias[0], 2));
+        QVERIFY(!ctrleda::core::viaOnLayer(board, board.vias[0], 2));
         // The plain V: through vias, to the back.
         QTest::keyClick(&view, Qt::Key_Escape);
         QVERIFY(session.undo());
@@ -1633,14 +1634,14 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 6));
         view.viaWhileDrawing(false);
         QCOMPARE(view.activeLayer(), 3);
-        QVERIFY(ctrlboard::core::viaOnLayer(board, board.vias[0], 2));
+        QVERIFY(ctrleda::core::viaOnLayer(board, board.vias[0], 2));
         QTest::keyClick(&view, Qt::Key_Escape);
     }
 
     void aTrackJoinsPadsThatHaveNoNetAsInKicad() {
         // Parts put on the board without a schematic: their pads belong to no net. A track from one to
         // the other still goes, and the two pads and the track get a net of their own.
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(30), fromMm(20));
         board.footprints = {chip("R1", 8, 10), chip("J1", 22, 10)};
@@ -1682,7 +1683,7 @@ private slots:
     }
 
     void aTrackDrawnThroughAnAreaTakesItsTrackWidthThere() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         Board& board = session.board;
         board.ruleAreas.push_back({"fine", -1, {{fromMm(11), fromMm(8)}, {fromMm(14), fromMm(8)}, {fromMm(14), fromMm(12)}, {fromMm(11), fromMm(12)}}, 0, 0, fromMm(0.1)});
@@ -1721,7 +1722,7 @@ private slots:
     }
 
     void aKeepoutAreaMayLetTracksOrViasThrough() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(30), fromMm(20));
         Keepout area;
@@ -1750,7 +1751,7 @@ private slots:
 
     void aTrackLeavesAPadNarrowedBetweenCloseNeighbours() {
         // Three tall pads 0.5 mm apart; the track of the middle one is 0.6 wide and has no room between the other two.
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(20), fromMm(20));
         board.rules.clearance = fromMm(0.1);
@@ -1789,17 +1790,17 @@ private slots:
         QCOMPARE(board.tracks[0].b, board.tracks[1].a);
         QVERIFY(board.tracks[0].b.y > fromMm(5.8) && board.tracks[0].b.y <= fromMm(6.3));
         QCOMPARE(board.tracks[1].b, (Point{fromMm(10), fromMm(9)}));
-        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+        for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
             QVERIFY2(violation.type != "clearance" && violation.type != "short" && violation.type != "track_width", violation.message.c_str());
         }
-        if (qEnvironmentVariableIsSet("CTRLBOARD_TEST_KEEP")) ctrlboard::io::saveBoard(board, (qEnvironmentVariable("CTRLBOARD_TEST_KEEP") + ".neck.ctrlboard").toStdString());
+        if (qEnvironmentVariableIsSet("CTRLEDA_TEST_KEEP")) ctrleda::io::saveBoard(board, (qEnvironmentVariable("CTRLEDA_TEST_KEEP") + ".neck.ctrlboard").toStdString());
         // The next piece, in the open, is of the full width again.
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 9));
         QCOMPARE(board.tracks.back().width, fromMm(0.6));
     }
 
     void cornersBecomeArcsWhileRoutingWithCtrlSlash() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(30), fromMm(30));
         board.rules.trackWidth = fromMm(0.25);
@@ -1840,7 +1841,7 @@ private slots:
     }
 
     void aTrackOfAnImpedanceClassIsDrawnAsWideAsItsLayerAsks() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         session.board.copperLayers = 4;
         Board& board = session.board;
@@ -1857,12 +1858,12 @@ private slots:
         const int net = board.tracks.back().net;
         QCOMPARE(board.tracks.back().width, board.rules.trackWidth);
         // Its class now asks for 50 ohm: the next piece is as wide as that takes on the front...
-        ctrlboard::core::NetClass controlled;
+        ctrleda::core::NetClass controlled;
         controlled.name = "Z50";
         controlled.patterns = {board.nets[static_cast<std::size_t>(net)].name};
         controlled.impedance = 50;
         board.rules.classes.push_back(controlled);
-        const Coord front = ctrlboard::core::widthForImpedance(board, 0, 50), inner = ctrlboard::core::widthForImpedance(board, 1, 50);
+        const Coord front = ctrleda::core::widthForImpedance(board, 0, 50), inner = ctrleda::core::widthForImpedance(board, 1, 50);
         QVERIFY(front > 0 && inner > 0 && front != inner);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 13, 10));
         QCOMPARE(board.tracks.back().width, front);
@@ -2056,7 +2057,7 @@ private slots:
     }
 
     void aPairIsFoldedWithTheMouseAndPushesOthersAside() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(50), fromMm(30));
         const int p = board.addNet("USB_P"), n = board.addNet("USB_N"), other = board.addNet("X");
@@ -2072,7 +2073,7 @@ private slots:
         connect(&view, &BoardView::hint, [&](const QString& text) { hints << text; });
         view.setTool(BoardView::Tool::Tune);
         view.setTuneTarget(p, fromMm(43));
-        const auto pairLength = [&] { return (ctrlboard::core::netLength(board, p) + ctrlboard::core::netLength(board, n)) / 2; };
+        const auto pairLength = [&] { return (ctrleda::core::netLength(board, p) + ctrleda::core::netLength(board, n)) / 2; };
         // Below, where there is room: both follow the mouse and the other track stays.
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 15));
         QVERIFY(view.isTuning());
@@ -2084,18 +2085,18 @@ private slots:
         const auto arcs = [&] { return std::count_if(board.tracks.begin(), board.tracks.end(), [](const auto& t) { return t.bow != 0; }); };
         const auto rounded = arcs();
         QVERIFY(rounded > 0);
-        if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURES")) {
-            view.grab().save(qEnvironmentVariable("CTRLBOARD_PICTURES") + "/meander-pair.png");
+        if (qEnvironmentVariableIsSet("CTRLEDA_PICTURES")) {
+            view.grab().save(qEnvironmentVariable("CTRLEDA_PICTURES") + "/meander-pair.png");
         }
         for (int i = 0; i < 2; ++i) {
             QTest::keyClick(&view, Qt::Key_Slash);
             QCOMPARE(arcs(), std::ptrdiff_t(0));
             QVERIFY(std::abs(pairLength() - 43e6) < 5000);
         }
-        QVERIFY(BoardView::meanderCorners() == ctrlboard::route::Corners::Square);
+        QVERIFY(BoardView::meanderCorners() == ctrleda::route::Corners::Square);
         QTest::keyClick(&view, Qt::Key_Slash);
         QCOMPARE(arcs(), rounded);
-        QVERIFY(BoardView::meanderCorners() == ctrlboard::route::Corners::Round);
+        QVERIFY(BoardView::meanderCorners() == ctrleda::route::Corners::Round);
         // Above, where the other track runs: it is lifted over the bumps, and Esc puts everything back.
         QTest::mouseMove(&view, at(view, 20, 17));
         QVERIFY(std::abs(pairLength() - 43e6) < 5000);
@@ -2106,8 +2107,8 @@ private slots:
         // With Ctrl the track alone: its partner keeps its length.
         QTest::mouseClick(&view, Qt::LeftButton, Qt::ControlModifier, at(view, 20, 15));
         QTest::mouseMove(&view, at(view, 20, 17));
-        QCOMPARE(ctrlboard::core::netLength(board, n), 40e6);
-        QVERIFY(std::abs(ctrlboard::core::netLength(board, p) - 43e6) < 5000);
+        QCOMPARE(ctrleda::core::netLength(board, n), 40e6);
+        QVERIFY(std::abs(ctrleda::core::netLength(board, p) - 43e6) < 5000);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 17));
         QCOMPARE(session.undoStack.size(), std::size_t(1));
         QVERIFY(session.undo());
@@ -2146,8 +2147,8 @@ private slots:
         });
         tune->trigger();
         QVERIFY(seen);
-        QVERIFY(std::abs(ctrlboard::core::netLength(board, p) - 46e6) < 0.03e6);
-        QVERIFY(std::abs(ctrlboard::core::netLength(board, n) - 46e6) < 0.03e6);
+        QVERIFY(std::abs(ctrleda::core::netLength(board, p) - 46e6) < 0.03e6);
+        QVERIFY(std::abs(ctrleda::core::netLength(board, n) - 46e6) < 0.03e6);
     }
 
     void aDimensionIsTakenToTheHoleOfAPad() {
@@ -2184,9 +2185,9 @@ private slots:
         });
         add->trigger();
         QCOMPARE(board.dimensions.size(), std::size_t{1});
-        QCOMPARE(board.dimensions[0].to.kind, ctrlboard::core::DimAnchor::Kind::Pad);
+        QCOMPARE(board.dimensions[0].to.kind, ctrleda::core::DimAnchor::Kind::Pad);
         QCOMPARE(board.dimensions[0].to.edge, std::string("hole_min"));
-        QVERIFY(std::abs(ctrlboard::core::measure(board, board.dimensions[0]) - 9.0) < 1e-6);
+        QVERIFY(std::abs(ctrleda::core::measure(board, board.dimensions[0]) - 9.0) < 1e-6);
     }
 
     void thePanelDialogOffersTabsWithMouseBites() {
@@ -2292,14 +2293,14 @@ private slots:
         next->trigger();
         QCOMPARE(view->activeLayer(), 1);
         QCOMPARE(board.vias.size(), std::size_t(1));
-        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[0]), 0);
-        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[0]), 1);
+        QCOMPARE(ctrleda::core::viaFirstLayer(board, board.vias[0]), 0);
+        QCOMPARE(ctrleda::core::viaLastLayer(board, board.vias[0]), 1);
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 13, 10));
         QCOMPARE(board.tracks.back().layer, 1);
         back->trigger();
         QCOMPARE(view->activeLayer(), 3);
         QCOMPARE(board.vias.size(), std::size_t(2));
-        QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[1]));
+        QVERIFY(ctrleda::core::viaIsThrough(board, board.vias[1]));
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 15, 10));
         QCOMPARE(board.tracks.back().layer, 3);
     }
@@ -2315,10 +2316,10 @@ private slots:
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         Board& board = window.session().board;
-        QCOMPARE(ctrlboard::core::viaSpanBetween(board, 0, 2), (std::pair<int, int>{0, 2}));
-        QCOMPARE(ctrlboard::core::viaSpanBetween(board, 1, 0), (std::pair<int, int>{0, 1}));
-        QCOMPARE(ctrlboard::core::viaSpanBetween(board, 1, 2), (std::pair<int, int>{0, 2}));   // the shortest that holds both
-        QCOMPARE(ctrlboard::core::viaSpanBetween(board, 3, 5), (std::pair<int, int>{0, 5}));   // none: through
+        QCOMPARE(ctrleda::core::viaSpanBetween(board, 0, 2), (std::pair<int, int>{0, 2}));
+        QCOMPARE(ctrleda::core::viaSpanBetween(board, 1, 0), (std::pair<int, int>{0, 1}));
+        QCOMPARE(ctrleda::core::viaSpanBetween(board, 1, 2), (std::pair<int, int>{0, 2}));   // the shortest that holds both
+        QCOMPARE(ctrleda::core::viaSpanBetween(board, 3, 5), (std::pair<int, int>{0, 5}));   // none: through
         auto* view = window.findChild<BoardView*>();
         auto* layers = window.findChild<QTreeWidget*>(QStringLiteral("layerList"));
         QVERIFY(view && layers);
@@ -2330,18 +2331,18 @@ private slots:
         layers->setCurrentItem(layers->topLevelItem(2));
         QCOMPARE(view->activeLayer(), 2);
         QCOMPARE(board.vias.size(), std::size_t(1));
-        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[0]), 0);
-        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[0]), 2);
+        QCOMPARE(ctrleda::core::viaFirstLayer(board, board.vias[0]), 0);
+        QCOMPARE(ctrleda::core::viaLastLayer(board, board.vias[0]), 2);
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 13, 10));
         QCOMPARE(board.tracks.back().layer, 2);
         // In2 to In3 by the buried 3-4, then to the back: no span holds it, a through via.
         layers->setCurrentItem(layers->topLevelItem(3));
-        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[1]), 2);
-        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[1]), 3);
+        QCOMPARE(ctrleda::core::viaFirstLayer(board, board.vias[1]), 2);
+        QCOMPARE(ctrleda::core::viaLastLayer(board, board.vias[1]), 3);
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 15, 10));
         layers->setCurrentItem(layers->topLevelItem(5));
         QCOMPARE(board.vias.size(), std::size_t(3));
-        QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[2]));
+        QVERIFY(ctrleda::core::viaIsThrough(board, board.vias[2]));
         QCOMPARE(view->activeLayer(), 5);
         // Backspace takes the last via back and the layer before it.
         QTest::keyClick(view, Qt::Key_Backspace);
@@ -2355,7 +2356,7 @@ private slots:
     }
 
     void aTrackIsFoldedIntoAMeanderWithTheMouse() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(40), fromMm(20));
         board.nets = {{""}, {"CLK"}, {"D0"}};
@@ -2375,10 +2376,10 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 10));
         QVERIFY(view.isTuning());
         QTest::mouseMove(&view, at(view, 22, 11.5));
-        QVERIFY(std::abs(ctrlboard::core::netLength(board, 1) - 34e6) < 2000);
+        QVERIFY(std::abs(ctrleda::core::netLength(board, 1) - 34e6) < 2000);
         QVERIFY(hints.back().contains(QStringLiteral("34.000")));
         Coord highest = 0, lowest = fromMm(10);
-        for (const ctrlboard::core::Track& t : board.tracks) {
+        for (const ctrleda::core::Track& t : board.tracks) {
             if (t.net != 1) continue;
             highest = std::max({highest, t.a.y, t.b.y});
             lowest = std::min({lowest, t.a.y, t.b.y});
@@ -2388,7 +2389,7 @@ private slots:
         // Below the track: the bumps go there.
         QTest::mouseMove(&view, at(view, 22, 8.8));
         highest = 0, lowest = fromMm(10);
-        for (const ctrlboard::core::Track& t : board.tracks) {
+        for (const ctrleda::core::Track& t : board.tracks) {
             if (t.net != 1) continue;
             highest = std::max({highest, t.a.y, t.b.y});
             lowest = std::min({lowest, t.a.y, t.b.y});
@@ -2405,7 +2406,7 @@ private slots:
         QTest::mouseMove(&view, at(view, 15, 11.2));
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 11.2));
         QVERIFY(!view.isTuning());
-        QVERIFY(std::abs(ctrlboard::core::netLength(board, 1) - 34e6) < 2000);
+        QVERIFY(std::abs(ctrleda::core::netLength(board, 1) - 34e6) < 2000);
         QCOMPARE(session.undoStack.size(), std::size_t(1));
         QVERIFY(session.undo());
         QCOMPARE(board.tracks.size(), std::size_t(2));
@@ -2436,17 +2437,17 @@ private slots:
         QVERIFY(view.isTuning());
         QCOMPARE(view.tuneTarget(2), fromMm(32));
         QTest::mouseMove(&view, at(view, 20, 5.5));
-        QVERIFY(std::abs(ctrlboard::core::netLength(board, 2) - 32e6) < 2000);
+        QVERIFY(std::abs(ctrleda::core::netLength(board, 2) - 32e6) < 2000);
         QTest::keyClick(&view, Qt::Key_Escape);
     }
 
     void anArcTrackIsPickedAlongTheArc() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(30), fromMm(30));
         board.nets = {{""}, {"SIG"}};
-        ctrlboard::core::Track arc{1, 0, {fromMm(10), fromMm(10)}, {fromMm(20), fromMm(10)}, fromMm(0.3)};
-        arc.bow = ctrlboard::core::arcBow(arc.a, arc.b, {fromMm(15), fromMm(15)});
+        ctrleda::core::Track arc{1, 0, {fromMm(10), fromMm(10)}, {fromMm(20), fromMm(10)}, fromMm(0.3)};
+        arc.bow = ctrleda::core::arcBow(arc.a, arc.b, {fromMm(15), fromMm(15)});
         board.tracks.push_back(arc);
         BoardView view(session);
         view.resize(900, 700);
@@ -2459,11 +2460,11 @@ private slots:
         QCOMPARE(view.selectedTracks(), std::vector<int>{0});
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15 + 5 * std::cos(0.6), 10 + 5 * std::sin(0.6)));
         QCOMPARE(view.selectedTracks(), std::vector<int>{0});
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) view.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/arc-track.png"));
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) view.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/arc-track.png"));
     }
 
     void shiftVPlacesAViaOnlyToTheNextLayer() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         session.board.copperLayers = 4;
         BoardView view(session);
@@ -2479,35 +2480,35 @@ private slots:
         // Front to In1: a blind via, and the track goes on on In1.
         QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
         QCOMPARE(board.vias.size(), std::size_t(1));
-        QVERIFY(!ctrlboard::core::viaIsThrough(board, board.vias[0]));
-        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[0]), 0);
-        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[0]), 1);
+        QVERIFY(!ctrleda::core::viaIsThrough(board, board.vias[0]));
+        QCOMPARE(ctrleda::core::viaFirstLayer(board, board.vias[0]), 0);
+        QCOMPARE(ctrleda::core::viaLastLayer(board, board.vias[0]), 1);
         QCOMPARE(view.activeLayer(), 1);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 10));
         QCOMPARE(board.tracks.back().layer, 1);
         // In1 to In2: a buried one. In2 to the back: blind. At the back it goes up again.
         QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
-        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[1]), 1);
-        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[1]), 2);
+        QCOMPARE(ctrleda::core::viaFirstLayer(board, board.vias[1]), 1);
+        QCOMPARE(ctrleda::core::viaLastLayer(board, board.vias[1]), 2);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 16, 10));
         QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
         QCOMPARE(view.activeLayer(), 3);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 10));
         QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
         QCOMPARE(view.activeLayer(), 2);
-        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[3]), 2);
-        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[3]), 3);
+        QCOMPARE(ctrleda::core::viaFirstLayer(board, board.vias[3]), 2);
+        QCOMPARE(ctrleda::core::viaLastLayer(board, board.vias[3]), 3);
         // The tracks and the vias between them are one conductor.
-        const ctrlboard::core::Connectivity joined = ctrlboard::core::findConnectivity(board);
+        const ctrleda::core::Connectivity joined = ctrleda::core::findConnectivity(board);
         int group = -1;
         for (std::size_t i = 0; i < joined.items.size(); ++i) {
-            if (joined.items[i].kind == ctrlboard::core::CopperItem::Kind::Pad) continue;
+            if (joined.items[i].kind == ctrleda::core::CopperItem::Kind::Pad) continue;
             if (group < 0) group = joined.group[i];
             QCOMPARE(joined.group[i], group);
         }
         // Plain V is a via through the board, as before.
         QTest::keyClick(&view, Qt::Key_V);
-        QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[4]));
+        QVERIFY(ctrleda::core::viaIsThrough(board, board.vias[4]));
         // With a micro via in the rules Shift+V places one of its sizes.
         QCOMPARE(board.vias[0].diameter, board.rules.viaDiameter);
         session.board.rules.microViaDiameter = fromMm(0.3);
@@ -2523,7 +2524,7 @@ private slots:
         QCOMPARE(view.activeLayer(), 0);
         QVERIFY(!view.grab().isNull());   // and they are drawn: a half in the colour of each layer
         // On a board of two layers Shift+V is a plain via.
-        ctrlboard::mcp::Session two;
+        ctrleda::mcp::Session two;
         two.board = sample();
         BoardView plain(two);
         plain.resize(900, 600);
@@ -2536,12 +2537,12 @@ private slots:
         QTest::mouseClick(&plain, Qt::LeftButton, Qt::NoModifier, at(plain, 12, 10));
         QTest::keyClick(&plain, Qt::Key_V, Qt::ShiftModifier);
         QCOMPARE(two.board.vias.size(), std::size_t(1));
-        QVERIFY(ctrlboard::core::viaIsThrough(two.board, two.board.vias[0]));
+        QVERIFY(ctrleda::core::viaIsThrough(two.board, two.board.vias[0]));
         QCOMPARE(plain.activeLayer(), 1);
     }
 
     void severalTracksAreDrawnAtOnceFromAFrameToAnotherPart() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(50), fromMm(30));
         board.rules.clearance = fromMm(0.15);
@@ -2573,7 +2574,7 @@ private slots:
         view.activateWindow();
         view.setFocus();
         const auto rules = [&] {
-            for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
                 QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
             }
         };
@@ -2632,7 +2633,7 @@ private slots:
         rules();
         double shortest = 1e300, longest = 0;
         for (int net : nets) {
-            const double length = ctrlboard::core::netLength(board, net) / 1e6;
+            const double length = ctrleda::core::netLength(board, net) / 1e6;
             shortest = std::min(shortest, length);
             longest = std::max(longest, length);
         }
@@ -2660,7 +2661,7 @@ private slots:
     }
 
     void aTrackIsDrawnFreelyWithTheButtonHeldAndBesideAnotherOne() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         Board& board = session.board;
         const int other = board.addNet("OTHER");
@@ -2691,7 +2692,7 @@ private slots:
         QVERIFY(board.tracks.size() >= 3 && board.tracks.size() <= 12);
         Coord highest = 0;
         for (const Track& track : board.tracks) {
-            QVERIFY(ctrlboard::route::alongEight(track.a, track.b));
+            QVERIFY(ctrleda::route::alongEight(track.a, track.b));
             highest = std::max(highest, std::max(track.a.y, track.b.y));
         }
         QVERIFY(highest > a.y + fromMm(4));   // where the hand went, not the shortest way
@@ -2713,7 +2714,7 @@ private slots:
         picture(&view, "hug.png");
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 17, 14.2));
         QVERIFY(board.tracks.size() > before.tracks.size());
-        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+        for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
             QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
         }
         QTest::keyClick(&view, Qt::Key_H);
@@ -2722,7 +2723,7 @@ private slots:
     }
 
     void aTrackIsFinishedByKeyMadeWiderAndTheOldWayGoes() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         Board& board = session.board;
         BoardView view(session);
@@ -2767,7 +2768,7 @@ private slots:
     }
 
     void aTrackFollowsTheMouseInStraightAndSlantedPiecesAndMeetsThePadSquarely() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         Board& board = session.board;
         BoardView view(session);
@@ -2780,7 +2781,7 @@ private slots:
         const auto even = [&] {
             const std::vector<Point> way = view.routeShown();
             for (std::size_t i = 1; i < way.size(); ++i) {
-                if (!ctrlboard::route::alongEight(way[i - 1], way[i])) return false;
+                if (!ctrleda::route::alongEight(way[i - 1], way[i])) return false;
             }
             return way.size() >= 2;
         };
@@ -2822,11 +2823,11 @@ private slots:
         QCOMPARE(board.vias.size(), vias + 1);
         QVERIFY(board.tracks.size() > before);
         QVERIFY(std::abs(toMm(board.vias.back().position.x - start.x) - 3) < 0.4);
-        for (const Track& track : board.tracks) QVERIFY(ctrlboard::route::alongEight(track.a, track.b));
+        for (const Track& track : board.tracks) QVERIFY(ctrleda::route::alongEight(track.a, track.b));
     }
 
     void aTrackIsDrawnFromPadToPadWithAVia() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -2872,7 +2873,7 @@ private slots:
     }
 
     void oneButtonTurnsTheBoardInto3dWhereDimensionsMoveParts() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         Board& board = session.board;
         board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(15), fromMm(3)));
@@ -2922,19 +2923,19 @@ private slots:
         QCOMPARE(session.undoStack.size(), std::size_t{1});
 
         // Dragging the empty background turns the view, the board stays as it is.
-        const std::string before = ctrlboard::io::writeBoard(board);
+        const std::string before = ctrleda::io::writeBoard(board);
         const double yaw = view.camera().yaw;
         QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
         QTest::mouseMove(&view, QPoint(45, 5));
         QTest::mouseMove(&view, QPoint(85, 5));
         QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, QPoint(85, 5));
         QVERIFY(std::abs(view.camera().yaw - yaw) > 10);
-        QCOMPARE(ctrlboard::io::writeBoard(board), before);
+        QCOMPARE(ctrleda::io::writeBoard(board), before);
 
         // A dimension is given a value and the part goes there.
         QSignalSpy asked(&view, &BoardView::dimensionActivated);
         view.repaint();
-        const ctrlboard::io::DimensionDrawing drawing = ctrlboard::io::dimensionDrawing(board, 0);
+        const ctrleda::io::DimensionDrawing drawing = ctrleda::io::dimensionDrawing(board, 0);
         const Vec3 label = view.camera().project({(drawing.from.x + drawing.to.x) / 2, drawing.from.y, drawing.from.z});
         QTest::mouseDClick(&view, Qt::LeftButton, Qt::NoModifier, QPoint(static_cast<int>(label.x), static_cast<int>(label.y)));
         QCOMPARE(asked.count(), 1);
@@ -2978,7 +2979,7 @@ private slots:
     void theWindowShowsTheBoardAndTheSelectedPart() {
         QTemporaryDir folder;
         const QString path = folder.filePath("sample.ctrlboard");
-        ctrlboard::io::saveBoard(sample(), path.toStdString());
+        ctrleda::io::saveBoard(sample(), path.toStdString());
 
         MainWindow window;
         window.resize(1280, 800);
@@ -3017,7 +3018,7 @@ private slots:
         QVERIFY(!window.openFile(bad.fileName()));
         QVERIFY(window.windowTitle().startsWith("sample.ctrlboard"));
 
-        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT");
+        const QByteArray shot = qgetenv("CTRLEDA_TEST_SHOT");
         if (!shot.isEmpty()) {
             window.grab().save(QString::fromLocal8Bit(shot));
         }
@@ -3028,8 +3029,8 @@ private slots:
 
     void aFootprintIsWorkedOutByIpc7351() {
         QTemporaryDir folder;
-        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
-        ctrlboard::mcp::Session session;
+        qputenv("CTRLEDA_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        ctrleda::mcp::Session session;
         LibraryEditor editor(session);
         editor.resize(1300, 700);
         editor.show();
@@ -3166,7 +3167,7 @@ private slots:
 
     // A symbol made with the mouse and the keys alone: pins put down by clicks, a body, all of it framed and turned.
     void aSymbolIsDrawnWithTheToolsBesideThePicture() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         LibraryEditor editor(session);
         editor.resize(1500, 900);
         editor.show();
@@ -3251,8 +3252,8 @@ private slots:
     void footprintsAndSymbolsAreMadeInTheLibraryEditor() {
         QTemporaryDir folder;
         const QString file = folder.filePath("own.ctrllib");
-        qputenv("CTRLBOARD_USER_LIBRARY", file.toLocal8Bit());
-        ctrlboard::mcp::Session session;
+        qputenv("CTRLEDA_USER_LIBRARY", file.toLocal8Bit());
+        ctrleda::mcp::Session session;
         LibraryEditor editor(session);
         editor.resize(1300, 700);
         editor.show();
@@ -3448,7 +3449,7 @@ private slots:
                     QCOMPARE(drawn.kind, FootprintGraphic::Kind::Arc);
                     Point centre;
                     Coord radius = 0;
-                    QVERIFY(ctrlboard::core::arcCentre(drawn, centre, radius));
+                    QVERIFY(ctrleda::core::arcCentre(drawn, centre, radius));
                     QVERIFY(near(centre.x, 0.0) && near(centre.y, 10.0));
                     QVERIFY(std::abs(toMm(radius) - 2.0) < 0.06);
                     QTest::keyClick(canvas, Qt::Key_Escape);
@@ -3474,7 +3475,7 @@ private slots:
                         QCOMPARE(now.a, was.a);
                         QCOMPARE(now.b, was.b);
                         QVERIFY((now.radius > 0) != (was.radius > 0));
-                        const Point through = ctrlboard::core::arcMiddle(now.a, now.b, now.radius);
+                        const Point through = ctrleda::core::arcMiddle(now.a, now.b, now.radius);
                         QVERIFY(near(through.x, 0.0) && near(through.y, 9.0));
                     }
                 }
@@ -3656,7 +3657,7 @@ private slots:
         QVERIFY(session.ownFootprints.count("R_0603"));
 
         // A new session finds the user's parts in the file.
-        ctrlboard::mcp::Session later;
+        ctrleda::mcp::Session later;
         QVERIFY(later.loadOwnLibrary(file.toStdString()));
         QCOMPARE(later.library.at("MY_SOIC-8").pads.size(), std::size_t{8});
         QCOMPARE(later.library.at("R_0603").pads[0].width, fromMm(0.95));
@@ -3664,11 +3665,11 @@ private slots:
         // A part goes into another category: it is then the user's own, listed under that category, and
         // the file has it there. In the list it is dragged onto the name of the category.
         {
-            const std::string before = ctrlboard::core::footprintCategory(session.library.at("C_0603"));
+            const std::string before = ctrleda::core::footprintCategory(session.library.at("C_0603"));
             QVERIFY(before != "Connectors");
             QVERIFY(!session.ownFootprints.count("C_0603"));
             QVERIFY(editor.moveToCategory("C_0603", "Connectors"));
-            QCOMPARE(QString::fromStdString(ctrlboard::core::footprintCategory(session.library.at("C_0603"))), QString("Connectors"));
+            QCOMPARE(QString::fromStdString(ctrleda::core::footprintCategory(session.library.at("C_0603"))), QString("Connectors"));
             QVERIFY(session.ownFootprints.count("C_0603"));
             QTreeWidgetItem* connectors = nullptr;
             for (int i = 0; i < editor.tree()->topLevelItemCount(); ++i) {
@@ -3682,7 +3683,7 @@ private slots:
                 QVERIFY(connectors->child(i)->flags() & Qt::ItemIsDragEnabled);
             }
             QVERIFY(listed);
-            ctrlboard::mcp::Session reread;
+            ctrleda::mcp::Session reread;
             QVERIFY(reread.loadOwnLibrary(file.toStdString()));
             QCOMPARE(QString::fromStdString(reread.library.at("C_0603").fields.at("category")), QString("Connectors"));
             // The part that is open keeps what was typed and shows its new category when saved.
@@ -3712,7 +3713,7 @@ private slots:
             QVERIFY(!editor.dropOn(diode, fromGroup));  // onto its own category: nothing
             QVERIFY(!editor.dropOn(fromGroup, toGroup)); // a category itself is not dragged
             QVERIFY(editor.dropOn(diode, onto));
-            QCOMPARE(QString::fromStdString(ctrlboard::core::footprintCategory(session.library.at("SOT-23"))), QString("Connectors"));
+            QCOMPARE(QString::fromStdString(ctrleda::core::footprintCategory(session.library.at("SOT-23"))), QString("Connectors"));
             editor.setGrouping(LibraryEditor::Grouping::Library);
             QTreeWidgetItem* anyGroup = nullptr;
             QVERIFY(!editor.dropOn(rowOf("MountingHole_3.2mm_M3", anyGroup), editor.tree()->topLevelItem(0)));  // only by category
@@ -3725,12 +3726,12 @@ private slots:
         }
         QVERIFY(editor.removeOwn("MY_SOIC-8"));
         QVERIFY(!session.library.count("MY_SOIC-8"));
-        qunsetenv("CTRLBOARD_USER_LIBRARY");
+        qunsetenv("CTRLEDA_USER_LIBRARY");
     }
 
     void theSchematicIsSimulatedAndItsCurvesShown() {
         // An RC low pass fed by a step: V1 between IN and ground, R1 from IN to OUT, C1 from OUT to ground.
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
         const auto put = [&](const char* symbol, const char* reference, double x, const char* value) {
             SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at(symbol));
@@ -3766,13 +3767,13 @@ private slots:
         for (int i = 0; i < nets->count(); ++i) nets->item(i)->setCheckState(Qt::Unchecked);
         // What makes no sense is said before ngspice is asked.
         auto* kind = window.findChild<QComboBox*>("analysis");
-        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Tran)));
+        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrleda::io::SimAnalysis::Kind::Tran)));
         window.findChild<QLineEdit*>("tranStop")->setText("0");
         QVERIFY(!window.run());
         QVERIFY(!window.findChild<QLabel*>("status")->text().isEmpty());
         window.findChild<QLineEdit*>("tranStep")->setText("2u");
         window.findChild<QLineEdit*>("tranStop")->setText("1m");
-        const ctrlboard::io::SimAnalysis set = window.analysis();
+        const ctrleda::io::SimAnalysis set = window.analysis();
         QCOMPARE(set.step, 2e-6);
         QCOMPARE(set.stop, 1e-3);
         for (int i = 0; i < nets->count(); ++i) nets->item(i)->setCheckState(Qt::Checked);
@@ -3804,14 +3805,14 @@ private slots:
         QVERIFY(session.board.schematic.symbols[2].fields.count("spice_model") == 0);
         QVERIFY(!window.giveModel("NONE", "1N4148"));
         QVERIFY(!window.giveModel("C1", "NONE"));
-        if (ctrlboard::io::findNgspice().empty()) QSKIP("ngspice is not installed here");
+        if (ctrleda::io::findNgspice().empty()) QSKIP("ngspice is not installed here");
         QVERIFY2(window.run(), qPrintable(window.findChild<QLabel*>("status")->text()));
         // After five time constants (0.5 ms) OUT is nearly at 5 V.
         const auto curves = window.findChild<SimulationPlot*>()->curves();
         QCOMPARE(curves.size(), std::size_t{3});
         QVERIFY(std::abs(curves[1].second.back() - 5.0) < 0.05);
         // AC: -3 dB near 1.59 kHz (the next point of 20 a decade lies a little above it).
-        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Ac)));
+        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrleda::io::SimAnalysis::Kind::Ac)));
         window.findChild<QLineEdit*>("moreProbes")->clear();
         QVERIFY(window.run());
         QVERIFY(window.findChild<QCheckBox*>("phase")->isVisibleTo(&window));
@@ -3821,16 +3822,16 @@ private slots:
             if (gain.first[i] >= 1591) { atCorner = gain.second[i]; break; }
         }
         QVERIFY2(std::abs(atCorner + 3) < 1.0, qPrintable(QString::number(atCorner) + " " + QString::number(gain.first.size()) + " " + QString::number(gain.first.empty() ? 0 : gain.first.back())));
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
             QTest::qWait(50);
-            window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/simulation-ac.png"));
+            window.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/simulation-ac.png"));
         }
         // The operating point as a table.
-        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Op)));
+        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrleda::io::SimAnalysis::Kind::Op)));
         QVERIFY(window.run());
         QVERIFY(window.findChild<QTableWidget*>("values")->rowCount() >= 2);
         // R1 through two values in time: each net once for each run.
-        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Tran)));
+        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrleda::io::SimAnalysis::Kind::Tran)));
         runs->setCurrentIndex(1);
         QVERIFY2(window.run(), qPrintable(window.findChild<QLabel*>("status")->text()));
         QCOMPARE(window.result().names.size(), std::size_t{1 + 2 * 2});
@@ -3854,7 +3855,7 @@ private slots:
 
     void simulationCurvesHaveGraphsByUnitAndTwoCursors() {
         // A charging RC as ngspice would give it: two voltages and a current over 1 ms.
-        ctrlboard::io::SimResult result;
+        ctrleda::io::SimResult result;
         result.names = {"time", "v(in)", "v(out)", "i(v1)"};
         result.real.assign(4, {});
         for (int i = 0; i <= 100; ++i) {
@@ -3891,9 +3892,9 @@ private slots:
         QVERIFY2(lines[0].contains(QStringLiteral("Δ 400µs")) && lines[0].contains(QStringLiteral("1/Δ 2.5kHz")), qPrintable(lines[0]));
         QVERIFY2(lines[2].startsWith(QStringLiteral("v(out):")) && lines[2].contains(QStringLiteral("A 3.16")), qPrintable(lines[2]));
         QVERIFY2(lines[3].contains(QStringLiteral("mA")), qPrintable(lines[3]));
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
             QTest::qWait(50);
-            plot.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/simulation-cursors.png"));
+            plot.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/simulation-cursors.png"));
         }
         // Esc takes them away; a new result keeps only cursors that lie in it.
         plot.setFocus();
@@ -3906,7 +3907,7 @@ private slots:
     }
 
     void picturesAndTablesArePutOnTheSheetMovedEditedAndRemoved() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
         SchematicView view(session);
         view.resize(1000, 700);
@@ -3991,11 +3992,11 @@ private slots:
         });
         QVERIFY(properties::editTable(nullptr, session, schematic, 0));
         QVERIFY(schematic.tables[0].merged.empty());
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
             view.refresh();
             view.fit();
             QTest::qWait(50);
-            view.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/sheet-image-table.png"));
+            view.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/sheet-image-table.png"));
         }
         // Copied and pasted, then everything removed and brought back.
         view.select({SchematicView::Selection::Kind::Table, 0});
@@ -4013,7 +4014,7 @@ private slots:
     }
 
     void whatIsPastedHangsOnTheCursorAndAWireGoesTheWayTheMouseWent() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
         SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
         part.position = {fromMm(50.8), fromMm(50.8)};
@@ -4114,7 +4115,7 @@ private slots:
     // STMBL 5.0: two sheet boxes joined by RX and TX one step apart. Dragged down past the other wire, the two bends
     // came to lie over each other and joined RX with TX.
     void aDraggedSheetBoxDoesNotJoinItsWires() {
-        ctrlboard::mcp::Session drawn;
+        ctrleda::mcp::Session drawn;
         Schematic& sheet = drawn.board.schematic;
         const Coord g = kSchematicGrid;
         SchSheetBox left, right;
@@ -4184,7 +4185,7 @@ private slots:
     }
 
     void altClickInTheSchematicListsWhatIsUnderTheCursor() {
-        ctrlboard::mcp::Session drawn;
+        ctrleda::mcp::Session drawn;
         Schematic& sheet = drawn.board.schematic;
         sheet.wires.push_back({{fromMm(25.4), fromMm(25.4)}, {fromMm(50.8), fromMm(25.4)}});
         SchLabel label;
@@ -4229,7 +4230,7 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::mcp::Session& session = window.session();
+        ctrleda::mcp::Session& session = window.session();
         session.board.setRectangularOutline(fromMm(40), fromMm(30));
         Keepout area;
         area.outline = {{fromMm(5), fromMm(5)}, {fromMm(15), fromMm(5)}, {fromMm(15), fromMm(15)}, {fromMm(5), fromMm(15)}};
@@ -4262,7 +4263,7 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::mcp::Session& session = window.session();
+        ctrleda::mcp::Session& session = window.session();
         session.board.setRectangularOutline(fromMm(40), fromMm(30));
         session.board.gridOrigin = {fromMm(5), fromMm(5)};
         Footprint part = session.library.at("R_0603");
@@ -4290,7 +4291,7 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::mcp::Session& session = window.session();
+        ctrleda::mcp::Session& session = window.session();
         window.showSchematic();
         Schematic& sheet = session.board.schematic;
         for (int i = 0; i < 4; ++i) {
@@ -4324,7 +4325,7 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::mcp::Session& session = window.session();
+        ctrleda::mcp::Session& session = window.session();
         window.showSchematic();
         Schematic& sheet = session.board.schematic;
         for (int i = 0; i < 3; ++i) {
@@ -4355,7 +4356,7 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::mcp::Session& session = window.session();
+        ctrleda::mcp::Session& session = window.session();
         auto* schematic = window.findChild<SchematicView*>();
         window.showSchematic();
         Schematic& sheet = session.board.schematic;
@@ -4420,7 +4421,7 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::mcp::Session& session = window.session();
+        ctrleda::mcp::Session& session = window.session();
         window.showSchematic();
         Schematic& sheet = session.board.schematic;
         // A wire that ends on nothing: a finding.
@@ -4450,7 +4451,7 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::mcp::Session& session = window.session();
+        ctrleda::mcp::Session& session = window.session();
         auto* schematic = window.findChild<SchematicView*>();
         QVERIFY(schematic);
         window.showSchematic();
@@ -4601,7 +4602,7 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::mcp::Session& session = window.session();
+        ctrleda::mcp::Session& session = window.session();
         Board& board = session.board;
         board.setRectangularOutline(fromMm(60), fromMm(40));
         for (int i = 0; i < 2; ++i) {
@@ -4658,7 +4659,7 @@ private slots:
         // after a new board) pastes it, its net found again by name.
         view->select({BoardView::Selection::Kind::Footprint, 0});
         copy->trigger();
-        QVERIFY(QGuiApplication::clipboard()->mimeData()->hasFormat("application/x-ctrlboard-board"));
+        QVERIFY(QGuiApplication::clipboard()->mimeData()->hasFormat("application/x-ctrleda-board"));
         session.board = Board{};
         session.board.setRectangularOutline(fromMm(60), fromMm(40));
         session.notify();
@@ -4681,7 +4682,7 @@ private slots:
         session.notify();
         schematic->select({SchematicView::Selection::Kind::Symbol, 0});
         copy->trigger();
-        QVERIFY(QGuiApplication::clipboard()->mimeData()->hasFormat("application/x-ctrlboard-schematic"));
+        QVERIFY(QGuiApplication::clipboard()->mimeData()->hasFormat("application/x-ctrleda-schematic"));
         QTest::mouseMove(schematic, schematic->toScreen({fromMm(76.2), fromMm(101.6)}).toPoint());
         paste->trigger();
         QCOMPARE(session.board.schematic.symbols.size(), std::size_t{2});
@@ -4714,7 +4715,7 @@ private slots:
 
     // Checks taken from KiCad's fixes of rotating and mirroring (docs/kicad-opravy.csv, R1-R12).
     void aBlockTurnsAndMirrorsAsOneAndTheBoardIsSeenFromBelow() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
         for (int i = 0; i < 2; ++i) {
             SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
@@ -4800,7 +4801,7 @@ private slots:
     // Checks taken from KiCad's fixes of snapping and the grid (docs/kicad-opravy.csv, S1-S6).
     void escapeInTheMiddleOfADragPutsItBack() {
         // As KiCad: Esc while dragging gives the drag up; nothing is left to undo or redo.
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(40), fromMm(30));
         Footprint part = session.library.at("R_0603");
@@ -4826,7 +4827,7 @@ private slots:
         QVERIFY(session.redoStack.empty());
 
         // The same in the schematic.
-        ctrlboard::mcp::Session drawn;
+        ctrleda::mcp::Session drawn;
         Schematic& schematic = drawn.board.schematic;
         SchSymbol symbol = makeSchSymbol(schematic, builtinSymbols().at("R"));
         symbol.position = {fromMm(50.8), fromMm(50.8)};
@@ -4887,7 +4888,7 @@ private slots:
     }
 
     void moveExactlyAndDeleteInTheMiddleOfAMove() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(40), fromMm(30));
         Footprint part = session.library.at("R_0603");
@@ -4996,7 +4997,7 @@ private slots:
         QCOMPARE(session.board.footprints[1].position, (Point{fromMm(30), fromMm(-20)}));
 
         // In the schematic the distance is rounded to the grid; Delete while a copy hangs on the cursor drops it.
-        ctrlboard::mcp::Session drawn;
+        ctrleda::mcp::Session drawn;
         Schematic& schematic = drawn.board.schematic;
         SchSymbol symbol = makeSchSymbol(schematic, builtinSymbols().at("R"));
         symbol.position = {fromMm(50.8), fromMm(50.8)};
@@ -5019,7 +5020,7 @@ private slots:
 
     void selectConnectionAndSelectAll() {
         // S3: from one wire, Select Connection takes every wire joined to it, and not a wire elsewhere.
-        ctrlboard::mcp::Session drawn;
+        ctrleda::mcp::Session drawn;
         Schematic& schematic = drawn.board.schematic;
         const Coord g = kSchematicGrid;
         schematic.wires = {{{0, 0}, {4 * g, 0}}, {{4 * g, 0}, {4 * g, 4 * g}}, {{2 * g, 0}, {2 * g, -3 * g}}, {{10 * g, 0}, {14 * g, 0}}};
@@ -5029,7 +5030,7 @@ private slots:
         QCOMPARE(sheetView.selected().size(), std::size_t{3});
         for (const auto& item : sheetView.selected()) QVERIFY(item.index != 3);
         // S4: Select All on the board takes every footprint.
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Footprint part = session.library.at("R_0603");
         for (int i = 0; i < 3; ++i) {
             part.reference = "R" + std::to_string(i + 1);
@@ -5079,7 +5080,7 @@ private slots:
     }
 
     void aNewNetNameHangsOnTheCursorUntilAClick() {
-        ctrlboard::mcp::Session drawn;
+        ctrleda::mcp::Session drawn;
         SchematicView view(drawn);
         view.resize(1000, 700);
         view.show();
@@ -5109,14 +5110,14 @@ private slots:
     }
 
     void theBasicPackagesAreDrawnWithTheirBodies() {
-        // A picture of the dressed packages, for a look by eye (CTRLBOARD_SAVE_PICTURES), and their outlines are drawn.
-        ctrlboard::mcp::Session session;
+        // A picture of the dressed packages, for a look by eye (CTRLEDA_SAVE_PICTURES), and their outlines are drawn.
+        ctrleda::mcp::Session session;
         session.board.setRectangularOutline(fromMm(60), fromMm(20));
         double x = 5;
         int n = 1;
         for (const char* name : {"SOT-23", "SOT-23-5", "SOT-223", "SOIC-8_3.9mm_P1.27mm", "TSSOP-20_4.4mm_P0.65mm", "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm",
                                  "PinHeader_1x04_P2.54mm", "PinHeader_2x05_P2.54mm"}) {
-            Footprint part = ctrlboard::core::basicFootprints().at(name);
+            Footprint part = ctrleda::core::basicFootprints().at(name);
             part.reference = "U" + std::to_string(n++);
             part.position = {fromMm(x), fromMm(12)};
             session.board.footprints.push_back(part);
@@ -5130,12 +5131,12 @@ private slots:
         QTest::qWait(30);
         const QImage picture = view.grab().toImage();
         QVERIFY(!picture.isNull());
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/basic-packages.png"));
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/basic-packages.png"));
     }
 
     void aBlockOfPartsFlipsWithTheTracksAmongThem() {
         // R5: two parts picked together go to the other side as one block, the track between them with them.
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(40), fromMm(30));
         const int net = board.addNet("N");
@@ -5170,7 +5171,7 @@ private slots:
     }
 
     void tracksAreSelectedTogetherAndByTheirConnection() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(40), fromMm(30));
         const int a = board.addNet("A"), b = board.addNet("B");
@@ -5269,8 +5270,8 @@ private slots:
         QTemporaryDir folder;
         Board saved = sample();
         const QString path = folder.filePath(QStringLiteral("sensor.ctrlboard"));
-        ctrlboard::io::saveBoard(saved, path.toStdString());
-        const std::map<std::string, std::string> made = ctrlboard::io::fabricationFiles(saved, "sensor");
+        ctrleda::io::saveBoard(saved, path.toStdString());
+        const std::map<std::string, std::string> made = ctrleda::io::fabricationFiles(saved, "sensor");
         QDir(folder.path()).mkdir(QStringLiteral("gerber"));
         for (const auto& [name, text] : made) {
             QFile file(folder.filePath(QStringLiteral("gerber/") + QString::fromStdString(name)));
@@ -5278,13 +5279,13 @@ private slots:
             file.write(text.data(), static_cast<qint64>(text.size()));
         }
         {
-            const std::string zip = ctrlboard::io::zipArchive(made);
+            const std::string zip = ctrleda::io::zipArchive(made);
             QFile file(folder.filePath(QStringLiteral("sensor-fab.zip")));
             QVERIFY(file.open(QIODevice::WriteOnly));
             file.write(zip.data(), static_cast<qint64>(zip.size()));
             QFile other(folder.filePath(QStringLiteral("photos.zip")));
             QVERIFY(other.open(QIODevice::WriteOnly));
-            const std::string pictures = ctrlboard::io::zipArchive({{"a.jpg", "not really"}});
+            const std::string pictures = ctrleda::io::zipArchive({{"a.jpg", "not really"}});
             other.write(pictures.data(), static_cast<qint64>(pictures.size()));
         }
         QVERIFY(GerberViewer::isManufacturingFile(QStringLiteral("x.GTL")));
@@ -5323,7 +5324,7 @@ private slots:
         QTRY_COMPARE(viewers().size(), 1);
         int drawn = 0;
         for (const auto& [name, text] : made) {
-            if (ctrlboard::io::looksLikeDrill(text) || text.find("%FS") != std::string::npos) ++drawn;
+            if (ctrleda::io::looksLikeDrill(text) || text.find("%FS") != std::string::npos) ++drawn;
         }
         QVERIFY(drawn >= 9);
         QCOMPARE(viewers().front()->layerCount(), drawn);
@@ -5363,7 +5364,7 @@ private slots:
         for (QTreeWidgetItemIterator it(tree); *it; ++it) {
             if ((*it)->data(0, Qt::UserRole + 2).toString() == QStringLiteral("dir:gerber")) QVERIFY((*it)->isExpanded());
         }
-        // The ctrlBOARD board itself still opens as a board, a ZIP of pictures in its own program (not here).
+        // The ctrlEDA board itself still opens as a board, a ZIP of pictures in its own program (not here).
         QVERIFY(!GerberViewer::isManufacturingFile(path));
         // The viewer opens files straight from their paths too.
         GerberViewer direct;
@@ -5381,7 +5382,7 @@ private slots:
         saved.name = "sensor";
         saved.setRectangularOutline(fromMm(30), fromMm(20));
         const QString path = folder.filePath(QStringLiteral("sensor.ctrlboard"));
-        ctrlboard::io::saveBoard(saved, path.toStdString());
+        ctrleda::io::saveBoard(saved, path.toStdString());
         for (const char* other : {"sensor.pdf", "sensor-gerber.zip", "notes.txt"}) {
             QFile file(folder.filePath(QString::fromLatin1(other)));
             QVERIFY(file.open(QIODevice::WriteOnly));
@@ -5402,8 +5403,8 @@ private slots:
         // Pictures of the panel on each page, to be looked at.
         const auto picture = [&](const char* name) {
             QTest::qWait(80);
-            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
-                window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/project-panel-%1.png").arg(QLatin1String(name)));
+            if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
+                window.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/project-panel-%1.png").arg(QLatin1String(name)));
             }
         };
         window.showSchematic();
@@ -5427,15 +5428,15 @@ private slots:
     }
 
     void aLibraryPartIsDrawnForALook() {
-        // For a look by eye: CTRLBOARD_PICTURE_LIB names a .ctrllib, its first part is drawn on the board and every
-        // unit of its first symbol on a sheet, as pictures in CTRLBOARD_SAVE_PICTURES. Without them: nothing.
-        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_LIB") || !qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("only for pictures");
-        const QString out = qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES");
+        // For a look by eye: CTRLEDA_PICTURE_LIB names a .ctrllib, its first part is drawn on the board and every
+        // unit of its first symbol on a sheet, as pictures in CTRLEDA_SAVE_PICTURES. Without them: nothing.
+        if (!qEnvironmentVariableIsSet("CTRLEDA_PICTURE_LIB") || !qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) QSKIP("only for pictures");
+        const QString out = qEnvironmentVariable("CTRLEDA_SAVE_PICTURES");
         std::vector<Footprint> footprints;
         std::vector<SymbolDef> symbols;
-        ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(qEnvironmentVariable("CTRLBOARD_PICTURE_LIB").toStdString()), footprints, symbols);
+        ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(qEnvironmentVariable("CTRLEDA_PICTURE_LIB").toStdString()), footprints, symbols);
         QVERIFY(!footprints.empty() && !symbols.empty());
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board.setRectangularOutline(fromMm(24), fromMm(24));
         Footprint part = footprints[0];
         part.reference = "U1";
@@ -5468,8 +5469,8 @@ private slots:
     void theBoardIsDrawnAnewByAnotherThreadWhenTheViewRests() {
         // Zooming only stretches the kept picture; once the wheel rests it is drawn anew by another thread, and the
         // window does not wait for it. What comes back is the same picture as one drawn straight away.
-        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
-        ctrlboard::mcp::Session session;
+        qputenv("CTRLEDA_SMOOTH_ZOOM", "1");
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(700, 500);
@@ -5484,10 +5485,10 @@ private slots:
         }
         QTest::qWait(1500);   // the glide, the rest and the picture of the other thread
         const QImage later = view.grab().toImage();
-        qunsetenv("CTRLBOARD_SMOOTH_ZOOM");
-        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        qunsetenv("CTRLEDA_SMOOTH_ZOOM");
+        qputenv("CTRLEDA_NO_PAINT_CACHE", "1");
         const QImage straight = view.grab().toImage();
-        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        qunsetenv("CTRLEDA_NO_PAINT_CACHE");
         QCOMPARE(later.size(), straight.size());
         int differ = 0;
         for (int y = 0; y < later.height(); ++y)
@@ -5581,9 +5582,9 @@ private slots:
 
     void aChangeOfTheBoardWhileTheViewGlidesIsShown() {
         // While the view moves the board is not looked at for each picture: a change made just then still appears.
-        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
-        const auto off = qScopeGuard([] { qunsetenv("CTRLBOARD_SMOOTH_ZOOM"); });
-        ctrlboard::mcp::Session session;
+        qputenv("CTRLEDA_SMOOTH_ZOOM", "1");
+        const auto off = qScopeGuard([] { qunsetenv("CTRLEDA_SMOOTH_ZOOM"); });
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(700, 500);
@@ -5605,9 +5606,9 @@ private slots:
         view.update();   // together with the picture of the glide
         QTest::qWait(1500);
         const QImage later = view.grab().toImage();
-        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        qputenv("CTRLEDA_NO_PAINT_CACHE", "1");
         const QImage straight = view.grab().toImage();
-        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        qunsetenv("CTRLEDA_NO_PAINT_CACHE");
         int differ = 0;
         for (int y = 0; y < later.height(); ++y)
             for (int x = 0; x < later.width(); ++x) differ += later.pixel(x, y) != straight.pixel(x, y);
@@ -5669,7 +5670,7 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QVERIFY(window.openFile(QStringLiteral(CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
+        QVERIFY(window.openFile(QStringLiteral(CTRLEDA_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
         QTest::qWait(50);
         QWidget* status = window.findChild<QWidget*>(QStringLiteral("boardStatus"));
         QVERIFY(status && status->isVisible());
@@ -5701,7 +5702,7 @@ private slots:
         QVERIFY(info);
         const QString text = info->text();
         double low = 1e300, high = -1e300;
-        for (const ctrlboard::core::Point& p : window.session().board.outline) low = std::min(low, ctrlboard::core::toMm(p.x)), high = std::max(high, ctrlboard::core::toMm(p.x));
+        for (const ctrleda::core::Point& p : window.session().board.outline) low = std::min(low, ctrleda::core::toMm(p.x)), high = std::max(high, ctrleda::core::toMm(p.x));
         QVERIFY2(text.contains(QLocale().toString(high - low, 'f', 2) + QStringLiteral(" \u00d7 ")), qPrintable(text));
         QVERIFY(text.contains(QStringLiteral(" mm\u00b2")));
         QVERIFY(text.contains(QStringLiteral("Copper layers")) && text.contains(QStringLiteral("Drilled holes")));
@@ -5714,10 +5715,10 @@ private slots:
         // The projects kept in the program to choose from - one not on this computer any more is downloaded
         // again when opened - and a new one by its address, into the folder chosen for projects.
         if (git::executable().isEmpty()) QSKIP("no git on this computer");
-        qputenv("CTRLBOARD_QUIET_GIT", "1");
-        // For a picture in a language: CTRLBOARD_PICTURE_LANGUAGE (sk, de...).
+        qputenv("CTRLEDA_QUIET_GIT", "1");
+        // For a picture in a language: CTRLEDA_PICTURE_LANGUAGE (sk, de...).
         TableTranslator language;
-        if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_LANGUAGE") && language.loadLanguage(qEnvironmentVariable("CTRLBOARD_PICTURE_LANGUAGE"))) QApplication::installTranslator(&language);
+        if (qEnvironmentVariableIsSet("CTRLEDA_PICTURE_LANGUAGE") && language.loadLanguage(qEnvironmentVariable("CTRLEDA_PICTURE_LANGUAGE"))) QApplication::installTranslator(&language);
         const auto english = qScopeGuard([&language] { QApplication::removeTranslator(&language); });
         QTemporaryDir place;
         const auto keep = qScopeGuard([] {
@@ -5732,7 +5733,7 @@ private slots:
         QVERIFY(gitIn(place.path(), {"clone", remote, first}));
         Board board = sample();
         board.name = "on github";
-        ctrlboard::io::saveBoard(board, (first + "/board.ctrlboard").toStdString());
+        ctrleda::io::saveBoard(board, (first + "/board.ctrlboard").toStdString());
         QVERIFY(gitIn(first, {"add", "--all"}));
         QVERIFY(gitIn(first, {"commit", "-m", "first"}));
         QVERIFY(gitIn(first, {"push", "-u", "origin", "main"}));
@@ -5843,7 +5844,7 @@ private slots:
         other.name = "on the disk";
         const QString local = place.filePath("local/esc.ctrlboard");
         QDir().mkpath(place.filePath("local"));
-        ctrlboard::io::saveBoard(other, local.toStdString());
+        ctrleda::io::saveBoard(other, local.toStdString());
         MainWindow::rememberRecentBoard(place.filePath("local/missing.ctrlboard"));
         MainWindow::rememberRecentBoard(local);
         QCOMPARE(MainWindow::recentBoards().first(), QDir::cleanPath(local));
@@ -5863,7 +5864,7 @@ private slots:
 
     void aDownloadedKicadProjectBecomesABoardAndItsFilesOpenOnTabs() {
         if (git::executable().isEmpty()) QSKIP("no git on this computer");
-        qputenv("CTRLBOARD_QUIET_GIT", "1");
+        qputenv("CTRLEDA_QUIET_GIT", "1");
         QTemporaryDir place;
         const auto keep = qScopeGuard([] {
             for (const char* key : {"git/repositories", "git/folder", "files/recent"}) QSettings().remove(QString::fromLatin1(key));
@@ -5898,15 +5899,15 @@ private slots:
         write(first + "/README.md", "# ESP board\n\nA *board* with a table:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n");
         write(first + "/SOFTWARE/main.c", "int main(void) { return 0; }\n");
         write(first + "/bom.csv", "Part;Value\nR1;\"10k; 1%\"\n");
-        write(first + "/table.xlsx", QByteArray::fromStdString(ctrlboard::io::zipArchive({
+        write(first + "/table.xlsx", QByteArray::fromStdString(ctrleda::io::zipArchive({
             {"xl/workbook.xml", "<workbook xmlns:r=\"r\"><sheets><sheet name=\"BOM\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"},
             {"xl/_rels/workbook.xml.rels", "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/></Relationships>"},
             {"xl/sharedStrings.xml", "<sst><si><t>Name</t></si><si><r><t>Cap</t></r><r><t>acitor</t></r></si></sst>"},
             {"xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row><row r=\"3\"><c r=\"B3\" t=\"s\"><v>1</v></c><c r=\"C3\"><v>4.7</v></c></row></sheetData></worksheet>"}})));
-        write(first + "/sheet.ods", QByteArray::fromStdString(ctrlboard::io::zipArchive({{"content.xml",
+        write(first + "/sheet.ods", QByteArray::fromStdString(ctrleda::io::zipArchive({{"content.xml",
             "<o:doc xmlns:o=\"o\" xmlns:table=\"t\" xmlns:text=\"x\"><table:table table:name=\"One\"><table:table-row><table:table-cell table:number-columns-repeated=\"2\"><text:p>twice</text:p></table:table-cell>"
             "<table:table-cell table:number-columns-repeated=\"16000\"/></table:table-row><table:table-row table:number-rows-repeated=\"1048575\"><table:table-cell/></table:table-row></table:table></o:doc>"}})));
-        write(first + "/manual.odt", QByteArray::fromStdString(ctrlboard::io::zipArchive({{"content.xml",
+        write(first + "/manual.odt", QByteArray::fromStdString(ctrleda::io::zipArchive({{"content.xml",
             "<o:doc xmlns:o=\"o\" xmlns:text=\"x\"><text:h text:outline-level=\"2\">Pin map</text:h><text:p>GPIO0 &lt;boot&gt;</text:p></o:doc>"}})));
         write(first + "/cube.wrl", "#VRML V2.0 utf8\nTransform { translation 1 0 0 children [ Shape { appearance Appearance { material DEF RED Material { diffuseColor 1 0 0 } }\n"
                                    "geometry IndexedFaceSet { coord Coordinate { point [ 0 0 0, 1 0 0, 1 1 0, 0 1 0 ] } coordIndex [ 0,1,2,3,-1 ] } } ] }\n");
@@ -5916,7 +5917,7 @@ private slots:
         write(first + "/firmware.bin", QByteArray("\0\1\2\3binary\0", 12));
         write(first + "/gerber/board-F_Cu.gbr", "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1*%\nD10*\nX0Y0D03*\nM02*\n");
         write(first + "/gerber/board-B_Cu.gbr", "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1*%\nD10*\nX0Y0D03*\nM02*\n");
-#ifdef CTRLBOARD_PDF
+#ifdef CTRLEDA_PDF
         {
             QPdfWriter pdf(first + "/schematic.pdf");
             QPainter painter(&pdf);
@@ -6000,7 +6001,7 @@ private slots:
         QCOMPARE(copper->findChild<GerberViewer*>()->layerCount(), 2);
         QCOMPARE(open(QStringLiteral("/board-B_Cu.gbr")), copper);   // they are looked at together
         int opened = 10;
-#ifdef CTRLBOARD_PDF
+#ifdef CTRLEDA_PDF
         QWidget* pdf = open(QStringLiteral("/schematic.pdf"));
         QVERIFY2(static_cast<DocumentPage*>(pdf)->problem().isEmpty(), qPrintable(static_cast<DocumentPage*>(pdf)->problem()));
         pdf->findChild<QPushButton*>(QStringLiteral("pdfNearer"))->click();
@@ -6073,7 +6074,7 @@ private slots:
         // An address and a folder: the repository comes down, its files fill the project tree, the board in
         // it opens; a change is committed and pushed, and what another clone pushed comes with a pull.
         if (git::executable().isEmpty()) QSKIP("no git on this computer");
-        qputenv("CTRLBOARD_QUIET_GIT", "1");
+        qputenv("CTRLEDA_QUIET_GIT", "1");
         QSettings().remove(QStringLiteral("git/repositories"));
         QTemporaryDir place;
         const QString remote = place.filePath("remote.git"), first = place.filePath("first"), mine = place.filePath("work/board");
@@ -6087,7 +6088,7 @@ private slots:
         Board board = sample();
         board.name = "from git";
         QDir().mkpath(first + "/hw");
-        ctrlboard::io::saveBoard(board, (first + "/hw/board.ctrlboard").toStdString());
+        ctrleda::io::saveBoard(board, (first + "/hw/board.ctrlboard").toStdString());
         QFile readme(first + "/README.md");
         QVERIFY(readme.open(QIODevice::WriteOnly));
         readme.write("# board\n");
@@ -6121,7 +6122,7 @@ private slots:
         // Another clone changes the board and pushes it: a pull brings it, and the open board is read again.
         QVERIFY(gitIn(first, {"pull"}));
         board.name = "from the other clone";
-        ctrlboard::io::saveBoard(board, (first + "/hw/board.ctrlboard").toStdString());
+        ctrleda::io::saveBoard(board, (first + "/hw/board.ctrlboard").toStdString());
         QVERIFY(gitIn(first, {"commit", "-am", "other"}));
         QVERIFY(gitIn(first, {"push"}));
         QVERIFY(window.gitPull());
@@ -6135,7 +6136,7 @@ private slots:
         texts.clear();
         for (QTreeWidgetItemIterator it(tree); *it; ++it) texts << (*it)->text(0);
         QVERIFY2(texts.contains("notes.txt  A"), qPrintable(texts.join(", ")));
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + "/git-tree.png");
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) window.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + "/git-tree.png");
         // The history of the board, the board of an older commit against the open one, and branches.
         const QList<MainWindow::GitCommit> history = window.gitHistory(window.session().board.name.empty() ? QString() : QFileInfo(mine).canonicalFilePath() + "/hw/board.ctrlboard");
         QCOMPARE(history.size(), 3);
@@ -6143,15 +6144,15 @@ private slots:
         Board older;
         QVERIFY(window.boardAt(history.last().hash, older));
         QCOMPARE(older.name, std::string("from git"));
-        window.session().board.footprints[0].position.x += ctrlboard::core::fromMm(2);
+        window.session().board.footprints[0].position.x += ctrleda::core::fromMm(2);
         const auto changes = MainWindow::boardChanges(older, window.session().board);
         QVERIFY(std::any_of(changes.begin(), changes.end(), [](const MainWindow::BoardChange& c) { return c.kind == MainWindow::BoardChange::Kind::Moved; }));
-        window.session().board.footprints[0].position.x -= ctrlboard::core::fromMm(2);
+        window.session().board.footprints[0].position.x -= ctrleda::core::fromMm(2);
         QVERIFY(window.gitSwitch("feature", true));
         QVERIFY(window.gitBranches().contains("feature") && window.gitBranches().contains("main"));
         QVERIFY(window.gitSwitch("main", false));
         QSettings().remove(QStringLiteral("git/repositories"));
-        qunsetenv("CTRLBOARD_QUIET_GIT");
+        qunsetenv("CTRLEDA_QUIET_GIT");
     }
 
     void theGridAndTheAlignmentAreInTheBarAtTheTop() {
@@ -6191,13 +6192,13 @@ private slots:
     }
 
     void timesOfZoomingAProject() {
-        // Only for measuring: CTRLBOARD_PICTURE_PROJECT names a KiCad project (.kicad_pro, .pro or its board). The
+        // Only for measuring: CTRLEDA_PICTURE_PROJECT names a KiCad project (.kicad_pro, .pro or its board). The
         // wheel is turned over the board and over the sheets; how long a picture takes and until it is sharp.
-        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_PROJECT")) QSKIP("only for measuring");
-        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
-        const auto off = qScopeGuard([] { qunsetenv("CTRLBOARD_SMOOTH_ZOOM"); });
-        ctrlboard::mcp::Session session;
-        session.board = ctrlboard::io::importKicadProject(qEnvironmentVariable("CTRLBOARD_PICTURE_PROJECT").toStdString());
+        if (!qEnvironmentVariableIsSet("CTRLEDA_PICTURE_PROJECT")) QSKIP("only for measuring");
+        qputenv("CTRLEDA_SMOOTH_ZOOM", "1");
+        const auto off = qScopeGuard([] { qunsetenv("CTRLEDA_SMOOTH_ZOOM"); });
+        ctrleda::mcp::Session session;
+        session.board = ctrleda::io::importKicadProject(qEnvironmentVariable("CTRLEDA_PICTURE_PROJECT").toStdString());
         const auto measure = [](auto& view, const char* what) {
             view.resize(1900, 1000);
             view.show();
@@ -6234,9 +6235,9 @@ private slots:
                 QTest::qWait(400);
                 for (int i = 0; i < 400 && !view.isSharp(); ++i) QTest::qWait(10);
                 const QImage later = view.grab().toImage();
-                qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+                qputenv("CTRLEDA_NO_PAINT_CACHE", "1");
                 const QImage straight = view.grab().toImage();
-                qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+                qunsetenv("CTRLEDA_NO_PAINT_CACHE");
                 int differ = 0, much = 0;
                 for (int y = 0; y < later.height(); ++y) {
                     for (int x = 0; x < later.width(); ++x) {
@@ -6246,8 +6247,8 @@ private slots:
                     }
                 }
                 qInfo() << what << "points that differ from a picture drawn straight away" << differ << "much" << much << "of" << later.width() * later.height();
-                if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURES")) {
-                    const QString name = qEnvironmentVariable("CTRLBOARD_PICTURES") + "/zoom-" + what + QString::number(size);
+                if (qEnvironmentVariableIsSet("CTRLEDA_PICTURES")) {
+                    const QString name = qEnvironmentVariable("CTRLEDA_PICTURES") + "/zoom-" + what + QString::number(size);
                     later.save(name + "-later.png");
                     straight.save(name + "-straight.png");
                 }
@@ -6262,13 +6263,13 @@ private slots:
     }
 
     void picturesOfTracksDrawnOnABoard() {
-        // Only for looking at: CTRLBOARD_PICTURE_BOARD names a KiCad board. Its tracks are taken off net by net
+        // Only for looking at: CTRLEDA_PICTURE_BOARD names a KiCad board. Its tracks are taken off net by net
         // and the first connection of each drawn again with the mouse, in many small moves, as a hand does.
-        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_BOARD") || !qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("only for pictures");
-        ctrlboard::mcp::Session session;
-        QFile file(qEnvironmentVariable("CTRLBOARD_PICTURE_BOARD"));
+        if (!qEnvironmentVariableIsSet("CTRLEDA_PICTURE_BOARD") || !qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) QSKIP("only for pictures");
+        ctrleda::mcp::Session session;
+        QFile file(qEnvironmentVariable("CTRLEDA_PICTURE_BOARD"));
         QVERIFY(file.open(QIODevice::ReadOnly));
-        ctrlboard::io::importKicadBoard(file.readAll().toStdString(), session.board);
+        ctrleda::io::importKicadBoard(file.readAll().toStdString(), session.board);
         const Board whole = session.board;
         BoardView view(session);
         view.resize(1400, 900);
@@ -6311,7 +6312,7 @@ private slots:
                 const double took = clock.nsecsElapsed() / 1e6;
                 worst = std::max(worst, took), sum += took, ++moves;
                 const std::vector<Point> way = view.routeShown();
-                for (std::size_t i = 1; i < way.size(); ++i) askew += !ctrlboard::route::alongEight(way[i - 1], way[i]);
+                for (std::size_t i = 1; i < way.size(); ++i) askew += !ctrleda::route::alongEight(way[i - 1], way[i]);
                 if (shown < 12 && step == 25 && way.size() > 2) picture(&view, qPrintable(QStringLiteral("hand-%1.png").arg(shown++)));
             }
             const std::size_t before = session.board.tracks.size();
@@ -6323,15 +6324,15 @@ private slots:
     }
 
     void picturesOfADownloadedProject() {
-        // Only for looking at: CTRLBOARD_PICTURE_REPO names a git repository, CTRLBOARD_PICTURE_FILES the endings
+        // Only for looking at: CTRLEDA_PICTURE_REPO names a git repository, CTRLEDA_PICTURE_FILES the endings
         // of its files (a;b;c) that are opened on tabs, each with a picture.
-        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_REPO") || !qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("only for pictures");
+        if (!qEnvironmentVariableIsSet("CTRLEDA_PICTURE_REPO") || !qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) QSKIP("only for pictures");
         QTemporaryDir place;
         const auto keep = qScopeGuard([] {
             for (const char* key : {"git/repositories", "git/folder", "files/recent"}) QSettings().remove(QString::fromLatin1(key));
         });
         TableTranslator language;
-        if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_LANGUAGE") && language.loadLanguage(qEnvironmentVariable("CTRLBOARD_PICTURE_LANGUAGE"))) QApplication::installTranslator(&language);
+        if (qEnvironmentVariableIsSet("CTRLEDA_PICTURE_LANGUAGE") && language.loadLanguage(qEnvironmentVariable("CTRLEDA_PICTURE_LANGUAGE"))) QApplication::installTranslator(&language);
         const auto untranslate = qScopeGuard([&language] { QApplication::removeTranslator(&language); });
         MainWindow::setProjectsFolder(place.filePath("projects"));
         MainWindow window;
@@ -6341,7 +6342,7 @@ private slots:
         window.showWelcome();
         auto* page = window.findChild<QWidget*>(QStringLiteral("welcome"));
         auto* tabs = window.findChild<QTabWidget*>();
-        page->findChild<QLineEdit*>(QStringLiteral("welcomeAddress"))->setText(qEnvironmentVariable("CTRLBOARD_PICTURE_REPO"));
+        page->findChild<QLineEdit*>(QStringLiteral("welcomeAddress"))->setText(qEnvironmentVariable("CTRLEDA_PICTURE_REPO"));
         QElapsedTimer clock;
         clock.start();
         page->findChild<QPushButton*>(QStringLiteral("welcomeDownload"))->click();
@@ -6357,7 +6358,7 @@ private slots:
             view->set3d(false);
         }
         auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
-        const QStringList files = qEnvironmentVariable("CTRLBOARD_PICTURE_FILES").split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        const QStringList files = qEnvironmentVariable("CTRLEDA_PICTURE_FILES").split(QLatin1Char(';'), Qt::SkipEmptyParts);
         for (int i = 0; i < files.size(); ++i) {
             QTreeWidgetItem* found = nullptr;
             for (QTreeWidgetItemIterator it(tree); *it && !found; ++it) {
@@ -6382,12 +6383,12 @@ private slots:
 
     void picturesOfTheBarAndTheRouterAtWork() {
         // Only for looking at: the bar at the top over a board, and the router half way.
-        if (!qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("pictures only");
+        if (!qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) QSKIP("pictures only");
         MainWindow window;
         window.resize(1400, 850);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QVERIFY(window.openFile(QStringLiteral(CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
+        QVERIFY(window.openFile(QStringLiteral(CTRLEDA_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
         QTest::qWait(500);
         picture(&window, "board-bar.png");
         if (auto* bar = window.findChild<QToolBar*>(QStringLiteral("mainBar"))) picture(bar, "board-bar-top.png");
@@ -6416,8 +6417,8 @@ private slots:
 
     void picturesOfEveryExample() {
         // Only for looking at: every example opened, its board and its schematic, in the window.
-        if (!qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("pictures only");
-        QDirIterator files(QStringLiteral(CTRLBOARD_EXAMPLES), {QStringLiteral("*.ctrlboard")}, QDir::Files, QDirIterator::Subdirectories);
+        if (!qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) QSKIP("pictures only");
+        QDirIterator files(QStringLiteral(CTRLEDA_EXAMPLES), {QStringLiteral("*.ctrlboard")}, QDir::Files, QDirIterator::Subdirectories);
         QStringList paths;
         while (files.hasNext()) paths << files.next();
         paths.sort();
@@ -6445,10 +6446,10 @@ private slots:
     void theChangesOfABoardAreListedByPart() {
         Board before = sample();
         Board now = before;
-        now.footprints[0].position.x += ctrlboard::core::fromMm(1);
+        now.footprints[0].position.x += ctrleda::core::fromMm(1);
         now.footprints[0].value = "47k";
         now.footprints.pop_back();
-        ctrlboard::core::Footprint added = before.footprints[0];
+        ctrleda::core::Footprint added = before.footprints[0];
         added.reference = "R99";
         now.footprints.push_back(added);
         now.vias.clear();
@@ -6467,8 +6468,8 @@ private slots:
     void theSchematicIsDrawnOnceForAViewAndAnewByAnotherThreadWhenItRests() {
         // The sheet is painted for a view once: moving the mouse only shows that picture again. Zooming
         // stretches it; once the wheel rests it is drawn anew by another thread, the same as drawn straight away.
-        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
-        ctrlboard::mcp::Session session;
+        qputenv("CTRLEDA_SMOOTH_ZOOM", "1");
+        ctrleda::mcp::Session session;
         session.board = sample();
         SchematicView view(session);
         view.resize(700, 500);
@@ -6482,10 +6483,10 @@ private slots:
         }
         QTest::qWait(1500);
         const QImage later = view.grab().toImage();
-        qunsetenv("CTRLBOARD_SMOOTH_ZOOM");
-        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        qunsetenv("CTRLEDA_SMOOTH_ZOOM");
+        qputenv("CTRLEDA_NO_PAINT_CACHE", "1");
         const QImage straight = view.grab().toImage();
-        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        qunsetenv("CTRLEDA_NO_PAINT_CACHE");
         QCOMPARE(later.size(), straight.size());
         int differ = 0;
         for (int y = 0; y < later.height(); ++y)
@@ -6502,8 +6503,8 @@ private slots:
         Board saved;
         saved.name = "dropped";
         saved.setRectangularOutline(fromMm(30), fromMm(20));
-        const QString path = QDir::temp().filePath(QStringLiteral("ctrlboard-drop-test.ctrlboard"));
-        ctrlboard::io::saveBoard(saved, path.toStdString());
+        const QString path = QDir::temp().filePath(QStringLiteral("ctrleda-drop-test.ctrlboard"));
+        ctrleda::io::saveBoard(saved, path.toStdString());
         MainWindow window;
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -6533,8 +6534,8 @@ private slots:
             ++seen;
             if (!findings::known(message)) unknown << QString::fromStdString(message);
         };
-        for (const char* file : {CTRLBOARD_EXAMPLES "/ctrl32-eval/ctrl32-eval-s3.ctrlboard", CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard"}) {
-            Board board = ctrlboard::io::loadBoard(QString::fromUtf8(file).toStdString());
+        for (const char* file : {CTRLEDA_EXAMPLES "/ctrl32-eval/ctrl32-eval-s3.ctrlboard", CTRLEDA_EXAMPLES "/drony/openesc-20x20.ctrlboard"}) {
+            Board board = ctrleda::io::loadBoard(QString::fromUtf8(file).toStdString());
             for (const SchProblem& problem : findSchematicNets(board.schematic).problems) look(problem.message);
             for (const SchProblem& problem : offGridPins(board.schematic)) look(problem.message);
             // Rules nothing can keep: the checks have much to say.
@@ -6547,7 +6548,7 @@ private slots:
             rules.edgeClearance = fromMm(5);
             rules.holeClearance = fromMm(5);
             rules.clearance = fromMm(0.3);
-            for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) look(violation.message);
+            for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) look(violation.message);
         }
         unknown.removeDuplicates();
         QVERIFY2(unknown.isEmpty(), qPrintable(unknown.mid(0, 20).join(QLatin1Char('\n'))));
@@ -6757,7 +6758,7 @@ private slots:
 
     // The letters on the screen are those that are made: they begin at their place, are squeezed, and are mirrored on the back.
     void aTextOnTheBoardIsShownAsItIsMade() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board.setRectangularOutline(fromMm(60), fromMm(40));
         FootprintGraphic text;
         text.kind = FootprintGraphic::Kind::Text;
@@ -6817,7 +6818,7 @@ private slots:
 
     // R on a wired part: its connections stay as they were, whichever way it is turned; one step of undo brings all back.
     void aWiredPartIsTurnedWithoutJoiningItsWires() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& sheet = session.board.schematic;
         SchSymbol part = makeSchSymbol(sheet, builtinSymbols().at("R"));
         part.position = {fromMm(50.8), fromMm(50.8)};
@@ -6851,12 +6852,12 @@ private slots:
                 said << (findings::known(error.what()) ? QString() : QString::fromUtf8(error.what()));
             }
         };
-        reading([] { (void)ctrlboard::io::readBoard("{}"); });
-        reading([] { (void)ctrlboard::io::readBoard("[1"); });
-        reading([] { (void)ctrlboard::io::loadBoard("/nowhere/at/all.ctrlboard"); });
-        reading([] { (void)ctrlboard::io::importKicadFootprint("(module"); });
-        reading([] { (void)ctrlboard::io::importKicadFootprint("(kicad_pcb)"); });
-        reading([] { (void)ctrlboard::io::readKicadNetlist("(other)"); });
+        reading([] { (void)ctrleda::io::readBoard("{}"); });
+        reading([] { (void)ctrleda::io::readBoard("[1"); });
+        reading([] { (void)ctrleda::io::loadBoard("/nowhere/at/all.ctrlboard"); });
+        reading([] { (void)ctrleda::io::importKicadFootprint("(module"); });
+        reading([] { (void)ctrleda::io::importKicadFootprint("(kicad_pcb)"); });
+        reading([] { (void)ctrleda::io::readKicadNetlist("(other)"); });
         QCOMPARE(said.join(QStringLiteral("|")), QStringLiteral("|||||"));
         TableTranslator slovak;
         QVERIFY(slovak.loadLanguage(QStringLiteral("sk")));
@@ -6907,7 +6908,7 @@ private slots:
     // Schematic > Line Widths: seen at once, kept by OK, put back by Cancel; and one wire of its own.
     void theLinesOfTheSchematicAreAsWideAsWanted() {
         const Settings kept = Settings::load();
-        const ctrlboard::io::DrawingStyle before = Appearance::style();
+        const ctrleda::io::DrawingStyle before = Appearance::style();
         const auto back = qScopeGuard([&] {
             kept.save();
             Appearance::apply(QString::fromStdString(before.id), QString::fromStdString(before.font));
@@ -6977,7 +6978,7 @@ private slots:
             return std::string("[\"POLY\",\"o1\",0,\"\",11,10,[\"R\",0,1000,2000,1000,0,0],0]\n[\"COMPONENT\",\"k1\",0,1,500,500,0,{},0]\n") +
                    "[\"ATTR\",\"n1\",0,\"k1\",3,500,600,\"Designator\",\"" + reference + "\",0,1,\"default\",45,6,0,0,3,0,0,0,0,0]\n[\"ATTR\",\"n2\",0,\"k1\",3,null,null,\"Footprint\",\"fr\",0,0,\"default\",45,6,0,0,3,0,0,0,0,0]\n";
         };
-        const std::string archive = ctrlboard::io::zipArchive({
+        const std::string archive = ctrleda::io::zipArchive({
             {"project.json", "{\"footprints\":{\"fr\":{\"title\":\"PAD\"}},\"pcbs\":{\"b1\":\"First\",\"b2\":\"Second\"}}"},
             {"FOOTPRINT/fr.efoo", "[\"PAD\",\"e1\",0,\"\",1,\"1\",0,0,0,null,[\"RECT\",30,40,0],[],0,0,0,1,0,2,2,0,0,0]\n"},
             {"PCB/b1.epcb", board("R1")},
@@ -7028,7 +7029,7 @@ private slots:
     }
 
     void drawingSnapsToThingsAndToEighthsAndArrowsNudge() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(40), fromMm(30));
         Footprint part = session.library.at("R_0603");
@@ -7073,7 +7074,7 @@ private slots:
     }
 
     void wiresNamesAndTextsOfPartsAreMovedWithTheMouse() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
         for (int i = 0; i < 2; ++i) {
             SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
@@ -7317,7 +7318,7 @@ private slots:
             // It comes back from the file as it is.
             Board kept;
             kept.schematic = session.board.schematic;
-            QCOMPARE(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(kept)).schematic.drawings[0].points, schematic.drawings[0].points);
+            QCOMPARE(ctrleda::io::readBoard(ctrleda::io::writeBoard(kept)).schematic.drawings[0].points, schematic.drawings[0].points);
             view.selectAll();
             view.deleteSelected();
             QVERIFY(schematic.drawings.empty());
@@ -7396,7 +7397,7 @@ private slots:
     }
 
     void theSchematicIsDrawnWithTheMouse() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
         SchematicView view(session);
         view.resize(900, 600);
@@ -7573,7 +7574,7 @@ private slots:
         board.schematic.children.push_back(inner);
         QTemporaryDir folder;
         const QString path = folder.filePath("probe.ctrlboard");
-        ctrlboard::io::saveBoard(board, path.toStdString());
+        ctrleda::io::saveBoard(board, path.toStdString());
 
         MainWindow window;
         window.resize(1280, 800);
@@ -7617,7 +7618,7 @@ private slots:
         }
         QTemporaryDir folder;
         const QString path = folder.filePath("divider.ctrlboard");
-        ctrlboard::io::saveBoard(board, path.toStdString());
+        ctrleda::io::saveBoard(board, path.toStdString());
 
         MainWindow window;
         window.resize(1280, 800);
@@ -7662,14 +7663,14 @@ private slots:
         QVERIFY(window.session().undo());
         QVERIFY(!window.session().board.schematic.symbols[0].fields.count("mpn"));
 
-        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_SCHEMATIC");
+        const QByteArray shot = qgetenv("CTRLEDA_TEST_SHOT_SCHEMATIC");
         if (!shot.isEmpty()) {
             window.grab().save(QString::fromLocal8Bit(shot));
         }
     }
 
     void sheetsAreDrawnInSheets() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& top = session.board.schematic;
         SchematicView view(session);
         view.resize(900, 600);
@@ -7853,7 +7854,7 @@ private slots:
         QCOMPARE(Paper(window.session().board, sheets).count(), 0);   // nothing drawn, no empty sheet
         window.session().board.schematic.wires.push_back({{0, 0}, {fromMm(20), 0}});
         const Paper onlySheets(window.session().board, sheets);
-        QCOMPARE(onlySheets.print(printer), ctrlboard::core::countSheets(window.session().board.schematic));
+        QCOMPARE(onlySheets.print(printer), ctrleda::core::countSheets(window.session().board.schematic));
         QVERIFY(QFileInfo(folder.filePath(QStringLiteral("print.pdf"))).size() > 2000);
     }
 
@@ -7884,9 +7885,9 @@ private slots:
         board.setRectangularOutline(fromMm(60), fromMm(30));
         board.name = "Paper";
         for (int i = 0; i < 2; ++i) {
-            Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            Footprint part = ctrleda::core::basicFootprints().at("R_0603");
             part.reference = i == 0 ? "R1" : "R2";
-            part.side = i == 0 ? ctrlboard::core::Side::Front : ctrlboard::core::Side::Back;
+            part.side = i == 0 ? ctrleda::core::Side::Front : ctrleda::core::Side::Back;
             part.position = {fromMm(10), fromMm(8)};
             board.footprints.push_back(part);
         }
@@ -7948,19 +7949,19 @@ private slots:
     }
 
     void aPartIsShownAsSymbolFootprintAnd3dBeforeItIsPlaced() {
-        ctrlboard::mcp::Session session;
-        if (qEnvironmentVariableIsSet("CTRLBOARD_PREVIEW_LIBRARIES")) {
-            session.loadLibraries(qEnvironmentVariable("CTRLBOARD_PREVIEW_LIBRARIES").toStdString());
+        ctrleda::mcp::Session session;
+        if (qEnvironmentVariableIsSet("CTRLEDA_PREVIEW_LIBRARIES")) {
+            session.loadLibraries(qEnvironmentVariable("CTRLEDA_PREVIEW_LIBRARIES").toStdString());
         }
         // A symbol whose footprint is in the library: the one asked for, or the first there is.
-        std::string name = qEnvironmentVariable("CTRLBOARD_PREVIEW_PART").toStdString();
+        std::string name = qEnvironmentVariable("CTRLEDA_PREVIEW_PART").toStdString();
         for (const auto& [candidate, definition] : session.symbols) {
             if (name.empty() && session.library.count(definition.footprint)) {
                 name = candidate;
             }
         }
         QVERIFY(session.symbols.count(name));
-        const ctrlboard::core::SymbolDef& symbol = session.symbols.at(name);
+        const ctrleda::core::SymbolDef& symbol = session.symbols.at(name);
         const auto footprint = session.library.find(symbol.footprint);
         QVERIFY(footprint != session.library.end());
 
@@ -7973,8 +7974,8 @@ private slots:
         QVERIFY(preview.hasSymbol());
         QVERIFY(preview.hasFootprint());
         QCOMPARE(preview.has3d(), model != nullptr);
-        if (qEnvironmentVariableIsSet("CTRLBOARD_PREVIEW_SHOT")) {
-            preview.grab().save(qEnvironmentVariable("CTRLBOARD_PREVIEW_SHOT"));
+        if (qEnvironmentVariableIsSet("CTRLEDA_PREVIEW_SHOT")) {
+            preview.grab().save(qEnvironmentVariable("CTRLEDA_PREVIEW_SHOT"));
         }
 
         // Nothing chosen: the three panes say so instead of showing a stale picture.
@@ -7985,8 +7986,8 @@ private slots:
     void theModelOfAFootprintIsMovedTurnedAndScaledInTheLibraryEditor() {
         // As in KiCad: offset, rotation and scale along X, Y and Z, seen at once in the 3D picture, kept with the part.
         QTemporaryDir folder;
-        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
-        ctrlboard::mcp::Session session;
+        qputenv("CTRLEDA_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        ctrleda::mcp::Session session;
         LibraryEditor editor(session);
         editor.resize(1300, 700);
         editor.show();
@@ -8007,7 +8008,7 @@ private slots:
             for (int corner : face) mesh.vertices.insert(mesh.vertices.end(), {c[corner][0], c[corner][1], c[corner][2]});
         }
         mesh.source = "slab.step";
-        editor.setModel(ctrlboard::core::finishMesh(std::move(mesh)));
+        editor.setModel(ctrleda::core::finishMesh(std::move(mesh)));
         QVERIFY(box("model_offset_x")->isEnabled());
         QCOMPARE(box("model_scale_x")->value(), 1.0);
         const QImage asRead = editor.preview()->grab().toImage();
@@ -8062,20 +8063,20 @@ private slots:
         QVERIFY(qAbs(editor.footprint().model->max[1] - 2.0f) < 1e-3f);
         QVERIFY(qAbs(editor.footprint().model->max[2] - 1.0f) < 1e-3f);
         QVERIFY(qAbs(editor.footprint().model->min[0]) < 1e-3f);
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
             box("model_rotate_z")->setValue(90);
-            editor.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/library-placement.png"));
+            editor.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/library-placement.png"));
         }
     }
 
     void theLibraryShowsTheSymbolAFootprintIsUsedWith() {
         // A footprint has no symbol of its own; beside it is shown the one it is placed with.
-        ctrlboard::mcp::Session session;
-        ctrlboard::core::Footprint resistor = session.library.at("R_0402");
-        const ctrlboard::core::SymbolDef* symbol = session.symbolFor(resistor);
+        ctrleda::mcp::Session session;
+        ctrleda::core::Footprint resistor = session.library.at("R_0402");
+        const ctrleda::core::SymbolDef* symbol = session.symbolFor(resistor);
         QVERIFY(symbol);
         QCOMPARE(symbol->name, std::string("R"));                   // by how the footprint is named
-        ctrlboard::core::Footprint odd = resistor;
+        ctrleda::core::Footprint odd = resistor;
         odd.name = "R_ARRAY";
         odd.pads.push_back(odd.pads.front());
         odd.pads.back().name = "3";
@@ -8083,24 +8084,24 @@ private slots:
         odd.name = "XYZ_123";
         QVERIFY(!session.symbolFor(odd));
         // A symbol that names the footprint wins, one of the user's own before one of a library.
-        ctrlboard::core::SymbolDef library = session.symbols.at("R");
+        ctrleda::core::SymbolDef library = session.symbols.at("R");
         library.name = "R_US";
         library.footprint = "Resistor_SMD:R_0402";
         session.symbols[library.name] = library;
         QCOMPARE(session.symbolFor(resistor)->name, std::string("R_US"));
-        ctrlboard::core::SymbolDef own = library;
+        ctrleda::core::SymbolDef own = library;
         own.name = "MY_R";
         session.symbols[own.name] = own;
         session.ownSymbols.insert(own.name);
         QCOMPARE(session.symbolFor(resistor)->name, std::string("MY_R"));
         // A symbol of the same name as the footprint, as a module.
-        ctrlboard::core::SymbolDef module = session.symbols.at("R");
+        ctrleda::core::SymbolDef module = session.symbols.at("R");
         module.name = "XYZ_123";
         session.symbols[module.name] = module;
         QCOMPARE(session.symbolFor(odd)->name, std::string("XYZ_123"));
 
         // In the library editor the picture of the symbol is there for the footprint.
-        ctrlboard::mcp::Session fresh;
+        ctrleda::mcp::Session fresh;
         LibraryEditor editor(fresh);
         editor.resize(1300, 700);
         editor.show();
@@ -8113,12 +8114,12 @@ private slots:
         // In the library the model of a part is looked at from every side: the left button turns it, the
         // right one moves it, the wheel brings it nearer and a double click shows it as at first.
         Board board = sample();
-        ctrlboard::core::Footprint part = board.footprints.front();
+        ctrleda::core::Footprint part = board.footprints.front();
         Mesh3 mesh;
         // a wedge, so that every side looks different
         mesh.vertices = {-1, -1, 0, 1, -1, 0, 0, 1, 0,   -1, -1, 0, 1, -1, 0, 0, 0, 2,   1, -1, 0, 0, 1, 0, 0, 0, 2,   0, 1, 0, -1, -1, 0, 0, 0, 2};
         mesh.colours = {0xd04040, 0x40d040, 0x4040d0, 0xd0d040};
-        part.model = ctrlboard::core::finishMesh(std::move(mesh));
+        part.model = ctrleda::core::finishMesh(std::move(mesh));
         PartPreview preview;
         preview.resize(720, 240);
         preview.show(nullptr, &part);
@@ -8162,8 +8163,8 @@ private slots:
         QCOMPARE(preview.viewPitch(), 40.0);
         QCOMPARE(preview.viewZoom(), 1.0);
         QCOMPARE(preview.grab().toImage(), first);
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
-            turned.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/preview-turned.png"));
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
+            turned.save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/preview-turned.png"));
         }
     }
 
@@ -8171,11 +8172,11 @@ private slots:
         MainWindow window;
         QCOMPARE(QString::fromStdString(window.session().board.schematic.sheet.paper), QStringLiteral("A4"));
         // A file written before sheets had a paper keeps growing with its drawing.
-        QCOMPARE(QString::fromStdString(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(sample())).schematic.sheet.paper), QStringLiteral("auto"));
+        QCOMPARE(QString::fromStdString(ctrleda::io::readBoard(ctrleda::io::writeBoard(sample())).schematic.sheet.paper), QStringLiteral("auto"));
     }
 
     void everythingHasAWindowWithItsProperties() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
         SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
         part.position = {fromMm(25.4), fromMm(50.8)};
@@ -8199,7 +8200,7 @@ private slots:
             QCOMPARE(dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"))->currentIndex(), int(properties::Texts));
             dialog->findChild<QLineEdit*>(QStringLiteral("value"))->setText(QStringLiteral("4k7"));
             dialog->findChild<IconChoice*>(QStringLiteral("rotation"))->setCurrentIndex(1);
-            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+            if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
                 auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"));
                 const int was = tabs->currentIndex();
                 for (int tab = 0; tab < tabs->count(); ++tab) {
@@ -8228,7 +8229,7 @@ private slots:
         QCOMPARE(schematic.symbols[0].symbol.pins[0].type, PinType::Input);
         QCOMPARE(session.undoStack.size(), std::size_t{1});
         // A hidden reference is not drawn.
-        QVERIFY(!QString::fromStdString(ctrlboard::io::renderSchematicSvg(schematic)).contains(QStringLiteral(">R1<")));
+        QVERIFY(!QString::fromStdString(ctrleda::io::renderSchematicSvg(schematic)).contains(QStringLiteral(">R1<")));
 
         fill([](QDialog* dialog) { dialog->findChild<QComboBox*>(QStringLiteral("net"))->setCurrentText(QStringLiteral("NEW")); });
         QVERIFY(properties::editLabel(nullptr, session, schematic, 0, {QStringLiteral("OLD")}));
@@ -8295,8 +8296,8 @@ private slots:
             dialog->findChild<QComboBox*>(QStringLiteral("toLayer"))->setCurrentIndex(1);
         });
         QVERIFY(properties::editVia(nullptr, session, 0));
-        QVERIFY(!ctrlboard::core::viaIsThrough(board, board.vias[0]));
-        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[0]), 1);
+        QVERIFY(!ctrleda::core::viaIsThrough(board, board.vias[0]));
+        QCOMPARE(ctrleda::core::viaLastLayer(board, board.vias[0]), 1);
         fill([](QDialog* dialog) {
             QCOMPARE(dialog->findChild<QComboBox*>(QStringLiteral("toLayer"))->currentIndex(), 1);
             dialog->findChild<QComboBox*>(QStringLiteral("toLayer"))->setCurrentIndex(0);   // one layer only: refused
@@ -8304,7 +8305,7 @@ private slots:
         QVERIFY(!properties::editVia(nullptr, session, 0));
         fill([](QDialog* dialog) { dialog->findChild<QComboBox*>(QStringLiteral("toLayer"))->setCurrentIndex(3); });
         QVERIFY(properties::editVia(nullptr, session, 0));
-        QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[0]));
+        QVERIFY(ctrleda::core::viaIsThrough(board, board.vias[0]));
     }
 
     void theBoardHasAGridThatCanBeChosen() {
@@ -8326,7 +8327,7 @@ private slots:
     }
 
     void the3dViewIsTurnedSlidAndZoomedAsInCtrl3d() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board.setRectangularOutline(fromMm(40), fromMm(30));
         BoardView view(session);
         view.resize(800, 600);
@@ -8341,7 +8342,7 @@ private slots:
             QTest::mouseRelease(&view, button, keys, from + by);
         };
         // The middle button turns: half a degree for each pixel.
-        ctrlboard::io::Camera before = view.camera();
+        ctrleda::io::Camera before = view.camera();
         drag(Qt::MiddleButton, Qt::NoModifier, {40, 0});
         QCOMPARE(view.camera().yaw, before.yaw + 20.0);
         QCOMPARE(view.camera().target.x, before.target.x);
@@ -8369,7 +8370,7 @@ private slots:
     }
 
     void the3dViewTurnsAllTheWayIsCutAndSeenThrough() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board.setRectangularOutline(fromMm(40), fromMm(30));
         BoardView view(session);
         auto* bar = new View3dBar(&view);
@@ -8501,11 +8502,11 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::mcp::Session& session = window.session();
-        session.addLibraries(ctrlboard::mcp::Session::readLibraryFolder(CTRLBOARD_EXAMPLES "/../libraries/Enclosures"));
+        ctrleda::mcp::Session& session = window.session();
+        session.addLibraries(ctrleda::mcp::Session::readLibraryFolder(CTRLEDA_EXAMPLES "/../libraries/Enclosures"));
         session.board.setRectangularOutline(fromMm(50), fromMm(40));
         const QString main = folder.filePath("main.ctrlboard"), front = folder.filePath("front.ctrlboard");
-        ctrlboard::io::saveBoard(session.board, main.toStdString());
+        ctrleda::io::saveBoard(session.board, main.toStdString());
         QVERIFY(window.openQuietly(main));
 
         QTimer::singleShot(0, &window, [&] {
@@ -8518,16 +8519,16 @@ private slots:
             auto* places = dialog->findChild<QComboBox*>("enclosurePlace");
             QCOMPARE(places->count(), 10);
             places->setCurrentIndex(1);
-            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) dialog->grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + "/insert-enclosure.png");
+            if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) dialog->grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + "/insert-enclosure.png");
             dialog->accept();
         });
         window.findChild<QAction*>("cmd:Insert Enclosure...")->trigger();
         QCOMPARE(session.board.footprints.size(), std::size_t{1});
         QCOMPARE(session.board.footprints[0].place, 1);
-        QCOMPARE(toMm(ctrlboard::core::outlineSize(session.board.outline).height()), 85.6);
+        QCOMPARE(toMm(ctrleda::core::outlineSize(session.board.outline).height()), 85.6);
 
         // Another board, made for PCB4 before, is put there; this one moves to PCB1.
-        ctrlboard::io::saveBoard(ctrlboard::core::boardForPlace(session.board, 0, 4, "main.ctrlboard"), front.toStdString());
+        ctrleda::io::saveBoard(ctrleda::core::boardForPlace(session.board, 0, 4, "main.ctrlboard"), front.toStdString());
         session.board.footprints[0].neighbours.push_back({"PCB4", "front.ctrlboard", nullptr});
         QTimer::singleShot(0, &window, [&] {
             auto* dialog = window.findChild<QDialog*>("enclosureBoards");
@@ -8540,14 +8541,14 @@ private slots:
             QCOMPARE(session.board.footprints[0].place, 0);
             QVERIFY(session.board.footprints[0].neighbours[0].mesh);
             QCOMPARE(list->topLevelItem(4)->text(3), QStringLiteral("front.ctrlboard"));
-            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) dialog->grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + "/enclosure-boards.png");
+            if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) dialog->grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + "/enclosure-boards.png");
             list->setCurrentItem(list->topLevelItem(4));
             window.findChild<QAction*>("cmd:Save")->trigger();
             dialog->findChild<QPushButton*>("boardOpen")->click();
         });
         window.findChild<QAction*>("cmd:Boards in the Enclosure...")->trigger();
         // The other board is open now and shows the first.
-        QCOMPARE(toMm(ctrlboard::core::outlineSize(session.board.outline).height()), 40.6);
+        QCOMPARE(toMm(ctrleda::core::outlineSize(session.board.outline).height()), 40.6);
         QCOMPARE(session.board.footprints[0].neighbours.size(), std::size_t{1});
         QVERIFY(session.board.footprints[0].neighbours[0].mesh);
     }
@@ -8689,7 +8690,7 @@ private slots:
     }
 
     void theUnitsOfAPartArePlacedOneAfterTheOther() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
         // Two gates in one package: pins 1, 2 and 3, 4.
         SymbolDef gates;
@@ -8735,7 +8736,7 @@ private slots:
                                  "F.Mask", "B.Mask", "Dwgs.User", "Cmts.User", "Eco1.User", "Eco2.User", "Edge.Cuts", "Margin"}) {
             QVERIFY2(names.contains(QString::fromLatin1(name)), name);
         }
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         BoardView view(session);
         // Paste and mask openings would cover the pads: off until asked for; the rest is shown.
         QVERIFY(!view.drawRowVisible(names.indexOf(QStringLiteral("F.Paste"))));
@@ -8746,7 +8747,7 @@ private slots:
         QVERIFY(!view.drawRowVisible(names.indexOf(QStringLiteral("B.Paste"))));
         // With the mask layer on, the openings around the pads are drawn: the picture changes around a pad.
         {
-            ctrlboard::mcp::Session drawn;
+            ctrleda::mcp::Session drawn;
             drawn.board = sample();
             BoardView shown(drawn);
             shown.resize(900, 600);
@@ -8768,7 +8769,7 @@ private slots:
     }
 
     void aTrackDrawnByHandGoesAroundWhatIsInItsWay() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         Board& board = session.board;
         // A track of another net stands across the way from R1 pad 2 (8.8, 10) to R2 pad 1 (21.2, 10).
@@ -8786,7 +8787,7 @@ private slots:
         QVERIFY(board.tracks.size() >= 4);
         QCOMPARE(board.tracks.back().b, (Point{fromMm(21.2), fromMm(10)}));
         QVERIFY(findAirwires(board).empty());
-        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+        for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
             QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
         }
         QCOMPARE(session.undoStack.size(), std::size_t{1});  // one step to take back
@@ -8985,7 +8986,7 @@ private slots:
     }
 
     void aTrackDrawnByHandPushesOtherTracksAside() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         Board& board = session.board;
         // A track of another net hangs down into the way right of R1 pad 2 (8.8, 10): along it a little above.
@@ -9012,7 +9013,7 @@ private slots:
             QVERIFY(std::min(t.a.y, t.b.y) >= fromMm(10.35) - 10);
         }
         QVERIFY(pieces > 3);
-        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+        for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
             QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
         }
         QCOMPARE(session.undoStack.size(), std::size_t{1});   // the push and the track are one step back
@@ -9022,7 +9023,7 @@ private slots:
 
     void aPairPushesTracksAsideAndACornerIsDragged() {
         // The pair of aDifferentialPairIsLaidInOneStroke, with a track of another net bent down close above its way.
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(40), fromMm(20));
         const int p = board.addNet("USB_DP"), n = board.addNet("USB_DM"), other = board.addNet("OTHER");
@@ -9065,7 +9066,7 @@ private slots:
         }
         QVERIFY(lowest > fromMm(6.5));
         QVERIFY(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.net == p || t.net == n; }) == 4);
-        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+        for (const ctrleda::drc::Violation& violation : ctrleda::drc::check(board).violations) {
             QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
         }
         // The corner taken back: OTHER is where it was.
@@ -9124,7 +9125,7 @@ private slots:
     }
 
     void aUnitIsSwitchedAndTextsAreTurnedInTheProperties() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Schematic& schematic = session.board.schematic;
         SymbolDef gates;
         gates.name = "GATES2";
@@ -9161,8 +9162,8 @@ private slots:
         view.select({SchematicView::Selection::Kind::Reference, 0});
         view.rotateSelected();
         QVERIFY(schematic.symbols[0].referenceUpright);
-        QVERIFY(QString::fromStdString(ctrlboard::io::renderSchematicSvg(schematic)).contains(QStringLiteral("rotate(-90")));
-        const Board back = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(session.board));
+        QVERIFY(QString::fromStdString(ctrleda::io::renderSchematicSvg(schematic)).contains(QStringLiteral("rotate(-90")));
+        const Board back = ctrleda::io::readBoard(ctrleda::io::writeBoard(session.board));
         QVERIFY(back.schematic.symbols[0].referenceUpright);
         QVERIFY(back.schematic.symbols[0].valueUpright);
     }
@@ -9259,11 +9260,11 @@ private slots:
         window.session().board.tracks.clear();
         window.session().board.vias.clear();
         window.session().notify();
-        QVERIFY(!ctrlboard::core::findAirwires(window.session().board).empty());
+        QVERIFY(!ctrleda::core::findAirwires(window.session().board).empty());
         QAction* route = window.findChild<QAction*>("cmd:Autoroute");
         QVERIFY(route);
         route->trigger();  // comes back when the thread of the router is done
-        QVERIFY(ctrlboard::core::findAirwires(window.session().board).empty());
+        QVERIFY(ctrleda::core::findAirwires(window.session().board).empty());
         QVERIFY(!window.session().board.tracks.empty());
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.tracks.empty());
@@ -9276,7 +9277,7 @@ private slots:
         window.resize(1200, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QVERIFY(window.openFile(QStringLiteral(CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
+        QVERIFY(window.openFile(QStringLiteral(CTRLEDA_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
         window.session().board.tracks.clear();
         window.session().board.vias.clear();
         window.session().notify();
@@ -9323,7 +9324,7 @@ private slots:
         // Colours and Lines: every colour and size of the schematic and the board, seen at once in a picture,
         // kept as the changes to the drawing colours chosen.
         QTemporaryDir folder;
-        qputenv("CTRLBOARD_PROFILES", folder.filePath("profiles").toLocal8Bit());
+        qputenv("CTRLEDA_PROFILES", folder.filePath("profiles").toLocal8Bit());
         Settings settings;
         SettingsDialog dialog(settings, {});
         dialog.resize(1000, 700);
@@ -9333,11 +9334,11 @@ private slots:
         auto* preview = dialog.findChild<QLabel*>("colourPreview");
         QVERIFY(preview && !preview->pixmap().isNull());
         // A button for every colour and a field for every size io knows of.
-        for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+        for (const ctrleda::io::StyleSetting& setting : ctrleda::io::styleSettings()) {
             const QString key = QString::fromLatin1(setting.key);
             QVERIFY2(dialog.findChild<QPushButton*>("colour:" + key) || dialog.findChild<QDoubleSpinBox*>("size:" + key), setting.key);
         }
-        QCOMPARE(dialog.colour("wire"), QColor(QString::fromStdString(ctrlboard::io::drawingStyle(Settings{}.drawingColours.toStdString()).wire)));
+        QCOMPARE(dialog.colour("wire"), QColor(QString::fromStdString(ctrleda::io::drawingStyle(Settings{}.drawingColours.toStdString()).wire)));
         QSignalSpy looks(&dialog, &SettingsDialog::appearanceChosen);
         const QImage before = preview->pixmap().toImage();
         dialog.setColour("symbolFill", QColor("#ff00ff"));
@@ -9348,17 +9349,17 @@ private slots:
         dialog.findChild<QDoubleSpinBox*>("size:wireWidth")->setValue(0.5);
         dialog.setColour("inner2", QColor("#123456"));
         Settings chosen = dialog.settings();
-        ctrlboard::io::DrawingStyle style = Appearance::styleOf(chosen.drawingColours, chosen.drawingChanges);
+        ctrleda::io::DrawingStyle style = Appearance::styleOf(chosen.drawingColours, chosen.drawingChanges);
         QCOMPARE(style.symbolFill, std::string("#ff00ff"));
         QCOMPARE(style.wireWidth, 0.5);
         QCOMPARE(style.inner[1], std::string("#123456"));
-        QCOMPARE(style.wire, ctrlboard::io::drawingStyle(Settings{}.drawingColours.toStdString()).wire);   // what was not touched stays
+        QCOMPARE(style.wire, ctrleda::io::drawingStyle(Settings{}.drawingColours.toStdString()).wire);   // what was not touched stays
         // A colour that falls back on another shows the one it is drawn with.
         QCOMPARE(dialog.colour("junction"), QColor(QString::fromStdString(style.junction)));
 
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
             QTest::qWait(50);
-            dialog.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/settings-colours.png"));
+            dialog.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/settings-colours.png"));
         }
         // Profiles: the settings under a name, used again, carried in a file.
         dialog.showChapter(4);
@@ -9412,7 +9413,7 @@ private slots:
         QCOMPARE(read.toJson(), full.toJson());
         QCOMPARE(read.shortcuts.at("Fit"), QKeySequence(Qt::Key_F5));
         QCOMPARE(read.rotate.button, Qt::RightButton);
-        qunsetenv("CTRLBOARD_PROFILES");
+        qunsetenv("CTRLEDA_PROFILES");
     }
 
     void eachPageShowsOnlyItsOwnMenusCommandsAndPanels() {
@@ -9500,12 +9501,12 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         window.showSchematic();
         QTest::qWait(30);
-        ctrlboard::core::Schematic& schematic = window.session().board.schematic;
+        ctrleda::core::Schematic& schematic = window.session().board.schematic;
         QCOMPARE(schematic.sheet.paper, std::string("A4"));
         QCOMPARE(schematic.frame.name, std::string("Standard"));
         auto* view = window.findChild<SchematicView*>();
         view->fit();
-        const ctrlboard::io::SchematicFrame block = ctrlboard::io::titleBlockArea(schematic);
+        const ctrleda::io::SchematicFrame block = ctrleda::io::titleBlockArea(schematic);
         QVERIFY(block.maxX > block.minX);
         const QPoint inBlock = view->toScreen({static_cast<Coord>((block.minX + block.maxX) / 2), static_cast<Coord>((block.minY + block.maxY) / 2)}).toPoint();
 
@@ -9536,7 +9537,7 @@ private slots:
         // A drag that starts on the frame selects, as anywhere else; it does not ask for the sheet.
         asked = false;
         view->fit();
-        const ctrlboard::io::SchematicFrame again = ctrlboard::io::titleBlockArea(schematic);
+        const ctrleda::io::SchematicFrame again = ctrleda::io::titleBlockArea(schematic);
         const QPoint from = view->toScreen({static_cast<Coord>((again.minX + again.maxX) / 2), static_cast<Coord>((again.minY + again.maxY) / 2)}).toPoint();
         QTimer::singleShot(0, [&] {
             if (auto* editor = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
@@ -9550,14 +9551,14 @@ private slots:
         QTest::qWait(20);
         QVERIFY(!asked);
         // Nor does a click in the middle of the sheet.
-        const ctrlboard::io::SchematicFrame paper = ctrlboard::io::schematicFrame(schematic);
+        const ctrleda::io::SchematicFrame paper = ctrleda::io::schematicFrame(schematic);
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier,
                           view->toScreen({static_cast<Coord>((paper.minX + paper.maxX) / 2), static_cast<Coord>((paper.minY + paper.maxY) / 2)}).toPoint());
         QTest::qWait(20);
         QVERIFY(!asked);
 
         // "For all sheets": every sheet gets the paper and the title block, each keeps its own title.
-        ctrlboard::core::SchSheetBox box;
+        ctrleda::core::SchSheetBox box;
         box.name = "power";
         schematic.addSheet(box);
         window.session().notify();
@@ -9581,8 +9582,8 @@ private slots:
         window.resize(1280, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ctrlboard::core::Schematic& top = window.session().board.schematic;
-        ctrlboard::core::SchSheetBox box;
+        ctrleda::core::Schematic& top = window.session().board.schematic;
+        ctrleda::core::SchSheetBox box;
         box.name = "power";
         const int power = top.addSheet(box);
         box.name = "filter";
@@ -9706,7 +9707,7 @@ private slots:
             QCOMPARE(own[1].thickness, fromMm(0.11));
             QCOMPARE(own[1].epsilon, 4.2);
             QCOMPARE(own[1].name, std::string("2116"));
-            ctrlboard::core::setStackup(board, own);
+            ctrleda::core::setStackup(board, own);
             // What cannot be: no thickness, a permittivity under one.
             stack->item(3, 2)->setText("");
             setup.stackup(&problem);
@@ -9736,7 +9737,7 @@ private slots:
             std::vector<Board::StackLayer> heavy = board.stackup;
             heavy.front().thickness = fromMm(0.07);
             heavy.back().thickness = fromMm(0.07);
-            ctrlboard::core::setStackup(board, heavy);
+            ctrleda::core::setStackup(board, heavy);
         }
         // The impedance calculator takes a layer of this board.
         window.findChild<QAction*>("cmd:Calculators...")->trigger();
@@ -9797,7 +9798,7 @@ private slots:
         // What a layer is for: the back for vertical tracks.
         setup.findChild<QComboBox*>("layer_use_1")->setCurrentIndex(2);
         QCOMPARE(setup.rules().layerUse.size(), std::size_t(board.copperLayers));
-        QCOMPARE(setup.rules().layerUse[1], ctrlboard::core::LayerUse::Vertical);
+        QCOMPARE(setup.rules().layerUse[1], ctrleda::core::LayerUse::Vertical);
         setup.findChild<QComboBox*>("layer_use_1")->setCurrentIndex(0);
         QCOMPARE(setup.rules(), board.rules);
 
@@ -9829,14 +9830,14 @@ private slots:
         setup.length("via_drill")->setValue(2.0);
         setup.rules(&problem);
         QVERIFY(!problem.isEmpty());
-        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_SETUP");
+        const QByteArray shot = qgetenv("CTRLEDA_TEST_SHOT_SETUP");
         if (!shot.isEmpty()) {
             setup.grab().save(QString::fromLocal8Bit(shot));
         }
     }
 
     void drawingLayersOfTheBoardAreSwitchedOnAndOff() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         FootprintGraphic line;
         line.layer = DrawLayer::Courtyard;
@@ -9878,8 +9879,8 @@ private slots:
 
     void theLayersOfAFootprintAreDrawnInTheEditor() {
         QTemporaryDir folder;
-        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
-        ctrlboard::mcp::Session session;
+        qputenv("CTRLEDA_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        ctrleda::mcp::Session session;
         LibraryEditor editor(session);
         editor.resize(1400, 760);
         editor.show();
@@ -9955,15 +9956,15 @@ private slots:
             }
         }
         QVERIFY(seen);
-        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_FOOTPRINT");
+        const QByteArray shot = qgetenv("CTRLEDA_TEST_SHOT_FOOTPRINT");
         if (!shot.isEmpty()) {
             editor.grab().save(QString::fromLocal8Bit(shot));
         }
-        qunsetenv("CTRLBOARD_USER_LIBRARY");
+        qunsetenv("CTRLEDA_USER_LIBRARY");
     }
 
     void theLibraryIsLookedThroughByCategory() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         LibraryEditor editor(session);
         editor.resize(1300, 700);
         editor.show();
@@ -9991,7 +9992,7 @@ private slots:
         QVERIFY(found);
         // By library: what comes with the program is under its name.
         editor.setGrouping(LibraryEditor::Grouping::Library);
-        QVERIFY(group("ctrlBOARD"));
+        QVERIFY(group("ctrlEDA"));
         QVERIFY(!group("Resistors"));
         editor.setGrouping(LibraryEditor::Grouping::None);
         QCOMPARE(tree->topLevelItemCount(), static_cast<int>(session.library.size()));
@@ -10032,11 +10033,11 @@ private slots:
         QVERIFY(editor.partState().contains("3D model: yes"));
         editor.refreshList();
         QVERIFY(group("Amplifiers"));
-        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_LIBRARY");
+        const QByteArray shot = qgetenv("CTRLEDA_TEST_SHOT_LIBRARY");
         if (!shot.isEmpty()) {
             // With the libraries that come with the program, when the test is told where they are.
-            if (qEnvironmentVariableIsSet("CTRLBOARD_TEST_LIBRARIES")) {
-                session.loadLibraries(qgetenv("CTRLBOARD_TEST_LIBRARIES").toStdString());
+            if (qEnvironmentVariableIsSet("CTRLEDA_TEST_LIBRARIES")) {
+                session.loadLibraries(qgetenv("CTRLEDA_TEST_LIBRARIES").toStdString());
                 editor.refreshList();
                 editor.open("AMP");
             }
@@ -10071,15 +10072,15 @@ private slots:
 
     void theSheetAndItsFrameAreEdited() {
         QTemporaryDir folder;
-        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        qputenv("CTRLEDA_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
         SheetInfo sheet;
         sheet.title = "Divider";
-        FrameEditor editor(sheet, builtinFrame("ctrlBOARD"), "project");
+        FrameEditor editor(sheet, builtinFrame("ctrlEDA"), "project");
         editor.resize(1080, 720);
         editor.show();
         QVERIFY(QTest::qWaitForWindowExposed(&editor));
         QVERIFY(editor.preview().contains(">Divider<"));
-        QCOMPARE(editor.frame(), builtinFrame("ctrlBOARD"));
+        QCOMPARE(editor.frame(), builtinFrame("ctrlEDA"));
 
         // The fields of the title block and the paper.
         editor.field("number")->setText("E-7");
@@ -10089,11 +10090,11 @@ private slots:
         QVERIFY(editor.preview().contains("viewBox=\"0 0 297 210\""));
 
         // The full frame is chosen and a text of one's own is added to it.
-        const int full = editor.frameChoice()->findText("ctrlBOARD full");
+        const int full = editor.frameChoice()->findText("ctrlEDA full");
         QVERIFY(full >= 0);
         editor.frameChoice()->setCurrentIndex(full);
         emit editor.frameChoice()->activated(full);
-        QCOMPARE(editor.frame(), builtinFrame("ctrlBOARD full"));
+        QCOMPARE(editor.frame(), builtinFrame("ctrlEDA full"));
         QVERIFY(editor.preview().contains(">E-7<"));
         const int rows = editor.textsTable()->rowCount();
         editor.textsTable()->insertRow(rows);
@@ -10143,14 +10144,14 @@ private slots:
         QCOMPARE(own.size(), std::size_t{1});
         QCOMPARE(own[0], editor.frame());
         QVERIFY(editor.frameChoice()->findText("Mine") >= 0);
-        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_FRAME");
+        const QByteArray shot = qgetenv("CTRLEDA_TEST_SHOT_FRAME");
         if (!shot.isEmpty()) {
             editor.grab().save(QString::fromLocal8Bit(shot));
         }
-        QVERIFY(!editor.removeOwn("ctrlBOARD"));
+        QVERIFY(!editor.removeOwn("ctrlEDA"));
         QVERIFY(editor.removeOwn("Mine"));
         QVERIFY(FrameEditor::ownFrames().empty());
-        qunsetenv("CTRLBOARD_USER_LIBRARY");
+        qunsetenv("CTRLEDA_USER_LIBRARY");
     }
 
     void aPartIsFoundOnTheBoard() {
@@ -10247,7 +10248,7 @@ private slots:
         }
         // A dimension catches on the corner of a pad and of the outline near the cursor; far from all, on the grid.
         {
-            const ctrlboard::core::Shape pad = ctrlboard::core::padShape(board.footprints[0], board.footprints[0].pads[0]);
+            const ctrleda::core::Shape pad = ctrleda::core::padShape(board.footprints[0], board.footprints[0].pads[0]);
             const Point corner{static_cast<Coord>(std::llround(pad.min().x)), static_cast<Coord>(std::llround(pad.min().y))};
             QCOMPARE(view->caught({corner.x - fromMm(0.03), corner.y - fromMm(0.02)}), corner);
             QCOMPARE(view->caught({fromMm(40) - fromMm(0.02), fromMm(30) - fromMm(0.02)}), (Point{fromMm(40), fromMm(30)}));
@@ -10256,7 +10257,7 @@ private slots:
             QVERIFY(std::abs(free.x - fromMm(20)) < fromMm(3) && std::abs(free.y - fromMm(25)) < fromMm(3));
         }
         // An area closed to parts knows the selected part that stands in it.
-        ctrlboard::core::Keepout closed;
+        ctrleda::core::Keepout closed;
         closed.parts = true;
         closed.outline = {{fromMm(25), fromMm(12)}, {fromMm(32), fromMm(12)}, {fromMm(32), fromMm(18)}, {fromMm(25), fromMm(18)}};
         board.keepouts.push_back(closed);
@@ -10267,8 +10268,8 @@ private slots:
         // A net is found by its name and a text written on the board by what it says.
         const int sense = board.addNet("VSENSE");
         board.footprints[0].pads[0].net = sense;
-        ctrlboard::core::FootprintGraphic note;
-        note.kind = ctrlboard::core::FootprintGraphic::Kind::Text;
+        ctrleda::core::FootprintGraphic note;
+        note.kind = ctrleda::core::FootprintGraphic::Kind::Text;
         note.text = "rev B sense";
         note.a = {fromMm(20), fromMm(5)};
         board.drawings.push_back(note);
@@ -10281,7 +10282,7 @@ private slots:
     }
 
     void setsOfBusSignalsAreNamedInAWindow() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board.schematic.busAliases = {{"OLD", "A B"}};
         QTimer::singleShot(0, [] {
             auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -10329,9 +10330,9 @@ private slots:
     }
 
     void anEnclosureGetsALidAndAnOpening() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board.setRectangularOutline(fromMm(30), fromMm(20));
-        session.board.parts.push_back(ctrlboard::core::makeEnclosure(session.board, "enclosure", fromMm(0.5), fromMm(2), fromMm(25), fromMm(3)));
+        session.board.parts.push_back(ctrleda::core::makeEnclosure(session.board, "enclosure", fromMm(0.5), fromMm(2), fromMm(25), fromMm(3)));
         QTimer::singleShot(0, [] {
             auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
             QVERIFY(dialog);
@@ -10346,7 +10347,7 @@ private slots:
             dialog->accept();
         });
         QVERIFY(properties::editEnclosure(nullptr, session, 0));
-        const ctrlboard::core::MechPart& box = session.board.parts[0];
+        const ctrleda::core::MechPart& box = session.board.parts[0];
         QVERIFY(box.lid);
         QCOMPARE(box.openings.size(), std::size_t{1});
         QCOMPARE(box.openings[0].side, std::string("far"));
@@ -10387,7 +10388,7 @@ private slots:
         QCOMPARE(offered.size(), std::size_t(2));
         QCOMPARE(offered[0].size(), qint64(library.size() + models.size()));
         put("index.json", index.toUtf8());
-        qputenv("CTRLBOARD_PACK_INDEX", net.filePath("index.json").toUtf8());
+        qputenv("CTRLEDA_PACK_INDEX", net.filePath("index.json").toUtf8());
         LibraryPacksDialog dialog(home.path());
         QTRY_COMPARE(dialog.packCount(), 2);
         dialog.install(0);
@@ -10396,10 +10397,10 @@ private slots:
         QVERIFY(QFile::exists(home.filePath("Maker/Maker.ctrllib")));
         QCOMPARE(QFileInfo(home.filePath("Maker/Maker.ctrlmodels")).size(), qint64(models.size()));
         QVERIFY(!QDir(home.filePath("Maker.part")).exists());
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
             dialog.show();
             QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-            dialog.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/library-packs.png"));
+            dialog.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/library-packs.png"));
         }
         // A file that is not the one the list promises installs nothing.
         dialog.install(1);
@@ -10413,14 +10414,14 @@ private slots:
         dialog.removePack(0);
         QVERIFY(!QDir(home.filePath("Maker")).exists());
         QVERIFY(QFile::exists(home.filePath("own.ctrllib")));
-        qunsetenv("CTRLBOARD_PACK_INDEX");
+        qunsetenv("CTRLEDA_PACK_INDEX");
     }
 
-    // Only when asked for: fetches a pack from the list named by CTRLBOARD_TEST_NET_INDEX over the net.
+    // Only when asked for: fetches a pack from the list named by CTRLEDA_TEST_NET_INDEX over the net.
     void aLibraryPackComesFromTheNet() {
-        if (!qEnvironmentVariableIsSet("CTRLBOARD_TEST_NET_INDEX")) QSKIP("needs the net");
+        if (!qEnvironmentVariableIsSet("CTRLEDA_TEST_NET_INDEX")) QSKIP("needs the net");
         QTemporaryDir home;
-        qputenv("CTRLBOARD_PACK_INDEX", qgetenv("CTRLBOARD_TEST_NET_INDEX"));
+        qputenv("CTRLEDA_PACK_INDEX", qgetenv("CTRLEDA_TEST_NET_INDEX"));
         LibraryPacksDialog dialog(home.path());
         QTRY_VERIFY_WITH_TIMEOUT(!dialog.busy(), 30000);
         qInfo() << dialog.message();
@@ -10429,7 +10430,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!dialog.busy() && !dialog.message().contains("..."), 120000);
         qInfo() << dialog.message() << QDir(home.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         QVERIFY(dialog.changed());
-        qunsetenv("CTRLBOARD_PACK_INDEX");
+        qunsetenv("CTRLEDA_PACK_INDEX");
     }
 
     void measuringInTheGerberViewerLandsOnEdges() {
@@ -10439,7 +10440,7 @@ private slots:
         GerberCanvas::Layer layer;
         layer.name = "test";
         layer.colour = QColor(200, 120, 40);
-        layer.image = ctrlboard::io::readGerber("%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,2*%\n%ADD11R,4X2*%\n%ADD12O,4X2*%\n%ADD13C,1*%\n"
+        layer.image = ctrleda::io::readGerber("%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,2*%\n%ADD11R,4X2*%\n%ADD12O,4X2*%\n%ADD13C,1*%\n"
                                                 "D10*\nX0Y0D03*\nD11*\nX10000000Y0D03*\nD12*\nX20000000Y0D03*\n"
                                                 "D13*\nX0Y10000000D02*\nX10000000Y10000000D01*\n"
                                                 "G36*\nX20000000Y8000000D02*\nX26000000Y8000000D01*\nX20000000Y14000000D01*\nX20000000Y8000000D01*\nG37*\nM02*\n");
@@ -10565,9 +10566,9 @@ private slots:
         board.copperLayers = 6;
         BoardSetup setup(board);
         GerberViewer viewer;
-        ctrlboard::core::SheetInfo sheet;
+        ctrleda::core::SheetInfo sheet;
         sheet.paper = "A4";
-        FrameEditor frame(sheet, ctrlboard::core::builtinFrame("ctrlBOARD"), QStringLiteral("sample"));
+        FrameEditor frame(sheet, ctrleda::core::builtinFrame("ctrlEDA"), QStringLiteral("sample"));
         SettingsDialog settings(Settings{}, {});
         LibraryPacksDialog packs(QDir::tempPath());
         const std::vector<std::pair<const char*, QWidget*>> windows = {{"board setup", &setup}, {"Gerber viewer", &viewer}, {"sheet and frame", &frame},
@@ -10617,9 +10618,9 @@ private slots:
     }
 
     void picturesOfTheWindowForReview() {
-        // Not a test: with CTRLBOARD_SAVE_PICTURES set it saves the window, its menus and every icon, to be looked at.
-        if (!qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("pictures are saved only when asked for");
-        const QString folder = qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES");
+        // Not a test: with CTRLEDA_SAVE_PICTURES set it saves the window, its menus and every icon, to be looked at.
+        if (!qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) QSKIP("pictures are saved only when asked for");
+        const QString folder = qEnvironmentVariable("CTRLEDA_SAVE_PICTURES");
         MainWindow window;
         window.resize(1500, 900);
         window.session().board = sample();
@@ -10698,7 +10699,7 @@ private slots:
     void theGerberViewerShowsTheFilesOfTheBoard() {
         Board board = sample();
         GerberViewer viewer;
-        viewer.setFiles(ctrlboard::io::fabricationFiles(board, "sample"));
+        viewer.setFiles(ctrleda::io::fabricationFiles(board, "sample"));
         viewer.show();
         QVERIFY(QTest::qWaitForWindowExposed(&viewer));
         QVERIFY(viewer.layerCount() >= 8);  // copper, mask, paste, silkscreen, outline, drills; the tables are left out
@@ -10710,7 +10711,7 @@ private slots:
             for (int x = 0; x < picture.width(); x += 3) drawn += picture.pixelColor(x, y) != QColor(0x10, 0x14, 0x1b);
         }
         QVERIFY(drawn > 200);
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/gerber-viewer.png"));
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/gerber-viewer.png"));
         // Measuring: two clicks near two pads land on their middles and give the length between them.
         {
             GerberCanvas* canvas = viewer.canvas();
@@ -10994,7 +10995,7 @@ private slots:
         QCOMPARE(added.at.x, top.boxes[0].position.x + top.boxes[0].width);   // on the right edge
         QCOMPARE(top.boxes[0].pins[0].shape, LabelShape::Input);                 // IN took the shape of its name
         QCOMPARE(top.boxes[1].pins.size(), std::size_t{3});                       // the box that repeats follows
-        QVERIFY(QString::fromStdString(ctrlboard::io::renderSchematicSvg(top)).contains(">OUT</title>"));
+        QVERIFY(QString::fromStdString(ctrleda::io::renderSchematicSvg(top)).contains(">OUT</title>"));
     }
 
     void anOpeningForTheSelectedPartIsCutIntoTheEnclosure() {
@@ -11135,7 +11136,7 @@ private slots:
     }
 
     void theKeptPictureOfTheBoardFollowsEveryChange() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -11171,7 +11172,7 @@ private slots:
     }
 
     void aDraggedPartIsDrawnOverThePictureOfTheRest() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -11197,14 +11198,14 @@ private slots:
         QCOMPARE(during.pixel(oldPad), after.pixel(oldPad));
         QVERIFY(during.pixel(oldPad) != before.pixel(oldPad));
         // Let go, the picture is drawn of the whole board again: as it is drawn without the kept picture.
-        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        qputenv("CTRLEDA_NO_PAINT_CACHE", "1");
         const QImage fresh = view.grab().toImage();
-        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        qunsetenv("CTRLEDA_NO_PAINT_CACHE");
         QCOMPARE(after, fresh);
     }
 
     void whilePannedOrZoomedTheKeptPictureMovesAndIsDrawnAnewWhenTheViewRests() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -11212,9 +11213,9 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         view.grab();
         const auto fresh = [&] {
-            qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+            qputenv("CTRLEDA_NO_PAINT_CACHE", "1");
             const QImage image = view.grab().toImage();
-            qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+            qunsetenv("CTRLEDA_NO_PAINT_CACHE");
             return image;
         };
         // Zoomed in with the wheel: the picture follows at once, roughly, and sharp once the wheel rests.
@@ -11238,12 +11239,12 @@ private slots:
     void the3dViewIsDrawnByTheGraphicsCardWhenThereIsOne() {
         GlRenderer card;
         if (!card.ready()) QSKIP("no OpenGL here");
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
-        ctrlboard::io::SceneOptions options;
+        ctrleda::io::SceneOptions options;
         options.labels = false;
-        const ctrlboard::io::Scene scene = ctrlboard::io::buildScene(session.board, options);
-        const ctrlboard::io::Camera camera = ctrlboard::io::fitCamera(scene, 640, 400, -30, 50);
+        const ctrleda::io::Scene scene = ctrleda::io::buildScene(session.board, options);
+        const ctrleda::io::Camera camera = ctrleda::io::fitCamera(scene, 640, 400, -30, 50);
         const QImage picture = card.render(scene, 1, camera, 0x101418);
         QVERIFY(!picture.isNull());
         QCOMPARE(picture.size(), QSize(640, 400));
@@ -11251,7 +11252,7 @@ private slots:
         QCOMPARE(QColor(picture.pixel(2, 2)), QColor(0x10, 0x14, 0x18));
         const QColor middle(picture.pixel(320, 200));
         QVERIFY(middle.green() > middle.red() && middle.green() > middle.blue());
-        const ctrlboard::io::Frame frame = ctrlboard::io::render(scene, camera, 0x101418, 1);
+        const ctrleda::io::Frame frame = ctrleda::io::render(scene, camera, 0x101418, 1);
         const unsigned char* own = &frame.rgb[(200 * 640 + 320) * 3];
         QVERIFY(own[1] > own[0] && own[1] > own[2]);
         // A second picture of the same scene is the same; the scene is not sent again.
@@ -11261,8 +11262,8 @@ private slots:
     }
 
     void aNotchOfTheWheelGlidesAndKeepsThePointUnderTheMouse() {
-        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
-        ctrlboard::mcp::Session session;
+        qputenv("CTRLEDA_SMOOTH_ZOOM", "1");
+        ctrleda::mcp::Session session;
         session.board = sample();
         BoardView view(session);
         view.resize(900, 600);
@@ -11290,7 +11291,7 @@ private slots:
         const Point still = view.toBoard(mouse);
         QVERIFY(std::abs(toMm(still.x - under.x)) < 0.02);
         QVERIFY(std::abs(toMm(still.y - under.y)) < 0.02);
-        qunsetenv("CTRLBOARD_SMOOTH_ZOOM");
+        qunsetenv("CTRLEDA_SMOOTH_ZOOM");
     }
 
     void aPluginIsInstalledAndWorksOnTheOpenBoard() {
@@ -11347,7 +11348,7 @@ private slots:
         note.close();
         QVERIFY(!QDir(home.filePath("writer.new")).exists());
 
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         const std::size_t before = session.board.drawings.size();
         PluginsDialog dialog(session, home.path());
@@ -11361,7 +11362,7 @@ private slots:
             QCOMPARE(session.board.drawings.back().text, std::string("PLUGIN"));
         }
         // A program that is not there: the window says so.
-        put(home.filePath("writer/plugin.json"), "{\"id\":\"writer\",\"name\":\"Writer\",\"command\":[\"no-such-program-ctrlboard\"]}");
+        put(home.filePath("writer/plugin.json"), "{\"id\":\"writer\",\"name\":\"Writer\",\"command\":[\"no-such-program-ctrleda\"]}");
         PluginsDialog broken(session, home.path());
         broken.run(0, true);
         QTRY_VERIFY_WITH_TIMEOUT(broken.log().contains(QStringLiteral("could not be started")), 10000);
@@ -11372,7 +11373,7 @@ private slots:
     }
 
     void anAgentWorksOnTheOpenBoardOverHttp() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board = sample();
         int changes = 0;
         session.onChange = [&] { ++changes; };
@@ -11398,7 +11399,7 @@ private slots:
 
         QByteArray answer = post(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})");
         QVERIFY(answer.startsWith("HTTP/1.1 200 OK"));
-        QVERIFY(answer.contains("\"name\":\"ctrlboard\""));
+        QVERIFY(answer.contains("\"name\":\"ctrleda\""));
 
         QVERIFY(post(R"({"jsonrpc":"2.0","method":"notifications/initialized"})").startsWith("HTTP/1.1 202"));
         QVERIFY(post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", "Origin: https://example.com\r\n").startsWith("HTTP/1.1 403"));
@@ -11427,7 +11428,7 @@ private slots:
         const auto files = [&] { return copies.entryList({"*.ctrlboard", "*.json"}, QDir::Files).size(); };
         QTemporaryDir folder;
         const QString path = folder.filePath("doska.ctrlboard");
-        ctrlboard::io::saveBoard(sample(), path.toStdString());
+        ctrleda::io::saveBoard(sample(), path.toStdString());
         {
             MainWindow window;
             QVERIFY(window.openFile(path));
@@ -11441,11 +11442,11 @@ private slots:
             QCOMPARE(files(), 2);
             QVERIFY(!window.keepCopy());   // the same board again: written once
             QVERIFY(Recovery::orphans().empty());
-            QCOMPARE(ctrlboard::io::readBoard(Recovery::read(window.recovery().id())).footprints[0].rotation, 90.0);
+            QCOMPARE(ctrleda::io::readBoard(Recovery::read(window.recovery().id())).footprints[0].rotation, 90.0);
             // Saved: the copy goes.
             window.findChild<QAction*>("cmd:Save")->trigger();
             QCOMPARE(files(), 0);
-            QCOMPARE(ctrlboard::io::loadBoard(path.toStdString()).footprints[0].rotation, 90.0);
+            QCOMPARE(ctrleda::io::loadBoard(path.toStdString()).footprints[0].rotation, 90.0);
             // Changed again and the window closed without saving, on purpose: no copy is left behind either.
             window.boardView()->rotateSelected();
             QVERIFY(window.keepCopy());
@@ -11455,9 +11456,9 @@ private slots:
 
         // A crash: the copy and its description stay, the program that held them is gone (its lock names a
         // process that does not run).
-        ctrlboard::core::Board lost = sample();
+        ctrleda::core::Board lost = sample();
         lost.footprints[0].rotation = 180;
-        const std::string lostText = ctrlboard::io::writeBoard(lost);
+        const std::string lostText = ctrleda::io::writeBoard(lost);
         QVERIFY(QDir().mkpath(copies.path()));
         const auto leave = [&](const QString& id, const QString& name, const QString& file, const QString& made) {
             QFile board(copies.filePath(id + ".ctrlboard"));
@@ -11472,7 +11473,7 @@ private slots:
         {
             QFile lock(copies.filePath("crash-2.lock"));
             QVERIFY(lock.open(QIODevice::WriteOnly));
-            lock.write("2147483000\nctrlBOARD-tests\n" + QSysInfo::machineHostName().toUtf8() + "\n");
+            lock.write("2147483000\nctrlEDA-tests\n" + QSysInfo::machineHostName().toUtf8() + "\n");
         }
         // A copy of a window that runs is not offered.
         Recovery running;
@@ -11522,7 +11523,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(copies.filePath("crash-2.json")));
         // Saved: it goes to its file and no copy is left.
         window.findChild<QAction*>("cmd:Save")->trigger();
-        QCOMPARE(ctrlboard::io::loadBoard(path.toStdString()).footprints[0].rotation, 180.0);
+        QCOMPARE(ctrleda::io::loadBoard(path.toStdString()).footprints[0].rotation, 180.0);
         QVERIFY(!window.recovery().hasCopy());
         QVERIFY(!window.windowTitle().contains('*'));
     }
@@ -11530,15 +11531,15 @@ private slots:
 
     void theLibrariesAreReadBesideTheWindow() {
         QTemporaryDir folder;
-        std::vector<ctrlboard::core::Footprint> footprints;
+        std::vector<ctrleda::core::Footprint> footprints;
         for (int i = 0; i < 6; ++i) {
-            ctrlboard::core::Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            ctrleda::core::Footprint part = ctrleda::core::basicFootprints().at("R_0603");
             part.name = "Beside_" + std::to_string(i);
             footprints.push_back(part);
-            ctrlboard::io::writeTextFile(folder.filePath(QStringLiteral("lib%1.ctrllib").arg(i)).toStdString(),
-                                         ctrlboard::io::writeLibrary(footprints, {}, false));
+            ctrleda::io::writeTextFile(folder.filePath(QStringLiteral("lib%1.ctrllib").arg(i)).toStdString(),
+                                         ctrleda::io::writeLibrary(footprints, {}, false));
         }
-        qputenv("CTRLBOARD_LIBRARIES", folder.path().toUtf8());
+        qputenv("CTRLEDA_LIBRARIES", folder.path().toUtf8());
         {
             MainWindow window;
             QSignalSpy ready(&window, &MainWindow::librariesReady);
@@ -11549,7 +11550,7 @@ private slots:
             QCOMPARE(window.session().library.count("Beside_5"), std::size_t(1));
             QCOMPARE(window.session().footprintLibrary.at("Beside_0"), std::string("lib5"));   // the last file wins
         }
-        qputenv("CTRLBOARD_LIBRARIES", "none");
+        qputenv("CTRLEDA_LIBRARIES", "none");
     }
 
 
@@ -11595,16 +11596,16 @@ private slots:
             });
         });
         const QByteArray here = "http://127.0.0.1:" + QByteArray::number(server.serverPort());
-        qputenv("CTRLBOARD_SUPPLIER_FARNELL_URL", here);
-        qputenv("CTRLBOARD_SUPPLIER_TME_URL", here);
-        qputenv("CTRLBOARD_SUPPLIER_DIGIKEY_URL", here);
+        qputenv("CTRLEDA_SUPPLIER_FARNELL_URL", here);
+        qputenv("CTRLEDA_SUPPLIER_TME_URL", here);
+        qputenv("CTRLEDA_SUPPLIER_DIGIKEY_URL", here);
         {
             QSettings stored;
             for (const char* key : {"mouserKey", "farnellKey", "tmeToken", "tmeSecret", "digikeyId", "digikeySecret"}) stored.remove(QStringLiteral("cost/") + QLatin1String(key));
         }
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board.setRectangularOutline(fromMm(30), fromMm(20));
-        Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+        Footprint part = ctrleda::core::basicFootprints().at("R_0603");
         part.reference = "R1";
         part.fields["mpn"] = "RC0603FR-0710KL";
         session.board.footprints.push_back(part);
@@ -11638,7 +11639,7 @@ private slots:
         // The cheapest of them all for 1 piece and for 1000 is worked out from these offers.
         dialog.recompute();
         QVERIFY(!dialog.findChild<QLabel*>("summary")->text().isEmpty());
-        for (const char* name : {"CTRLBOARD_SUPPLIER_FARNELL_URL", "CTRLBOARD_SUPPLIER_TME_URL", "CTRLBOARD_SUPPLIER_DIGIKEY_URL"}) qunsetenv(name);
+        for (const char* name : {"CTRLEDA_SUPPLIER_FARNELL_URL", "CTRLEDA_SUPPLIER_TME_URL", "CTRLEDA_SUPPLIER_DIGIKEY_URL"}) qunsetenv(name);
     }
 
     void whatIsDrawnOnEdgeCutsIsTheBoard() {
@@ -11665,12 +11666,12 @@ private slots:
         // A smaller board drawn inside the preset one is the board, no opening in it.
         for (Point p : {Point{fromMm(20), fromMm(20)}, Point{fromMm(70), fromMm(20)}, Point{fromMm(70), fromMm(50)}, Point{fromMm(20), fromMm(50)}}) view->drawTo(p);
         QCOMPARE(board.drawings.size(), std::size_t{3});
-        QCOMPARE(ctrlboard::core::openEdgeEnds(board).size(), std::size_t{2});
+        QCOMPARE(ctrleda::core::openEdgeEnds(board).size(), std::size_t{2});
         view->drawTo({fromMm(20), fromMm(20)});
         QVERIFY(board.drawings.empty());
         QVERIFY(board.cutouts.empty());
-        QCOMPARE(ctrlboard::core::outlineSize(board.outline).width(), fromMm(50));
-        QCOMPARE(ctrlboard::core::outlineSize(board.outline).height(), fromMm(30));
+        QCOMPARE(ctrleda::core::outlineSize(board.outline).width(), fromMm(50));
+        QCOMPARE(ctrleda::core::outlineSize(board.outline).height(), fromMm(30));
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Outline);
         // A line of another layer that is put on Edge.Cuts counts as well: here a circle, now an opening.
         FootprintGraphic circle;
@@ -11688,7 +11689,7 @@ private slots:
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Cutout);
         window.findChild<QAction*>("cmd:Make the Cutout the Outline")->trigger();
         QVERIFY(board.cutouts.empty());
-        QCOMPARE(ctrlboard::core::outlineSize(board.outline).width(), fromMm(8));
+        QCOMPARE(ctrleda::core::outlineSize(board.outline).width(), fromMm(8));
         QVERIFY(window.session().undo());
         QCOMPARE(board.cutouts.size(), std::size_t{1});
         // A copper layer chosen again is the one worked on.
@@ -11703,7 +11704,7 @@ private slots:
                                  "0\nCIRCLE\n8\nHOLES\n10\n110\n20\n110\n40\n2\n0\nLINE\n8\nNOTES\n10\n0\n20\n0\n11\n5\n21\n5\n0\nENDSEC\n0\nEOF\n";
         Board board;
         board.setRectangularOutline(fromMm(100), fromMm(80));
-        CadImportDialog dialog(board, ctrlboard::io::readCad(text), "case.dxf");
+        CadImportDialog dialog(board, ctrleda::io::readCad(text), "case.dxf");
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
         auto* said = dialog.findChild<QLabel*>("said");
@@ -11711,11 +11712,11 @@ private slots:
         QVERIFY2(said->text().contains(QLocale().toString(60.0, 'f', 2)) && ok->isEnabled(), qPrintable(said->text()));
         Board made = dialog.result();
         QCOMPARE(made.cutouts.size(), std::size_t{1});
-        QCOMPARE(ctrlboard::core::outlineSize(made.outline).low, (Point{0, 0}));
+        QCOMPARE(ctrleda::core::outlineSize(made.outline).low, (Point{0, 0}));
         dialog.findChild<QComboBox*>("place")->setCurrentIndex(2);
-        QTRY_COMPARE(ctrlboard::core::outlineSize(dialog.shapes().loops.front()).low, (Point{fromMm(20), fromMm(20)}));
+        QTRY_COMPARE(ctrleda::core::outlineSize(dialog.shapes().loops.front()).low, (Point{fromMm(20), fromMm(20)}));
         dialog.findChild<QComboBox*>("place")->setCurrentIndex(1);
-        QTRY_COMPARE(ctrlboard::core::outlineSize(dialog.shapes().loops.front()).low, (Point{fromMm(100), fromMm(100)}));
+        QTRY_COMPARE(ctrleda::core::outlineSize(dialog.shapes().loops.front()).low, (Point{fromMm(100), fromMm(100)}));
         // The unit by hand, without the layer of the holes.
         auto* unit = dialog.findChild<QComboBox*>("unit");
         unit->setCurrentIndex(unit->findData(25.4));
@@ -11723,7 +11724,7 @@ private slots:
         QCOMPARE(layers->count(), 3);
         layers->item(1)->setCheckState(Qt::Unchecked);   // HOLES
         QTRY_COMPARE(dialog.shapes().loops.size(), std::size_t{1});
-        QCOMPARE(ctrlboard::core::outlineSize(dialog.result().outline).width(), fromMm(60 * 25.4));
+        QCOMPARE(ctrleda::core::outlineSize(dialog.result().outline).width(), fromMm(60 * 25.4));
         // As lines on a layer: one shape and one line, nothing of the outline changes.
         dialog.findChild<QComboBox*>("target")->setCurrentIndex(1);
         QTRY_VERIFY(!dialog.shapes().open.empty());
@@ -11738,26 +11739,26 @@ private slots:
         };
         const std::string open = "0\nSECTION\n2\nENTITIES\n" + line("0", "0", "50", "0") + line("50", "0", "50", "30") + line("50", "30", "0", "30") + line("0", "30", "0", "0.2") +
                                  "0\nCIRCLE\n8\nA\n10\n10\n20\n10\n40\n2\n0\nENDSEC\n0\nEOF\n";
-        CadImportDialog second(board, ctrlboard::io::readCad(open), "open.dxf");
-        QCOMPARE(ctrlboard::core::outlineSize(second.result().outline).width(), fromMm(50));
+        CadImportDialog second(board, ctrleda::io::readCad(open), "open.dxf");
+        QCOMPARE(ctrleda::core::outlineSize(second.result().outline).width(), fromMm(50));
         QCOMPARE(second.result().cutouts.size(), std::size_t{1});
     }
 
     void partNumbersAreTypedIntoTheBillOfMaterials() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         Board& board = session.board;
         board.setRectangularOutline(fromMm(30), fromMm(20));
         for (int i = 1; i <= 3; ++i) {
-            Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            Footprint part = ctrleda::core::basicFootprints().at("R_0603");
             part.reference = "R" + std::to_string(i);
             part.value = i < 3 ? "10k" : "1k";
             part.doNotPlace = false;
             board.footprints.push_back(part);
         }
-        ctrlboard::core::SchSymbol symbol;
+        ctrleda::core::SchSymbol symbol;
         symbol.reference = "R2";
         symbol.value = "10k";
-        ctrlboard::core::Schematic inner;
+        ctrleda::core::Schematic inner;
         inner.symbols.push_back(symbol);
         symbol.reference = "R1";
         board.schematic.symbols.push_back(symbol);
@@ -11816,17 +11817,17 @@ private slots:
         Board board;
         board.setRectangularOutline(fromMm(30), fromMm(20));
         for (int i = 1; i <= 4; ++i) {
-            Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            Footprint part = ctrleda::core::basicFootprints().at("R_0603");
             part.reference = "R" + std::to_string(i);
             part.value = "10k";
             part.fields["mpn"] = "RC0603FR-0710KL";
             board.footprints.push_back(part);
         }
-        Footprint other = ctrlboard::core::basicFootprints().at("R_0603");
+        Footprint other = ctrleda::core::basicFootprints().at("R_0603");
         other.reference = "R5";
         other.value = "1k";
         board.footprints.push_back(other);
-        ctrlboard::core::Offer offer;
+        ctrleda::core::Offer offer;
         offer.mpn = "RC0603FR-0710KL";
         offer.supplier = "Mouser";
         offer.sku = "603-RC0603FR-0710KL";
@@ -11895,7 +11896,7 @@ private slots:
     }
 
     void agentsNeedTheKeyAndComeFromThisComputer() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         const QString key = McpHttpServer::newKey();
         QCOMPARE(key.size(), 64);
         QVERIFY(key != McpHttpServer::newKey());
@@ -11943,7 +11944,7 @@ private slots:
     }
 
     void damagedRequestsOfAgentsAreAnswered() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         McpHttpServer server(session, QStringLiteral("key"));
         McpHttpServer::Limits limits;
         limits.body = 100'000;
@@ -12027,7 +12028,7 @@ private slots:
     }
 
     void largeRequestsAndLongNamesGoThrough() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         McpHttpServer server(session, QStringLiteral("key"));
         QVERIFY(server.start(18805));
         // Larger than the buffer of a socket, so it comes in many pieces.
@@ -12044,7 +12045,7 @@ private slots:
         const QString before = Settings::agentKey();
         QCOMPARE(Settings::agentKey(), before);   // the same one each time
         QVERIFY(!Settings::load().toJson().contains(before.toLatin1()));   // a profile goes to others
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         McpHttpServer server(session, before);
         QVERIFY(server.start(18825));
         AgentDialog dialog(&server);
@@ -12089,7 +12090,7 @@ private slots:
 
     // An agent works beside the person: not in the middle of a drag, and Esc takes back the drag, not the agent's edit.
     void anAgentWaitsForTheEndOfADrag() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board.setRectangularOutline(fromMm(50), fromMm(40));
         const int net = session.board.addNet("A");
         session.board.tracks.push_back({net, 0, {fromMm(10), fromMm(10)}, {fromMm(30), fromMm(10)}, fromMm(0.5)});
@@ -12130,7 +12131,7 @@ private slots:
     }
 
     void aDragGivenUpKeepsWhatCouldBeRedone() {
-        ctrlboard::mcp::Session session;
+        ctrleda::mcp::Session session;
         session.board.setRectangularOutline(fromMm(50), fromMm(40));
         session.checkpoint();
         session.board.name = "one";
@@ -12537,14 +12538,14 @@ private slots:
         QTest::mouseClick(power->findChild<QPushButton*>("calculate"), Qt::LeftButton);
         QVERIFY(power->hasResult());
         QVERIFY(view->powerMap());
-        QCOMPARE(view->powerMap()->view, ctrlboard::io::PowerView::Drop);
+        QCOMPARE(view->powerMap()->view, ctrleda::io::PowerView::Drop);
         auto* findings = power->findChild<QTableWidget*>("powerFindings");
         QVERIFY(findings->rowCount() >= 2);
         QCOMPARE(power->findChild<QTableWidget*>("powerLoads")->rowCount(), 1);
         // Along the thin track more and more is lost; what is under a place is told.
         double atStart = 0, atEnd = 0;
-        QVERIFY(ctrlboard::io::powerValueAt(*view->powerMap(), {fromMm(20), fromMm(40)}, 0, atStart));
-        QVERIFY(ctrlboard::io::powerValueAt(*view->powerMap(), {fromMm(85), fromMm(40)}, 0, atEnd));
+        QVERIFY(ctrleda::io::powerValueAt(*view->powerMap(), {fromMm(20), fromMm(40)}, 0, atStart));
+        QVERIFY(ctrleda::io::powerValueAt(*view->powerMap(), {fromMm(85), fromMm(40)}, 0, atEnd));
         QVERIFY(atEnd > 5 * atStart);
         QVERIFY(view->powerText({fromMm(85), fromMm(40)}).contains("mV"));
         QVERIFY(view->powerText({fromMm(50), fromMm(10)}).isEmpty());
@@ -12560,7 +12561,7 @@ private slots:
         };
         QTRY_VERIFY(red());
         power->findChild<QComboBox*>("mapKind")->setCurrentIndex(2);
-        QCOMPARE(view->powerMap()->view, ctrlboard::io::PowerView::Temperature);
+        QCOMPARE(view->powerMap()->view, ctrleda::io::PowerView::Temperature);
         QVERIFY(view->powerText({fromMm(50), fromMm(10)}).contains("C"));
 
         // The board changes: the result is no longer true and comes off. Undone, it is calculated again.
@@ -12669,18 +12670,55 @@ private slots:
         QVERIFY(seen);
     }
 
+    // Up to 0.8.0 the program was called ctrlBOARD: its settings and the user's folders come along, once.
+    void takesOverWhatItsFormerNameLeft() {
+        const QString name = QCoreApplication::applicationName();
+        QCoreApplication::setApplicationName("takes-over-new");
+        const QString to = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation), from = QFileInfo(to).path() + "/takes-over-old";
+        const auto clean = [&] {
+            QDir(to).removeRecursively();
+            QDir(from).removeRecursively();
+            QSettings().clear();
+            QSettings("ctrl32-tests", "takes-over-old").clear();
+        };
+        clean();
+        QVERIFY(QDir().mkpath(from + "/libraries"));
+        QFile part(from + "/libraries/own.ctrllib");
+        QVERIFY(part.open(QIODevice::WriteOnly) && part.write("mine") == 4);
+        part.close();
+        {
+            QSettings former("ctrl32-tests", "takes-over-old");
+            former.setValue("language", "sk");
+            former.setValue("libraries/folders", QStringList{"libraries", from + "/packs", "/elsewhere"});
+            former.setValue("mcp/port", 8123);
+            former.setValue("git/folder", from);
+        }
+        Settings::takeOver("takes-over-old");
+        QCOMPARE(QSettings().value("language").toString(), QString("sk"));
+        QCOMPARE(QSettings().value("mcp/port").toInt(), 8123);
+        QCOMPARE(QSettings().value("libraries/folders").toStringList(), (QStringList{"libraries", to + "/packs", "/elsewhere"}));
+        QCOMPARE(QSettings().value("git/folder").toString(), to);
+        QVERIFY(QFile::exists(to + "/libraries/own.ctrllib"));
+        QVERIFY(!QFileInfo::exists(from));
+        QSettings().setValue("language", "de");   // changed since: a second start leaves it
+        Settings::takeOver("takes-over-old");
+        QCOMPARE(QSettings().value("language").toString(), QString("de"));
+        clean();
+        QCoreApplication::setApplicationName(name);
+    }
+
 };
 
 int main(int argc, char* argv[]) {
     TestApplication app(argc, argv);
     QApplication::setOrganizationName("ctrl32-tests");
-    QApplication::setApplicationName("ctrlBOARD-tests");
+    QApplication::setApplicationName("ctrlEDA-tests");
     // Copies for recovery of the windows the tests open: in a folder of their own, not among the user's.
     const QTemporaryDir recovery;
-    qputenv("CTRLBOARD_RECOVERY", recovery.path().toUtf8());
+    qputenv("CTRLEDA_RECOVERY", recovery.path().toUtf8());
     Theme::apply(app, "dark");
     Appearance::loadFonts();
-    Appearance::apply("ctrlboard", "");
+    Appearance::apply("ctrleda", "");
     UiTest test;
     return QTest::qExec(&test, argc, argv);
 }

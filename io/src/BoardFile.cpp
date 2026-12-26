@@ -1,4 +1,4 @@
-#include "ctrlboard/io/BoardFile.h"
+#include "ctrleda/io/BoardFile.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -11,15 +11,15 @@
 #include <cstdint>
 #include <cstring>
 
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/Stl.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/Stl.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
 using json = nlohmann::json;
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 constexpr int kFormatVersion = 1;
 
@@ -621,7 +621,7 @@ FrameTemplate readFrame(const std::string& text) {
     try {
         const json j = parsed(text);
         if (j.value("format", "") != "ctrlframe") {
-            throw std::runtime_error("This is not a frame file of ctrlBOARD.");
+            throw std::runtime_error("This is not a frame file of ctrlEDA.");
         }
         return frameFrom(j);
     } catch (const json::exception& error) {
@@ -788,7 +788,7 @@ json schematicJson(const Schematic& schematic) {
     if (!noConnects.empty()) result["no_connects"] = noConnects;
     if (!schematic.busAliases.empty()) result["bus_aliases"] = schematic.busAliases;
     if (!(schematic.sheet == SheetInfo{})) result["sheet"] = sheetJson(schematic.sheet);
-    if (!(schematic.frame == builtinFrame("ctrlBOARD"))) result["frame"] = frameJson(schematic.frame);
+    if (!(schematic.frame == builtinFrame("ctrlEDA"))) result["frame"] = frameJson(schematic.frame);
     // Sheets drawn inside this one, each with its box.
     json sheets = json::array();
     for (std::size_t i = 0; i < std::min(schematic.boxes.size(), schematic.children.size()); ++i) {
@@ -1340,10 +1340,10 @@ Board readBoard(const std::string& text) {
     try {
         const json j = parsed(text);
         if (j.value("format", "") != "ctrlboard") {
-            throw std::runtime_error("This is not a ctrlBOARD board file");
+            throw std::runtime_error("This is not a ctrlEDA board file");
         }
         if (j.value("version", 0) > kFormatVersion) {
-            throw std::runtime_error("The file was made by a newer ctrlBOARD");
+            throw std::runtime_error("The file was made by a newer ctrlEDA");
         }
         Board board;
         ModelTable table;
@@ -1724,7 +1724,7 @@ std::vector<Footprint> readLibrary(const std::string& text) {
     try {
         const json j = parsed(text);
         if (j.value("format", "") != "ctrlboard-library") {
-            throw std::runtime_error("This is not a ctrlBOARD library file");
+            throw std::runtime_error("This is not a ctrlEDA library file");
         }
         std::vector<Footprint> footprints;
         ModelTable table;
@@ -1740,7 +1740,7 @@ void readLibraryParts(const std::string& text, std::vector<Footprint>& footprint
     try {
         const json j = parsed(text);
         if (j.value("format", "") != "ctrlboard-library") {
-            throw std::runtime_error("This is not a ctrlBOARD library file");
+            throw std::runtime_error("This is not a ctrlEDA library file");
         }
         ModelTable table;
         table.read(j);
@@ -1761,7 +1761,7 @@ std::vector<SymbolDef> readLibrarySymbols(const std::string& text) {
     try {
         const json j = parsed(text);
         if (j.value("format", "") != "ctrlboard-library") {
-            throw std::runtime_error("This is not a ctrlBOARD library file");
+            throw std::runtime_error("This is not a ctrlEDA library file");
         }
         std::vector<SymbolDef> symbols;
         for (const json& symbol : j.value("symbols", json::array())) symbols.push_back(symbolDefFrom(symbol));
@@ -1846,4 +1846,4 @@ void writeTextFile(const std::string& name, const std::string& text) {
 void saveBoard(const Board& board, const std::string& path) { writeTextFile(path, writeBoard(board)); }
 Board loadBoard(const std::string& path) { return readBoard(readTextFile(path)); }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

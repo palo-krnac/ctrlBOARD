@@ -4,7 +4,7 @@
 Writes examples/inoswitch/rtl8367rb-5port.ctrlboard (schematic, and the parts parked below an empty
 board outline to be placed by hand), its schematic as SVG and its bill of materials.
 
-    python3 tools/realtek/rtl8367_switch_example.py build/qt/cli/ctrlboard-cli
+    python3 tools/realtek/rtl8367_switch_example.py build/qt/cli/ctrleda-cli
 
 The circuit, from the datasheet of the RTL8367RB (Tables 3, 8, 11, 37, 43, 50):
 - 5 x WE 7499110124 (RJ45 with gigabit magnetics and two LEDs); the four pairs of each port straight to
@@ -32,7 +32,7 @@ OUT = ROOT / 'examples' / 'inoswitch'
 
 class Mcp:
     def __init__(self, cli):
-        env = dict(os.environ, CTRLBOARD_LIBRARIES='none')
+        env = dict(os.environ, CTRLEDA_LIBRARIES='none')
         self.p = subprocess.Popen([cli, 'mcp'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
         self.n = 0
         self.request('initialize', {'protocolVersion': '2024-11-05', 'capabilities': {}, 'clientInfo': {'name': 'example', 'version': '1'}})

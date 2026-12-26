@@ -10,10 +10,10 @@
 #include <string>
 #include <vector>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Pricing.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Pricing.h"
 
-namespace ctrlboard::mcp {
+namespace ctrleda::mcp {
 class Session;
 }
 
@@ -32,7 +32,7 @@ class QToolButton;
 class BomCostDialog : public QDialog {
     Q_OBJECT
 public:
-    BomCostDialog(ctrlboard::mcp::Session& session, QWidget* parent = nullptr);
+    BomCostDialog(ctrleda::mcp::Session& session, QWidget* parent = nullptr);
 
     // The costing again, from the boards, spares, currency and rates of the window.
     void recompute();
@@ -52,21 +52,21 @@ private:
     // Waits for an answer: its body, or empty with `error` set.
     QByteArray ask(const QNetworkRequest& request, const QByteArray& verb, const QByteArray& body, QString* error);
     // Offers found are kept with the board: an offer of the same supplier and numbers is replaced.
-    void keep(const std::vector<ctrlboard::core::Offer>& found);
+    void keep(const std::vector<ctrleda::core::Offer>& found);
     void importOffers();
     void exportOffers();
     // Writes the bill of materials ("" ours, "jlcpcb", "pcbway") or, with "prices", the costing.
     void saveTable(const QString& kind);
     // The board the table is of: the chosen variant, or the schematic alone while nothing is on the board.
-    ctrlboard::core::Board listed() const;
-    ctrlboard::core::CostOptions options() const;
+    ctrleda::core::Board listed() const;
+    ctrleda::core::CostOptions options() const;
     // A field typed into a line goes to all its parts, on the board and in the schematic.
     void typed(QTableWidgetItem* item);
     void copyCells();
     void pasteCells();
     void takeBack(bool undo);
     void filterLines();
-    ctrlboard::mcp::Session& m_session;
+    ctrleda::mcp::Session& m_session;
     QSpinBox* m_boards = nullptr;
     QDoubleSpinBox* m_sparePercent = nullptr;
     QSpinBox* m_spareMinimum = nullptr;

@@ -1,11 +1,11 @@
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/io/Outputs.h"
 
 #include <nlohmann/json.hpp>
-#include "ctrlboard/io/Simulation.h"
+#include "ctrleda/io/Simulation.h"
 
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/SchEdit.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/SchEdit.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -22,13 +22,13 @@
 #include <tuple>
 #include <vector>
 
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/StrokeFont.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/StrokeFont.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 // Four decimals at most, trailing zeros left out: "12.5", "-0.0254", "3". Written by hand - pictures hold
 // hundreds of thousands of numbers and printf was most of the time spent on them; snprintf only for what is
@@ -1712,7 +1712,7 @@ std::string word(const std::string& text) {
 
 std::string placementPos(const Board& board, Side side) {
     std::ostringstream out;
-    out << "### Footprint positions - created by ctrlBOARD " << CTRLBOARD_VERSION << " ###\n"
+    out << "### Footprint positions - created by ctrlEDA " << CTRLEDA_VERSION << " ###\n"
         << "## Unit = mm, Angle = deg.\n"
         << "## Side : " << (side == Side::Front ? "top" : "bottom") << "\n"
         << "# Ref     Val       Package                PosX       PosY       Rot  Side\n";
@@ -2140,7 +2140,7 @@ std::string ipcD356(const Board& board) {
         record(true, via.net, "VIA", "", via.drill, true, front && back ? 0 : front ? 1 : board.copperLayers, via.position, via.diameter, 0, 0);
     }
     std::ostringstream out;
-    out << "C  IPC-D-356 netlist of " << board.name << ", written by ctrlBOARD\n"
+    out << "C  IPC-D-356 netlist of " << board.name << ", written by ctrlEDA\n"
         << "P  JOB " << board.name << "\n"
         << "P  CODE 00\n"
         << "P  UNITS CUST 1\n"   // millimetres, 0.001 mm
@@ -2513,7 +2513,7 @@ std::string spiceNetlist(const core::Schematic& schematic, const std::string& ti
         return na != nb ? na : a < b;
     };
     std::ostringstream out;
-    out << "* " << (title.empty() ? "ctrlBOARD" : title) << "\n";
+    out << "* " << (title.empty() ? "ctrlEDA" : title) << "\n";
     // The models the parts bring with them (field spice_lib: the text of a .subckt or a .model), each once.
     std::vector<std::string> libraries;
     for (const std::string& reference : order) {
@@ -2665,4 +2665,4 @@ std::string boardDxf(const Board& board) {
     return out.str();
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

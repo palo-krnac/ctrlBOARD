@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""EPC eGaN FETs and ICs as the ctrlBOARD library fab_EPC.
+"""EPC eGaN FETs and ICs as the ctrlEDA library fab_EPC.
 
 EPC gives its parts for Altium (EPC_<year>_<quarter>.PcbLib / .SchLib, the newest), for KiCad (an older
 release) and as STEP models; the parameters, the datasheets and the simulation models (PSpice, TSpice,
 LTspice, Spectre, thermal models, PLECS) are on its web pages. This script puts them together:
 
-  python3 tools/epc/epc_library.py <ctrlboard-cli> <downloads> [<output.ctrllib>]
+  python3 tools/epc/epc_library.py <ctrleda-cli> <downloads> [<output.ctrllib>]
 
 <downloads> holds what was taken from epc-co.com (see README.md):
   altium/   the Altium library (PcbLib and SchLib)
@@ -113,7 +113,7 @@ def extra_footprints(folder, steps, gen3d):
     def write(name, descr, pads, body, courtyard, extra=''):
         w, h = body
         cw, ch = courtyard
-        text = [f'(footprint "{name}" (version 20240108) (generator "ctrlboard-epc") (layer "F.Cu")',
+        text = [f'(footprint "{name}" (version 20240108) (generator "ctrleda-epc") (layer "F.Cu")',
                 f'  (descr "{descr}")', '  (attr smd)',
                 f'  (fp_text reference "REF**" (at 0 {-ch / 2 - 0.6:.3f}) (layer "F.SilkS") (effects (font (size 0.5 0.5) (thickness 0.08))))',
                 f'  (fp_text value "{name}" (at 0 {ch / 2 + 0.6:.3f}) (layer "F.Fab") (effects (font (size 0.5 0.5) (thickness 0.08))))',

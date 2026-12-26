@@ -7,9 +7,9 @@
 #include <random>
 #include <vector>
 
-#include "ctrlboard/core/Geometry.h"
+#include "ctrleda/core/Geometry.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 using Catch::Approx;
 
 TEST_CASE("Lengths convert between millimetres and nanometres exactly") {

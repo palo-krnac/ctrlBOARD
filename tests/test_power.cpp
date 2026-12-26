@@ -8,20 +8,20 @@
 #include <string>
 #include <vector>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Calc.h"
-#include "ctrlboard/core/PowerFlow.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/PowerMap.h"
-#include "ctrlboard/mcp/Server.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Calc.h"
+#include "ctrleda/core/PowerFlow.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/PowerMap.h"
+#include "ctrleda/mcp/Server.h"
+#include "ctrleda/mcp/Session.h"
 
 #include <nlohmann/json.hpp>
 
-using namespace ctrlboard;
-using namespace ctrlboard::core;
+using namespace ctrleda;
+using namespace ctrleda::core;
 
 namespace {
 

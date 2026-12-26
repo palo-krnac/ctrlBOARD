@@ -3428,7 +3428,7 @@
     "manufacturer": "Espressif",
     "model_license": "CC-BY-SA-4.0 with the KiCad library exception",
     "model_source": "KiCad packages3D, QFN-56-1EP_7x7mm_P0.4mm_EP5.6x5.6mm.step",
-    "modified": "Converted from the KiCad format to the ctrlBOARD format by ctrlBOARD; not the original file",
+    "modified": "Converted from the KiCad format to the ctrlEDA format by ctrlEDA; not the original file",
     "mpn": "ESP32-S3FH4R2",
     "note": "Typical land pattern; check it against the datasheet of the part",
     "source": "https://github.com/espressif/kicad-libraries",
@@ -8084,7 +8084,7 @@
     "model_source": "KiCad packages3D, QFN-32-1EP_5x5mm_P0.5mm_EP3.6x3.6mm.step",
     "mpn": "CH390H",
     "note": "Typical land pattern; check it against the datasheet of the part",
-    "source": "ctrlBOARD basic library",
+    "source": "ctrlEDA basic library",
     "supplier": "LCSC",
     "supplier_pn": "C7498452"
    },
@@ -14921,7 +14921,7 @@
     "model_license": "CC-BY-SA-4.0 with the KiCad library exception",
     "model_source": "KiCad packages3D, PinHeader_2x15_P2.54mm_Vertical.step",
     "note": "Typical land pattern; check it against the datasheet of the part",
-    "source": "ctrlBOARD basic library"
+    "source": "ctrlEDA basic library"
    },
    "graphics": [
     {
@@ -15574,7 +15574,7 @@
     "model_license": "CC-BY-SA-4.0 with the KiCad library exception",
     "model_source": "KiCad packages3D, PinHeader_2x15_P2.54mm_Vertical.step",
     "note": "Typical land pattern; check it against the datasheet of the part",
-    "source": "ctrlBOARD basic library"
+    "source": "ctrlEDA basic library"
    },
    "graphics": [
     {
@@ -18199,7 +18199,7 @@
     ]
    ],
    "margin": 5.0,
-   "name": "ctrlBOARD full",
+   "name": "ctrlEDA full",
    "texts": [
     {
      "at": [
@@ -18225,7 +18225,7 @@
      ],
      "bold": true,
      "size": 3.0,
-     "text": "ctrlBOARD"
+     "text": "ctrlEDA"
     },
     {
      "at": [
@@ -22677,7 +22677,7 @@
      "description": "ESP32-S3 is a low-power MCU-based system-on-chip (SoC) that supports 2.4 GHz Wi-Fi and Bluetooth® Low Energy (Bluetooth LE). It consists of high-performance dual-core microprocessor (Xtensa® 32-bit LX7), a low power coprocessor, a Wi-Fi baseband, a Bluetooth LE baseband, RF module, and peripherals.",
      "license": "CC-BY-SA-4.0 with the KiCad library exception for designs",
      "manufacturer": "Espressif",
-     "modified": "Converted from the KiCad format to the ctrlBOARD format by ctrlBOARD; not the original file",
+     "modified": "Converted from the KiCad format to the ctrlEDA format by ctrlEDA; not the original file",
      "mpn": "ESP32-S3FH4R2",
      "source": "https://github.com/espressif/kicad-libraries",
      "supplier": "LCSC",
@@ -22692,7 +22692,7 @@
       "description": "ESP32-S3 is a low-power MCU-based system-on-chip (SoC) that supports 2.4 GHz Wi-Fi and Bluetooth® Low Energy (Bluetooth LE). It consists of high-performance dual-core microprocessor (Xtensa® 32-bit LX7), a low power coprocessor, a Wi-Fi baseband, a Bluetooth LE baseband, RF module, and peripherals.",
       "license": "CC-BY-SA-4.0 with the KiCad library exception for designs",
       "manufacturer": "Espressif Systems",
-      "modified": "Converted from the KiCad format to the ctrlBOARD format by ctrlBOARD; not the original file",
+      "modified": "Converted from the KiCad format to the ctrlEDA format by ctrlEDA; not the original file",
       "source": "https://github.com/espressif/kicad-libraries"
      },
      "footprint": "QFN-56-1EP_7x7mm_P0.4mm_EP5.6x5.6mm",
@@ -33771,7 +33771,7 @@
     ],
     "fields": {
      "license": "CC0-1.0",
-     "source": "ctrlBOARD basic library"
+     "source": "ctrlEDA basic library"
     },
     "footprint": "PinHeader_2x15_P2.54mm",
     "reference": "J3",
@@ -33779,7 +33779,7 @@
     "symbol": {
      "fields": {
       "license": "CC0-1.0",
-      "source": "ctrlBOARD basic library"
+      "source": "ctrlEDA basic library"
      },
      "footprint": "PinHeader_2x15_P2.54mm",
      "graphics": [
@@ -34137,7 +34137,7 @@
     ],
     "fields": {
      "license": "CC0-1.0",
-     "source": "ctrlBOARD basic library"
+     "source": "ctrlEDA basic library"
     },
     "footprint": "PinHeader_2x15_P2.54mm",
     "reference": "J4",
@@ -34145,7 +34145,7 @@
     "symbol": {
      "fields": {
       "license": "CC0-1.0",
-      "source": "ctrlBOARD basic library"
+      "source": "ctrlEDA basic library"
      },
      "footprint": "PinHeader_2x15_P2.54mm",
      "graphics": [

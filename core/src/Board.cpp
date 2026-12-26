@@ -1,9 +1,9 @@
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Calc.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Schematic.h"
-#include "ctrlboard/core/OutlineFont.h"
-#include "ctrlboard/core/StrokeFont.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Calc.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Schematic.h"
+#include "ctrleda/core/OutlineFont.h"
+#include "ctrleda/core/StrokeFont.h"
 
 #include <type_traits>
 #include <cctype>
@@ -15,7 +15,7 @@
 #include <cstdio>
 #include <functional>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 
 Board::Board() { nets.push_back({}); }
 
@@ -2206,4 +2206,4 @@ void followReference(Board& board, const std::string& from, const std::string& t
     renameParts(board, {{from, to}});
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

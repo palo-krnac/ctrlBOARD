@@ -2,7 +2,7 @@
 """Libraries of the STM32 microcontrollers from the KiCad 10 libraries: a library of symbols for each series
 (fab_STM32_F4, fab_STM32_H7, ...) and one of the packages they use, with the 3D models (fab_STM32_packages).
 
-    python3 tools/stm32/stm32_libraries.py <ctrlboard-cli> <kicad-symbols> <kicad-footprints> <models cache>
+    python3 tools/stm32/stm32_libraries.py <ctrleda-cli> <kicad-symbols> <kicad-footprints> <models cache>
 
 <kicad-symbols> and <kicad-footprints> are checkouts of KiCad 10's libraries (github.com/deepin-community mirrors
 them: kicad-symbols, kicad-footprints); the STEP files of the packages are fetched from kicad-packages3d 10.0.0

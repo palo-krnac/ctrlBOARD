@@ -1,6 +1,6 @@
 # Príklady
 
-Skutočné projekty kreslené v ctrlBOARD a známe otvorené projekty prenesené z KiCadu.
+Skutočné projekty kreslené v ctrlEDA a známe otvorené projekty prenesené z KiCadu.
 
 | Príklad | Čo to je | Stav |
 |---|---|---|

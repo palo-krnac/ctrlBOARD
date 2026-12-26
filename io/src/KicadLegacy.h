@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
 struct LegacyLibrary {
     std::map<std::string, std::vector<std::string>> symbols;  // name -> its lines, DEF to the last before ENDDEF
@@ -19,4 +19,4 @@ LegacyLibrary readLegacyLibraries(const std::vector<std::string>& texts);
 std::string legacySchematicToKicad(const std::string& text, const LegacyLibrary& library, const std::string& uuid,
                                    std::vector<std::string>* missing = nullptr);
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

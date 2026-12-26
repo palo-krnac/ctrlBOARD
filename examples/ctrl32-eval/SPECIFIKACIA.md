@@ -1,10 +1,10 @@
 # ctrl32 eval – špecifikácia (v0.1, návrh)
 
 Päť procesorových dosiek vo formáte **Arduino Nano XL Link** a jedna spoločná
-**nosná doska ctrl32**. Dosky sa kreslia v programe ctrlBOARD.
+**nosná doska ctrl32**. Dosky sa kreslia v programe ctrlEDA.
 
 Stav: návrh na pripomienky. Všetkých päť dosiek má nakreslenú schému; doska S3 má aj rozmiestnené súčiastky (jednostranne), spoje na doske ešte nie. Projekt je uložený ako príklad
-programu ctrlBOARD.
+programu ctrlEDA.
 
 ## 1. Čo je spoločné pre všetkých päť dosiek
 

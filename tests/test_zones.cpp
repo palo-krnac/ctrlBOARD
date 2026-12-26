@@ -5,20 +5,20 @@
 #include <cmath>
 #include <string>
 
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Teardrops.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/drc/Drc.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/Fabrication.h"
-#include "ctrlboard/io/Ipc2581.h"
-#include "ctrlboard/io/Odb.h"
-#include "ctrlboard/io/View3d.h"
-#include "ctrlboard/route/Router.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Teardrops.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/drc/Drc.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/Fabrication.h"
+#include "ctrleda/io/Ipc2581.h"
+#include "ctrleda/io/Odb.h"
+#include "ctrleda/io/View3d.h"
+#include "ctrleda/route/Router.h"
 #include "helpers.h"
 
-using namespace ctrlboard::core;
-using namespace ctrlboard;
+using namespace ctrleda::core;
+using namespace ctrleda;
 
 namespace {
 

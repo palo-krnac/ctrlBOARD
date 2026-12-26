@@ -5,10 +5,10 @@
 
 #include <QWidget>
 
-#include "ctrlboard/core/Schematic.h"
+#include "ctrleda/core/Schematic.h"
 
-QWidget* transistorLossPage(const ctrlboard::core::Schematic& schematic, QWidget* parent);
+QWidget* transistorLossPage(const ctrleda::core::Schematic& schematic, QWidget* parent);
 
 // The page for the losses of the IGBTs and diodes of a three-phase inverter (an IPM, a six-pack, discrete
 // IGBTs) with sine modulation, and the temperatures of the case and the junctions.
-QWidget* inverterLossPage(const ctrlboard::core::Schematic& schematic, QWidget* parent);
+QWidget* inverterLossPage(const ctrleda::core::Schematic& schematic, QWidget* parent);

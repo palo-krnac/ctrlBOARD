@@ -7,7 +7,7 @@
       "binaryDir": "${sourceDir}/build/dev",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CTRLBOARD_BUILD_APP": "OFF"
+        "CTRLEDA_BUILD_APP": "OFF"
       }
     },
     {
@@ -16,7 +16,7 @@
       "binaryDir": "${sourceDir}/build/qt",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CTRLBOARD_BUILD_APP": "ON"
+        "CTRLEDA_BUILD_APP": "ON"
       }
     },
     {
@@ -25,7 +25,7 @@
       "inherits": "qt",
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
       "cacheVariables": {
-        "CTRLBOARD_WITH_OCCT": "ON"
+        "CTRLEDA_WITH_OCCT": "ON"
       }
     }
   ],

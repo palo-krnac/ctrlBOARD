@@ -1,9 +1,9 @@
 # fab_GaN_DRV – budiče tranzistorov GaN
 
-`gandrv_library.py` kreslí puzdrá (KiCad .kicad_mod, prevedie ich `ctrlboard-cli convert-kicad`), jednoduché 3D modely
+`gandrv_library.py` kreslí puzdrá (KiCad .kicad_mod, prevedie ich `ctrleda-cli convert-kicad`), jednoduché 3D modely
 (cez `tools/ipm/gen3d`, cesta v `EPC_GEN3D`) a značky budičov:
 
-    EPC_GEN3D=/cesta/gen3d python3 tools/gandrv/gandrv_library.py build/dev/cli/ctrlboard-cli
+    EPC_GEN3D=/cesta/gen3d python3 tools/gandrv/gandrv_library.py build/dev/cli/ctrleda-cli
 
 | Súčiastka | Výrobca | Puzdro | Zdroj rozmerov |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-#include "ctrlboard/io/CadDrawing.h"
+#include "ctrleda/io/CadDrawing.h"
 
 #include <algorithm>
 #include <array>
@@ -9,10 +9,10 @@
 #include <unordered_map>
 
 #include "Cad.h"
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Checked.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Checked.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
 using core::Coord;
 using core::Point;
@@ -605,4 +605,4 @@ int applyOutline(core::Board& board, const CadOutline& drawing) {
     return static_cast<int>(board.cutouts.size());
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

@@ -1,14 +1,14 @@
-#include "ctrlboard/route/Fanout.h"
+#include "ctrleda/route/Fanout.h"
 
 #include <algorithm>
 #include <cmath>
 #include <map>
 
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/route/Walk.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/route/Walk.h"
 
-namespace ctrlboard::route {
+namespace ctrleda::route {
 
 using core::Coord;
 using core::Point;
@@ -359,4 +359,4 @@ FanoutResult fanoutForRouting(core::Board& board, int footprint) {
     return result;
 }
 
-}   // namespace ctrlboard::route
+}   // namespace ctrleda::route

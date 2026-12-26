@@ -38,7 +38,7 @@ Recovery::~Recovery() {
 }
 
 QString Recovery::folder() {
-    const QString chosen = qEnvironmentVariable("CTRLBOARD_RECOVERY");
+    const QString chosen = qEnvironmentVariable("CTRLEDA_RECOVERY");
     if (!chosen.isEmpty()) return chosen;
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("recovery"));
 }

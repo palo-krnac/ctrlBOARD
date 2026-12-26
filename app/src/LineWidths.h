@@ -4,7 +4,7 @@
 #include <map>
 #include <string>
 
-#include "ctrlboard/io/Style.h"
+#include "ctrleda/io/Style.h"
 
 class QDoubleSpinBox;
 
@@ -14,7 +14,7 @@ class LineWidthsDialog : public QDialog {
     Q_OBJECT
 public:
     // `style` is the look now, `base` the one of the chosen colours without any changes.
-    LineWidthsDialog(const ctrlboard::io::DrawingStyle& style, const ctrlboard::io::DrawingStyle& base, QWidget* parent);
+    LineWidthsDialog(const ctrleda::io::DrawingStyle& style, const ctrleda::io::DrawingStyle& base, QWidget* parent);
     // What differs from the base, as the settings keep it.
     QString changes() const;
 
@@ -22,9 +22,9 @@ signals:
     void changed(const QString& changes);
 
 private:
-    void fill(const ctrlboard::io::DrawingStyle& style);
+    void fill(const ctrleda::io::DrawingStyle& style);
 
-    ctrlboard::io::DrawingStyle m_style, m_base;
+    ctrleda::io::DrawingStyle m_style, m_base;
     std::map<std::string, QDoubleSpinBox*> m_boxes;
     bool m_filling = false;
 };

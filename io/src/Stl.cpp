@@ -1,6 +1,6 @@
-#include "ctrlboard/io/Stl.h"
+#include "ctrleda/io/Stl.h"
 
-#include "ctrlboard/core/Checked.h"
+#include "ctrleda/core/Checked.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -8,7 +8,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
 constexpr char kAlphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -105,4 +105,4 @@ std::string fromBase64(const std::string& text) {
     return out;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

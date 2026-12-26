@@ -1,7 +1,7 @@
 # Drony – regulátory motorov (ESC) a riadiace jednotky (FC)
 
-Známe otvorené návrhy elektroniky dronov, prenesené z KiCadu príkazom `ctrlboard-cli import-kicad` – schéma so
-všetkými listami aj doska. 3D modely sú z knižníc ctrlBOARD, aj z `oh_OpenDrone`, `oh_VESC` a `oh_HADES`, kam išli súčiastky projektov, ktoré
+Známe otvorené návrhy elektroniky dronov, prenesené z KiCadu príkazom `ctrleda-cli import-kicad` – schéma so
+všetkými listami aj doska. 3D modely sú z knižníc ctrlEDA, aj z `oh_OpenDrone`, `oh_VESC` a `oh_HADES`, kam išli súčiastky projektov, ktoré
 iné knižnice nemali – s vlastnými 3D modelmi projektov a originálnymi modelmi KiCadu 10 (aj pre puzdrá pod iným menom, ktoré
 majú rovnaké plôšky ako štandardné puzdro KiCadu). Bez modelu ostali logá, testovacie body a plôšky, prepojky, obrys a
 súčiastky, ku ktorým originálny model nie je (napr. Molex PicoBlade 53048, Vishay WSLP2726).
@@ -40,6 +40,6 @@ cache knižnica HADES nemá značku TMP100, preto ten snímač v schéme chýba.
   (https://creativecommons.org/licenses/by-sa/4.0/).
 - HADES FCS: © 2019 Philip Salmony, BSD 3-Clause ([LICENSE-HADES-BSD-3-Clause.txt](LICENSE-HADES-BSD-3-Clause.txt)).
 
-Zmena oproti zdroju: návrhy sú len prevedené do formátu ctrlBOARD (13. 12. 2026) a doplnené o 3D modely z knižníc
-ctrlBOARD; obsah návrhu (schéma, plôšky, spoje) nie je zmenený. 16. 12. 2026 boli zakázané oblasti doplnené o to,
+Zmena oproti zdroju: návrhy sú len prevedené do formátu ctrlEDA (13. 12. 2026) a doplnené o 3D modely z knižníc
+ctrlEDA; obsah návrhu (schéma, plôšky, spoje) nie je zmenený. 16. 12. 2026 boli zakázané oblasti doplnené o to,
 čo podľa zdrojového súboru KiCadu naozaj zakazujú (tie v týchto návrhoch zakazujú len rozliatu meď).

@@ -1,7 +1,7 @@
-add_library(ctrlboard_drc STATIC
+add_library(ctrleda_drc STATIC
   src/Drc.cpp
 )
-add_library(ctrlboard::drc ALIAS ctrlboard_drc)
+add_library(ctrleda::drc ALIAS ctrleda_drc)
 
-target_include_directories(ctrlboard_drc PUBLIC include)
-target_link_libraries(ctrlboard_drc PUBLIC ctrlboard::core)
+target_include_directories(ctrleda_drc PUBLIC include)
+target_link_libraries(ctrleda_drc PUBLIC ctrleda::core)

@@ -1,4 +1,4 @@
-#include "ctrlboard/core/PowerFlow.h"
+#include "ctrleda/core/PowerFlow.h"
 
 #include <algorithm>
 #include <array>
@@ -9,11 +9,11 @@
 #include <numeric>
 #include <set>
 
-#include "ctrlboard/core/Calc.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Geometry.h"
+#include "ctrleda/core/Calc.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Geometry.h"
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -1397,4 +1397,4 @@ PowerReport analysePower(const Board& board, const PowerLimits& limits, const Fl
     return report;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

@@ -16,13 +16,13 @@
 #include "BoardView.h"
 #include "Icons.h"
 
-using ctrlboard::io::Opacity;
-using ctrlboard::io::Section;
+using ctrleda::io::Opacity;
+using ctrleda::io::Section;
 
 namespace {
 constexpr int kSteps = 1000;
-double low(const ctrlboard::core::Bounds3& b, int axis) { return axis == 0 ? b.min.x : axis == 1 ? b.min.y : b.min.z; }
-double high(const ctrlboard::core::Bounds3& b, int axis) { return axis == 0 ? b.max.x : axis == 1 ? b.max.y : b.max.z; }
+double low(const ctrleda::core::Bounds3& b, int axis) { return axis == 0 ? b.min.x : axis == 1 ? b.min.y : b.min.z; }
+double high(const ctrleda::core::Bounds3& b, int axis) { return axis == 0 ? b.max.x : axis == 1 ? b.max.y : b.max.z; }
 }  // namespace
 
 const std::vector<View3dBar::Side>& View3dBar::sides() {
@@ -35,7 +35,7 @@ const std::vector<View3dBar::Side>& View3dBar::sides() {
 
 void View3dBar::toggleSection(BoardView* view, bool on) {
     Section section = view->section();
-    const ctrlboard::core::Bounds3 room = view->sceneBounds();
+    const ctrleda::core::Bounds3 room = view->sceneBounds();
     // In the middle at first, and again when what is shown does not reach the old place.
     const double from = low(room, section.axis), to = high(room, section.axis);
     if (on && (section.at <= from || section.at >= to)) section.at = std::round((from + to) * 5) / 10;
@@ -157,7 +157,7 @@ View3dBar::View3dBar(BoardView* view) : QFrame(view), m_view(view) {
     connect(m_axis, &QButtonGroup::idClicked, this, [this](int axis) {
         Section section = m_view->section();
         if (section.axis == axis) return;
-        const ctrlboard::core::Bounds3 room = m_view->sceneBounds();
+        const ctrleda::core::Bounds3 room = m_view->sceneBounds();
         section.axis = axis;
         section.at = std::round((low(room, axis) + high(room, axis)) * 5) / 10;
         m_view->setSection(section);
@@ -171,7 +171,7 @@ View3dBar::View3dBar(BoardView* view) : QFrame(view), m_view(view) {
     connect(m_place, &QSlider::valueChanged, this, [this](int step) {
         if (m_busy) return;
         Section section = m_view->section();
-        const ctrlboard::core::Bounds3 room = m_view->sceneBounds();
+        const ctrleda::core::Bounds3 room = m_view->sceneBounds();
         const double from = low(room, section.axis), to = high(room, section.axis);
         section.at = std::round((from + (to - from) * step / kSteps) * 100) / 100;
         m_view->setSection(section);
@@ -199,7 +199,7 @@ void View3dBar::refresh() {
     if (section.on) {
         m_axis->button(section.axis)->setChecked(true);
         m_flip->setChecked(section.flip);
-        const ctrlboard::core::Bounds3 room = m_view->sceneBounds();
+        const ctrleda::core::Bounds3 room = m_view->sceneBounds();
         const double from = low(room, section.axis), to = high(room, section.axis);
         m_place->setValue(static_cast<int>(std::lround(std::clamp((section.at - from) / std::max(to - from, 1e-6), 0.0, 1.0) * kSteps)));
         m_at->setValue(section.at);

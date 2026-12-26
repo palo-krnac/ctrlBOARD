@@ -7,13 +7,13 @@
 #include <string>
 #include <vector>
 
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Geometry.h"
-#include "ctrlboard/core/Logo.h"
-#include "ctrlboard/io/View3d.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Geometry.h"
+#include "ctrleda/core/Logo.h"
+#include "ctrleda/io/View3d.h"
 
-using namespace ctrlboard;
-using namespace ctrlboard::core;
+using namespace ctrleda;
+using namespace ctrleda::core;
 
 namespace {
 

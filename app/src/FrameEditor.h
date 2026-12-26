@@ -2,7 +2,7 @@
 
 #include <QDialog>
 
-#include "ctrlboard/core/Schematic.h"
+#include "ctrleda/core/Schematic.h"
 
 class QCheckBox;
 class QComboBox;
@@ -19,16 +19,16 @@ class FrameEditor : public QDialog {
     Q_OBJECT
 
 public:
-    FrameEditor(const ctrlboard::core::SheetInfo& sheet, const ctrlboard::core::FrameTemplate& frame, const QString& project,
+    FrameEditor(const ctrleda::core::SheetInfo& sheet, const ctrleda::core::FrameTemplate& frame, const QString& project,
                 QWidget* parent = nullptr);
 
-    ctrlboard::core::SheetInfo sheet() const;
-    ctrlboard::core::FrameTemplate frame() const;
-    void setFrame(const ctrlboard::core::FrameTemplate& frame);
+    ctrleda::core::SheetInfo sheet() const;
+    ctrleda::core::FrameTemplate frame() const;
+    void setFrame(const ctrleda::core::FrameTemplate& frame);
 
     // The folder of the user's frames, and what is in it.
     static QString framesFolder();
-    static std::vector<ctrlboard::core::FrameTemplate> ownFrames();
+    static std::vector<ctrleda::core::FrameTemplate> ownFrames();
     bool saveOwn(const QString& name);
     bool removeOwn(const QString& name);
     // Puts a picture (PNG, JPEG, SVG; a logo) into the title block. False when the file is no picture.
@@ -79,5 +79,5 @@ private:
     QTableWidget* m_images = nullptr;
     FramePreview* m_preview = nullptr;
     QString m_previewSvg;
-    ctrlboard::core::Point m_origin;
+    ctrleda::core::Point m_origin;
 };

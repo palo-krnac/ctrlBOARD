@@ -1,7 +1,7 @@
-"""An example plugin for ctrlBOARD.
+"""An example plugin for ctrlEDA.
 
-ctrlBOARD starts this program and talks to it over its standard input and output: the program writes one
-JSON-RPC request per line and reads one answer per line. The tools are those of ctrlboard-cli mcp; what the
+ctrlEDA starts this program and talks to it over its standard input and output: the program writes one
+JSON-RPC request per line and reads one answer per line. The tools are those of ctrleda-cli mcp; what the
 program changes shows on the board at once and can be undone. Anything written to the error output shows
 in the Plugins window.
 """

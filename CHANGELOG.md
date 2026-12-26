@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Nové meno: ctrlEDA
+- **Program sa volal ctrlBOARD, odteraz je to ctrlEDA.** Repozitáre sú v organizácii [ctrlEDA](https://github.com/ctrlEDA): program v `ctrlEDA`, knižnice v `ctrlEDA_library`.
+- **Súbory ostávajú:** dosky majú ďalej príponu `.ctrlboard` a knižnice `.ctrllib`, otvoria sa bez prevodu.
+- **Pri prvom spustení** program prevezme nastavenia, vlastné súčiastky, balíky knižníc, doplnky aj kópie na obnovu. Projekty v priečinku `Dokumenty/ctrlBOARD` ostanú, kde sú.
+- **Inštalátor pre Windows** nahradí starý program aj jeho odkazy.
+- Premenné prostredia sa začínajú `CTRLEDA_` namiesto `CTRLBOARD_`, program pre príkazový riadok je `ctrleda-cli`. V agentovi (MCP) treba pridať server pod novým menom, adresa a kľúč ostávajú.
+
 ### Obrys dosky ako v KiCade
 - **Čo je nakreslené na Edge.Cuts, je doska.** Vrstva vybraná v paneli Vrstvy platí aj pre kreslenie; doteraz sa napriek nej kreslilo na F.SilkS. Len čo sa čiary uzavrú, sú obrysom s rozmermi, ďalšie tvary vo vnútri sú výrezy. Platí to aj pre kresbu, ktorú na Edge.Cuts presuniete, vložíte alebo ju tam nakreslí agent.
 - **Prvý nakreslený tvar nahradí predvolený obrys 100 x 80 mm** novej dosky. Doteraz sa menší tvar vo vnútri bral ako výrez. Tvar okolo súčiastok a spojov je vždy obrys.
@@ -21,7 +28,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 ### Krabičky
 - **Krabičky majú vlastnú knižnicu** `Enclosures` a vlastné okno (3D > Vložiť krabičku): hľadanie, náhľad v 3D, výber miesta pre dosku. Na druhej karte ostáva krabička podľa vlastných rozmerov.
 - **Jedna krabička pre viac dosiek** (3D > Dosky v krabičke): krabička môže mať viac miest, ležiacich aj stojacich. Doska sa dá presunúť na iné miesto, pre ďalšie miesto sa vyrobí nová doska so správnym tvarom alebo sa vyberie hotový súbor. Ostatné dosky vidno v 3D aj so súčiastkami a Kontrola kolízií ich berie do úvahy. Keď sa zmenia, obnovia sa samy.
-- **Knižnica apra Rail DB** (`Enclosures/apra_Rail_DB`): 56 krabičiek na DIN lištu s 1 až 12 modulmi, každá s 10 miestami pre dosky PCB1 až PCB6, a 14 čelných panelov do kusovníka. Rozmery sú z katalógu; hĺbky dosiek v ňom nie sú, tie sú odmerané z obrázka (asi 2 mm).
+- **Knižnica apra Rail DB** (`Enclosures/apra_Rail_DB`): 56 krabičiek na DIN lištu s 1 až 12 modulmi, každá s 10 miestami pre dosky PCB1 až PCB6, a 14 čelných panelov do kusovníka. Rozmery sú z katalógu, 3D modely sú originály apra-norm a z nich sú odčítané aj polohy dosiek a dier na skrutky. Typy, ktorých originál chýba, majú zjednodušený model a píše sa to v ich poliach.
 - **Karta sa dá vytrhnúť myšou** a pustiť na druhom monitore, kde sa otvorí vo vlastnom okne: doska, schéma, knižnica aj otvorené súbory. Rovnako sa dá vytiahnuť Schéma, Doska, 3D alebo Knižnica zo stromu projektu. Zavretím okna sa vráti späť.
 - **Knižnica Hammond 1551V** (`Enclosures/Hammond_1551V`): všetkých 21 vetraných krabičiek, teda 7 veľkostí (40 x 40 až 80 x 80 mm, okrúhle 45, 60 a 80 mm) v čiernej, sivej a bielej. Každá má tvar najväčšej dosky s výrezmi pre západky, štyri diery na skrutky a originálny 3D model Hammond aj so západkami, stĺpikmi a nápismi vnútri.
 - **3D sa otáča úplne dookola**: bez zarážky pri pohľade zhora a zdola. Posun a priblíženie fungujú aj pri pohľade zboku. Ťahanie po krabičke otáča pohľad, krabička sa už neposunie. V rohu 3D je lišta Pohľad (z rohu, zhora, zdola, spredu, zozadu, zľava, sprava), to isté je v ponuke 3D.
@@ -84,7 +91,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Kusovník a ceny** (Súbor → Export, Doska → Súčiastky, strom projektu): výrobca, číslo výrobcu, LCSC a číslo dodávateľa sa píšu priamo do tabuľky, naraz pre všetky rovnaké súčiastky, na doske aj v schéme. Bunky sa dajú kopírovať do tabuľkového programu a späť, Ctrl+Z ich vráti. Dá sa ukázať len to, čomu číslo chýba, a vybrať variant osadenia. Uloží kusovník, kusovník pre JLCPCB alebo PCBWay a tabuľku s cenami. Účty dodávateľov sú schované, kým ich netreba.
 - **Varianty osadenia**: hľadanie podľa označenia a hodnoty, zobrazenie len toho, čo sa líši od dosky, vynechanie viacerých vybraných súčiastok naraz a duplikovanie variantu.
 - **Tlač a PDF** (Ctrl+P, aj na doske): náhľad stránok, listy schémy, celá doska, osadzovacie výkresy oboch strán a každá vrstva tak, ako sa vyrobí. Mierka 1:1 až 10:1, farebne alebo čierne na bielom, zadná strana pri pohľade zozadu. Predtým bola v PDF doska len na jednej stránke na čiernom pozadí a vytlačiť sa nedala.
-- **`ctrlBOARD --pdf súbor.pdf projekt`** berie aj projekty KiCadu, EAGLE, Altia a EasyEDA. Predtým pri nich čakal na zatvorenie okna s chybou.
+- **`ctrlEDA --pdf súbor.pdf projekt`** berie aj projekty KiCadu, EAGLE, Altia a EasyEDA. Predtým pri nich čakal na zatvorenie okna s chybou.
 
 ### Ťahanie spojov na hustej doske
 - **Meď je vidno**: počas ťahania spojov texty a obrysy súčiastok stíchnu (Nástroje → Pri ťahaní spojov stlmiť texty a obrysy). Pri výbere je stlmené to, čo patrí druhej strane dosky.
@@ -107,7 +114,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Klávesy ako v KiCade
 - **Predvolené klávesy sú z KiCadu**: F preklopí súčiastku (doteraz B), Home ukáže celú dosku alebo list (doteraz F), Alt+3 prepne 3D (3 funguje ďalej), B v schéme kreslí zbernicu. Počas kreslenia spoja F stále dokončí jeho zvyšok.
-- Pôvodné klávesy vráti Nastavenia → Klávesové skratky → Skratky ako v… → ctrlBOARD do 0.7. Klávesy, ktoré ste si zmenili sami, ostávajú.
+- Pôvodné klávesy vráti Nastavenia → Klávesové skratky → Skratky ako v… → ctrlEDA do 0.7. Klávesy, ktoré ste si zmenili sami, ostávajú.
 
 ### Od schémy po výrobu bez zaseknutia
 Prešli sme celú cestu nového používateľa myšou – schéma, doska, spoje, meď, obrys, diery, knižnica, výrobné súbory – a opravili, čo na nej zlyhalo:
@@ -175,7 +182,7 @@ Prešli sme celú cestu nového používateľa myšou – schéma, doska, spoje,
 - **EasyEDA Standard**: schéma a doska z JSON súborov (`SCH_x.json` a `PCB_x.json` vedľa seba patria k sebe) alebo zo zálohy v ZIP.
 - **EasyEDA Pro**: projekty `.epro`, `.zip` aj novšie `.epro2`. Pri viacerých doskách v projekte sa program spýta, ktorú chcete.
 - Prídu všetky listy schémy, súčiastky s jednotkami, puzdrami a číslami LCSC, siete, obrys s výrezmi, vrstvy a ich skladba, spoje s oblúkmi, prekovy, rozliata meď, pravidlá aj pre jednotlivé siete a oblasti, skupiny rovnakej dĺžky, texty a obrázky na potlači.
-- Súbor sa dá aj pretiahnuť do okna alebo otvoriť zo stromu projektu. MCP: `easyeda_project_import`, príkaz `ctrlboard-cli import-project`.
+- Súbor sa dá aj pretiahnuť do okna alebo otvoriť zo stromu projektu. MCP: `easyeda_project_import`, príkaz `ctrleda-cli import-project`.
 
 ## 0.7.0 – 2026-12-23
 
@@ -190,7 +197,7 @@ Prešli sme celú cestu nového používateľa myšou – schéma, doska, spoje,
 - **AI agent** počká, kým dotiahneš spoj alebo zavrieš okno; po 20 sekundách dostane správu, nech to skúsi znova. Predtým mohol zmeniť dosku uprostred ťahania a Esc vrátil jeho krok namiesto tvojho.
 
 ### Opravy po dvoch externých auditoch (docs/AUDIT-2026-12-23-B.md)
-- **AI agent potrebuje kľúč.** Kto má agenta pripojeného k otvorenému programu, musí ho raz pridať znova: Nástroje → AI agent (MCP) ukáže adresu, kľúč a hotový príkaz. Tam sa dá urobiť aj nový kľúč a prístup vypnúť. `ctrlboard-cli mcp` kľúč nepotrebuje.
+- **AI agent potrebuje kľúč.** Kto má agenta pripojeného k otvorenému programu, musí ho raz pridať znova: Nástroje → AI agent (MCP) ukáže adresu, kľúč a hotový príkaz. Tam sa dá urobiť aj nový kľúč a prístup vypnúť. `ctrleda-cli mcp` kľúč nepotrebuje.
 - **Gerber:** plôšky so zaoblenými rohmi otočené pod šikmým uhlom mali ostré rohy (meď, maska aj pasta). Kto má takú dosku, nech výrobné súbory vytvorí znova.
 - **Autorouter** drží odstup od dier, výrezov a zakázaných plôch aj na krátkom spoji od plôšky a po vyrovnaní spojov neostane rozliata meď pri spoji. Pri záverečnom vylepšovaní hľadá cestu s najmenej zalomeniami.
 - **MCP:** argumenty sa overia podľa schémy nástroja, dĺžky nad 100 m sa odmietnu, chybné správy dostanú správnu odpoveď. Server má limity na veľkosť, čas a počet spojení.
@@ -391,7 +398,7 @@ Prešli sme celú cestu nového používateľa myšou – schéma, doska, spoje,
 - macOS: obraz disku (.dmg) zlyhal pri vydaní 0.4.0, lebo `iconutil` nového macOS odmietol sadu ikon („Failed to generate ICNS“). Súbor ikony `.icns` teraz skladá `packaging/macos/icns.py` sám.
 
 ### Git
-- Súbor > Git > **Klonovať z Gitu...**: adresa repozitára a priečinok (predvolene Dokumenty/ctrlBOARD/<názov>); repozitár sa stiahne a otvorí sa doska v ňom.
+- Súbor > Git > **Klonovať z Gitu...**: adresa repozitára a priečinok (predvolene Dokumenty/ctrlEDA/<názov>); repozitár sa stiahne a otvorí sa doska v ňom.
 - V ľavom strome je repozitár s vetvou a jeho priečinky a súbory ako v gite: zmenené oranžovo (M), nové zeleno (A), zmazané preškrtnuté, konflikt červeno; ↑/↓ koľko commitov čaká na push/pull. Dvojklik otvorí súbor.
 - **Pull** stiahne zmeny a otvorenú dosku načíta znova; **Commit a odoslať (Push)...** uloží dosku, spraví commit všetkých zmien so zadaným popisom a odošle ich.
 - **Git projekty**: zoznam naklonovaných repozitárov (adresa a priečinok) v strome; dvojklik ho otvorí, pravé tlačidlo: pull, push, priečinok, odstrániť zo zoznamu.
@@ -832,7 +839,7 @@ písmo TrueType na doske, okrúhle otvory v krabičke, posuny pre osadzovanie, k
   inak zo súborov STEP, ktoré ich puzdrá v KiCade menujú (`${KICAD9_3DMODEL_DIR}/…/SOIC-8.wrl` → `SOIC-8.step`),
   hľadaných v priečinku projektu a v priečinkoch modelov KiCadu na počítači – s posunom, otočením a mierkou
   z KiCadu; súčiastka na spodku sa otočí ako jej plôšky. Okno importu povie, koľko súčiastok model má; modely sa
-  uložia s doskou. Rovnako v MCP (`kicad_project_import` vráti `with_model`) a v `ctrlboard-cli import-kicad`.
+  uložia s doskou. Rovnako v MCP (`kicad_project_import` vráti `with_model`) a v `ctrleda-cli import-kicad`.
 
 ### ngspice pribalený (S-17)
 
@@ -950,7 +957,7 @@ písmo TrueType na doske, okrúhle otvory v krabičke, posuny pre osadzovanie, k
 - Knižnice sa čítajú vedľa okna: okno sa dá používať hneď, súčiastky pribudnú naraz, keď sú prečítané všetky
   (stavový riadok „Čítam knižnice...“). Súbory knižníc sa čítajú viaceré naraz na všetkých jadrách procesora, najväčšie
   prvé; poradie, v ktorom sa pridávajú (súčiastka neskoršieho súboru vyhrá), je rovnaké ako doteraz. Všetky pribalené
-  knižnice (45 MB, 85 súborov) na dvojjadrovom stroji za 0,73 s namiesto 1,48 s. Rovnako v MCP (`ctrlboard-cli mcp`).
+  knižnice (45 MB, 85 súborov) na dvojjadrovom stroji za 0,73 s namiesto 1,48 s. Rovnako v MCP (`ctrleda-cli mcp`).
 - `--library` a `--screenshot` čakajú, kým sú knižnice prečítané.
 - Editor značiek a náhľad: značka z viacerých častí (procesor po portoch, štvoritý hradlový obvod) sa otvorí na prvej
   časti – všetky časti cez seba ostávajú na výber („Všetky časti“). Mená vývodov sa v editore píšu takou veľkosťou
@@ -960,9 +967,9 @@ písmo TrueType na doske, okrúhle otvory v krabičke, posuny pre osadzovanie, k
 ### Automatické ukladanie, obnova po páde, bezpečné ukladanie
 
 - **Kópia neuložených zmien:** každé 2 minúty (Nastavenia → Ukladanie, 0 = nikdy) sa doska so zmenami, ktoré nie sú
-  uložené, zapíše ako kópia do priečinka údajov programu (`recovery`; iný priečinok: premenná `CTRLBOARD_RECOVERY`).
+  uložené, zapíše ako kópia do priečinka údajov programu (`recovery`; iný priečinok: premenná `CTRLEDA_RECOVERY`).
   Rovnaká doska sa nezapisuje znova; po uložení, otvorení inej dosky alebo zatvorení okna sa kópia zmaže.
-- **Obnova po páde:** ak sa ctrlBOARD ukončí bez uloženia (pád, výpadok prúdu, zabitý proces), pri ďalšom štarte
+- **Obnova po páde:** ak sa ctrlEDA ukončí bez uloženia (pád, výpadok prúdu, zabitý proces), pri ďalšom štarte
   ponúkne okno **Obnoviť neuloženú prácu** so zoznamom kópií (doska, súbor, čas kópie; upozorní, ak bol súbor uložený
   neskôr než kópia): **Obnoviť** otvorí kópiu ako neuloženú dosku pod jej súborom, **Zmazať kópiu** (s otázkou)
   a **Neskôr**. Kópiu okna, ktoré ešte beží (druhé spustenie programu), neponúka – každé okno drží zámok svojej kópie.
@@ -997,7 +1004,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
   knižnici (C0, F0 … H7, L0 … U5, WB, WL, MP1), s odkazom na katalógový list ST. 117 puzdier v `fab_STM32_packages`, všetky
   s 3D modelom: originálne modely KiCadu 10; pre puzdrá, ku ktorým KiCad model nemá (väčšina BGA a WLCSP od ST),
   model z rozmerov puzdra a plôšok stopy – telo, gulička na každej plôške, značka A1 (`tools/stm32/gen_packages.py`).
-- `ctrlboard-cli convert-kicad` číta knižnice značiek KiCadu 8+ uložené ako priečinok (`.kicad_symdir`, súbor na
+- `ctrleda-cli convert-kicad` číta knižnice značiek KiCadu 8+ uložené ako priečinok (`.kicad_symdir`, súbor na
   značku) ako jednu knižnicu: odvodená značka (`extends`) z iného súboru dostane vývody a kresbu rodiča.
 
 ### Straty meniča s IGBT a IPM, spätné zotavenie diódy
@@ -1082,7 +1089,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 
 ### Knižnice Altium (.PcbLib, .SchLib)
 
-- `ctrlboard-cli convert-kicad` číta aj knižnice Altium: puzdrá (plôšky, potlač, dvorček okolo plôšok, okraje masky a pasty plôšok zadané ručne, otvory masky a šablóny nakreslené ako samostatné plôšky alebo oblasti) a značky (vývody aj v binárnom zápise knižníc, čiary, obdĺžniky, mnohouholníky, kruhy, oblúky, popis, parametre, puzdro). Vývody položené na sebe (veľa vývodov drainu tranzistora) sa kreslia raz, ostatné sú skryté. `--prefer-altium` dá prednosť súčiastke z Altia pred rovnomennou z KiCadu. Puzdro z Altia dostane STEP model svojho mena (alebo najdlhšieho začiatku mena), model kreslený od rohu sa posunie pod plôšky.
+- `ctrleda-cli convert-kicad` číta aj knižnice Altium: puzdrá (plôšky, potlač, dvorček okolo plôšok, okraje masky a pasty plôšok zadané ručne, otvory masky a šablóny nakreslené ako samostatné plôšky alebo oblasti) a značky (vývody aj v binárnom zápise knižníc, čiary, obdĺžniky, mnohouholníky, kruhy, oblúky, popis, parametre, puzdro). Vývody položené na sebe (veľa vývodov drainu tranzistora) sa kreslia raz, ostatné sú skryté. `--prefer-altium` dá prednosť súčiastke z Altia pred rovnomennou z KiCadu. Puzdro z Altia dostane STEP model svojho mena (alebo najdlhšieho začiatku mena), model kreslený od rohu sa posunie pod plôšky.
 
 ### Maska a pasta presne podľa výrobcu
 
@@ -1118,7 +1125,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 - 3D modely Mitsubishi sú v knižnici so súhlasom, ktorý má autor programu; skript ich vie pre iné podmienky z knižnice vynechať.
 - **Silan** – všetkých 104 typov zo stránky výrobcu (97 položiek, DIP/SOP varianty DIP-23E/SOP-23H ako samostatné typy) v 16 puzdrách: DIP-24HL, SDIP-26 (ako SLIMDIP), DIP-27H (ako onsemi SPM27), DIP-29A (ako Mitsubishi Mini DIPIPM), DIP-25B/E, DIP-23E, DIP-2VA/B/C, DIP-Q25A, DIP-U33A (menič + PFC), DIP-T46A (dva meniče) a SMD puzdrá SOP-23H, SOP-2V, SOP-30A, SOP-37H (s MCU). Vývody podľa tabuliek v katalógových listoch Silan, rozostupy podľa výkresov puzdier; puzdrá, pre ktoré nie je model iného výrobcu, majú 3D model vygenerovaný z rozmerov výkresu (`gen3d`).
 - Symboly Silan podľa vnútornej schémy výrobcu: tri budiče polmostov (HVIC pre každú fázu bez LVIC), jeden budič pre všetkých šesť tranzistorov (SOP-30A, SOP-2V), MOSFET namiesto IGBT, kde ich modul má, spoločný N pre tri emitory (DIP-Q25A), PFC ako samostatný blok so vstupom GATE vľavo a PF+1, PF+2, PF- vpravo (DIP-U33A), dva meniče ako dva bloky symbolu (DIP-T46A) a modul s vlastným MCU ako jeden riadiaci blok (SOP-37H). Symbol modulu, ktorý má nízku stranu na prvých vývodoch (DIP-27H), je kreslený ako u výrobcu: čísla odspodu, horná strana hore.
-- Puzdrá ctrlBOARD vedia SMD moduly (plôšky `smd`, model s vývodmi do strany); všetkých 16 puzdier Silan prejde DRC s predvolenými pravidlami.
+- Puzdrá ctrlEDA vedia SMD moduly (plôšky `smd`, model s vývodmi do strany); všetkých 16 puzdier Silan prejde DRC s predvolenými pravidlami.
 - Knižnicu vyrába skript `tools/ipm/ipm_library.py`; ďalší výrobcovia (Mitsubishi, Silan, Invsemi, onsemi) sa doplnia do toho istého skriptu.
 
 ### Ťahanie položenej cesty myšou (drag)
@@ -1158,7 +1165,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 
 ### Inštalátory pre Linux a macOS (O-06)
 
-- CI pri ručnom spustení a pri značke verzie vyrobí okrem balíkov pre Windows aj **AppImage pre Linux** (Qt, Open CASCADE, knižnice a príklady v jednom súbore) a **disk .dmg pre macOS** (ctrlBOARD.app aj s nástrojom ctrlboard-cli). Pri značke verzie pribudnú do vydania.
+- CI pri ručnom spustení a pri značke verzie vyrobí okrem balíkov pre Windows aj **AppImage pre Linux** (Qt, Open CASCADE, knižnice a príklady v jednom súbore) a **disk .dmg pre macOS** (ctrlEDA.app aj s nástrojom ctrleda-cli). Pri značke verzie pribudnú do vydania.
 - Oba balíky CI hneď skúša: zabalený program sa spustí a nakreslí okno.
 - Program má vlastnú ikonu (okno, menu v Linuxe, Dock v macOS).
 - macOS: balík nie je podpísaný účtom Apple – prvé spustenie pravým klikom → Otvoriť.
@@ -1230,7 +1237,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 - **Knižnica ukazuje schematickú značku aj pri puzdre**: tú, ktorá toto puzdro používa (najprv tvoju vlastnú),
   značku rovnakého mena (moduly) alebo základnú značku podľa mena puzdra (R_0402 → R, LED_0603 → LED, C_ → C,
   L_ → L, D_ → D), ak sedí počet vývodov. To isté v náhľade vlastností súčiastky na doske.
-- Nový vlastný štýl schémy „ctrlBOARD“ (predvolený): teplý papier, zelené vodiče, modré zbernice, bordové telesá so svetlou výplňou, petrolejové názvy, štítky sietí s bielym písmom a obrysom – čitateľný, pokojný, profesionálny. Pridané aj farby ako v KiCade („kicad“); „classic“ ostáva.
+- Nový vlastný štýl schémy „ctrlEDA“ (predvolený): teplý papier, zelené vodiče, modré zbernice, bordové telesá so svetlou výplňou, petrolejové názvy, štítky sietí s bielym písmom a obrysom – čitateľný, pokojný, profesionálny. Pridané aj farby ako v KiCade („kicad“); „classic“ ostáva.
 - Nastavenia → Farby a čiary: každá farba schémy aj dosky (papier, rámik, vodiče, uzly, zbernice, obrysy a výplň telies, vývody, ich názvy a čísla, označenia, hodnoty, napájanie, štítky sietí, nezapojené vývody, hárky, poznámky, vrstvy medi, potlač…) a hrúbky čiar a veľkosti písma; zmena sa hneď ukáže na malej ukážkovej schéme aj v okne. „Späť na pôvodné farby“.
 - Nastavenia → Profily: všetky nastavenia (vzhľad, farby, písmo, myš, skratky, knižnice, MCP) pod menom; uložiť, použiť, zmazať, exportovať do súboru *.ctrlprofile a importovať na inom počítači.
 - MCP: obrázky aj vo farbách „kicad“.
@@ -1506,7 +1513,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 - Kalkulačky: prúd a odpor prekovu podľa IPC-2221 a počet prekovov pre zadaný prúd; vrták a hrúbka dosky
   sa berú z otvorenej dosky (V-08, časť).
 - Balíky knižníc sa inštalujú priamo z programu: Súbor → Balíky knižníc… načíta zoznam z repozitára
-  ctrlBOARD-libraries, balík stiahne, overí kontrolným súčtom SHA-256 a uloží do priečinka mojich knižníc;
+  ctrlEDA_library, balík stiahne, overí kontrolným súčtom SHA-256 a uloží do priečinka mojich knižníc;
   tým istým oknom sa balík aktualizuje a odstráni (K-06).
 - Balíky knižníc: veľké súbory sa pri sťahovaní zapisujú rovno na disk (balík Würth má 828 MB), sťahuje sa
   aj cez systémovú proxy a zavretie okna uprostred sťahovania nenechá po sebe rozrobený balík.
@@ -1777,7 +1784,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
   Eco1.User, Eco2.User, Edge.Cuts, Margin (doteraz boli spolu ako „ostatné kresby“). Lepidlo, pasta a maska sú
   na začiatku vypnuté.
 - Import celého projektu KiCadu (KiCad 6 a novší): Súbor → Importovať projekt KiCadu, `kicad_project_import`
-  cez MCP, `ctrlboard-cli import-kicad`. Schéma: súčiastky so značkami zo schémy, jednotky, hodnoty, puzdrá,
+  cez MCP, `ctrleda-cli import-kicad`. Schéma: súčiastky so značkami zo schémy, jednotky, hodnoty, puzdrá,
   parametre, vodiče, zbernice, názvy sietí, značky nezapojených vývodov, texty, listy v listoch s vývodmi,
   papier a rohová pečiatka. Doska: obrys, vrstvy medi, puzdrá s plôškami a sieťami (aj na zadnej strane), spoje,
   oblúky, prekovy, rozliata meď (vyplní sa nanovo), zakázané oblasti. Globálny názov siete sa stane malou
@@ -1845,7 +1852,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 - Doska: Úpravy → Zarovnať (okraje, stredy), Rozmiestniť rovnomerne, Zamknúť / odomknúť (L), Vytvoriť pole.
   Zamknutá súčiastka sa nepohne, neotočí ani nezmaže; v súbore je ako `locked`.
 - MCP: `footprint_align`, `footprint_distribute`, `footprint_array`; `footprint_update` má `locked`.
-- Súbor → Exportovať PDF: všetky listy schémy a doska v jednom súbore; z príkazového riadka `ctrlBOARD --pdf súbor.pdf doska.ctrlboard`.
+- Súbor → Exportovať PDF: všetky listy schémy a doska v jednom súbore; z príkazového riadka `ctrlEDA --pdf súbor.pdf doska.ctrlboard`.
 - Príklad `examples/ctrl32-eval`: schémy dosiek PICO, RP2350, S31 a P4 so skriptmi, ktoré ich kreslia.
 - Ponuka Súbor → Príklady otvorí príklad z priečinka programu ako novú, neuloženú dosku.
 - Schéma a editor značiek: názvy vývodov, ktoré stoja (hore a dole na značke), sú písané zvislo a neprekrývajú sa;
@@ -1880,8 +1887,8 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
   MCP: `sch_sheet_add`, `sch_sheet_enter`, `sch_sheet_remove`; `sch_info` vypíše listy.
 - Písmo výkresov TGL 31034-1 (Peter Wiegel, CC BY 3.0 DE) je pribalené k programu a je predvolené; pribalený je aj rez TGL 31034-2.
 - Rámik schémy a editor rámika: list má rohovú pečiatku s poľami (názov, číslo, revízia, dátum, autor, firma),
-  papier A5 až A0 alebo podľa kresby, na šírku aj na výšku, zóny po obvode. Rámiky „ctrlBOARD“,
-  „ctrlBOARD full“ a „None“; vlastné rámiky sa kreslia v okne List a rámik (čiary a texty pečiatky
+  papier A5 až A0 alebo podľa kresby, na šírku aj na výšku, zóny po obvode. Rámiky „ctrlEDA“,
+  „ctrlEDA full“ a „None“; vlastné rámiky sa kreslia v okne List a rámik (čiary a texty pečiatky
   s náhľadom), ukladajú medzi moje alebo do súboru `.ctrlframe`. MCP: `sch_sheet`.
 - Editor schémy: zvislý panel nástrojov vľavo (výber, súčiastka, napájacia značka, vodič, zbernica, meno
   spoja, nezapojený vývod, text, otočiť, zrkadliť, kopírovať, vložiť, zmazať, kontrola, prenos na dosku).
@@ -1947,7 +1954,7 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 - Polia pri každej súčiastke (výrobca, objednávacie číslo, datasheet, parametre, licencia), dajú sa pridávať; nová súčiastka ich preberie zo symbolu.
 - Základná knižnica priamo v programe: čipové súčiastky, SOT, SOIC, TSSOP, QFN podľa názvu, kolíkové lišty, montážne otvory, konektory.
 - Pribalené knižnice Espressif a Würth Elektronik, prevedené z ich knižníc pre KiCad, s vyznačeným pôvodom, úpravou a licenciou.
-- `ctrlboard-cli convert-kicad` prevedie puzdrá a symboly z KiCadu do `.ctrllib`.
+- `ctrleda-cli convert-kicad` prevedie puzdrá a symboly z KiCadu do `.ctrllib`.
 - Import symbolov z KiCadu berie parametre súčiastky, skryté vývody a jeden vývod pre viac plôšok.
 - Hľadanie v knižniciach viacerými slovami, aj v parametroch.
 - Kusovník má stĺpce Popis a Datasheet.
@@ -2004,4 +2011,4 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 - Vŕtanie Excellon: pokovené a nepokovené otvory zvlášť.
 
 ### MCP
-- Server MCP v `ctrlboard-cli mcp` s 29 nástrojmi: doska, pravidlá, knižnica, súčiastky, siete, netlist, rozliata meď, ručné cesty, autorouter, DRC, obrázok, výstupy pre výrobu, krok späť.
+- Server MCP v `ctrleda-cli mcp` s 29 nástrojmi: doska, pravidlá, knižnica, súčiastky, siete, netlist, rozliata meď, ručné cesty, autorouter, DRC, obrázok, výstupy pre výrobu, krok späť.

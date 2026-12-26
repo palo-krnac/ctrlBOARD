@@ -1,7 +1,7 @@
 import json, os, subprocess, sys
 class M:
     def __init__(s):
-        s.p=subprocess.Popen([os.environ.get('CTRLBOARD_CLI','ctrlboard-cli'),'mcp'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+        s.p=subprocess.Popen([os.environ.get('CTRLEDA_CLI','ctrleda-cli'),'mcp'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
         s.i=0
         s.rpc('initialize',{'protocolVersion':'2024-11-05','capabilities':{},'clientInfo':{'name':'x','version':'1'}})
     def rpc(s,m,p):

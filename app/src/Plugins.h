@@ -14,14 +14,14 @@ class QProcess;
 class QPushButton;
 class QTreeWidget;
 
-namespace ctrlboard::mcp {
+namespace ctrleda::mcp {
 class Server;
 struct Session;
-}  // namespace ctrlboard::mcp
+}  // namespace ctrleda::mcp
 
 // Plugins are programs of the user's that work on the open board: a folder with a plugin.json that says
 // how to start the program. The program talks to the board over MCP on its standard input and output (one
-// JSON-RPC message per line, the same tools as ctrlboard-cli mcp), so its edits show at once and can be
+// JSON-RPC message per line, the same tools as ctrleda-cli mcp), so its edits show at once and can be
 // undone. A plugin runs with the rights of the user: it is asked before a plugin runs for the first time.
 namespace plugins {
 
@@ -35,7 +35,7 @@ struct Plugin {
     QString folder;       // where it is installed
 };
 
-// The folder plugins are installed in; the environment variable CTRLBOARD_PLUGINS names another one.
+// The folder plugins are installed in; the environment variable CTRLEDA_PLUGINS names another one.
 QString folder();
 // A plugin from its plugin.json. Empty id and a reason in problem when the file is not a plugin.
 Plugin parseManifest(const QByteArray& json, QString* problem = nullptr);
@@ -56,7 +56,7 @@ QString fingerprint(const Plugin& plugin);
 class Runner : public QObject {
     Q_OBJECT
 public:
-    Runner(ctrlboard::mcp::Session& session, QObject* parent = nullptr);
+    Runner(ctrleda::mcp::Session& session, QObject* parent = nullptr);
     ~Runner() override;
     // Starts the plugin. False, with the reason in log(), when it cannot be started.
     bool start(const Plugin& plugin);
@@ -74,7 +74,7 @@ private:
     void readOutput();
     void note(const QString& text);
 
-    std::unique_ptr<ctrlboard::mcp::Server> m_server;
+    std::unique_ptr<ctrleda::mcp::Server> m_server;
     QProcess* m_process = nullptr;
     QByteArray m_pending;
     QString m_log;
@@ -86,7 +86,7 @@ private:
 class PluginsDialog : public QDialog {
     Q_OBJECT
 public:
-    PluginsDialog(ctrlboard::mcp::Session& session, const QString& pluginsFolder, QWidget* parent = nullptr);
+    PluginsDialog(ctrleda::mcp::Session& session, const QString& pluginsFolder, QWidget* parent = nullptr);
     int pluginCount() const { return static_cast<int>(m_plugins.size()); }
     // Installs the plugin in a folder; false with the reason shown when it is not one.
     bool installFrom(const QString& source);

@@ -1,4 +1,4 @@
-#include "ctrlboard/io/PowerMap.h"
+#include "ctrleda/io/PowerMap.h"
 
 #include <algorithm>
 #include <array>
@@ -6,9 +6,9 @@
 #include <cstdio>
 #include <sstream>
 
-#include "ctrlboard/core/Geometry.h"
+#include "ctrleda/core/Geometry.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
 using namespace core;
 
@@ -226,4 +226,4 @@ std::string powerCsv(const Board& board, const PowerReport& report) {
     return out.str();
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io
