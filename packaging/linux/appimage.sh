@@ -11,7 +11,7 @@ version=$(sed -n 's/^project(ctrlEDA VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
 rm -rf AppDir appimage-out && mkdir -p AppDir/usr/bin appimage-out
 cp build/qt/app/ctrlEDA build/qt/cli/ctrleda-cli AppDir/usr/bin/
 # The program looks for these beside itself.
-cp -r libraries examples AppDir/usr/bin/
+for data in libraries examples; do cmake -DFROM=$data -DTO=AppDir/usr/bin/$data -P cmake/CopyData.cmake; done
 packaging/licenses.sh AppDir/usr/bin/licenses
 mkdir -p AppDir/usr/bin/fonts
 

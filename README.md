@@ -14,7 +14,7 @@ Up to version 0.8.0 the program was called ctrlBOARD. Its files keep their exten
 
 | Folder | What it holds | Depends on |
 | --- | --- | --- |
-| `libraries/` | Libraries that come with the program: the basic one with 3D models, ctrlLIBRARY and Espressif. Würth Elektronik is a separate library pack. | – |
+| `libraries/` | Libraries that come with the program: the basic one with 3D models, Espressif, ctrlLIBRARY ([ctrlEDA_library](https://github.com/ctrlEDA/ctrlEDA_library)) and the enclosures ([ctrlEDA_enclosure](https://github.com/ctrlEDA/ctrlEDA_enclosure)), both git submodules, as `examples` is: clone with `--recurse-submodules`. Würth Elektronik is a separate library pack. | – |
 | `core/` | The board (layers, nets, footprints, tracks, vias, copper pours, rules), exact copper outlines, connectivity; solids, mechanical parts, dimensions and collisions; the schematic and its nets. Plain C++20. | nothing |
 | `io/` | `.ctrlboard` and `.ctrllib` files (JSON), project import from KiCad, Altium, EAGLE and EasyEDA, DXF, SVG, 3D pictures and PNG, STL, Gerber and Excellon (writing and reading), ODB++, IPC-2581, Specctra, BOM, placement files, simulation with ngspice. | `core` |
 | `step/` | Reading and writing STEP (Open CASCADE), reading VRML, finding 3D models. | `core`, Open CASCADE |
@@ -170,7 +170,7 @@ Lengths are in millimetres, X goes right, Y up, angles counter-clockwise.
 | `drc_check`, `airwires` | Rule check and the list of missing connections. |
 | `render_svg` | A picture of the board. |
 | `mech_add`, `mech_update`, `mech_remove`, `mech_list` | Mechanical parts seen only in 3D: a block, an enclosure made to measure, an STL model. |
-| `enclosure_boards` | Several boards in one enclosure: which place this board takes, the other boards. |
+| `enclosure_boards` | Several boards in one enclosure: which place this board takes, the other boards, the connectors that belong to the enclosure (`save_as`). |
 | `dimension_add`, `dimension_set`, `dimension_remove`, `dimension_list` | Dimensions between the board, parts and mechanical parts; a value moves the thing at its end. |
 | `models_from_library` | Gives the parts on the board the 3D models of the library. |
 | `collisions_check` | Collisions of part bodies, enclosure, models and board. |

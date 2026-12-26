@@ -124,8 +124,8 @@ ctrleda_utf8_paths(ctrleda)
 
 # The libraries that come with the program sit in a folder beside it.
 add_custom_command(TARGET ctrleda POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/libraries $<TARGET_FILE_DIR:ctrleda>/libraries
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/examples $<TARGET_FILE_DIR:ctrleda>/examples)
+  COMMAND ${CMAKE_COMMAND} -DFROM=${CMAKE_SOURCE_DIR}/libraries -DTO=$<TARGET_FILE_DIR:ctrleda>/libraries -P ${CMAKE_SOURCE_DIR}/cmake/CopyData.cmake
+  COMMAND ${CMAKE_COMMAND} -DFROM=${CMAKE_SOURCE_DIR}/examples -DTO=$<TARGET_FILE_DIR:ctrleda>/examples -P ${CMAKE_SOURCE_DIR}/cmake/CopyData.cmake)
 
 set_target_properties(ctrleda PROPERTIES
   OUTPUT_NAME "ctrlEDA"

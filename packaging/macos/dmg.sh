@@ -14,7 +14,7 @@ app=dmg-out/stage/ctrlEDA.app
 cp -R build/qt/app/ctrlEDA.app "$app"
 cp build/qt/cli/ctrleda-cli "$app/Contents/MacOS/"
 # The build copies libraries and examples beside the program already; again in case.
-cp -R libraries examples "$app/Contents/MacOS/"
+for data in libraries examples; do cmake -DFROM=$data -DTO="$app/Contents/MacOS/$data" -P cmake/CopyData.cmake; done
 packaging/licenses.sh "$app/Contents/Resources/licenses"
 mkdir -p "$app/Contents/MacOS/fonts"
 

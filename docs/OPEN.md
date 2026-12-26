@@ -8,7 +8,7 @@ One list of what is missing, limited or unverified in ctrlEDA. Every item has a 
 
 | Mark | Size | What |
 | --- | --- | --- |
-| K-10 | L | One library system: libraries move from the program to packs in `ctrlEDA_library`, only the basic ones stay. Search in packs that are not installed, 3D models fetched one by one, notice of a new version, sources of the user's own. |
+| K-10 | L | One library system: the libraries are packs in `ctrlEDA_library` and `ctrlEDA_enclosure` now, but still come with the program too; later only the basic ones stay in it. Search in packs that are not installed, 3D models fetched one by one, notice of a new version, sources of the user's own. |
 | K-11 | S | apra Rail DB: original 3D models for the types that still have a simplified one (`license` and `Design note` of the part say which). |
 | K-02 | M | Build the Würth Elektronik pack again: drawings of footprints, rounded pads, pin types, units. |
 | K-05 | M | Verify the pad sizes of the basic library against datasheets; they are typical values. |
