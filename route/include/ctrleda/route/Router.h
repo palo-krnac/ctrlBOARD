@@ -46,7 +46,7 @@ struct Options {
     int negotiateRounds = 30;
     // Every search keeps a cell of the grid once for each direction a track reaches it in, so that of all ways the one
     // with the fewest turns for its length is found. That takes two to three times as long and twice the memory, and the
-    // whole board gets no better by it (measured on ten boards, docs/AUDIT-2026-12-23.md): it is always done where a
+    // whole board gets no better by it (measured on ten boards): it is always done where a
     // finished net is laid once more (optimizePasses) and only the better way is kept, and everywhere when this is on.
     bool directions = false;
     // Nets that found no way are looked for once more on a grid of half and then a quarter of the spacing.
