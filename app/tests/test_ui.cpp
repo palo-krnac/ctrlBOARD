@@ -81,6 +81,7 @@
 #include "ctrlboard/core/Length.h"
 #include "BoardSetup.h"
 #include "BoardView.h"
+#include "View3dBar.h"
 #include "PowerWindow.h"
 #include "LogoDialog.h"
 #include "ctrlboard/core/BoardShape.h"
@@ -8367,6 +8368,81 @@ private slots:
         before = view.camera();
         drag(Qt::RightButton, Qt::AltModifier, {10, 0});
         QCOMPARE(view.camera().yaw, before.yaw + 10.0);
+    }
+
+    void the3dViewTurnsAllTheWayIsCutAndSeenThrough() {
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(40), fromMm(30));
+        BoardView view(session);
+        auto* bar = new View3dBar(&view);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(!bar->isVisible());
+        view.set3d(true);
+        QVERIFY(bar->isVisible());
+        const auto drag = [&](Qt::MouseButton button, QPoint by) {
+            const QPoint from(400, 300);
+            QTest::mousePress(&view, button, Qt::NoModifier, from);
+            QMouseEvent move(QEvent::MouseMove, QPointF(from + by), QPointF(view.mapToGlobal(from + by)), Qt::NoButton, button, Qt::NoModifier);
+            QCoreApplication::sendEvent(&view, &move);
+            QTest::mouseRelease(&view, button, Qt::NoModifier, from + by);
+        };
+        // Over the top and on: from 50 degrees by 60 to 110, and upside down the hand still leads the picture.
+        view.setViewAngle(0, 50);
+        drag(Qt::MiddleButton, {0, 120});
+        QCOMPARE(view.camera().pitch, 110.0);
+        drag(Qt::MiddleButton, {20, 0});
+        QCOMPARE(view.camera().yaw, -10.0);
+        // All the way round it comes back.
+        for (int i = 0; i < 6; ++i) drag(Qt::MiddleButton, {0, 120});
+        QCOMPARE(view.camera().pitch, 110.0);
+        // Seen on its edge the picture slides with the mouse, by as much as the mouse goes.
+        view.setViewAngle(0, 0);
+        const Vec3 corner{0, 0, 0};
+        const Vec3 before = view.camera().project(corner);
+        drag(Qt::RightButton, {30, 40});
+        const Vec3 after = view.camera().project(corner);
+        QVERIFY(std::abs(after.x - before.x - 30) < 1e-6 && std::abs(after.y - before.y - 40) < 1e-6);
+
+        // The cut: on in the middle, another axis, another place, the other side.
+        auto* cut = bar->findChild<QToolButton*>("view3dSection");
+        cut->click();
+        QVERIFY(view.section().on);
+        QCOMPARE(view.section().at, 15.0);
+        bar->findChild<QToolButton*>("sectionAxisX")->click();
+        QCOMPARE(view.section().axis, 0);
+        QCOMPARE(view.section().at, 20.0);
+        bar->findChild<QSlider*>("sectionPlace")->setValue(250);
+        QVERIFY(std::abs(view.section().at - 10) < 0.1);
+        bar->findChild<QDoubleSpinBox*>("sectionAt")->setValue(12.5);
+        QCOMPARE(view.section().at, 12.5);
+        bar->findChild<QToolButton*>("sectionFlip")->click();
+        QVERIFY(view.section().flip);
+        view.setViewAngle(0, 90);
+        view.fit();
+        const auto on3d = [&](double x, double y) {
+            const Vec3 p = view.camera().project({x, y, toMm(session.board.thickness)});
+            return QPoint(static_cast<int>(p.x), static_cast<int>(p.y));
+        };
+        const auto pixel = [&](QPoint p) { return view.grab().toImage().pixelColor(p * view.devicePixelRatioF()); };
+        QCOMPARE(pixel(on3d(5, 5)), pixel(QPoint(790, 590)));   // taken away
+        QVERIFY(pixel(on3d(30, 5)) != pixel(QPoint(790, 590)));
+        cut->click();
+        QVERIFY(!view.section().on);
+        QVERIFY(pixel(on3d(5, 5)) != pixel(QPoint(790, 590)));
+
+        // Seen through: the board all the way is gone.
+        bar->findChild<QToolButton*>("view3dTransparency")->click();
+        auto* board = bar->findChild<QSlider*>("throughBoard");
+        QVERIFY(board->isVisible());
+        board->setValue(100);
+        QCOMPARE(view.opacity().board, 0.0);
+        QCOMPARE(pixel(on3d(30, 5)), pixel(QPoint(790, 590)));
+        board->setValue(0);
+        QVERIFY(pixel(on3d(30, 5)) != pixel(QPoint(790, 590)));
+        view.set3d(false);
+        QVERIFY(!bar->isVisible());
     }
 
     void theSettingsHaveChaptersForTheMouseAndTheShortcuts() {
