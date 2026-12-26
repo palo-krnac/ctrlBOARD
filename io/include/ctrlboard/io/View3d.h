@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -48,7 +49,7 @@ inline int pickIndex(std::uint32_t id) { return static_cast<int>(id & 0xffffff);
 enum class Material : std::uint8_t { Matte = 0, Mask = 1, Metal = 2, Plastic = 3 };
 
 // What of the picture a surface belongs to, for how much of it is seen through.
-enum class Surface : std::uint8_t { Other = 0, Board = 1, Body = 2, Enclosure = 3, Mechanical = 4 };
+enum class Surface : std::uint8_t { Other = 0, Board = 1, Body = 2, Enclosure = 3, Mechanical = 4, Neighbour = 5 };
 
 struct Triangle {
     Vec3 a, b, c;
@@ -90,6 +91,7 @@ struct Opacity {
     double board = -1;       // the board and its poured copper; tracks, pads and the print stay
     double bodies = -1;      // the components
     double enclosure = -1;   // the enclosures, those of the library and those made here
+    double neighbours = -1;  // the other boards in the same enclosure
     bool operator==(const Opacity&) const = default;
 };
 
@@ -138,6 +140,13 @@ private:
     const core::Board& m_board;
     std::vector<int> m_solids;   // for each triangle the solid it bounds, -1 for a flat thing
 };
+
+// A board as one 3D model, for the other boards in its enclosure: without that enclosure, in the frame of the place it
+// has there (mm from the middle of the enclosure's footprint, or of the outline when it is in none; z = 0 its top).
+std::shared_ptr<const core::Mesh3> boardMesh(const core::Board& board);
+// Reads the neighbours of the board (EnclosureNeighbour) from their files, `folder` being that of the board. A file is
+// read again only when it changed since. Returns the files that could not be read.
+std::vector<std::string> readNeighbours(core::Board& board, const std::string& folder);
 
 // A dimension as it is drawn: the measured line, the two lines leading to
 // it and its text ("12.50").

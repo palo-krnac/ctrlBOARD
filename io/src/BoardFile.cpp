@@ -281,6 +281,21 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
         return json{{"offset", {p.offset[0], p.offset[1], p.offset[2]}}, {"rotate", {p.rotate[0], p.rotate[1], p.rotate[2]}}, {"scale", {p.scale[0], p.scale[1], p.scale[2]}}};
     };
     if (!footprint.modelPlacement.identity()) result["model_placement"] = placed(footprint.modelPlacement);
+    if (!footprint.places.empty()) {
+        json& places = result["places"] = json::array();
+        for (const EnclosurePlace& place : footprint.places) {
+            json rings = json::array(), holes = json::array();
+            for (const auto& ring : place.rings) {
+                json points = json::array();
+                for (Point p : ring) points.push_back(point(p));
+                rings.push_back(points);
+            }
+            for (const auto& [at, width] : place.holes) holes.push_back({at.x, at.y, width});
+            places.push_back({{"name", place.name}, {"rings", rings}, {"holes", holes}, {"origin", place.origin}, {"x", place.x}, {"y", place.y}});
+        }
+        if (footprint.place != 0) result["place"] = footprint.place;
+        for (const EnclosureNeighbour& other : footprint.neighbours) result["neighbours"].push_back({{"place", other.place}, {"file", other.file}});
+    }
     for (const Footprint::FurtherModel& further : footprint.furtherModels) {
         json entry = {{"model", further.name}};
         if (!further.placement.identity()) entry["model_placement"] = placed(further.placement);
@@ -324,6 +339,26 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         three("scale", placement.scale);
     };
     placementIn(j, footprint.modelPlacement);
+    for (const json& entry : j.value("places", json::array())) {
+        EnclosurePlace place;
+        place.name = entry.value("name", "");
+        for (const json& ring : entry.value("rings", json::array())) {
+            std::vector<Point> points;
+            for (const json& p : ring) points.push_back(toPoint(p));
+            place.rings.push_back(points);
+        }
+        for (const json& hole : entry.value("holes", json::array())) {
+            place.holes.push_back({{hole.at(0).get<Coord>(), hole.at(1).get<Coord>()}, hole.at(2).get<Coord>()});
+        }
+        place.origin = entry.value("origin", place.origin);
+        place.x = entry.value("x", place.x);
+        place.y = entry.value("y", place.y);
+        footprint.places.push_back(place);
+    }
+    footprint.place = std::clamp(j.value("place", 0), 0, std::max(0, static_cast<int>(footprint.places.size()) - 1));
+    for (const json& entry : j.value("neighbours", json::array())) {
+        footprint.neighbours.push_back({entry.value("place", ""), entry.value("file", ""), nullptr});
+    }
     for (const json& entry : j.value("further_models", json::array())) {
         Footprint::FurtherModel further;
         further.name = entry.value("model", "");

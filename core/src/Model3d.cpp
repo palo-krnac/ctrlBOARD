@@ -307,7 +307,26 @@ std::shared_ptr<const Mesh3> fittedMesh(const Mesh3& mesh, int turn, bool mirror
 std::shared_ptr<const Mesh3> placedMesh(const Mesh3& mesh, const ModelPlacement& placement) { return moved(mesh, placement, false); }
 std::shared_ptr<const Mesh3> unplacedMesh(const Mesh3& mesh, const ModelPlacement& placement) { return moved(mesh, placement, true); }
 
+namespace {
+Vec3 across(const EnclosurePlace& p) {   // the z of a place
+    return {p.x[1] * p.y[2] - p.x[2] * p.y[1], p.x[2] * p.y[0] - p.x[0] * p.y[2], p.x[0] * p.y[1] - p.x[1] * p.y[0]};
+}
+}  // namespace
+
+Vec3 neighbourPoint(const Board& board, const Footprint& enclosure, const EnclosurePlace& place, Vec3 l) {
+    const Vec3 z = across(place);
+    return modelPoint(board, enclosure, {place.origin[0] + place.x[0] * l.x + place.y[0] * l.y + z.x * l.z,
+                                         place.origin[1] + place.x[1] * l.x + place.y[1] * l.y + z.y * l.z,
+                                         place.origin[2] + place.x[2] * l.x + place.y[2] * l.y + z.z * l.z});
+}
+
 Vec3 modelPoint(const Board& board, const Footprint& footprint, Vec3 local) {
+    // The model of an enclosure stands around the place the board has in it.
+    if (footprint.place >= 0 && footprint.place < static_cast<int>(footprint.places.size())) {
+        const EnclosurePlace& p = footprint.places[static_cast<std::size_t>(footprint.place)];
+        const Vec3 d{local.x - p.origin[0], local.y - p.origin[1], local.z - p.origin[2]}, z = across(p);
+        local = {d.x * p.x[0] + d.y * p.x[1] + d.z * p.x[2], d.x * p.y[0] + d.y * p.y[1] + d.z * p.y[2], d.x * z.x + d.y * z.y + d.z * z.z};
+    }
     // On the back the model is turned over: left and right swap, and it hangs below the board.
     const bool front = footprint.side == Side::Front;
     const Vec3 t = turned({front ? local.x : -local.x, local.y, 0}, footprint.rotation);
@@ -324,6 +343,13 @@ bool bodyBox(const Board& board, const Footprint& footprint, Box3& box) {
     box.centre = middle;
     box.half = {(m.max[0] - m.min[0]) / 2.0, (m.max[1] - m.min[1]) / 2.0, (m.max[2] - m.min[2]) / 2.0};
     box.rotation = footprint.rotation;
+    if (footprint.place >= 0 && footprint.place < static_cast<int>(footprint.places.size())) {
+        // Turned as the place is: its size along the axes of the board.
+        const EnclosurePlace& p = footprint.places[static_cast<std::size_t>(footprint.place)];
+        const Vec3 h = box.half, z = across(p);
+        const auto reach = [&](double x, double y, double w) { return std::abs(x) * h.x + std::abs(y) * h.y + std::abs(w) * h.z; };
+        box.half = {reach(p.x[0], p.x[1], p.x[2]), reach(p.y[0], p.y[1], p.y[2]), reach(z.x, z.y, z.z)};
+    }
     return true;
 }
 
@@ -759,6 +785,25 @@ std::vector<Collision> findCollisions(const Board& board) {
             solids.push_back(solid);
         }
     }
+    // The other boards in the enclosure, as they are: this board and its parts against them.
+    std::vector<MechPart> others;
+    for (const Footprint& footprint : board.footprints) {
+        for (const EnclosureNeighbour& other : footprint.neighbours) {
+            const auto place = std::find_if(footprint.places.begin(), footprint.places.end(), [&](const EnclosurePlace& p) { return p.name == other.place; });
+            if (!other.mesh || place == footprint.places.end()) continue;
+            auto points = std::make_shared<std::vector<float>>(other.mesh->vertices);
+            for (std::size_t i = 0; i + 2 < points->size(); i += 3) {
+                const Vec3 p = neighbourPoint(board, footprint, *place, {(*points)[i], (*points)[i + 1], (*points)[i + 2]});
+                (*points)[i] = static_cast<float>(p.x), (*points)[i + 1] = static_cast<float>(p.y), (*points)[i + 2] = static_cast<float>(p.z);
+            }
+            MechPart part;
+            part.name = other.place + " (" + other.file + ")";
+            part.kind = MechPart::Kind::Mesh;
+            part.mesh = points;
+            others.push_back(part);
+        }
+    }
+    for (const MechPart& part : others) solids.push_back({part.name, {}, &part, false, partBounds(part), nullptr});
     for (const MechPart& part : board.parts) {
         Solid solid{part.name, {}, nullptr, false, {}};
         if (part.kind == MechPart::Kind::Mesh) {
@@ -782,6 +827,10 @@ std::vector<Collision> findCollisions(const Board& board) {
             if ((a.name == "board" && b.onBoard) || (a.mesh && b.mesh)) {
                 continue;
             }
+            // What is meant to be in the enclosure is, the other boards too.
+            const auto other = [&](const Solid& s) { return s.mesh && !others.empty() && s.mesh >= others.data() && s.mesh < others.data() + others.size(); };
+            const auto around = [](const Solid& s) { return s.model && isEnclosure(*s.model); };
+            if ((other(a) && around(b)) || (other(b) && around(a))) continue;
             if (a.bounds.min.x >= b.bounds.max.x || b.bounds.min.x >= a.bounds.max.x ||
                 a.bounds.min.y >= b.bounds.max.y || b.bounds.min.y >= a.bounds.max.y ||
                 a.bounds.min.z >= b.bounds.max.z || b.bounds.min.z >= a.bounds.max.z) {
