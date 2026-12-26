@@ -669,13 +669,18 @@ TEST_CASE("An enclosure takes several boards, each in its place") {
             REQUIRE(takePlace(board, 0, place));
             const OutlineSize size = outlineSize(board.outline);
             REQUIRE(size.rectangle);
+            REQUIRE(board.footprints[0].pads.size() == (place != 0 ? 0 : footprint.name.starts_with("apra_449-380") ? 4 : 2));   // the domes are for PCB1
             Footprint part = basicFootprints().at("R_0603");
             part.reference = "U1", part.position = board.footprints[0].position;
             part.model = slab(toMm(size.width()) - 0.02, toMm(size.height()) - 0.02, -toMm(board.thickness), 0);
             board.footprints.push_back(part);
+            // PCB6 stands behind ribs of the cover 0.5 mm wide, which reach over its edges, and has the holders' place:
+            // the parts on it are clear of both.
+            if (place >= 8) board.footprints[1].model = slab(toMm(size.width()) - 1, 20, 0, 2.2);
             REQUIRE(findCollisions(board).empty());
+            if (place >= 8) continue;
             board.footprints[1].model = slab(toMm(size.width()) + 6, 5, -1, 0);   // wider than the room: into the walls
-            if (place < 8) REQUIRE(findCollisions(board).size() == 1);
+            REQUIRE(findCollisions(board).size() == 1);
         }
     }
 }
@@ -719,7 +724,7 @@ TEST_CASE("Boards of one enclosure see each other") {
     REQUIRE(again.footprints[0].neighbours.size() == 3);
     REQUIRE(ctrlboard::io::readNeighbours(again, work.string()) == std::vector<std::string>{"gone.ctrlboard"});
     REQUIRE(again.footprints[0].neighbours[0].mesh);
-    // Where they are seen: the upper one 38.4 mm above this one, the other standing at the left end.
+    // Where they are seen: the upper one 32.7 mm above this one, the other standing at the left end.
     const auto room = [&](std::size_t n) {
         const EnclosureNeighbour& other = again.footprints[0].neighbours[n];
         const auto place = std::find_if(box.places.begin(), box.places.end(), [&](const EnclosurePlace& p) { return p.name == other.place; });
@@ -732,9 +737,9 @@ TEST_CASE("Boards of one enclosure see each other") {
         return std::pair{low, high};
     };
     const double top = toMm(again.thickness);
-    REQUIRE(std::abs(room(0).second.z - (top + 38.4)) < 0.001);
+    REQUIRE(std::abs(room(0).second.z - (top + 32.7)) < 0.001);
     REQUIRE(std::abs(room(0).second.x - room(0).first.x - 101.4) < 0.001);
-    REQUIRE(std::abs(room(1).second.x - (-53.5 + 4.0)) < 0.001);
+    REQUIRE(std::abs(room(1).second.x - (-53.5 + 3.6)) < 0.001);
     REQUIRE(std::abs(room(1).second.z - room(1).first.z - 34.3) < 0.001);
     REQUIRE(std::abs(room(1).second.y - room(1).first.y - 58.2) < 0.001);
 

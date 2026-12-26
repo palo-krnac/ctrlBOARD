@@ -3,7 +3,8 @@
 //     rail3d <output.step> <name> <width> <open 0|1> <vents 0|1> <terminals 0|1>
 //
 // Millimetres. X along the rail, Y across it, Z away from it; Z = 0 is the back. From the catalogue: 90 mm high, 58 mm
-// deep, the widths, the colours. The steps follow from the boards it takes (see rail_library.py). Without the clips.
+// deep, the widths, the colours. The steps are those of the originals of the other types. Without the clips and holders.
+// Only for the types apra-norm offers no original of: see rail_library.py.
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
@@ -49,29 +50,29 @@ int main(int argc, char** argv) {
     }
     const double w = std::atof(argv[3]);
     const bool open = std::atoi(argv[4]), vents = std::atoi(argv[5]), terminals = std::atoi(argv[6]);
-    const double wall = 2.0, room = w - 2 * wall, split = 28;
+    const double wall = 2.0, room = w - 2 * wall, split = 26;
 
     // The base: a tray, its floor stepped over the rail.
     TopoDS_Shape base = cut(rounded(block(w, 90, 0, split + 1), 0.8), block(w + 1, 91, split, split + 2));
     base = cut(base, block(w + 1, 40, -1, 7));
-    base = cut(base, cut(block(room, 86.4, 2, split + 1), block(w, 44, 0, 9)));
+    base = cut(base, cut(block(room, 87, 1.7, split + 1), block(w, 44, 0, 9)));
 
-    // The cover: 90, 63 and 45 mm high, one step after the other.
-    TopoDS_Shape outer = fuse(fuse(block(w, 90, split - 1, 34), block(w, 63, 33, 53)), block(w, 45, 52, 58));
+    // The cover: 90, 61.6 and 44.5 mm high, one step after the other.
+    TopoDS_Shape outer = fuse(fuse(block(w, 90, split - 1, 31.3), block(w, 61.6, 30, 47.8)), block(w, 44.5, 46, 58));
     outer = cut(rounded(outer, 0.8), block(w + 1, 91, split - 2, split));
-    const TopoDS_Shape inner = fuse(fuse(block(room, 86.4, split - 1, 32), block(room, 59, 31, 51)), block(room, 41, 50, 56));
+    const TopoDS_Shape inner = fuse(fuse(block(room, 86.6, split - 1, 29.8), block(room, 58.6, 29, 46.3)), block(room, 41.6, 46, 56.3));
     TopoDS_Shape cover = cut(outer, inner);
-    if (open) cover = cut(cut(cover, block(w - 2.4, 41.8, 55.5, 59)), block(room, 41, 55, 59));
+    if (open) cover = cut(cut(cover, block(w - 2.4, 42, 55.5, 59)), block(room, 41.6, 55, 59));
     if (vents) {
         const int count = std::max(1, static_cast<int>((w - 10) / 3.5));
         for (int side : {-1, 1}) {
-            for (int i = 0; i < count; ++i) cover = cut(cover, block(1.5, 8, 38, 49, (i - (count - 1) / 2.0) * 3.5, side * 31.5));
+            for (int i = 0; i < count; ++i) cover = cut(cover, block(1.5, 8, 34, 44, (i - (count - 1) / 2.0) * 3.5, side * 31));
         }
     }
     if (terminals) {
         for (int side : {-1, 1}) {
             base = cut(base, block(room - 1, 10, 16, split + 1, 0, side * 45));
-            cover = cut(cover, block(room - 1, 10, split - 1, 31, 0, side * 45));
+            cover = cut(cover, block(room - 1, 10, split - 1, 29, 0, side * 45));
         }
     }
 
