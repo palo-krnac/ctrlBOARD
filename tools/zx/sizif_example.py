@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The example examples/zx-spectrum: the ZX Spectrum clone Sizif-512 rev. E1 (Eugene Lozovoy, MIT) from its KiCad project.
 
-    python3 tools/zx/sizif_example.py <ctrlboard-cli> <zx-sizif-512> <kicad-packages3D> [output folder]
+    python3 tools/zx/sizif_example.py <ctrleda-cli> <zx-sizif-512> <kicad-packages3D> [output folder]
 
 <zx-sizif-512>      a clone of github.com/UzixLS/zx-sizif-512
 <kicad-packages3D>  the STEP models of KiCad 10
@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class Agent:
-    """Speaks with ctrlboard-cli mcp."""
+    """Speaks with ctrleda-cli mcp."""
 
     def __init__(self, cli):
         self.run = subprocess.Popen([cli, 'mcp'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)

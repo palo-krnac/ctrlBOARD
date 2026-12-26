@@ -4,7 +4,7 @@
 Newer macOS runners have an iconutil that refuses sets it accepted before ("Failed to generate ICNS").
 An .icns is only a header and one block per size, each holding a PNG as it is, so it is written here.
 
-    icns.py ctrlBOARD.iconset ctrlBOARD.icns
+    icns.py ctrlEDA.iconset ctrlEDA.icns
 """
 import struct
 import sys

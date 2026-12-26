@@ -1,4 +1,4 @@
-#include "ctrlboard/core/Ipc7351.h"
+#include "ctrleda/core/Ipc7351.h"
 
 #include <tuple>
 
@@ -8,7 +8,7 @@
 #include <iterator>
 #include <stdexcept>
 
-namespace ctrlboard::core::ipc {
+namespace ctrleda::core::ipc {
 
 namespace {
 
@@ -597,4 +597,4 @@ PackageSpec ipcPackage(const Package& p, std::vector<Land>* lands) {
     return spec;
 }
 
-}  // namespace ctrlboard::core::ipc
+}  // namespace ctrleda::core::ipc

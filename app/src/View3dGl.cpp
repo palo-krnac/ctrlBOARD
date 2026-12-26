@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace ctrlboard::io;
+using namespace ctrleda::io;
 
 namespace {
 
@@ -163,8 +163,8 @@ GlRenderer::~GlRenderer() {
 }
 
 bool GlRenderer::wanted() {
-    if (qEnvironmentVariableIsSet("CTRLBOARD_NO_GL")) return false;
-    if (qEnvironmentVariableIsSet("CTRLBOARD_GL")) return true;
+    if (qEnvironmentVariableIsSet("CTRLEDA_NO_GL")) return false;
+    if (qEnvironmentVariableIsSet("CTRLEDA_GL")) return true;
     return QGuiApplication::platformName() != QLatin1String("offscreen") && QGuiApplication::platformName() != QLatin1String("minimal");
 }
 
@@ -288,7 +288,7 @@ QImage GlRenderer::render(const Scene& scene, unsigned generation, const Camera&
         const Vec3& t = camera.target;
         const auto dot = [](Vec3 a, Vec3 c) { return a.x * c.x + a.y * c.y + a.z * c.z; };
         double nearest = 1e300, farthest = -1e300;
-        const ctrlboard::core::Bounds3& box = scene.bounds;
+        const ctrleda::core::Bounds3& box = scene.bounds;
         for (int i = 0; i < 8; ++i) {
             const Vec3 corner{(i & 1 ? box.max.x : box.min.x) - t.x, (i & 2 ? box.max.y : box.min.y) - t.y, (i & 4 ? box.max.z : box.min.z) - t.z};
             nearest = std::min(nearest, dot(corner, forward));
@@ -339,7 +339,7 @@ QImage GlRenderer::render(const Scene& scene, unsigned generation, const Camera&
                                   static_cast<float>(lf.x * sf), static_cast<float>(lf.y * sf), static_cast<float>(lf.z * sf), static_cast<float>(-dot(centre, lf) * sf),
                                   0, 0, 0, 1);
         constexpr int kShadowSize = 2048;
-        bool shadows = !qEnvironmentVariableIsSet("CTRLBOARD_NO_SHADOWS");
+        bool shadows = !qEnvironmentVariableIsSet("CTRLEDA_NO_SHADOWS");
         if (shadows && !m_shadow) {
             QOpenGLFramebufferObjectFormat depthFormat;
             depthFormat.setAttachment(QOpenGLFramebufferObject::Depth);

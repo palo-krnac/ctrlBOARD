@@ -4,7 +4,7 @@
 #include <functional>
 #include <string>
 
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/mcp/Session.h"
 
 class QWidget;
 
@@ -20,14 +20,14 @@ struct Choice {
     bool lid = false;
 };
 // False when it was given up. `outline`: the board has a shape, so an own enclosure can be made to fit it.
-bool choose(QWidget* parent, const ctrlboard::mcp::Session& session, bool outline, Choice& choice);
+bool choose(QWidget* parent, const ctrleda::mcp::Session& session, bool outline, Choice& choice);
 
 // The boards of the enclosure `footprint` of the open board: where this one is, which files are at the other places.
 // `path`: the file of the open board. `open` opens another of them.
-void editBoards(QWidget* parent, ctrlboard::mcp::Session& session, int footprint, const QString& path, const std::function<void(const QString&)>& open);
+void editBoards(QWidget* parent, ctrleda::mcp::Session& session, int footprint, const QString& path, const std::function<void(const QString&)>& open);
 
 // "86 x 102 mm" and "standing, 11 mm up" of a place.
-QString sizeOf(const ctrlboard::core::EnclosurePlace& place);
-QString whereIs(const ctrlboard::core::EnclosurePlace& place);
+QString sizeOf(const ctrleda::core::EnclosurePlace& place);
+QString whereIs(const ctrleda::core::EnclosurePlace& place);
 
 }  // namespace enclosures

@@ -1,4 +1,4 @@
-#include "ctrlboard/io/Ipc2581.h"
+#include "ctrleda/io/Ipc2581.h"
 
 #include <algorithm>
 #include <chrono>
@@ -10,13 +10,13 @@
 #include <sstream>
 #include <vector>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Zones.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 std::string escape(const std::string& text) {
     std::string out;
@@ -537,11 +537,11 @@ std::string ipc2581(const Board& board, const std::string& name) {
                 << "\" layerRef=\"" << escape(footprint.side == Side::Back ? layers.copper.back() : layers.copper.front()) << "\"/>";
         }
         bom << "<Characteristics category=\"ELECTRICAL\">";
-        if (!first.value.empty()) bom << "<Textual definitionSource=\"ctrlBOARD\" textualCharacteristicName=\"value\" textualCharacteristicValue=\"" << escape(first.value) << "\"/>";
+        if (!first.value.empty()) bom << "<Textual definitionSource=\"ctrlEDA\" textualCharacteristicName=\"value\" textualCharacteristicValue=\"" << escape(first.value) << "\"/>";
         for (const char* field : {"manufacturer", "mpn"}) {
             const auto found = first.fields.find(field);
             if (found != first.fields.end() && !found->second.empty()) {
-                bom << "<Textual definitionSource=\"ctrlBOARD\" textualCharacteristicName=\"" << field << "\" textualCharacteristicValue=\"" << escape(found->second) << "\"/>";
+                bom << "<Textual definitionSource=\"ctrlEDA\" textualCharacteristicName=\"" << field << "\" textualCharacteristicValue=\"" << escape(found->second) << "\"/>";
             }
         }
         bom << "</Characteristics></BomItem>\n";
@@ -572,10 +572,10 @@ std::string ipc2581(const Board& board, const std::string& name) {
     for (const auto& [span, layer] : drillLayers) out << "<LayerRef name=\"" << layer << "\"/>\n";
     if (!bomLines.empty()) out << "<BomRef name=\"" << step << "_BOM\"/>\n";
     out << dictionaries << "</Content>\n"
-        << "<LogisticHeader>\n<Role id=\"Owner\" roleFunction=\"SENDER\"/>\n<Enterprise id=\"ctrlBOARD\" code=\"NONE\"/>\n"
-        << "<Person name=\"ctrlBOARD\" enterpriseRef=\"ctrlBOARD\" roleRef=\"Owner\"/>\n</LogisticHeader>\n"
-        << "<HistoryRecord number=\"1\" origination=\"" << when << "\" software=\"ctrlBOARD\" lastChange=\"" << when << "\">\n"
-        << "<FileRevision fileRevisionId=\"1\" comment=\"\"><SoftwarePackage name=\"ctrlBOARD\" vendor=\"ctrlBOARD\" revision=\"" << CTRLBOARD_VERSION
+        << "<LogisticHeader>\n<Role id=\"Owner\" roleFunction=\"SENDER\"/>\n<Enterprise id=\"ctrlEDA\" code=\"NONE\"/>\n"
+        << "<Person name=\"ctrlEDA\" enterpriseRef=\"ctrlEDA\" roleRef=\"Owner\"/>\n</LogisticHeader>\n"
+        << "<HistoryRecord number=\"1\" origination=\"" << when << "\" software=\"ctrlEDA\" lastChange=\"" << when << "\">\n"
+        << "<FileRevision fileRevisionId=\"1\" comment=\"\"><SoftwarePackage name=\"ctrlEDA\" vendor=\"ctrlEDA\" revision=\"" << CTRLEDA_VERSION
         << "\"><Certification certificationStatus=\"SELFTEST\"/></SoftwarePackage></FileRevision>\n</HistoryRecord>\n"
         << (bomLines.empty() ? std::string() : bom.str())
         << "<Ecad name=\"" << step << "\">\n<CadHeader units=\"MILLIMETER\"/>\n<CadData>\n";
@@ -592,4 +592,4 @@ std::string ipc2581(const Board& board, const std::string& name) {
     return out.str();
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

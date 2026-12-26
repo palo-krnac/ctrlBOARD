@@ -1,4 +1,4 @@
-#include "ctrlboard/core/Logo.h"
+#include "ctrleda/core/Logo.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,8 +7,8 @@
 #include <memory>
 #include <unordered_map>
 
-#include "ctrlboard/core/Geometry.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/Geometry.h"
+#include "ctrleda/core/Zones.h"
 
 #include "clipper2/clipper.h"
 
@@ -54,7 +54,7 @@
 #pragma warning(pop)
 #endif
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 constexpr std::size_t kLargestFile = 40'000'000;
@@ -323,4 +323,4 @@ int addLogo(Board& board, const Logo& logo, DrawLayer layer, bool back, Point ce
     return first;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

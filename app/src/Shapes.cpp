@@ -31,10 +31,10 @@
 #include "BoardView.h"
 #include "LengthBox.h"
 #include "LibraryEditor.h"
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Zones.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace shapes {
 namespace {
@@ -209,7 +209,7 @@ QString inWords(const std::string& trouble) {
 
 // ---- the outline and the cutouts ------------------------------------------------------
 
-bool editShape(QWidget* parent, ctrlboard::mcp::Session& session, int cutout, QString* note) {
+bool editShape(QWidget* parent, ctrleda::mcp::Session& session, int cutout, QString* note) {
     Board& board = session.board;
     if (cutout >= static_cast<int>(board.cutouts.size())) return false;
     const std::vector<Point> before = cutout >= 0 ? board.cutouts[static_cast<std::size_t>(cutout)] : outlineWithoutTabs(board);
@@ -363,7 +363,7 @@ bool editShape(QWidget* parent, ctrlboard::mcp::Session& session, int cutout, QS
 
 // ---- screw holes --------------------------------------------------------------------------
 
-bool addScrewHoles(QWidget* parent, ctrlboard::mcp::Session& session, std::vector<int>& atMouse) {
+bool addScrewHoles(QWidget* parent, ctrleda::mcp::Session& session, std::vector<int>& atMouse) {
     Board& board = session.board;
     QSettings settings;
     QDialog dialog(parent);
@@ -481,7 +481,7 @@ bool addScrewHoles(QWidget* parent, ctrlboard::mcp::Session& session, std::vecto
 
 // ---- connectors on the edge ------------------------------------------------------------------
 
-QString addEdgeConnector(QWidget* parent, ctrlboard::mcp::Session& session) {
+QString addEdgeConnector(QWidget* parent, ctrleda::mcp::Session& session) {
     Board& board = session.board;
     QDialog dialog(parent);
     dialog.setObjectName(QStringLiteral("edgeConnector"));
@@ -656,7 +656,7 @@ QString addEdgeConnector(QWidget* parent, ctrlboard::mcp::Session& session) {
         QString wrong;
         if (connector.name.empty()) wrong = tr("The connector needs a name.");
         else if (own && session.library.count(connector.name) && !session.ownFootprints.count(connector.name)) wrong = tr("The library has a part of that name already.");
-        else wrong = inWords(ctrlboard::core::addEdgeConnector(tried, connector, static_cast<BoardSide>(side->currentIndex()), fromMm(shift->value()), reference->currentText().toStdString()));
+        else wrong = inWords(ctrleda::core::addEdgeConnector(tried, connector, static_cast<BoardSide>(side->currentIndex()), fromMm(shift->value()), reference->currentText().toStdString()));
         std::vector<Footprint> parts;
         if (const int at = tried.findFootprint(reference->currentText().toStdString()); wrong.isEmpty() && at >= 0) parts.push_back(tried.footprints[static_cast<std::size_t>(at)]);
         picture->show(tried, parts, !parts.empty());
@@ -708,7 +708,7 @@ QString addEdgeConnector(QWidget* parent, ctrlboard::mcp::Session& session) {
     return placedAs;
 }
 
-int moveToEdge(QWidget* parent, ctrlboard::mcp::Session& session, const std::vector<int>& footprints) {
+int moveToEdge(QWidget* parent, ctrleda::mcp::Session& session, const std::vector<int>& footprints) {
     QDialog dialog(parent);
     dialog.setObjectName(QStringLiteral("toEdge"));
     dialog.setWindowTitle(tr("Move to the Board Edge"));

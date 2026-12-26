@@ -6,7 +6,7 @@
 #include "LengthBox.h"
 #include "PartPreview.h"
 
-#include "ctrlboard/core/Ipc7351.h"
+#include "ctrleda/core/Ipc7351.h"
 
 #include <algorithm>
 #include <cmath>
@@ -58,11 +58,11 @@
 #include <QWheelEvent>
 
 #include "Appearance.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/StrokeFont.h"
-#include "ctrlboard/step/Step.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/StrokeFont.h"
+#include "ctrleda/step/Step.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -114,7 +114,7 @@ QStringList drawingKinds() {
 }
 
 QStringList yesNo() { return {LibraryEditor::tr("No"), LibraryEditor::tr("Yes")}; }
-// In the order of ctrlboard::core::PinType.
+// In the order of ctrleda::core::PinType.
 QStringList pinTypes() {
     return {LibraryEditor::tr("Unspecified"), LibraryEditor::tr("Input"), LibraryEditor::tr("Output"), LibraryEditor::tr("Bidirectional"),
             LibraryEditor::tr("Tri-state"), LibraryEditor::tr("Passive"), LibraryEditor::tr("Power input"), LibraryEditor::tr("Power output"),
@@ -152,13 +152,13 @@ Point pinInner(const SymbolPin& pin) {
 // ---- the editor -------------------------------------------------------------------
 
 QString LibraryEditor::ownLibraryPath() {
-    if (qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY")) {
-        return qEnvironmentVariable("CTRLBOARD_USER_LIBRARY");
+    if (qEnvironmentVariableIsSet("CTRLEDA_USER_LIBRARY")) {
+        return qEnvironmentVariable("CTRLEDA_USER_LIBRARY");
     }
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/libraries/own.ctrllib");
 }
 
-LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
+LibraryEditor::LibraryEditor(ctrleda::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
     auto* split = new QSplitter(this);
     auto* outer = new QHBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -249,7 +249,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
         }
         try {
             QApplication::setOverrideCursor(Qt::WaitCursor);
-            const std::shared_ptr<const Mesh3> model = ctrlboard::step::readStep(path.toStdString());
+            const std::shared_ptr<const Mesh3> model = ctrleda::step::readStep(path.toStdString());
             QApplication::restoreOverrideCursor();
             setModel(model);
         } catch (const std::exception& error) {
@@ -899,13 +899,13 @@ void LibraryEditor::refreshList() {
     };
     if (m_kind == Kind::Footprint) {
         for (const auto& [name, part] : m_session.library) {
-            if (!m_modelsOnly || ctrlboard::core::hasModel(part)) {
-                list(name, ctrlboard::core::footprintCategory(part), m_session.libraryOfFootprint(name), m_session.ownFootprints.count(name) > 0);
+            if (!m_modelsOnly || ctrleda::core::hasModel(part)) {
+                list(name, ctrleda::core::footprintCategory(part), m_session.libraryOfFootprint(name), m_session.ownFootprints.count(name) > 0);
             }
         }
     } else {
         for (const auto& [name, part] : m_session.symbols) {
-            list(name, ctrlboard::core::symbolCategory(part), m_session.libraryOfSymbol(name), m_session.ownSymbols.count(name) > 0);
+            list(name, ctrleda::core::symbolCategory(part), m_session.libraryOfSymbol(name), m_session.ownSymbols.count(name) > 0);
         }
     }
 
@@ -956,7 +956,7 @@ void LibraryEditor::showPartState() {
     }
     const std::string name = m_symbolFootprint->text().trimmed().toStdString();
     const auto found = m_session.library.find(name);
-    const QString category = tr(ctrlboard::core::symbolCategory(m_symbol).c_str());
+    const QString category = tr(ctrleda::core::symbolCategory(m_symbol).c_str());
     if (name.empty()) {
         m_partState->setText(tr("Category: %1. The part has no footprint yet: choose one, so it can go on a board.").arg(category));
         return;
@@ -965,11 +965,11 @@ void LibraryEditor::showPartState() {
         m_partState->setText(tr("Category: %1. The footprint %2 is not in the libraries.").arg(category, QString::fromStdString(name)));
         return;
     }
-    const ctrlboard::core::PartFit fit = ctrlboard::core::partFit(m_symbol, found->second);
+    const ctrleda::core::PartFit fit = ctrleda::core::partFit(m_symbol, found->second);
     QStringList lines = {tr("Category: %1. Footprint: %2 pads, %3.")
                              .arg(category)
                              .arg(found->second.pads.size())
-                             .arg(tr(ctrlboard::core::footprintCategory(found->second).c_str()))};
+                             .arg(tr(ctrleda::core::footprintCategory(found->second).c_str()))};
     if (!fit.fits()) {
         QStringList pins;
         for (const std::string& pin : fit.pinsWithoutPad) {
@@ -979,7 +979,7 @@ void LibraryEditor::showPartState() {
     } else {
         lines << tr("Every pin has its pad.");
     }
-    lines << (ctrlboard::core::hasModel(found->second) ? tr("3D model: yes.") : tr("3D model: none, the part will not be drawn in 3D."));
+    lines << (ctrleda::core::hasModel(found->second) ? tr("3D model: yes.") : tr("3D model: none, the part will not be drawn in 3D."));
     m_partState->setText(lines.join(QStringLiteral(" ")));
 }
 
@@ -1003,7 +1003,7 @@ QString LibraryEditor::chooseFootprint(const QString& current) {
         std::map<std::string, QTreeWidgetItem*> groups;
         int shown = 0;
         for (const auto& [name, part] : m_session.library) {
-            const std::string category = ctrlboard::core::footprintCategory(part);
+            const std::string category = ctrleda::core::footprintCategory(part);
             const QString lower = QString::fromStdString(name + " " + category).toLower();
             if (!std::all_of(words.begin(), words.end(), [&](const QString& word) { return lower.contains(word); }) || ++shown > kListLimit) {
                 continue;
@@ -1014,7 +1014,7 @@ QString LibraryEditor::chooseFootprint(const QString& current) {
                 group->setFlags(Qt::ItemIsEnabled);
             }
             auto* item = new QTreeWidgetItem(group, {QString::fromStdString(name), QString::number(part.pads.size()),
-                                                     ctrlboard::core::hasModel(part) ? tr("yes") : QString()});
+                                                     ctrleda::core::hasModel(part) ? tr("yes") : QString()});
             item->setData(0, Qt::UserRole, QString::fromStdString(name));
             if (QString::fromStdString(name) == current) {
                 tree->setCurrentItem(item);
@@ -1054,7 +1054,7 @@ bool LibraryEditor::open(const QString& name) {
             m_footprint.model = m_session.findModel(m_footprint.modelName, m_footprint.name);
         }
         // The model as it was before it was put on the footprint, so the numbers can be changed.
-        m_modelSource = m_footprint.model ? ctrlboard::core::unplacedMesh(*m_footprint.model, m_footprint.modelPlacement) : nullptr;
+        m_modelSource = m_footprint.model ? ctrleda::core::unplacedMesh(*m_footprint.model, m_footprint.modelPlacement) : nullptr;
     } else {
         const auto found = m_session.symbols.find(name.toStdString());
         if (found == m_session.symbols.end()) {
@@ -1815,7 +1815,7 @@ bool LibraryEditor::turnSelected(Turn turn) {
     }
     for (int i : shapes) {
         if (symbol) {
-            const std::vector<Point> own = ctrlboard::core::graphicCorners(m_symbol.graphics[static_cast<std::size_t>(i)]);
+            const std::vector<Point> own = ctrleda::core::graphicCorners(m_symbol.graphics[static_cast<std::size_t>(i)]);
             corners.insert(corners.end(), own.begin(), own.end());
         } else {
             const FootprintGraphic& g = m_footprint.graphics[static_cast<std::size_t>(i)];
@@ -1892,7 +1892,7 @@ bool LibraryEditor::moveSelectedBy(Point by) {
     for (int i : items) go(m_kind == Kind::Symbol ? m_symbol.pins[static_cast<std::size_t>(i)].at : m_footprint.pads[static_cast<std::size_t>(i)].offset);
     for (int i : shapes) {
         if (m_kind == Kind::Symbol) {
-            ctrlboard::core::moveGraphic(m_symbol.graphics[static_cast<std::size_t>(i)], by);
+            ctrleda::core::moveGraphic(m_symbol.graphics[static_cast<std::size_t>(i)], by);
         } else {
             FootprintGraphic& g = m_footprint.graphics[static_cast<std::size_t>(i)];
             go(g.a), go(g.b);
@@ -2088,7 +2088,7 @@ void LibraryEditor::makeCourtyard() {
             include(static_cast<double>(graphic.a.x) + r, static_cast<double>(graphic.a.y) + r);
             if (graphic.kind == FootprintGraphic::Kind::Line) include(static_cast<double>(graphic.b.x), static_cast<double>(graphic.b.y));
             if (graphic.kind == FootprintGraphic::Kind::Arc) {
-                for (Point p : ctrlboard::core::graphicPath(graphic)) include(static_cast<double>(p.x), static_cast<double>(p.y));
+                for (Point p : ctrleda::core::graphicPath(graphic)) include(static_cast<double>(p.x), static_cast<double>(p.y));
             }
         }
     }
@@ -2120,7 +2120,7 @@ void LibraryEditor::makeCourtyard() {
 void LibraryEditor::showPlacement() {
     const bool was = m_loading;
     m_loading = true;
-    const ctrlboard::core::ModelPlacement& p = m_footprint.modelPlacement;
+    const ctrleda::core::ModelPlacement& p = m_footprint.modelPlacement;
     for (int axis = 0; axis < 3; ++axis) {
         m_placement[axis]->setValue(p.offset[axis]);
         m_placement[3 + axis]->setValue(p.rotate[axis]);
@@ -2133,13 +2133,13 @@ void LibraryEditor::showPlacement() {
 // The fields into the footprint: the model is placed anew from what it was before any placement.
 void LibraryEditor::applyPlacement() {
     if (!m_modelSource) return;
-    ctrlboard::core::ModelPlacement& p = m_footprint.modelPlacement;
+    ctrleda::core::ModelPlacement& p = m_footprint.modelPlacement;
     for (int axis = 0; axis < 3; ++axis) {
         p.offset[axis] = m_placement[axis]->value();
         p.rotate[axis] = m_placement[3 + axis]->value();
         p.scale[axis] = m_placement[6 + axis]->value();
     }
-    m_footprint.model = ctrlboard::core::placedMesh(*m_modelSource, p);
+    m_footprint.model = ctrleda::core::placedMesh(*m_modelSource, p);
     m_footprint.modelName.clear();   // it is this footprint's own model now, not the one shared under a name
     m_model->setText(tr("%1, %2 mm tall").arg(QString::fromStdString(m_footprint.model->source)).arg(m_footprint.model->max[2], 0, 'f', 2));
     markChanged();
@@ -2299,7 +2299,7 @@ void LibraryEditor::askPattern() {
 // most values go in, the pads, the body, the silkscreen, the courtyard and the IPC name come out.
 // What is worked out shows below the fields while they are filled in.
 void LibraryEditor::askIpc() {
-    namespace ipc = ctrlboard::core::ipc;
+    namespace ipc = ctrleda::core::ipc;
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("ipcPattern"));
     dialog.setWindowTitle(tr("Footprint by IPC-7351"));
@@ -2662,14 +2662,14 @@ bool LibraryEditor::moveToCategory(const QString& name, const QString& category,
     if (m_kind == Kind::Footprint) {
         const auto found = m_session.library.find(key);
         if (found == m_session.library.end()) return fail(tr("Not found: %1").arg(name));
-        if (ctrlboard::core::footprintCategory(found->second) == where) return true;
+        if (ctrleda::core::footprintCategory(found->second) == where) return true;
         found->second.fields["category"] = where;
         m_session.ownFootprints.insert(key);
         if (m_footprint.name == key) m_footprint.fields["category"] = where;
     } else {
         const auto found = m_session.symbols.find(key);
         if (found == m_session.symbols.end()) return fail(tr("Not found: %1").arg(name));
-        if (ctrlboard::core::symbolCategory(found->second) == where) return true;
+        if (ctrleda::core::symbolCategory(found->second) == where) return true;
         found->second.fields["category"] = where;
         m_session.ownSymbols.insert(key);
         if (m_symbol.name == key) m_symbol.fields["category"] = where;
@@ -2997,7 +2997,7 @@ void PartCanvas::fit() {
             include(static_cast<double>(graphic.a.x) + r, static_cast<double>(graphic.a.y) + r);
             if (graphic.kind == FootprintGraphic::Kind::Line) include(static_cast<double>(graphic.b.x), static_cast<double>(graphic.b.y));
             if (graphic.kind == FootprintGraphic::Kind::Arc) {
-                for (Point p : ctrlboard::core::graphicPath(graphic)) include(static_cast<double>(p.x), static_cast<double>(p.y));
+                for (Point p : ctrleda::core::graphicPath(graphic)) include(static_cast<double>(p.x), static_cast<double>(p.y));
             }
         }
     }
@@ -3055,7 +3055,7 @@ int PartCanvas::hitGraphic(Point point) const {
                 case SymbolGraphic::Kind::Line: on = onPath({g.a, g.b}, false); break;
                 case SymbolGraphic::Kind::Rect: on = onPath({g.a, {g.b.x, g.a.y}, g.b, {g.a.x, g.b.y}}, true); break;
                 case SymbolGraphic::Kind::Circle: on = onRing(g.a, g.radius); break;
-                case SymbolGraphic::Kind::Arc: on = onPath(ctrlboard::core::arcPoints(g.a, g.b, g.radius), false); break;
+                case SymbolGraphic::Kind::Arc: on = onPath(ctrleda::core::arcPoints(g.a, g.b, g.radius), false); break;
                 case SymbolGraphic::Kind::Polygon: on = g.points.size() >= 2 && onPath(g.points, true); break;
                 case SymbolGraphic::Kind::Text: {
                     const double tall = static_cast<double>(g.radius);
@@ -3072,7 +3072,7 @@ int PartCanvas::hitGraphic(Point point) const {
         bool on = false;
         switch (g.kind) {
             case FootprintGraphic::Kind::Line: on = onPath({g.a, g.b}, false); break;
-            case FootprintGraphic::Kind::Arc: on = onPath(ctrlboard::core::graphicPath(g), false); break;
+            case FootprintGraphic::Kind::Arc: on = onPath(ctrleda::core::graphicPath(g), false); break;
             case FootprintGraphic::Kind::Circle: on = onRing(g.a, g.radius); break;
             case FootprintGraphic::Kind::Polygon: on = g.points.size() >= 2 && onPath(g.points, true); break;
             case FootprintGraphic::Kind::Text: {
@@ -3215,7 +3215,7 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
                     m_arcEnd = at;
                 }
             } else {
-                const Coord bow = ctrlboard::core::arcBow(m_drawFrom, m_arcEnd, at);
+                const Coord bow = ctrleda::core::arcBow(m_drawFrom, m_arcEnd, at);
                 if (bow != 0 && m_symbolMode) {
                     SymbolGraphic arc;
                     arc.kind = SymbolGraphic::Kind::Arc;
@@ -3395,7 +3395,7 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
                 if (g.kind == SymbolGraphic::Kind::Line || g.kind == SymbolGraphic::Kind::Arc) {
                     handles = {{g.a, 3}, {g.b, 12}};
                     // The top of an arc: pulled, the arc bows more or less, or to the other side.
-                    if (g.kind == SymbolGraphic::Kind::Arc) handles.push_back({ctrlboard::core::arcMiddle(g.a, g.b, g.radius), kBowHandle});
+                    if (g.kind == SymbolGraphic::Kind::Arc) handles.push_back({ctrleda::core::arcMiddle(g.a, g.b, g.radius), kBowHandle});
                 } else if (g.kind == SymbolGraphic::Kind::Rect) {
                     handles = {{g.a, 3}, {g.b, 12}, {{g.a.x, g.b.y}, 9}, {{g.b.x, g.a.y}, 6}};
                 } else if (g.kind == SymbolGraphic::Kind::Polygon) {
@@ -3405,7 +3405,7 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
             } else if (m_graphicWas.kind == FootprintGraphic::Kind::Line || m_graphicWas.kind == FootprintGraphic::Kind::Arc) {
                 handles = {{m_graphicWas.a, 3}, {m_graphicWas.b, 12}};
                 if (m_graphicWas.kind == FootprintGraphic::Kind::Arc) {
-                    handles.push_back({ctrlboard::core::arcMiddle(m_graphicWas.a, m_graphicWas.b, m_graphicWas.radius), kBowHandle});
+                    handles.push_back({ctrleda::core::arcMiddle(m_graphicWas.a, m_graphicWas.b, m_graphicWas.radius), kBowHandle});
                 }
             } else if (m_graphicWas.kind == FootprintGraphic::Kind::Polygon) {
                 for (std::size_t i = 0; i < m_graphicWas.points.size(); ++i) handles.push_back({m_graphicWas.points[i], 16 + static_cast<int>(i)});
@@ -3435,7 +3435,7 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
         m_footprint.pads[found].outline.size() >= 3) {
         m_dragging = false;
         Pad& pad = m_footprint.pads[found];
-        const std::vector<Point> corners = ctrlboard::core::padCorners(m_footprint, pad, 0);
+        const std::vector<Point> corners = ctrleda::core::padCorners(m_footprint, pad, 0);
         bool changed = false;
         std::size_t onCorner = corners.size();
         for (std::size_t i = 0; i < corners.size(); ++i) {
@@ -3463,8 +3463,8 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
             }
             // The new corner on the grid, kept around the middle of the pad and unturned, as the outline is.
             const Point to = snappedPoint(event->position());
-            const Point centre = ctrlboard::core::padPosition(m_footprint, pad);
-            const double angle = -ctrlboard::core::padRotation(m_footprint, pad) * 3.14159265358979323846 / 180.0;
+            const Point centre = ctrleda::core::padPosition(m_footprint, pad);
+            const double angle = -ctrleda::core::padRotation(m_footprint, pad) * 3.14159265358979323846 / 180.0;
             const double x = static_cast<double>(to.x - centre.x), y = static_cast<double>(to.y - centre.y);
             const Point fresh{static_cast<Coord>(std::llround(x * std::cos(angle) - y * std::sin(angle))),
                               static_cast<Coord>(std::llround(x * std::sin(angle) + y * std::cos(angle)))};
@@ -3487,7 +3487,7 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (!m_symbolMode && m_footprint.pads[found].shape == PadShape::Polygon && m_footprint.pads[found].outline.size() >= 3) {
-        const std::vector<Point> corners = ctrlboard::core::padCorners(m_footprint, m_footprint.pads[found], 0);
+        const std::vector<Point> corners = ctrleda::core::padCorners(m_footprint, m_footprint.pads[found], 0);
         for (std::size_t i = 0; i < corners.size(); ++i) {
             if (QLineF(toScreen(corners[i]), event->position()).length() <= 7) {
                 m_dragCorner = static_cast<int>(i);
@@ -3589,7 +3589,7 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
             const std::size_t at = static_cast<std::size_t>(i);
             if (m_symbolMode) {
                 m_symbol.graphics[at] = m_groupSymbol.graphics[at];
-                ctrlboard::core::moveGraphic(m_symbol.graphics[at], by);
+                ctrleda::core::moveGraphic(m_symbol.graphics[at], by);
             } else {
                 FootprintGraphic g = m_groupFootprint.graphics[at];
                 g.a = go(g.a), g.b = go(g.b);
@@ -3616,7 +3616,7 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
                 if (!g.points.empty()) g.a = g.points.front();
             } else if (m_dragEnds == kBowHandle) {
                 // Its ends stay; the arc goes through where the mouse is.
-                const Coord bow = ctrlboard::core::arcBow(g.a, g.b, snappedPoint(event->position()));
+                const Coord bow = ctrleda::core::arcBow(g.a, g.b, snappedPoint(event->position()));
                 if (bow != 0) g.radius = bow;
             } else {
                 g.a = movedA(g.a);
@@ -3630,7 +3630,7 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
                     if (m_dragEnds < 16 || static_cast<std::size_t>(m_dragEnds - 16) == i) g.points[i] = moved(g.points[i]);
                 }
             } else if (m_dragEnds == kBowHandle) {
-                const Coord bow = ctrlboard::core::arcBow(g.a, g.b, snappedPoint(event->position()));
+                const Coord bow = ctrleda::core::arcBow(g.a, g.b, snappedPoint(event->position()));
                 if (bow != 0) g.radius = bow;
             } else {
                 g.a = movedA(g.a);
@@ -3648,8 +3648,8 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
         // pad and unturned, so the place is turned back by the rotation of the pad.
         Pad& pad = m_footprint.pads[m_selected];
         const Point to = snappedPoint(event->position());
-        const Point centre = ctrlboard::core::padPosition(m_footprint, pad);
-        const double angle = -ctrlboard::core::padRotation(m_footprint, pad) * 3.14159265358979323846 / 180.0;
+        const Point centre = ctrleda::core::padPosition(m_footprint, pad);
+        const double angle = -ctrleda::core::padRotation(m_footprint, pad) * 3.14159265358979323846 / 180.0;
         const double x = static_cast<double>(to.x - centre.x), y = static_cast<double>(to.y - centre.y);
         pad.outline[static_cast<std::size_t>(m_dragCorner)] = {static_cast<Coord>(std::llround(x * std::cos(angle) - y * std::sin(angle))),
                                                              static_cast<Coord>(std::llround(x * std::sin(angle) + y * std::cos(angle)))};
@@ -3711,7 +3711,7 @@ void PartCanvas::mouseReleaseEvent(QMouseEvent* event) {
             for (std::size_t i = 0; i < m_symbol.graphics.size(); ++i) {
                 const SymbolGraphic& g = m_symbol.graphics[i];
                 std::vector<QPointF> corners;
-                for (Point p : ctrlboard::core::graphicCorners(g)) corners.push_back(toScreen(p));
+                for (Point p : ctrleda::core::graphicCorners(g)) corners.push_back(toScreen(p));
                 if (g.kind == SymbolGraphic::Kind::Circle) {
                     const double r = toMm(g.radius) * m_scale;
                     corners = {toScreen(g.a) - QPointF(r, r), toScreen(g.a) + QPointF(r, r)};
@@ -3760,7 +3760,7 @@ void PartCanvas::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void PartCanvas::paintEvent(QPaintEvent*) {
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     QPainter painter(this);
     painter.fillRect(rect(), Appearance::colour(m_symbolMode ? style.paper : style.canvas));
     painter.setRenderHint(QPainter::Antialiasing);
@@ -3807,7 +3807,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 painter.drawPolyline(curve);
                 // The selected arc shows the handle on its top: pulled, it bows more or less.
                 if (m_selectedGraphic >= 0 && &graphic == &m_symbol.graphics[static_cast<std::size_t>(std::min<int>(m_selectedGraphic, static_cast<int>(m_symbol.graphics.size()) - 1))]) {
-                    const QPointF top = toScreen(ctrlboard::core::arcMiddle(graphic.a, graphic.b, graphic.radius));
+                    const QPointF top = toScreen(ctrleda::core::arcMiddle(graphic.a, graphic.b, graphic.radius));
                     painter.save();
                     painter.setPen(QPen(Qt::white, 1));
                     painter.setBrush(QColor(0x4c, 0xc2, 0xff));
@@ -3863,12 +3863,12 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             case FootprintGraphic::Kind::Line: painter.drawLine(at(graphic.a), at(graphic.b)); break;
             case FootprintGraphic::Kind::Arc: {
                 QPolygonF way;
-                for (Point p : ctrlboard::core::graphicPath(graphic)) way << at(p);
+                for (Point p : ctrleda::core::graphicPath(graphic)) way << at(p);
                 painter.drawPolyline(way);
                 // The selected arc shows the handle on its top: pulled, it bows more or less.
                 if (static_cast<int>(i) == m_selectedGraphic) {
                     const double half = 4.0 / m_scale;
-                    const QPointF top = at(ctrlboard::core::arcMiddle(graphic.a, graphic.b, graphic.radius));
+                    const QPointF top = at(ctrleda::core::arcMiddle(graphic.a, graphic.b, graphic.radius));
                     painter.save();
                     painter.setPen(QPen(Qt::white, 0));
                     painter.setBrush(QColor(0x4c, 0xc2, 0xff));
@@ -3963,7 +3963,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             if (pad.shape == PadShape::Polygon && pad.outline.size() >= 3) {
                 const double half = 4.0 / m_scale;
                 painter.setBrush(QColor(0x4c, 0xc2, 0xff));
-                for (Point corner : ctrlboard::core::padCorners(m_footprint, pad, 0)) {
+                for (Point corner : ctrleda::core::padCorners(m_footprint, pad, 0)) {
                     painter.drawRect(QRectF(QPointF(toMm(corner.x) - half, toMm(corner.y) - half), QSizeF(2 * half, 2 * half)));
                 }
                 painter.setBrush(Qt::NoBrush);
@@ -3983,7 +3983,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
 // One pin with its number and its name, as the schematic draws it. The names are as large as there, so that what fits
 // the body here fits it on the sheet.
 void PartCanvas::paintPin(QPainter& painter, const SymbolPin& pin, bool selected) const {
-    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const ctrleda::io::DrawingStyle& style = Appearance::style();
     const double pinLine = std::max(1.0, (style.pinWidth > 0 ? style.pinWidth : style.symbolWidth) * m_scale);
     QFont nameFont = Appearance::font(9);
     nameFont.setPixelSize(static_cast<int>(std::lround(std::max(6.0, style.pinNameSize * m_scale))));
@@ -4000,7 +4000,7 @@ void PartCanvas::paintPin(QPainter& painter, const SymbolPin& pin, bool selected
     // stacked on a drawn pin (extra grounds, a thermal pad) would write their numbers over its own.
     if (pin.hidden && !selected) return;
     const QColor numberColour = Appearance::colour(style.pinNumber);
-    const QColor nameColour = Appearance::colour(ctrlboard::io::DrawingStyle::orElse(style.pinName, style.text));
+    const QColor nameColour = Appearance::colour(ctrleda::io::DrawingStyle::orElse(style.pinName, style.text));
     // The number sits on the pin line, the name inside the body; on a pin that stands both are written upwards.
     const QString number = QString::fromStdString(pin.number), name = QString::fromStdString(pin.name);
     // Each moved from its usual place by its own shift, as the schematic draws it.
@@ -4062,7 +4062,7 @@ void PartCanvas::paintTool(QPainter& painter) const {
             Pad pad = m_ghostPad;
             pad.offset = m_drawTo;
             QPolygonF outline;
-            for (Point p : ctrlboard::core::padCorners(m_footprint, pad, 0)) outline << toScreen(p);
+            for (Point p : ctrleda::core::padCorners(m_footprint, pad, 0)) outline << toScreen(p);
             QColor colour = kAccent;
             colour.setAlpha(150);
             painter.setPen(QPen(kAccent, 1));
@@ -4087,9 +4087,9 @@ void PartCanvas::paintTool(QPainter& painter) const {
         if (!m_arcHasEnd) {
             painter.drawLine(from, to);
         } else {
-            const Coord bow = ctrlboard::core::arcBow(m_drawFrom, m_arcEnd, m_drawTo);
+            const Coord bow = ctrleda::core::arcBow(m_drawFrom, m_arcEnd, m_drawTo);
             QPolygonF curve;
-            for (Point p : ctrlboard::core::arcPoints(m_drawFrom, m_arcEnd, bow)) curve << toScreen(p);
+            for (Point p : ctrleda::core::arcPoints(m_drawFrom, m_arcEnd, bow)) curve << toScreen(p);
             bow != 0 ? painter.drawPolyline(curve) : painter.drawLine(from, toScreen(m_arcEnd));
         }
     } else {

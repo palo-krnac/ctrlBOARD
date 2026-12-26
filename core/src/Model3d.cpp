@@ -1,8 +1,8 @@
-#include "ctrlboard/core/Model3d.h"
+#include "ctrleda/core/Model3d.h"
 
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/Copper.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <stdexcept>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -902,4 +902,4 @@ MechPart makeEnclosure(const Board& board, const std::string& name, Coord gap, C
     return part;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

@@ -1,4 +1,4 @@
-#include "ctrlboard/io/AltiumImport.h"
+#include "ctrleda/io/AltiumImport.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -13,15 +13,15 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/SchEdit.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/BoardFile.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/SchEdit.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/BoardFile.h"
 #include "IntoBoard.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -1865,4 +1865,4 @@ AltiumLibrary importAltiumLibrary(const std::string& bytes, KicadProjectReport* 
     return library;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

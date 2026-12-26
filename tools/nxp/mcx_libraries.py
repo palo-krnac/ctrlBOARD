@@ -3,7 +3,7 @@
 (tools/nxp/mcx_pinouts.json, made by mcx_pinouts.py) and of NXP's KiCad symbols (MCX A153), and their packages
 with 3D models.
 
-    python3 tools/nxp/mcx_libraries.py <ctrlboard-cli> <NXP ECAD folder> <kicad-footprints> <models cache>
+    python3 tools/nxp/mcx_libraries.py <ctrleda-cli> <NXP ECAD folder> <kicad-footprints> <models cache>
 
 <NXP ECAD folder>: the unpacked "MCX ECAD Symbols" of NXP's community (MCXA.kicad_sym, MCXN.kicad_sym,
 MCXN.pretty/BGA184_0P5_9X9_SM.kicad_mod), https://community.nxp.com/t5/MCX-Microcontrollers-Knowledge/
@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.join(REPO, 'tools', 'stm32'))
 import gen_packages  # noqa: E402
 
 MODELS = 'https://raw.githubusercontent.com/deepin-community/kicad-packages3d/53e881c42ba93fdd041b9d1e5dc495a0f5214457/'
-SOURCE = 'drawn by ctrlBOARD from the pin table of NXP\'s MCX ECAD symbols and datasheet'
+SOURCE = 'drawn by ctrlEDA from the pin table of NXP\'s MCX ECAD symbols and datasheet'
 KICAD_LICENSE = 'CC-BY-SA-4.0 with the KiCad library exception for designs'
 DS_N = 'https://www.nxp.com/docs/en/data-sheet/MCXNP184M150F70.pdf'
 DS_NT = 'https://www.nxp.com/docs/en/data-sheet/MCXNTP184M170F70.pdf'
@@ -100,7 +100,7 @@ ROWS = 'ABCDEFGHJKLMNPRTUVWY'  # the rows of a ball grid, without I, O, Q, S, X,
 def wfbga_footprint():
     """WFBGA169 of the MCX A3x: 7 x 7 x 0.8 mm, a full 13 x 13 grid of 0.5 mm, ball A1 at the top left (98ASA02230D);
     pads of 0.25 mm, NSMD, as KiCad's footprints of 0.5 mm grids have them."""
-    out = [f'(footprint "{WBGA}"', '\t(version 20240108)', '\t(generator "ctrlBOARD")', '\t(layer "F.Cu")',
+    out = [f'(footprint "{WBGA}"', '\t(version 20240108)', '\t(generator "ctrlEDA")', '\t(layer "F.Cu")',
            '\t(descr "WFBGA169, 7 x 7 x 0.8 mm body, 0.5 mm pitch, full 13 x 13 grid (NXP 98ASA02230D, MCX A34x/A35x/A36x)")',
            '\t(tags "BGA 169 0.5 WFBGA NXP MCX A34x A35x A36x")',
            '\t(property "Reference" "REF**" (at 0 -4.6 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))',
@@ -130,7 +130,7 @@ def bga_footprint(nxp):
     balls = re.findall(r'\(pad "(\w+)" smd circle \(at ([-\d.]+) ([-\d.]+)\) \(size ([\d.]+)', text)
     if len(balls) != 184:
         raise SystemExit(f'{nxp}: {len(balls)} balls, 184 expected')
-    out = [f'(footprint "{BGA}"', '\t(version 20240108)', '\t(generator "ctrlBOARD")', '\t(layer "F.Cu")',
+    out = [f'(footprint "{BGA}"', '\t(version 20240108)', '\t(generator "ctrlEDA")', '\t(layer "F.Cu")',
            '\t(descr "VFBGA184, 9 x 9 x 0.86 mm body, 0.5 mm pitch, 17 x 17 grid with 105 balls removed (NXP SOT2172-1, 98ASA01888D); '
            'ball map of NXP\'s MCX N947 footprint")', '\t(tags "BGA 184 0.5 VFBGA NXP MCX N94x N54x")',
            '\t(property "Reference" "REF**" (at 0 -5.6 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))',
@@ -332,9 +332,9 @@ def main():
         fields = fp.setdefault('fields', {})
         fields.pop('manufacturer', None)
         if fp['name'] == BGA:
-            fields.update({'license': 'GPL-3.0 (ctrlBOARD); ball map from NXP', 'source': 'NXP MCX N947 ECAD footprint, NXP SOT2172-1'})
+            fields.update({'license': 'GPL-3.0 (ctrlEDA); ball map from NXP', 'source': 'NXP MCX N947 ECAD footprint, NXP SOT2172-1'})
         elif fp['name'] == WBGA:
-            fields.update({'license': 'GPL-3.0 (ctrlBOARD)', 'source': 'NXP MCXAP144M240F60 (WFBGA169 7 x 7 x 0.8 mm, 0.5 mm, 13 x 13), 98ASA02230D'})
+            fields.update({'license': 'GPL-3.0 (ctrlEDA)', 'source': 'NXP MCXAP144M240F60 (WFBGA169 7 x 7 x 0.8 mm, 0.5 mm, 13 x 13), 98ASA02230D'})
         else:
             fields.update({'license': KICAD_LICENSE, 'source': 'KiCad 10 libraries (kicad-footprints, kicad-packages3d)'})
     balls = {p['name'] for fp in lib['footprints'] if fp['name'] == BGA for p in fp['pads']}
@@ -366,14 +366,14 @@ def main():
                 add(part + suffix, sheet('MCXN', key, footprint), footprint, datasheet,
                     f'NXP MCX {part[3:]}, {core} {mhz}, {flash} KB flash, {ram} KB SRAM, {has}, {package}',
                     'NXP MCX N MCXN94x MCXN5xx MCXN24x Cortex-M33 ' + package.split()[0],
-                    f'drawn by ctrlBOARD from the pin table of {pinouts["MCXN"]["source"]}')
+                    f'drawn by ctrlEDA from the pin table of {pinouts["MCXN"]["source"]}')
     for part, (flash, ram) in N23_PARTS.items():
         for p in 'DK':
             suffix, package, footprint = N_PACKAGES[p]
             add(part + suffix, sheet('MCXN23', package.split()[0], footprint), footprint, DS_N23,
                 f'NXP MCX {part[3:]}, Arm Cortex-M33 150 MHz, {flash} KB flash, {ram} KB SRAM, USB HS, 2x CAN FD, {package}',
                 'NXP MCX N MCXN23x Cortex-M33 ' + package.split()[0],
-                f'drawn by ctrlBOARD from the pin table of {pinouts["MCXN23"]["source"]}')
+                f'drawn by ctrlEDA from the pin table of {pinouts["MCXN23"]["source"]}')
     for part, (mhz, flash, ram) in A3_PARTS.items():
         for suffix, (key, package, footprint) in A3_PACKAGES.items():
             if key in ('LQFP100', 'LQFP64'):
@@ -381,7 +381,7 @@ def main():
             add(part + suffix, sheet('MCXA3', key, footprint), footprint, DS_A3,
                 f'NXP MCX {part[3:]}, Arm Cortex-M33 {mhz} MHz, {flash} KB flash, {ram} KB SRAM, {package}',
                 'NXP MCX A MCXA34x MCXA35x MCXA36x Cortex-M33 ' + package.split()[0],
-                f'drawn by ctrlBOARD from the pin table of {pinouts["MCXA3"]["source"]}')
+                f'drawn by ctrlEDA from the pin table of {pinouts["MCXA3"]["source"]}')
     # NXP's symbols give the pin tables of the MCX A15x/A14x: number and name of every pin.
     tables = {s['name']: pin_table(s) for s in lib['symbols']}
     for part, (flash, ram, mhz) in A_PARTS.items():

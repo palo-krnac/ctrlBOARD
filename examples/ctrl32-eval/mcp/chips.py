@@ -212,7 +212,7 @@ def finish(short, title):
         m.call('sch_no_connect', pins=loose)        # header positions and chip pins this board does not use
     print('marked as not connected:', len(loose))
     m.call('sch_sheet', title=title, number='CTRL32-EVAL-' + short.upper(), revision='0.1', date='2026-12-07', author='Pavol Krnáč',
-           company='ctrl32', frame='ctrlBOARD full')
+           company='ctrl32', frame='ctrlEDA full')
     m.call('board_save', path=out + '.ctrlboard')
     m.call('render_schematic_svg', path=out + '-schema.svg')
     m.call('export_bom', path=out + '-bom.csv')

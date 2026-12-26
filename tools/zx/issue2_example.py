@@ -3,7 +3,7 @@
 redrawn in KiCad by V. Messina (github.com/efa/ZXSpectrumDocs, GPL-2.0): parts, their places and the print. That project
 has no tracks and no schematic.
 
-    python3 tools/zx/issue2_example.py <ctrlboard-cli> <ZXSpectrumDocs> <kicad-packages3D> [output folder]
+    python3 tools/zx/issue2_example.py <ctrleda-cli> <ZXSpectrumDocs> <kicad-packages3D> [output folder]
 """
 import os
 import shutil

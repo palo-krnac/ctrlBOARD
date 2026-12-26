@@ -19,7 +19,7 @@ class QSpinBox;
 class QStackedWidget;
 class QTableWidget;
 class QPushButton;
-namespace ctrlboard::io {
+namespace ctrleda::io {
 struct DrawingStyle;
 }
 
@@ -76,7 +76,7 @@ private:
     void checkShortcuts();
     void showColours();      // the buttons, the numbers and the picture as the style now is
     void lookChanged();      // tells the window, and draws the picture again
-    ctrlboard::io::DrawingStyle currentStyle() const;
+    ctrleda::io::DrawingStyle currentStyle() const;
     void fillProfiles(const QString& select = QString());
 
     Settings m_settings;

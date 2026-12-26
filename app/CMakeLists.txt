@@ -2,7 +2,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
 # Everything of the window except main(), so the tests can use it too.
-add_library(ctrlboard_ui STATIC
+add_library(ctrleda_ui STATIC
   src/MainWindow.h
   src/MainWindow.cpp
   src/BoardView.h
@@ -79,13 +79,13 @@ add_library(ctrlboard_ui STATIC
   src/Translator.h
   src/Translator.cpp
 )
-target_include_directories(ctrlboard_ui PUBLIC src)
-target_link_libraries(ctrlboard_ui PUBLIC
-  ctrlboard::core
-  ctrlboard::io
-  ctrlboard::drc
-  ctrlboard::route
-  ctrlboard::mcp
+target_include_directories(ctrleda_ui PUBLIC src)
+target_link_libraries(ctrleda_ui PUBLIC
+  ctrleda::core
+  ctrleda::io
+  ctrleda::drc
+  ctrleda::route
+  ctrleda::mcp
   Qt6::Widgets
   Qt6::Svg
   Qt6::Network
@@ -95,59 +95,59 @@ target_link_libraries(ctrlboard_ui PUBLIC
 )
 
 if(Qt6PdfWidgets_FOUND)
-  target_link_libraries(ctrlboard_ui PUBLIC Qt6::Pdf Qt6::PdfWidgets)
-  target_compile_definitions(ctrlboard_ui PUBLIC CTRLBOARD_PDF)
+  target_link_libraries(ctrleda_ui PUBLIC Qt6::Pdf Qt6::PdfWidgets)
+  target_compile_definitions(ctrleda_ui PUBLIC CTRLEDA_PDF)
 else()
   message(STATUS "Qt PDF was not found: PDF files of a project open in their own program")
 endif()
 
 # Fonts dropped into resources/fonts are built into the program.
-file(GLOB CTRLBOARD_FONTS CONFIGURE_DEPENDS resources/fonts/*.ttf resources/fonts/*.otf)
-set(CTRLBOARD_FONTS_QRC "")
-if(CTRLBOARD_FONTS)
-  set(CTRLBOARD_FONTS_QRC ${CMAKE_CURRENT_BINARY_DIR}/fonts.qrc)
+file(GLOB CTRLEDA_FONTS CONFIGURE_DEPENDS resources/fonts/*.ttf resources/fonts/*.otf)
+set(CTRLEDA_FONTS_QRC "")
+if(CTRLEDA_FONTS)
+  set(CTRLEDA_FONTS_QRC ${CMAKE_CURRENT_BINARY_DIR}/fonts.qrc)
   set(entries "")
-  foreach(font ${CTRLBOARD_FONTS})
+  foreach(font ${CTRLEDA_FONTS})
     get_filename_component(name ${font} NAME)
     string(APPEND entries "    <file alias=\"${name}\">${font}</file>\n")
   endforeach()
-  file(WRITE ${CTRLBOARD_FONTS_QRC} "<RCC>\n  <qresource prefix=\"/fonts\">\n${entries}  </qresource>\n</RCC>\n")
+  file(WRITE ${CTRLEDA_FONTS_QRC} "<RCC>\n  <qresource prefix=\"/fonts\">\n${entries}  </qresource>\n</RCC>\n")
 endif()
 
-qt_add_executable(ctrlboard
+qt_add_executable(ctrleda
   src/main.cpp
   resources/resources.qrc
-  ${CTRLBOARD_FONTS_QRC}
+  ${CTRLEDA_FONTS_QRC}
 )
-target_link_libraries(ctrlboard PRIVATE ctrlboard_ui)
-ctrlboard_utf8_paths(ctrlboard)
+target_link_libraries(ctrleda PRIVATE ctrleda_ui)
+ctrleda_utf8_paths(ctrleda)
 
 # The libraries that come with the program sit in a folder beside it.
-add_custom_command(TARGET ctrlboard POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/libraries $<TARGET_FILE_DIR:ctrlboard>/libraries
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/examples $<TARGET_FILE_DIR:ctrlboard>/examples)
+add_custom_command(TARGET ctrleda POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/libraries $<TARGET_FILE_DIR:ctrleda>/libraries
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/examples $<TARGET_FILE_DIR:ctrleda>/examples)
 
-set_target_properties(ctrlboard PROPERTIES
-  OUTPUT_NAME "ctrlBOARD"
+set_target_properties(ctrleda PROPERTIES
+  OUTPUT_NAME "ctrlEDA"
   WIN32_EXECUTABLE ON
   MACOSX_BUNDLE ON
 )
 
 # Tests of the window: they click and type like a person would.
-if(CTRLBOARD_BUILD_TESTS)
+if(CTRLEDA_BUILD_TESTS)
   find_package(Qt6 QUIET COMPONENTS Test)
   if(Qt6Test_FOUND)
-    qt_add_executable(ctrlboard_ui_tests
+    qt_add_executable(ctrleda_ui_tests
       tests/test_ui.cpp
       resources/resources.qrc
-      ${CTRLBOARD_FONTS_QRC}
+      ${CTRLEDA_FONTS_QRC}
     )
-    target_link_libraries(ctrlboard_ui_tests PRIVATE ctrlboard_ui Qt6::Test)
-    target_compile_definitions(ctrlboard_ui_tests PRIVATE CTRLBOARD_EXAMPLES="${PROJECT_SOURCE_DIR}/examples")
-    ctrlboard_utf8_paths(ctrlboard_ui_tests)
-    add_test(NAME ctrlboard_ui_tests COMMAND ctrlboard_ui_tests)
+    target_link_libraries(ctrleda_ui_tests PRIVATE ctrleda_ui Qt6::Test)
+    target_compile_definitions(ctrleda_ui_tests PRIVATE CTRLEDA_EXAMPLES="${PROJECT_SOURCE_DIR}/examples")
+    ctrleda_utf8_paths(ctrleda_ui_tests)
+    add_test(NAME ctrleda_ui_tests COMMAND ctrleda_ui_tests)
     # No screen is needed: Qt draws into memory.
     # The tests work with the built-in library only: the big ones take seconds to read.
-    set_tests_properties(ctrlboard_ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;CTRLBOARD_LIBRARIES=none;CTRLBOARD_USER_LIBRARY=${CMAKE_CURRENT_BINARY_DIR}/test_own.ctrllib")
+    set_tests_properties(ctrleda_ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;CTRLEDA_LIBRARIES=none;CTRLEDA_USER_LIBRARY=${CMAKE_CURRENT_BINARY_DIR}/test_own.ctrllib")
   endif()
 endif()

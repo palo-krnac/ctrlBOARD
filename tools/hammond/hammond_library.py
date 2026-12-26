@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hammond 1551V vented enclosures (Hammond_1551V): the board that fits, its holes and the original 3D model.
 
-    python3 tools/hammond/hammond_library.py <ctrlboard-cli> <original3d> <folder with 1551V1BK.zip ...> [output.ctrllib]
+    python3 tools/hammond/hammond_library.py <ctrleda-cli> <original3d> <folder with 1551V1BK.zip ...> [output.ctrllib]
 
 The board is from the drawing of its type (hammfg.com/files/parts/pdf/<part>.pdf, REV 31.08.2023); "measured" marks what is
 taken from its picture. The 3D models are Hammond's own STEP files ("Download 3D CAD" on hammfg.com/part/<part>).

@@ -1,7 +1,7 @@
-#include "ctrlboard/route/Router.h"
-#include "ctrlboard/route/Fanout.h"
-#include "ctrlboard/route/PairRoute.h"
-#include "ctrlboard/core/Length.h"
+#include "ctrleda/route/Router.h"
+#include "ctrleda/route/Fanout.h"
+#include "ctrleda/route/PairRoute.h"
+#include "ctrleda/core/Length.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -18,10 +18,10 @@
 #include <stdexcept>
 #include <unordered_map>
 
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Zones.h"
 
-namespace ctrlboard::route {
+namespace ctrleda::route {
 namespace {
 
 using core::Board;
@@ -2802,4 +2802,4 @@ Result autoroute(Board& board, const Options& options) {
     return result;
 }
 
-}  // namespace ctrlboard::route
+}  // namespace ctrleda::route

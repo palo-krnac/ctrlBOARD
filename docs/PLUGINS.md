@@ -1,8 +1,8 @@
 # Doplnky
 
-Doplnok je váš vlastný program, ktorý pracuje s doskou otvorenou v ctrlBOARDe. Môže byť napísaný v čomkoľvek,
+Doplnok je váš vlastný program, ktorý pracuje s doskou otvorenou v ctrlEDA. Môže byť napísaný v čomkoľvek,
 čo sa dá spustiť na príkazovom riadku (Python, Node.js, PowerShell, skompilovaný program). S doskou sa rozpráva
-cez **MCP** – tie isté nástroje, ktoré používajú AI agenti a `ctrlboard-cli mcp`. Čo doplnok zmení, sa hneď
+cez **MCP** – tie isté nástroje, ktoré používajú AI agenti a `ctrleda-cli mcp`. Čo doplnok zmení, sa hneď
 ukáže na doske a dá sa vrátiť späť (Ctrl+Z).
 
 Doplnky sa spravujú v **Nástroje → Doplnky → Správca doplnkov…**. Nainštalované doplnky sú v tom istom
@@ -28,8 +28,8 @@ Priečinok so súborom `plugin.json` a so súbormi programu:
 - `command` – program a jeho argumenty (pole alebo jeden reťazec). Slovo, ktoré je menom súboru doplnku
   (`stamp.py`, `bin/tool`), sa doplní na úplnú cestu; ostatné (`python3`, `node`) sa hľadajú v PATH.
 - `command_windows`, `command_macos`, `command_linux` – príkaz pre daný systém, ak sa líši.
-- Doplnok sa spúšťa v svojom priečinku; premenné prostredia `CTRLBOARD_PLUGIN` (id) a
-  `CTRLBOARD_PLUGIN_FOLDER` (priečinok).
+- Doplnok sa spúšťa v svojom priečinku; premenné prostredia `CTRLEDA_PLUGIN` (id) a
+  `CTRLEDA_PLUGIN_FOLDER` (priečinok).
 
 ## Ako sa doplnok rozpráva s doskou
 
@@ -52,12 +52,12 @@ print(info["result"]["content"][0]["text"][:200], file=sys.stderr)
 ```
 
 Celý príklad je v [examples/plugins/board-stamp](../examples/plugins/board-stamp). Doplnok sa dá vyskúšať aj
-bez okna: `ctrlboard-cli mcp` má na vstupe a výstupe to isté.
+bez okna: `ctrleda-cli mcp` má na vstupe a výstupe to isté.
 
 ## Inštalácia a bezpečnosť
 
 - **Inštalovať z priečinka…** skopíruje priečinok doplnku do priečinka doplnkov (Otvoriť priečinok
   doplnkov). Novšia verzia nahradí staršiu.
-- Doplnok je program, ktorý beží s vašimi právami. Pred prvým spustením sa ctrlBOARD opýta; voľba „pri tejto
+- Doplnok je program, ktorý beží s vašimi právami. Pred prvým spustením sa ctrlEDA opýta; voľba „pri tejto
   verzii sa už nepýtať“ platí, kým sa `plugin.json` nezmení.
-- Iný priečinok doplnkov určí premenná prostredia `CTRLBOARD_PLUGINS`.
+- Iný priečinok doplnkov určí premenná prostredia `CTRLEDA_PLUGINS`.

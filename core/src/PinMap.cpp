@@ -1,11 +1,11 @@
-#include "ctrlboard/core/PinMap.h"
+#include "ctrleda/core/PinMap.h"
 
 #include <algorithm>
 #include <cctype>
 #include <map>
 #include <set>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 std::string upper(std::string text) {
@@ -317,7 +317,7 @@ std::string pinHeader(const Chip& chip, PinFormat format, const std::string& boa
         return out + "\n  ]\n}\n";
     }
     std::string out = "/* " + comment(boardName.empty() ? "Board" : boardName) + (revision.empty() ? "" : ", revision " + comment(revision)) + ": the pins of " + comment(chip.reference + ", " + chip.part) +
-                      ".\n * Made by ctrlBOARD from the schematic. Do not edit: make it anew when the schematic changes. */\n#pragma once\n\n";
+                      ".\n * Made by ctrlEDA from the schematic. Do not edit: make it anew when the schematic changes. */\n#pragma once\n\n";
     if (format == PinFormat::EspIdf) out += "#include \"driver/gpio.h\"\n\n";
     if (format == PinFormat::Stm32Hal) out += "/* Include the HAL of your chip first, for example stm32f4xx_hal.h. */\n\n";
     if (format == PinFormat::AvrPorts) out += "#include <avr/io.h>\n\n";
@@ -380,4 +380,4 @@ std::string pinHeader(const Chip& chip, PinFormat format, const std::string& boa
     return out;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

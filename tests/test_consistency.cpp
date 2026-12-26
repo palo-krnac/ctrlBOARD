@@ -15,15 +15,15 @@
 
 #include <nlohmann/json.hpp>
 
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Schematic.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/mcp/Server.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Schematic.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/KicadImport.h"
+#include "ctrleda/mcp/Server.h"
+#include "ctrleda/mcp/Session.h"
 
-using namespace ctrlboard;
+using namespace ctrleda;
 using nlohmann::json;
 
 namespace {

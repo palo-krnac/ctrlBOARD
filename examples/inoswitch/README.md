@@ -9,9 +9,9 @@ sa pripája cez J6.
 | `rtl8367rb-5port-schema.svg` | obrázok schémy |
 | `rtl8367rb-5port-bom.csv` | kusovník |
 
-Kreslí ju skript `tools/realtek/rtl8367_switch_example.py` cez MCP server ctrlBOARD:
+Kreslí ju skript `tools/realtek/rtl8367_switch_example.py` cez MCP server ctrlEDA:
 
-    python3 tools/realtek/rtl8367_switch_example.py build/qt/cli/ctrlboard-cli
+    python3 tools/realtek/rtl8367_switch_example.py build/qt/cli/ctrleda-cli
 
 ## Zapojenie (podľa katalógového listu RTL8367RB, tab. 3, 8, 11, 37, 43, 50)
 

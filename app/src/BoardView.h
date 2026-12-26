@@ -2,7 +2,7 @@
 
 #include <memory>
 #include <QImage>
-#include "ctrlboard/io/PowerMap.h"
+#include "ctrleda/io/PowerMap.h"
 
 #include <array>
 #include <map>
@@ -24,15 +24,15 @@
 #include <QTimer>
 
 #include "Settings.h"
-#include "ctrlboard/route/Tune.h"
-#include "ctrlboard/route/Bundle.h"
-#include "ctrlboard/route/Hand.h"
-#include "ctrlboard/core/Arrange.h"
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/io/View3d.h"
+#include "ctrleda/route/Tune.h"
+#include "ctrleda/route/Bundle.h"
+#include "ctrleda/route/Hand.h"
+#include "ctrleda/core/Arrange.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/io/View3d.h"
 #include "View3dGl.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/mcp/Session.h"
 
 // The picture of the board: pan, zoom, select, move parts, draw tracks.
 // Every edit goes through the session, so it can be undone and an AI agent
@@ -44,16 +44,16 @@ public:
     double scale() const { return m_scale; }  // pixels per millimetre
     enum class Tool { Select, Route, Dimension, Keepout, Draw, Pair, Tune, Bundle };
     // The corners a meander gets - rounded unless the user chose others -, the same for the tool and the windows, and kept.
-    static ctrlboard::route::Corners meanderCorners();
-    static void setMeanderCorners(ctrlboard::route::Corners corners);
+    static ctrleda::route::Corners meanderCorners();
+    static void setMeanderCorners(ctrleda::route::Corners corners);
 
     // The Tune tool folds a track into a meander with the mouse: a click on a track starts, the mouse sets
     // where the bumps stand and how high they go (its distance from the track, on its side), a second click
     // keeps them, Esc drops them. The net is made as long as its length group asks, or as the target
     // length set for it (asked for at the first click on a net with no group; Shift+click asks again).
     bool isTuning() const { return m_tuning; }
-    void setTuneTarget(int net, ctrlboard::core::Coord length) { m_tuneTargets[net] = length; }
-    ctrlboard::core::Coord tuneTarget(int net) const;   // of the net's length group, else the one set; 0 = none
+    void setTuneTarget(int net, ctrleda::core::Coord length) { m_tuneTargets[net] = length; }
+    ctrleda::core::Coord tuneTarget(int net) const;   // of the net's length group, else the one set; 0 = none
     // The Pair tool lays both tracks of a differential pair in one stroke: a click on a pad or a
     // track end of one of its nets starts between the two, every further click is a corner of the
     // line between the tracks, a click on a pad of the pair or Esc ends.
@@ -80,7 +80,7 @@ public:
     bool switchBundleMatch();
     bool isScribbling() const { return m_scribbling; }   // the way is being drawn with the button held
     void routingChanged();   // pushing or walking around was switched: what is shown is worked out again
-    ctrlboard::core::Coord routeWidthNow() const;
+    ctrleda::core::Coord routeWidthNow() const;
     // When a net is drawn anew the old way goes, as in Altium and KiCad.
     void setRemoveOldWay(bool on) { m_removeOldWay = on; }
     // The box beside the mouse while drawing: net, width, length, how far to the pad.
@@ -91,7 +91,7 @@ public:
     // In the middle of something that counts tracks and parts by their numbers, or whose Esc takes the last edit
     // back: nobody else may change the board now.
     bool busy() const { return m_dragging || m_floating || m_routing || m_tuneFolded || m_pairing || m_bundling || m_dimensionStarted; }
-    bool moveSelectedBy(ctrlboard::core::Point step);  // KiCad's Move Exactly and the arrow keys
+    bool moveSelectedBy(ctrleda::core::Point step);  // KiCad's Move Exactly and the arrow keys
     void selectAll();  // every footprint on a side that is shown
     // Several tracks and vias selected at once (Shift+click, or KiCad's Select Connection, U): they are
     // deleted and locked together. The first one is selection() as well.
@@ -103,8 +103,8 @@ public:
     bool getAndMove(int index);
     // As KiCad's Move Corner To: the corner of the selected outline, area or drawing nearest the cursor goes to
     // this place (from the grid origin). False when nothing selected has corners.
-    bool moveCornerTo(ctrlboard::core::Point fromOrigin);
-    bool nearestCorner(ctrlboard::core::Point& at);  // where that corner is now
+    bool moveCornerTo(ctrleda::core::Point fromOrigin);
+    bool nearestCorner(ctrleda::core::Point& at);  // where that corner is now
     void setGridOriginAtCursor(bool reset);  // KiCad's Grid Origin: here, or back to the corner of the board
     // As KiCad after Update PCB: these footprints come to the cursor as one bunch, keeping their places among
     // themselves, and hang on it until a click; Esc leaves them where they were.
@@ -114,7 +114,7 @@ public:
     // An arc is three clicks - its start, its end, a point it passes; a polygon is a click for each
     // corner, closed by a click on the first one, by Enter or by a double-click.
     enum class DrawKind { Line, Rect, Circle, Dimension, Arc, Polygon, Text };
-    void setDrawing(DrawKind kind, ctrlboard::core::DrawLayer layer, bool back, ctrlboard::core::Coord width = 150'000) {
+    void setDrawing(DrawKind kind, ctrleda::core::DrawLayer layer, bool back, ctrleda::core::Coord width = 150'000) {
         m_drawKind = kind;
         m_drawLayer = layer;
         m_drawBack = back;
@@ -128,25 +128,25 @@ public:
     void setDrawTarget(DrawTarget target) { m_drawTarget = target; }
     DrawTarget drawTarget() const { return m_drawTarget; }
     DrawKind drawKind() const { return m_drawKind; }
-    ctrlboard::core::DrawLayer drawingLayer() const { return m_drawLayer; }
+    ctrleda::core::DrawLayer drawingLayer() const { return m_drawLayer; }
     bool drawingBack() const { return m_drawBack; }
-    ctrlboard::core::Coord drawingWidth() const { return m_drawWidth; }
+    ctrleda::core::Coord drawingWidth() const { return m_drawWidth; }
     // The layer and the line width of what is drawn from now on, also in the middle of it.
-    void setDrawingLayer(ctrlboard::core::DrawLayer layer, bool back) { m_drawLayer = layer, m_drawBack = back; }
-    void setDrawingWidth(ctrlboard::core::Coord width) { m_drawWidth = width; }
-    const std::vector<ctrlboard::core::Point>& drawnPoints() const { return m_drawPoints; }
+    void setDrawingLayer(ctrleda::core::DrawLayer layer, bool back) { m_drawLayer = layer, m_drawBack = back; }
+    void setDrawingWidth(ctrleda::core::Coord width) { m_drawWidth = width; }
+    const std::vector<ctrleda::core::Point>& drawnPoints() const { return m_drawPoints; }
     // The next point of what is drawn, at an exact place.
-    void drawTo(ctrlboard::core::Point point) { drawClick(point); }
+    void drawTo(ctrleda::core::Point point) { drawClick(point); }
     // The size of what is being drawn, as it is written beside the mouse: "50 × 30 mm", "⌀ 20 mm". Empty: nothing drawn.
     QString drawMeasure() const;
     // Where the next point would go now, with the mouse where it is.
-    ctrlboard::core::Point drawingTo() const { return drawPoint(m_cursor, false); }
+    ctrleda::core::Point drawingTo() const { return drawPoint(m_cursor, false); }
     // The width and the height of the board, written along its edges.
     // The currents or the heat of the board in colours, laid over it with their scale; null takes them off.
-    void setPowerMap(std::shared_ptr<const ctrlboard::io::PowerMap> map);
-    const ctrlboard::io::PowerMap* powerMap() const { return m_powerMap.get(); }
+    void setPowerMap(std::shared_ptr<const ctrleda::io::PowerMap> map);
+    const ctrleda::io::PowerMap* powerMap() const { return m_powerMap.get(); }
     // What the map says under a place, "12.4 mV"; empty where it says nothing.
-    QString powerText(ctrlboard::core::Point place) const;
+    QString powerText(ctrleda::core::Point place) const;
     bool showBoardSize() const { return m_showBoardSize; }
     void setShowBoardSize(bool on) { m_showBoardSize = on, update(); }
     // The corners of the selected area or outline that can be dragged; none when it has too many (a circle).
@@ -165,7 +165,7 @@ public:
         int index = -1;
     };
 
-    explicit BoardView(ctrlboard::mcp::Session& session, QWidget* parent = nullptr);
+    explicit BoardView(ctrleda::mcp::Session& session, QWidget* parent = nullptr);
 
     void fit();
 
@@ -177,25 +177,25 @@ public:
     // Any angle: past 90 degrees of pitch the board goes on turning over.
     void setViewAngle(double yaw, double pitch);
     // The cut through the 3D picture and how much of each kind of thing is seen through.
-    const ctrlboard::io::Section& section() const { return m_section; }
-    void setSection(const ctrlboard::io::Section& section);
-    const ctrlboard::io::Opacity& opacity() const { return m_opacity; }
-    void setOpacity(const ctrlboard::io::Opacity& opacity);
+    const ctrleda::io::Section& section() const { return m_section; }
+    void setSection(const ctrleda::io::Section& section);
+    const ctrleda::io::Opacity& opacity() const { return m_opacity; }
+    void setOpacity(const ctrleda::io::Opacity& opacity);
     // What there is to cut: the room the 3D picture takes, mm.
-    ctrlboard::core::Bounds3 sceneBounds();
+    ctrleda::core::Bounds3 sceneBounds();
     // Gives a dimension a value: the thing at its end moves. False with a
     // message in `error` when nothing can move.
     bool setDimensionValue(int index, double mm, QString* error = nullptr);
     // What is at a point of the widget in the 3D view.
     Selection pick3d(QPoint point);
-    ctrlboard::io::Camera camera() const;
-    void zoomTo(ctrlboard::core::Point point);
+    ctrleda::io::Camera camera() const;
+    void zoomTo(ctrleda::core::Point point);
     // Brings the point into the window when it is outside, at the same zoom; nothing in 3D.
-    void reveal(ctrlboard::core::Point point);
+    void reveal(ctrleda::core::Point point);
     // Where a dimension catches on: the corner of the outline, the middle or a corner of a pad, a via
     // within a few pixels of the point; else the point on the grid.
-    ctrlboard::core::Point drawPoint(ctrlboard::core::Point cursor, bool freeAngle) const;
-    ctrlboard::core::Point caught(ctrlboard::core::Point point, bool* landed = nullptr) const;
+    ctrleda::core::Point drawPoint(ctrleda::core::Point cursor, bool freeAngle) const;
+    ctrleda::core::Point caught(ctrleda::core::Point point, bool* landed = nullptr) const;
     // The areas closed to parts that a selected footprint stands in; they light up while it is dragged.
     std::vector<int> keepoutsUnderSelection() const;
 
@@ -212,20 +212,20 @@ public:
     // While a track is drawn: the straight piece first or the slanted one, as KiCad's "/". Until the next corner.
     bool switchPosture();
     // The way a click would lay now, the last corner first (empty when no track is drawn).
-    std::vector<ctrlboard::core::Point> routeShown() const { return m_routing ? routePath(m_cursor) : std::vector<ctrlboard::core::Point>{}; }
+    std::vector<ctrleda::core::Point> routeShown() const { return m_routing ? routePath(m_cursor) : std::vector<ctrleda::core::Point>{}; }
     // Corners of a track being laid become arcs of `radius` (0: three times the width of the track), as KiCad's
     // arc corner mode; Ctrl+/ switches it while routing.
     bool arcCorners() const { return m_arcCorners; }
     void setArcCorners(bool on) { m_arcCorners = on; }
-    void setArcRadius(ctrlboard::core::Coord radius) { m_arcRadius = radius; }
+    void setArcRadius(ctrleda::core::Coord radius) { m_arcRadius = radius; }
 
     // The grid parts and track corners land on, in nanometres, and whether it is drawn.
-    ctrlboard::core::Coord grid() const { return m_grid; }
-    void setGrid(ctrlboard::core::Coord grid);
+    ctrleda::core::Coord grid() const { return m_grid; }
+    void setGrid(ctrleda::core::Coord grid);
     bool gridVisible() const { return m_gridVisible; }
     void setGridVisible(bool visible);
     // The grids offered, as KiCad has them, in nanometres.
-    static const std::vector<ctrlboard::core::Coord>& grids();
+    static const std::vector<ctrleda::core::Coord>& grids();
 
     Tool tool() const { return m_tool; }
     void setTool(Tool tool);
@@ -235,7 +235,7 @@ public:
     // The drawing layers of the footprints: silkscreen, fabrication outline, courtyard, each on
     // the front and on the back. The rest (drawings, comments...) is switched as one, with `other`.
     struct DrawRow {
-        ctrlboard::core::DrawLayer layer;
+        ctrleda::core::DrawLayer layer;
         bool back;
         bool other;  // every layer that has no row of its own
     };
@@ -259,7 +259,7 @@ public:
 
     Selection selection() const { return m_selection; }
     // The connections still missing: worked out once for each state of the copper, for the drawing and for the list of nets.
-    const std::vector<ctrlboard::core::Airwire>& airwires() const;
+    const std::vector<ctrleda::core::Airwire>& airwires() const;
     void select(Selection selection);
     // All the footprints selected: the one of selection() and those added with Shift or with a frame.
     std::vector<int> selectedFootprints() const { return m_group; }
@@ -270,7 +270,7 @@ public:
     bool leaveGroup();
     int enteredGroup() const { return m_enteredGroup; }
     // Lining up, spreading, locking and repeating what is selected.
-    void alignSelected(ctrlboard::core::Align align);
+    void alignSelected(ctrleda::core::Align align);
     void distributeSelected(bool horizontal);
     void toggleLockSelected();
     void arraySelected(int columns, int rows, double dxMm, double dyMm);
@@ -281,7 +281,7 @@ public:
     void setMarkedPad(int footprint, const std::string& name = {});
     std::pair<int, std::string> markedPad() const { return m_markedPad; }
     // Places marked with a ring, for example the findings of a rule check.
-    void setMarkers(std::vector<ctrlboard::core::Point> markers);
+    void setMarkers(std::vector<ctrleda::core::Point> markers);
 
     void rotateSelected();
     void flipSelected();
@@ -301,11 +301,11 @@ public:
     static QColor layerColour(int layer, int layers);
 
     // Between board coordinates and pixels of this widget.
-    QPointF toScreen(ctrlboard::core::Point point) const;
+    QPointF toScreen(ctrleda::core::Point point) const;
     // The board seen from below, as KiCad's View -> Flip Board View: left and right change places.
     void setFlipped(bool flipped) { m_flipped = flipped; update(); }
     bool flipped() const { return m_flipped; }
-    ctrlboard::core::Point toBoard(QPointF screen) const;
+    ctrleda::core::Point toBoard(QPointF screen) const;
 
 signals:
     // A footprint was clicked: on this pad of it, or beside its pads (-1).
@@ -328,7 +328,7 @@ signals:
     void menuWanted(const QPoint& global);
     // A copper pour was just drawn with the mouse (its index): its window is to open.
     void pourDrawn(int index);
-    void textWanted(ctrlboard::core::Point at);   // the place of a new text was clicked
+    void textWanted(ctrleda::core::Point at);   // the place of a new text was clicked
     // A digit was typed while something is drawn: its exact size is to be asked for, starting with that digit.
     void exactSizeWanted(const QString& typed);
 
@@ -367,7 +367,7 @@ private:
             QPainterPath path;  // poured copper with its holes, or a row of tracks with arcs: drawn in place of the outline
         };
         std::map<int, std::array<std::vector<Piece>, 4>> layers;
-        std::vector<ctrlboard::core::Airwire> airwires;
+        std::vector<ctrleda::core::Airwire> airwires;
     };
     mutable CopperPicture m_copperPicture;
     // The picture of what changes seldom, drawn by paintEvent and kept while baseDrawingKey stays the same.
@@ -387,7 +387,7 @@ private:
         double pen = 0;
         QRectF room;
     };
-    std::vector<Label> boardLabels(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::PlacedGraphic>& drawings, const std::vector<char>* only = nullptr) const;
+    std::vector<Label> boardLabels(const ctrleda::core::Board& board, const std::vector<ctrleda::core::PlacedGraphic>& drawings, const std::vector<char>* only = nullptr) const;
     // `place`: millimetres of the board to pixels of the widget; `seen`: the pixels wanted.
     static void drawLabels(QPainter& painter, const std::vector<Label>& labels, double scale, const std::function<QPointF(QPointF)>& place, const QRectF& seen);
     struct BoardDrawing {
@@ -412,9 +412,9 @@ private:
     bool m_viewMoved = false;   // only the view changed since the last picture: the board need not be looked at again
     void drawBaseLater();
     void drawOverviewLater();
-    static void drawBoardUnder(QPainter& under, const ctrlboard::core::Board& kept);
-    void drawBoardOver(QPainter& over, const ctrlboard::core::Board& kept, const std::vector<ctrlboard::core::CopperItem>& keptCopper, const CopperPicture& picture,
-                       const std::vector<int>& order, const std::vector<ctrlboard::core::PlacedGraphic>& drawings, const QRectF& seen) const;
+    static void drawBoardUnder(QPainter& under, const ctrleda::core::Board& kept);
+    void drawBoardOver(QPainter& over, const ctrleda::core::Board& kept, const std::vector<ctrleda::core::CopperItem>& keptCopper, const CopperPicture& picture,
+                       const std::vector<int>& order, const std::vector<ctrleda::core::PlacedGraphic>& drawings, const QRectF& seen) const;
     bool m_baseBusy = false, m_overviewBusy = false, m_overviewFlipped = false;
     // The whole board, smaller: shown around the stretched picture while the view moves.
     QImage m_overview;
@@ -422,32 +422,32 @@ private:
     double m_overviewScale = 1, m_overviewCentreX = 0, m_overviewCentreY = 0;
     std::size_t m_baseKey = 0;
     double m_baseScale = 0, m_baseCentreX = 0, m_baseCentreY = 0;  // the view the kept picture was drawn in
-    std::size_t baseDrawingKey(const ctrlboard::core::Board& board, std::size_t copperKey) const;
-    const CopperPicture& copperPicture(const ctrlboard::core::Board& board, std::size_t key,
+    std::size_t baseDrawingKey(const ctrleda::core::Board& board, std::size_t copperKey) const;
+    const CopperPicture& copperPicture(const ctrleda::core::Board& board, std::size_t key,
                                        CopperPicture& cache, bool withAirwires) const;
     // While parts are dragged: the board without them (the picture under the drag is drawn from it), the
     // missing connections that do not touch them, and the pads of each net that stay, for the lines the
     // dragged pads reach out with.
     struct DragStill {
         bool valid = false;
-        ctrlboard::core::Board board;
-        std::vector<ctrlboard::core::CopperItem> copper;   // without the pours
+        ctrleda::core::Board board;
+        std::vector<ctrleda::core::CopperItem> copper;   // without the pours
         std::size_t copperKey = 0;
         CopperPicture picture;
-        std::vector<ctrlboard::core::Airwire> airwires;
-        std::map<int, std::vector<ctrlboard::core::Point>> padsOfNet;
+        std::vector<ctrleda::core::Airwire> airwires;
+        std::map<int, std::vector<ctrleda::core::Point>> padsOfNet;
     };
     DragStill m_still;
     void makeStill();
-    void drawMoving(QPainter& painter, const std::vector<ctrlboard::core::CopperItem>& copper,
-                    const std::vector<ctrlboard::core::PlacedGraphic>& drawings, const std::vector<int>& order) const;
-    void drawPlacedGraphic(QPainter& painter, const ctrlboard::core::PlacedGraphic& placed) const;
+    void drawMoving(QPainter& painter, const std::vector<ctrleda::core::CopperItem>& copper,
+                    const std::vector<ctrleda::core::PlacedGraphic>& drawings, const std::vector<int>& order) const;
+    void drawPlacedGraphic(QPainter& painter, const ctrleda::core::PlacedGraphic& placed) const;
     const CopperPicture& copperPicture(std::size_t key) const;
 
     // Something a track can start or end on.
     struct Anchor {
         bool found = false;
-        ctrlboard::core::Point point;
+        ctrleda::core::Point point;
         int net = 0;
         int layer = -1;  // -1 = any layer
     };
@@ -457,10 +457,10 @@ private:
     bool m_calmRouting = true;
     bool calm() const;
     bool facesBack() const;
-    double presence(ctrlboard::core::DrawLayer layer, bool back) const;
+    double presence(ctrleda::core::DrawLayer layer, bool back) const;
     QPoint m_menuFrom{-1, -1};  // where the right button went down, while it may still be a click
-    Selection hit(ctrlboard::core::Point point) const;
-    std::vector<Selection> hitsAt(ctrlboard::core::Point point) const;
+    Selection hit(ctrleda::core::Point point) const;
+    std::vector<Selection> hitsAt(ctrleda::core::Point point) const;
 public:
     // As KiCad's Selection Filter: kinds of things that a click or a frame does not take.
     void setPickable(Selection::Kind kind, bool pickable);
@@ -470,36 +470,36 @@ private:
     QString describe(Selection item) const;                                      // "Track GND on F.Cu"
     Selection clarify(const std::vector<Selection>& choices, QPoint where);       // the menu of Alt+click
     Selection m_hoverPick;                                                         // the row of that menu pointed at
-    Anchor anchorAt(ctrlboard::core::Point point) const;
+    Anchor anchorAt(ctrleda::core::Point point) const;
     // A pad under the point that belongs to no net gets one: a new net named after the pad, or `net`
     // when that is given. So a track can be drawn between parts placed without a schematic, as in KiCad.
     // Returns the net, or 0 when there is no such pad.
-    int giveNetToPadAt(ctrlboard::core::Point point, int net = 0);
-    ctrlboard::core::Point snapped(ctrlboard::core::Point point) const;
+    int giveNetToPadAt(ctrleda::core::Point point, int net = 0);
+    ctrleda::core::Point snapped(ctrleda::core::Point point) const;
     // The corners of the track from the last corner to this cursor position, the last corner first.
-    std::vector<ctrlboard::core::Point> routePath(ctrlboard::core::Point cursor, bool* blocked = nullptr) const;
+    std::vector<ctrleda::core::Point> routePath(ctrleda::core::Point cursor, bool* blocked = nullptr) const;
     // Where the track being drawn ends for this cursor position: on a pad, a via or a track of its net under the
     // cursor; else on the grid, caught by the lines through the last corner and through the pads of the net near by.
     struct RouteTarget {
-        ctrlboard::core::Point point;
+        ctrleda::core::Point point;
         bool landing = false;                                  // on copper of the net: the track is done there
         int footprint = -1, pad = -1;                          // the pad it lands on
-        std::vector<ctrlboard::core::Point> aligned;           // what it is in line with, for the guides
+        std::vector<ctrleda::core::Point> aligned;           // what it is in line with, for the guides
     };
-    RouteTarget routeTarget(ctrlboard::core::Point cursor) const;
+    RouteTarget routeTarget(ctrleda::core::Point cursor) const;
     // How far the track being dragged goes across itself for this cursor position.
-    ctrlboard::core::Point trackDragBy(const ctrlboard::core::Board& start, ctrlboard::core::Point cursor) const;
-    void routePosture(ctrlboard::core::Point cursor, ctrlboard::core::Point corner);          // which piece comes first follows the hand
+    ctrleda::core::Point trackDragBy(const ctrleda::core::Board& start, ctrleda::core::Point cursor) const;
+    void routePosture(ctrleda::core::Point cursor, ctrleda::core::Point corner);          // which piece comes first follows the hand
     bool routeToCursor();                                      // lays what is shown up to the cursor, for a via there
-    void drawRouteGuides(QPainter& painter, const std::vector<ctrlboard::core::Point>& path, bool blocked) const;
+    void drawRouteGuides(QPainter& painter, const std::vector<ctrleda::core::Point>& path, bool blocked) const;
 
     void finishEdit();
-    void routeClick(ctrlboard::core::Point cursor);
+    void routeClick(ctrleda::core::Point cursor);
     void routeVia(bool toNextLayer = false);
     void routeFinish();
-    void pairClick(ctrlboard::core::Point cursor);
-    void tuneClick(ctrlboard::core::Point cursor, bool askTarget, bool alone);
-    void tuneMove(ctrlboard::core::Point cursor);
+    void pairClick(ctrleda::core::Point cursor);
+    void tuneClick(ctrleda::core::Point cursor, bool askTarget, bool alone);
+    void tuneMove(ctrleda::core::Point cursor);
     void tuneFinish(bool keep);
     void pairFinish();
     void pairBack();
@@ -508,36 +508,36 @@ private:
     // join only the two layers.
     void pairVia(int toLayer = -1, bool blind = false);
     // The line between the two tracks with the place under the cursor as its next corner.
-    std::vector<ctrlboard::core::Point> pairAxisTo(ctrlboard::core::Point cursor, const ctrlboard::core::Point* endPads = nullptr) const;
-    bool pairEnds(ctrlboard::core::Point cursor, ctrlboard::core::Point pads[2]) const;   // the two pads the pair would end on here
+    std::vector<ctrleda::core::Point> pairAxisTo(ctrleda::core::Point cursor, const ctrleda::core::Point* endPads = nullptr) const;
+    bool pairEnds(ctrleda::core::Point cursor, ctrleda::core::Point pads[2]) const;   // the two pads the pair would end on here
     // Lays the pair along the line anew; false (and nothing changed) when it cannot turn like that.
     // `pushedAll`: false when shoving was on and could not clear the way for both tracks (they are laid anyway).
-    bool pairLay(const std::vector<ctrlboard::core::Point>& axis, const ctrlboard::core::Point* endPads, bool* pushedAll = nullptr);
-    bool pairPads(const Anchor& anchor, ctrlboard::core::Point pads[2]) const;
+    bool pairLay(const std::vector<ctrleda::core::Point>& axis, const ctrleda::core::Point* endPads, bool* pushedAll = nullptr);
+    bool pairPads(const Anchor& anchor, ctrleda::core::Point pads[2]) const;
 
     void paint3d();
     void renderFrame(int samples);
     void buildScene3d();
-    const ctrlboard::io::Scene& shownScene() const { return m_section.on ? m_cutScene : m_scene; }
+    const ctrleda::io::Scene& shownScene() const { return m_section.on ? m_cutScene : m_scene; }
     // Slides the 3D picture by pixels: across the screen, however the board is turned.
     void slide3d(QPointF by);
     void press3d(QMouseEvent* event);
     void dimensionClick(QPoint point, bool height);
     void move3d(QMouseEvent* event);
 
-    ctrlboard::mcp::Session& m_session;
+    ctrleda::mcp::Session& m_session;
 
     bool m_3d = false;
-    ctrlboard::core::Coord m_grid = 50'000;
+    ctrleda::core::Coord m_grid = 50'000;
     bool m_gridVisible = true;
     // The tracks and vias of the group being dragged, as they were when the drag began.
-    std::vector<std::pair<int, ctrlboard::core::Track>> m_groupTracks;
-    std::vector<std::pair<int, ctrlboard::core::Via>> m_groupVias;
+    std::vector<std::pair<int, ctrleda::core::Track>> m_groupTracks;
+    std::vector<std::pair<int, ctrleda::core::Via>> m_groupVias;
     // The areas of the group being dragged: which list (0 poured copper, 1 keepouts, 2 rule areas), the index, the outline before.
     struct GroupArea {
         int kind = 0;
         int index = 0;
-        std::vector<ctrlboard::core::Point> outline;
+        std::vector<ctrleda::core::Point> outline;
     };
     std::vector<GroupArea> m_groupAreas;
     // A laid track being dragged across itself: its place, and the tracks and vias as they were.
@@ -545,58 +545,58 @@ private:
     // Pressed on a corner of the track (where it meets exactly one other of its net): that corner is dragged.
     bool m_dragTrackCorner = false;
     bool m_dragCornerAtB = false;
-    std::vector<ctrlboard::core::Track> m_dragTracks;
-    std::vector<ctrlboard::core::Via> m_dragVias;
+    std::vector<ctrleda::core::Track> m_dragTracks;
+    std::vector<ctrleda::core::Via> m_dragVias;
     bool m_cursorInside = false;  // the mouse is over the view: the drawn cross is shown
     bool m_walk = true;
     bool m_shove = true;
     bool m_arcCorners = false;
-    ctrlboard::core::Coord m_arcRadius = 0;
+    ctrleda::core::Coord m_arcRadius = 0;
     // What the tracks would be after the push of the track being drawn, as routePath has just worked out.
     mutable bool m_shoveValid = false;
-    mutable std::vector<ctrlboard::core::Track> m_shoved;
-    mutable std::vector<ctrlboard::core::Via> m_shovedVias;
-    std::vector<ctrlboard::core::Point> m_routePreview;  // what a click would lay now
+    mutable std::vector<ctrleda::core::Track> m_shoved;
+    mutable std::vector<ctrleda::core::Via> m_shovedVias;
+    std::vector<ctrleda::core::Point> m_routePreview;  // what a click would lay now
     bool m_routeBlocked = false;                         // no way within the rules: shown in red
     // Set by routePath: the piece leaves or reaches a pad narrowed, between neighbours too close for its width.
-    mutable std::vector<ctrlboard::core::Coord> m_routeWidths;   // of each piece routePath gave; 0: the net's own
-    ctrlboard::route::Posture m_posture = ctrlboard::route::Posture::Any;
+    mutable std::vector<ctrleda::core::Coord> m_routeWidths;   // of each piece routePath gave; 0: the net's own
+    ctrleda::route::Posture m_posture = ctrleda::route::Posture::Any;
     bool m_postureFixed = false;   // switched with /
     bool m_routeMoved = false;     // the mouse moved since the last click: a via goes where it is
-    ctrlboard::core::Vec2 m_routeBefore{0, 0};   // the direction of the piece laid last
-    ctrlboard::core::Coord m_routeWidth = 0;     // chosen for this track; 0: the net's own
-    ctrlboard::core::Point m_routeStart;         // where this track began
+    ctrleda::core::Vec2 m_routeBefore{0, 0};   // the direction of the piece laid last
+    ctrleda::core::Coord m_routeWidth = 0;     // chosen for this track; 0: the net's own
+    ctrleda::core::Point m_routeStart;         // where this track began
     int m_routeStartLayer = 0;
     bool m_removeOldWay = true;
     bool m_hug = false;
     bool m_bundleMatch = false;
     mutable bool m_routeHugged = false;                          // routePath followed something
-    mutable std::vector<ctrlboard::core::Coord> m_routeBows;     // of each piece routePath gave; empty: all straight
-    std::vector<ctrlboard::core::Point> routeLine(const std::vector<ctrlboard::core::Point>& path) const;   // with its arcs in short pieces
+    mutable std::vector<ctrleda::core::Coord> m_routeBows;     // of each piece routePath gave; empty: all straight
+    std::vector<ctrleda::core::Point> routeLine(const std::vector<ctrleda::core::Point>& path) const;   // with its arcs in short pieces
     // The way drawn freely with the button held (Allegro's scribble), laid when it is let go.
     bool m_scribblePressed = false, m_scribbling = false;
-    std::vector<ctrlboard::core::Point> m_scribble;
-    std::optional<ctrlboard::route::HandWay> m_routeGiven;       // what routePath gives, whatever the cursor
+    std::vector<ctrleda::core::Point> m_scribble;
+    std::optional<ctrleda::route::HandWay> m_routeGiven;       // what routePath gives, whatever the cursor
     void scribbleDone();
-    ctrlboard::route::HandOptions routeOptions(const RouteTarget& target) const;
-    bool bundleEvened(ctrlboard::core::Point cursor);            // the last stroke of the bundle laid with equal lengths
+    ctrleda::route::HandOptions routeOptions(const RouteTarget& target) const;
+    bool bundleEvened(ctrleda::core::Point cursor);            // the last stroke of the bundle laid with equal lengths
     bool m_routeFactsShown = true;
     // Several tracks at once.
     struct BundleStep {
-        std::vector<ctrlboard::core::Track> tracks;
-        std::vector<ctrlboard::core::Via> vias;
-        std::vector<ctrlboard::route::BundleLane> lanes;
-        ctrlboard::core::Vec2 leave;
+        std::vector<ctrleda::core::Track> tracks;
+        std::vector<ctrleda::core::Via> vias;
+        std::vector<ctrleda::route::BundleLane> lanes;
+        ctrleda::core::Vec2 leave;
         int layer = 0;
     };
     bool m_bundling = false, m_bundleBand = false, m_bundleChanged = false;
     mutable bool m_bundleLands = false;                       // bundleTo found the pads they end on
-    std::vector<ctrlboard::route::BundleLane> m_bundleLanes;  // from where each goes on
+    std::vector<ctrleda::route::BundleLane> m_bundleLanes;  // from where each goes on
     std::vector<BundleStep> m_bundleSteps;
-    ctrlboard::core::Vec2 m_bundleLeave{0, 0};
-    ctrlboard::core::Coord m_bundleSpacing = 0;
-    ctrlboard::route::BundleWay m_bundleWay;                  // what a click would lay
-    void bundlePress(ctrlboard::core::Point at, bool more);
+    ctrleda::core::Vec2 m_bundleLeave{0, 0};
+    ctrleda::core::Coord m_bundleSpacing = 0;
+    ctrleda::route::BundleWay m_bundleWay;                  // what a click would lay
+    void bundlePress(ctrleda::core::Point at, bool more);
     void bundleBand();
     void bundleBegin();
     void bundleMove();
@@ -605,11 +605,11 @@ private:
     void bundleComplete();
     void bundleBack();
     void bundleFinish();
-    void bundleRefuse(const ctrlboard::route::BundleWay& way);
-    bool bundleLay(const ctrlboard::route::BundleWay& way);
-    bool bundleEnds(int footprint, ctrlboard::core::Point near, std::vector<ctrlboard::route::BundleLane>& lanes) const;
-    ctrlboard::route::BundleWay bundleTo(ctrlboard::core::Point cursor, const std::vector<ctrlboard::route::BundleLane>* given = nullptr) const;
-    ctrlboard::core::Point bundleMiddle() const;
+    void bundleRefuse(const ctrleda::route::BundleWay& way);
+    bool bundleLay(const ctrleda::route::BundleWay& way);
+    bool bundleEnds(int footprint, ctrleda::core::Point near, std::vector<ctrleda::route::BundleLane>& lanes) const;
+    ctrleda::route::BundleWay bundleTo(ctrleda::core::Point cursor, const std::vector<ctrleda::route::BundleLane>* given = nullptr) const;
+    ctrleda::core::Point bundleMiddle() const;
     void drawBundle(QPainter& painter) const;
     void drawRouteFacts(QPainter& painter) const;
     // The pair being laid: its nets, the line between its tracks, the pads it started from
@@ -619,30 +619,30 @@ private:
     bool m_tuning = false;
     bool m_tuneFolded = false;   // the tracks now hold a meander that a click would keep
     int m_tuneTrack = -1;
-    ctrlboard::core::Coord m_tuneLength = 0;
-    ctrlboard::route::Corners m_tuneCorners = ctrlboard::route::Corners::Round;   // of its bumps; / changes them
-    std::vector<ctrlboard::core::Track> m_tuneBase;
-    std::vector<ctrlboard::core::Via> m_tuneVias;   // the vias as they were: pushing moves them
+    ctrleda::core::Coord m_tuneLength = 0;
+    ctrleda::route::Corners m_tuneCorners = ctrleda::route::Corners::Round;   // of its bumps; / changes them
+    std::vector<ctrleda::core::Track> m_tuneBase;
+    std::vector<ctrleda::core::Via> m_tuneVias;   // the vias as they were: pushing moves them
     int m_tunePair = 0;          // the other net of the pair folded together with this one; 0 = the net alone
     double tunedLength() const;  // of the net, or of the pair, as the board is now
-    std::map<int, ctrlboard::core::Coord> m_tuneTargets;   // set by the user, by net
+    std::map<int, ctrleda::core::Coord> m_tuneTargets;   // set by the user, by net
     bool m_pairing = false;
     bool m_pairChanged = false;
     bool m_pairFromPads = false;
     bool m_pairPositiveLeft = true;   // as the last piece was laid
     int m_pairNets[2] = {0, 0};
-    ctrlboard::core::Point m_pairPads[2];
-    std::vector<ctrlboard::core::Point> m_pairAxis;
+    ctrleda::core::Point m_pairPads[2];
+    std::vector<ctrleda::core::Point> m_pairAxis;
     // The tracks and vias before the stroke of the pair since its start or its last vias: each click lays the
     // stroke anew on them, pushing what is in its way aside when pushing is on.
-    std::vector<ctrlboard::core::Track> m_pairBaseTracks;
-    std::vector<ctrlboard::core::Via> m_pairBaseVias;
+    std::vector<ctrleda::core::Track> m_pairBaseTracks;
+    std::vector<ctrleda::core::Via> m_pairBaseVias;
     double m_yaw = -30, m_pitch = 50;
     double m_centreZ = 0;          // the height the 3D view turns around, mm
     bool m_upsideDown = false;     // when the turning began: left and right of the hand change places
-    ctrlboard::io::Section m_section;
-    ctrlboard::io::Opacity m_opacity;
-    ctrlboard::io::Frame m_frame;
+    ctrleda::io::Section m_section;
+    ctrleda::io::Opacity m_opacity;
+    ctrleda::io::Frame m_frame;
     QImage m_image;
     QSize m_frameSize;                    // the size of the view m_image was drawn for
     bool m_pickStale = true;              // m_frame does not hold the picture shown (it came from the card)
@@ -658,12 +658,12 @@ private:
     Settings m_nav;
     // The Dimension tool: the thing clicked first and where.
     bool m_dimensionStarted = false;
-    ctrlboard::core::DimAnchor m_dimensionFrom;
-    ctrlboard::core::Vec3 m_dimensionFromPoint;
+    ctrleda::core::DimAnchor m_dimensionFrom;
+    ctrleda::core::Vec3 m_dimensionFromPoint;
     bool m_fast = false;                  // the view is moving: draw quickly, smooth later
-    ctrlboard::io::Scene m_scene;
-    ctrlboard::io::Scene m_cutScene;                   // m_scene cut by m_section
-    std::unique_ptr<ctrlboard::io::Cutter> m_cutter;   // for m_scene as it is
+    ctrleda::io::Scene m_scene;
+    ctrleda::io::Scene m_cutScene;                   // m_scene cut by m_section
+    std::unique_ptr<ctrleda::io::Cutter> m_cutter;   // for m_scene as it is
     bool m_cutStale = true;
     bool m_sceneStale = true;
     std::vector<QRect> m_dimensionLabels; // where the values of the dimensions are written
@@ -674,8 +674,8 @@ private:
     void zoomAbout(QPointF anchor, double scale);
     static bool smoothZoom();
     QTimer m_sharpen;                     // draws the smooth picture once the view rests
-    ctrlboard::core::Vec3 m_dragStart3d;  // where on the board plane the drag began
-    ctrlboard::core::Coord m_dragOriginZ = 0;
+    ctrleda::core::Vec3 m_dragStart3d;  // where on the board plane the drag began
+    ctrleda::core::Coord m_dragOriginZ = 0;
     double m_scale = 10;            // pixels per millimetre
     double m_centreX = 0, m_centreY = 0;  // board point at the middle of the widget, in mm
     bool m_autoFit = true;          // keep the whole board in view until the user pans or zooms
@@ -683,18 +683,18 @@ private:
     Tool m_tool = Tool::Select;
     std::vector<bool> m_hidden;
     std::vector<bool> m_hiddenDrawRows;
-    bool graphicVisible(const ctrlboard::core::PlacedGraphic& placed) const;
+    bool graphicVisible(const ctrleda::core::PlacedGraphic& placed) const;
     int m_activeLayer = 0;
     Selection m_selection;
     std::vector<int> m_group;                       // footprints selected together
     int m_enteredGroup = 0;                         // the group opened with enterGroup(); 0 = none
     int pickGroup(int itemGroup) const;             // the group a click picks along with an item
     struct Clipboard {
-        std::vector<ctrlboard::core::Footprint> footprints;
-        std::vector<ctrlboard::core::Track> tracks;
-        std::vector<ctrlboard::core::Via> vias;
-        std::vector<ctrlboard::core::FootprintGraphic> drawings;
-        ctrlboard::core::Point origin;
+        std::vector<ctrleda::core::Footprint> footprints;
+        std::vector<ctrleda::core::Track> tracks;
+        std::vector<ctrleda::core::Via> vias;
+        std::vector<ctrleda::core::FootprintGraphic> drawings;
+        ctrleda::core::Point origin;
         bool empty() const { return footprints.empty() && tracks.empty() && vias.empty() && drawings.empty(); }
     };
     Clipboard m_clipboard;
@@ -708,14 +708,14 @@ private:
     void endFloating(bool keep);
     bool m_quietCopy = false, m_pasteOwn = false;
     void takeSystemClipboard();
-    std::vector<ctrlboard::core::Point> m_groupOrigin;  // where they stood when the drag began
+    std::vector<ctrleda::core::Point> m_groupOrigin;  // where they stood when the drag began
     bool m_banding = false;                         // a selection frame is being drawn
     bool m_bandAdds = false;                        // the frame adds to what is selected
     QPoint m_bandFrom, m_bandTo;
     QPolygon m_lasso;                               // Alt+drag on empty board: a free shape instead of a frame
     int m_highlightedNet = 0;
     std::pair<int, std::string> m_markedPad{-1, {}};
-    std::vector<ctrlboard::core::Point> m_markers;
+    std::vector<ctrleda::core::Point> m_markers;
 
     QPoint m_panFrom;
     bool m_panning = false;
@@ -723,46 +723,46 @@ private:
     bool m_dragMoved = false;
     int m_dragCorner = -1;  // the corner of the selected area that is being dragged
     // The corners of the selected keepout, cut-out or area with rules; nothing when none is selected.
-    std::vector<ctrlboard::core::Point>* selectedCorners();
+    std::vector<ctrleda::core::Point>* selectedCorners();
     QPoint m_dragFrom;
-    ctrlboard::core::Point m_dragOrigin;
-    std::vector<std::pair<int, ctrlboard::core::FootprintGraphic>> m_dragDrawings;  // it and the others of its group, as they were
-    ctrlboard::core::FootprintGraphic m_dragDrawing;  // the drawing of the board being dragged, as it was
+    ctrleda::core::Point m_dragOrigin;
+    std::vector<std::pair<int, ctrleda::core::FootprintGraphic>> m_dragDrawings;  // it and the others of its group, as they were
+    ctrleda::core::FootprintGraphic m_dragDrawing;  // the drawing of the board being dragged, as it was
 
-    std::vector<ctrlboard::core::Point> m_keepoutCorners;  // of the keepout area being drawn
+    std::vector<ctrleda::core::Point> m_keepoutCorners;  // of the keepout area being drawn
     void keepoutFinish();
     DrawKind m_drawKind = DrawKind::Line;
-    ctrlboard::core::DrawLayer m_drawLayer = ctrlboard::core::DrawLayer::Drawings;
+    ctrleda::core::DrawLayer m_drawLayer = ctrleda::core::DrawLayer::Drawings;
     bool m_drawBack = false;
-    ctrlboard::core::Coord m_drawWidth = 150'000;
-    std::vector<ctrlboard::core::Point> m_drawPoints;  // the points clicked so far with the Draw tool
-    void drawClick(ctrlboard::core::Point point);
+    ctrleda::core::Coord m_drawWidth = 150'000;
+    std::vector<ctrleda::core::Point> m_drawPoints;  // the points clicked so far with the Draw tool
+    void drawClick(ctrleda::core::Point point);
     DrawTarget m_drawTarget = DrawTarget::Layer;
     bool m_showBoardSize = true;
-    std::shared_ptr<const ctrlboard::io::PowerMap> m_powerMap;
+    std::shared_ptr<const ctrleda::io::PowerMap> m_powerMap;
     std::vector<QImage> m_powerImages;   // of its grids
     void paintPowerMap(QPainter& painter);
     void paintPowerScale(QPainter& painter);
-    void shapeDrawn(const std::vector<ctrlboard::core::Point>& ring);   // with a target that is no layer
+    void shapeDrawn(const std::vector<ctrleda::core::Point>& ring);   // with a target that is no layer
 public:
     void edgeBecame(int taken);   // core::EdgeTaken: lines on Edge.Cuts are the outline or an opening now
 private:
-    void dragCornerTo(ctrlboard::core::Point point, bool alone);
+    void dragCornerTo(ctrleda::core::Point point, bool alone);
     void paintBoardSize(QPainter& painter);
-    std::vector<ctrlboard::core::Point> m_dragRing;   // the cutout being dragged, as it was
+    std::vector<ctrleda::core::Point> m_dragRing;   // the cutout being dragged, as it was
     AreaKind m_areaKind = AreaKind::Keepout;
     bool m_routing = false;
     // What the board was before each piece of the track being drawn: Backspace (or Ctrl+Z) takes one back.
     struct RouteStep {
-        std::vector<ctrlboard::core::Track> tracks;
-        std::vector<ctrlboard::core::Via> vias;
-        ctrlboard::core::Point last;
+        std::vector<ctrleda::core::Track> tracks;
+        std::vector<ctrleda::core::Via> vias;
+        ctrleda::core::Point last;
         int layer = 0;
-        ctrlboard::core::Vec2 before{0, 0};
+        ctrleda::core::Vec2 before{0, 0};
     };
     std::vector<RouteStep> m_routeSteps;
     bool m_routeChanged = false;
     int m_routeNet = 0;
-    ctrlboard::core::Point m_routeLast;
-    ctrlboard::core::Point m_cursor;
+    ctrleda::core::Point m_routeLast;
+    ctrleda::core::Point m_cursor;
 };

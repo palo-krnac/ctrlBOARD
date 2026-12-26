@@ -2,8 +2,8 @@
 
 [STMBL](https://github.com/rene-dev/stmbl) je otvorený servoménič na prestavbu CNC strojov a robotov: priemyselné
 AC a DC servomotory do 320 V a 1–2 kW, STM32F4 (riadenie) a STM32F3 (výkonová časť), spätná väzba z rezolvera,
-enkodéra či Sin/Cos. Obe dosky sú prenesené z KiCadu príkazom `ctrlboard-cli import-kicad` – schéma so všetkými
-listami aj doska; 3D modely sú z knižníc ctrlBOARD, aj z `oh_STMBL`, kam išli súčiastky projektu, ktoré iné knižnice nemali (4.0: 386 súčiastok s modelom, 47 bez – logá, testovacie body, prepojky a puzdrá, ku ktorým model nie je).
+enkodéra či Sin/Cos. Obe dosky sú prenesené z KiCadu príkazom `ctrleda-cli import-kicad` – schéma so všetkými
+listami aj doska; 3D modely sú z knižníc ctrlEDA, aj z `oh_STMBL`, kam išli súčiastky projektu, ktoré iné knižnice nemali (4.0: 386 súčiastok s modelom, 47 bez – logá, testovacie body, prepojky a puzdrá, ku ktorým model nie je).
 
 | Súbor | Zdroj | Formát KiCad | Schéma | Doska |
 |---|---|---|---|---|
@@ -18,5 +18,5 @@ Kontrola prenosu: všetky vývody súčiastok schémy (4.0: 1173, 5.0: 1207) sú
 ## Licencia
 
 STMBL je pod licenciou GNU GPL v3 ([LICENSE-GPL-3.0.txt](LICENSE-GPL-3.0.txt)), fork jstjst tiež. Súbory tu sú
-tie isté návrhy, len prevedené do formátu ctrlBOARD (13. 12. 2026); obsah návrhu nie je zmenený. 16. 12. 2026 boli
+tie isté návrhy, len prevedené do formátu ctrlEDA (13. 12. 2026); obsah návrhu nie je zmenený. 16. 12. 2026 boli
 zakázané oblasti doplnené o to, čo podľa zdrojového súboru KiCadu naozaj zakazujú (niektoré púšťajú spoje).

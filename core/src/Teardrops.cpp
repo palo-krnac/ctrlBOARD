@@ -1,12 +1,12 @@
-#include "ctrlboard/core/Teardrops.h"
+#include "ctrleda/core/Teardrops.h"
 
 #include <algorithm>
 #include <cmath>
 
 #include "BoxGrid.h"
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/Copper.h"
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 
 int removeTeardrops(Board& board) {
     const std::size_t before = board.tracks.size();
@@ -111,4 +111,4 @@ int addTeardrops(Board& board) {
     return ends;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

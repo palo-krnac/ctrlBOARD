@@ -7,9 +7,9 @@
 #include <utility>
 #include <vector>
 
-#include "ctrlboard/core/Geometry.h"
+#include "ctrleda/core/Geometry.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
 // Pieces of an outline (of a board as other programs draw it: lines, one after another in any order) joined end to
 // end into rings, which are added to `closed`. Ends nearer than `cell` are one point. A piece with a loose end (a
@@ -129,4 +129,4 @@ inline std::vector<std::pair<core::Point, core::Point>> bridgesOf(std::vector<st
     return bridges;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

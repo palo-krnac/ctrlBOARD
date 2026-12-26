@@ -1,6 +1,6 @@
-#include "ctrlboard/core/Arrange.h"
+#include "ctrleda/core/Arrange.h"
 
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/Copper.h"
 #include "clipper2/clipper.h"
 
 #include <string>
@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <tuple>
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 
 PadBox padBounds(const Footprint& footprint) {
     PadBox box{footprint.position.x, footprint.position.x, footprint.position.y, footprint.position.y};
@@ -1647,4 +1647,4 @@ int tidySilkTexts(Board& board, int* stuck) {
     return moved;
 }
 
-} // namespace ctrlboard::core
+} // namespace ctrleda::core

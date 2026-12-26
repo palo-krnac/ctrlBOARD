@@ -1,7 +1,7 @@
 # Knižnica NXP MCX (fab_NXP_MCX)
 
     python3 tools/nxp/mcx_pinouts.py <priečinok s katalógovými listami>
-    python3 tools/nxp/mcx_libraries.py build/dev/cli/ctrlboard-cli <ECAD NXP> <kicad-footprints> <cache modelov>
+    python3 tools/nxp/mcx_libraries.py build/dev/cli/ctrleda-cli <ECAD NXP> <kicad-footprints> <cache modelov>
 
 - `mcx_pinouts.py` číta tabuľky vývodov z katalógových listov NXP do `mcx_pinouts.json` (je v repozitári, knižnica sa
   dá vyrobiť aj bez PDF): MCXNP184M150F70 (Rev. 9) a MCXNTP184M170F70 (Rev. 2.0) – ich tabuľky sa musia zhodovať,

@@ -7,8 +7,8 @@
 #include <cstdint>
 #include <memory>
 
-#include "ctrlboard/core/PowerFlow.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/core/PowerFlow.h"
+#include "ctrleda/mcp/Session.h"
 
 class BoardView;
 class LengthBox;
@@ -25,14 +25,14 @@ class QTabWidget;
 class PowerWindow : public QDialog {
     Q_OBJECT
 public:
-    PowerWindow(ctrlboard::mcp::Session& session, BoardView& view, QWidget* parent = nullptr);
+    PowerWindow(ctrleda::mcp::Session& session, BoardView& view, QWidget* parent = nullptr);
 
     // The board was edited: a result that is no longer true comes off the board.
     void boardChanged();
     // Works everything out and shows it. False when nothing was told yet.
     bool calculate();
     bool hasResult() const { return m_report != nullptr; }
-    const ctrlboard::core::PowerReport* report() const { return m_report.get(); }
+    const ctrleda::core::PowerReport* report() const { return m_report.get(); }
 
 protected:
     void hideEvent(QHideEvent* event) override;
@@ -46,12 +46,12 @@ private:
     void keepHeat();
     void fillResults();
     void showMap();
-    void change(const std::function<void(ctrlboard::core::Board&)>& what);   // one step of undo
+    void change(const std::function<void(ctrleda::core::Board&)>& what);   // one step of undo
     std::uint64_t shapeOfCopper() const;
 
-    ctrlboard::mcp::Session& m_session;
+    ctrleda::mcp::Session& m_session;
     BoardView& m_view;
-    std::shared_ptr<ctrlboard::core::PowerReport> m_report;
+    std::shared_ptr<ctrleda::core::PowerReport> m_report;
     std::uint64_t m_worked = 0;      // the board the result is of
     bool m_filling = false;
     QTabWidget* m_tabs = nullptr;

@@ -105,6 +105,6 @@ void AgentDialog::showKey(const QString& key) {
     m_key->setText(key);
     m_key->setCursorPosition(0);
     const QString address = m_server ? m_server->address() : QString();
-    m_command->setPlainText(QStringLiteral("claude mcp add --transport http ctrlboard %1 --header \"Authorization: Bearer %2\"")
+    m_command->setPlainText(QStringLiteral("claude mcp add --transport http ctrleda %1 --header \"Authorization: Bearer %2\"")
                                 .arg(address.isEmpty() ? QStringLiteral("http://127.0.0.1:%1/mcp").arg(Settings::load().mcpPort) : address, key));
 }

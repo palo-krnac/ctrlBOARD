@@ -1,4 +1,4 @@
-# Drawing helpers for a wired schematic through the ctrlBOARD MCP server.
+# Drawing helpers for a wired schematic through the ctrlEDA MCP server.
 # Coordinates are in grid units of 2.54 mm.
 exec(open('defs.py').read())
 U=2.54

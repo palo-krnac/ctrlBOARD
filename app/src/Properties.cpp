@@ -10,7 +10,7 @@
 #include <QComboBox>
 #include <QToolButton>
 #include "Icons.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/Zones.h"
 #include "IconChoice.h"
 #include <QCoreApplication>
 #include <QDialog>
@@ -33,10 +33,10 @@
 #include <QVBoxLayout>
 
 #include "PartPreview.h"
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/core/SchEdit.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/core/SchEdit.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace properties {
 namespace {
@@ -194,7 +194,7 @@ QString netAt(const Schematic& sheet, Point at) {
 
 }  // namespace
 
-bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index, int tab) {
+bool editSymbol(QWidget* parent, ctrleda::mcp::Session& session, Schematic& sheet, int index, int tab) {
     if (index < 0 || index >= static_cast<int>(sheet.symbols.size())) {
         return false;
     }
@@ -217,11 +217,11 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     {
         const std::string prefix = part.symbol.prefix.empty() ? part.symbol.name : part.symbol.prefix;
         std::set<std::string> pinNumbers;
-        for (const ctrlboard::core::SymbolPin& pin : part.symbol.pins) pinNumbers.insert(pin.number);
+        for (const ctrleda::core::SymbolPin& pin : part.symbol.pins) pinNumbers.insert(pin.number);
         std::vector<std::string> fitting, others;
         for (const auto& [name, entry] : session.library) {
             std::set<std::string> padNumbers;
-            for (const ctrlboard::core::Pad& pad : entry.pads) {
+            for (const ctrleda::core::Pad& pad : entry.pads) {
                 if (!pad.name.empty()) padNumbers.insert(pad.name);
             }
             const bool kind = !prefix.empty() && name.rfind(prefix + "_", 0) == 0;
@@ -493,7 +493,7 @@ void LabelForm::read(SchLabel& label) const {
     label.rotation = direction->currentIndex() <= 0 ? -1 : (direction->currentIndex() - 1) * 90;
 }
 
-bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index, const QStringList& names) {
+bool editLabel(QWidget* parent, ctrleda::mcp::Session& session, Schematic& sheet, int index, const QStringList& names) {
     if (index < 0 || index >= static_cast<int>(sheet.labels.size())) {
         return false;
     }
@@ -536,7 +536,7 @@ bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     return true;
 }
 
-bool editText(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+bool editText(QWidget* parent, ctrleda::mcp::Session& session, Schematic& sheet, int index) {
     if (index < 0 || index >= static_cast<int>(sheet.texts.size())) {
         return false;
     }
@@ -582,7 +582,7 @@ bool editText(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     return true;
 }
 
-bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index, const std::vector<int>& also) {
+bool editWire(QWidget* parent, ctrleda::mcp::Session& session, Schematic& sheet, int index, const std::vector<int>& also) {
     if (index < 0 || index >= static_cast<int>(sheet.wires.size())) {
         return false;
     }
@@ -644,8 +644,8 @@ bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     return true;
 }
 
-bool editBusAliases(QWidget* parent, ctrlboard::mcp::Session& session) {
-    const std::map<std::string, std::string> before = ctrlboard::core::busAliases(session.board.schematic);
+bool editBusAliases(QWidget* parent, ctrleda::mcp::Session& session) {
+    const std::map<std::string, std::string> before = ctrleda::core::busAliases(session.board.schematic);
     QDialog dialog(parent);
     dialog.setObjectName(QStringLiteral("busAliases"));
     dialog.setWindowTitle(tr("Bus Aliases"));
@@ -690,7 +690,7 @@ bool editBusAliases(QWidget* parent, ctrlboard::mcp::Session& session) {
             members = members.replace(QLatin1Char(','), QLatin1Char(' ')).simplified();
             if (name.isEmpty() && members.isEmpty()) continue;
             QString why;
-            if (!ctrlboard::core::validBusAliasName(name.toStdString())) {
+            if (!ctrleda::core::validBusAliasName(name.toStdString())) {
                 why = name.isEmpty() ? tr("The signals %1 have no name of the set.").arg(members)
                                      : tr("%1 cannot name a set: no spaces and none of { } [ ].").arg(name);
             } else if (members.isEmpty()) {
@@ -740,13 +740,13 @@ bool editBusAliases(QWidget* parent, ctrlboard::mcp::Session& session) {
         return false;
     }
     session.checkpoint();
-    ctrlboard::core::setBusAliases(session.board.schematic, after);
+    ctrleda::core::setBusAliases(session.board.schematic, after);
     session.notify();
     return true;
 }
 
 // A line, frame, circle or arc drawn on a sheet: how its line looks.
-bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+bool editSheetDrawing(QWidget* parent, ctrleda::mcp::Session& session, Schematic& sheet, int index) {
     if (index < 0 || index >= static_cast<int>(sheet.drawings.size())) {
         return false;
     }
@@ -793,7 +793,7 @@ SchImage readImageFile(QWidget* parent, const QString& path) {
     return image;
 }
 
-bool editImage(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+bool editImage(QWidget* parent, ctrleda::mcp::Session& session, Schematic& sheet, int index) {
     if (index < 0 || index >= static_cast<int>(sheet.images.size())) return false;
     SchImage image = sheet.images[static_cast<std::size_t>(index)];
     Window window(parent, tr("Picture"));
@@ -844,7 +844,7 @@ bool editImage(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     return true;
 }
 
-bool editTable(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+bool editTable(QWidget* parent, ctrleda::mcp::Session& session, Schematic& sheet, int index) {
     if (index < 0 || index >= static_cast<int>(sheet.tables.size())) return false;
     SchTable table = sheet.tables[static_cast<std::size_t>(index)];
     Window window(parent, tr("Table"));
@@ -973,7 +973,7 @@ bool editTable(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     return true;
 }
 
-bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+bool editFootprint(QWidget* parent, ctrleda::mcp::Session& session, int index) {
     Board& board = session.board;
     if (index < 0 || index >= static_cast<int>(board.footprints.size())) {
         return false;
@@ -1084,7 +1084,7 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     return true;
 }
 
-bool editTrack(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+bool editTrack(QWidget* parent, ctrleda::mcp::Session& session, int index) {
     Board& board = session.board;
     if (index < 0 || index >= static_cast<int>(board.tracks.size())) {
         return false;
@@ -1128,7 +1128,7 @@ bool editTrack(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     return true;
 }
 
-bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+bool editVia(QWidget* parent, ctrleda::mcp::Session& session, int index) {
     Board& board = session.board;
     if (index < 0 || index >= static_cast<int>(board.vias.size())) {
         return false;
@@ -1156,8 +1156,8 @@ bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
         from->addItem(text(board.layerName(layer)));
         to->addItem(text(board.layerName(layer)));
     }
-    from->setCurrentIndex(ctrlboard::core::viaFirstLayer(board, via));
-    to->setCurrentIndex(ctrlboard::core::viaLastLayer(board, via));
+    from->setCurrentIndex(ctrleda::core::viaFirstLayer(board, via));
+    to->setCurrentIndex(ctrleda::core::viaLastLayer(board, via));
     if (board.copperLayers > 2) {
         general->addRow(tr("From the layer"), from);
         general->addRow(tr("To the layer"), to);
@@ -1174,7 +1174,7 @@ bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     }
     session.checkpoint();
     Via& changed = board.vias[static_cast<std::size_t>(index)];
-    if (board.copperLayers > 2) ctrlboard::core::setViaLayers(board, changed, from->currentIndex(), to->currentIndex());
+    if (board.copperLayers > 2) ctrleda::core::setViaLayers(board, changed, from->currentIndex(), to->currentIndex());
     changed.diameter = fromMm(diameter->value());
     changed.drill = fromMm(drill->value());
     changed.position = {fromMm(x->value()), fromMm(y->value())};
@@ -1184,7 +1184,7 @@ bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
 }
 
 // An area with rules of its own: its name, layer, clearance and narrowest track.
-bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+bool editRuleArea(QWidget* parent, ctrleda::mcp::Session& session, int index) {
     Board& board = session.board;
     if (index < 0 || index >= static_cast<int>(board.ruleAreas.size())) {
         return false;
@@ -1241,7 +1241,7 @@ bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index) 
 }
 
 // A keepout area: what it keeps out, on which layer, and its corners in a table.
-bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+bool editKeepout(QWidget* parent, ctrleda::mcp::Session& session, int index) {
     Board& board = session.board;
     if (index < 0 || index >= static_cast<int>(board.keepouts.size())) {
         return false;
@@ -1337,7 +1337,7 @@ bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     return true;
 }
 
-bool editZone(QWidget* parent, ctrlboard::mcp::Session& session, int index, bool fresh) {
+bool editZone(QWidget* parent, ctrleda::mcp::Session& session, int index, bool fresh) {
     Board& board = session.board;
     if (index < 0 || index >= static_cast<int>(board.zones.size())) return false;
     const Zone zone = board.zones[static_cast<std::size_t>(index)];
@@ -1508,12 +1508,12 @@ bool editZone(QWidget* parent, ctrlboard::mcp::Session& session, int index, bool
     return true;
 }
 
-bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+bool editEnclosure(QWidget* parent, ctrleda::mcp::Session& session, int index) {
     Board& board = session.board;
     if (index < 0 || index >= static_cast<int>(board.parts.size()) || board.parts[static_cast<std::size_t>(index)].wall <= 0) {
         return false;
     }
-    const ctrlboard::core::MechPart part = board.parts[static_cast<std::size_t>(index)];
+    const ctrleda::core::MechPart part = board.parts[static_cast<std::size_t>(index)];
     Window window(parent, tr("Enclosure"));
     QFormLayout* general = window.page(tr("General"));
     auto* lid = new QCheckBox(tr("With a lid"), &window.dialog);
@@ -1530,7 +1530,7 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     const auto in = [](const QString& name) { return name + QStringLiteral(" (") + LengthBox::units() + QLatin1Char(')'); };
     table->setHorizontalHeaderLabels({tr("Where"), in(tr("Along")), in(tr("Up")), in(tr("Width")), in(tr("Height")), tr("Circle")});
     table->horizontalHeader()->setStretchLastSection(true);
-    const auto addRow = [table, sides, sideNames](const ctrlboard::core::MechPart::Opening& opening) {
+    const auto addRow = [table, sides, sideNames](const ctrleda::core::MechPart::Opening& opening) {
         const int row = table->rowCount();
         table->insertRow(row);
         auto* side = new QComboBox(table);
@@ -1544,13 +1544,13 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
         round->setCheckState(opening.round ? Qt::Checked : Qt::Unchecked);
         table->setItem(row, 5, round);
     };
-    for (const ctrlboard::core::MechPart::Opening& opening : part.openings) addRow(opening);
+    for (const ctrleda::core::MechPart::Opening& opening : part.openings) addRow(opening);
     openPage->addRow(table);
     auto* more = new QPushButton(tr("Add an Opening"), &window.dialog);
     more->setObjectName(QStringLiteral("addOpening"));
     auto* fewer = new QPushButton(tr("Remove the Opening"), &window.dialog);
     QObject::connect(more, &QPushButton::clicked, table, [addRow, part] {
-        ctrlboard::core::MechPart::Opening opening;
+        ctrleda::core::MechPart::Opening opening;
         opening.up = part.sizeZ / 2;
         opening.width = fromMm(10);
         opening.height = fromMm(5);
@@ -1571,12 +1571,12 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     if (!window.run()) {
         return false;
     }
-    std::vector<ctrlboard::core::MechPart::Opening> openings;
+    std::vector<ctrleda::core::MechPart::Opening> openings;
     for (int row = 0; row < table->rowCount(); ++row) {
         const auto number = [&](int column) {
             return table->item(row, column) ? LengthBox::tableValue(table->item(row, column)->text()) : 0.0;
         };
-        ctrlboard::core::MechPart::Opening opening;
+        ctrleda::core::MechPart::Opening opening;
         const auto* side = qobject_cast<QComboBox*>(table->cellWidget(row, 0));
         opening.side = sides[side ? side->currentIndex() : 0].toStdString();
         opening.along = fromMm(number(1));
@@ -1587,7 +1587,7 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
         if (opening.width > 0 && opening.height > 0) openings.push_back(opening);
     }
     session.checkpoint();
-    ctrlboard::core::MechPart& changed = board.parts[static_cast<std::size_t>(index)];
+    ctrleda::core::MechPart& changed = board.parts[static_cast<std::size_t>(index)];
     changed.lid = lid->isChecked();
     changed.openings = openings;
     session.notify();

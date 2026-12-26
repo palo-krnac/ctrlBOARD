@@ -4,7 +4,7 @@
 
 `zx-spectrum-issue-2.ctrlboard` je doska počítača Sinclair ZX Spectrum 48K, vydanie „ISSUE TWO“: 213,9 x 130,5 mm, 206
 puzdier na pôvodných miestach, potlač s logom a kontakty zbernice. V KiCade ju prekreslil V. Messina
-([efa/ZXSpectrumDocs](https://github.com/efa/ZXSpectrumDocs), commit 51f32f3), do ctrlBOARD ju prenáša skript
+([efa/ZXSpectrumDocs](https://github.com/efa/ZXSpectrumDocs), commit 51f32f3), do ctrlEDA ju prenáša skript
 [tools/zx/issue2_example.py](../../tools/zx/issue2_example.py).
 
 ![ZX Spectrum Issue Two](zx-spectrum-issue-2.jpg)
@@ -40,4 +40,4 @@ EPM1270 (režimy Spectrum 48, 128, +3e a Pentagon), karta microSD, obraz PAL a R
 - **Firmvér** (CPLD, ROM) je v pôvodnom projekte, tu nie je.
 
 Licencia: návrh je pod licenciou MIT, © 2020 Eugene Lozovoy ([LICENSE-MIT.txt](LICENSE-MIT.txt)). Súbor je ten istý návrh prevedený do
-formátu ctrlBOARD, obsah návrhu nie je zmenený. 3D modely sú z knižníc KiCadu: CC-BY-SA 4.0 s výnimkou pre návrhy.
+formátu ctrlEDA, obsah návrhu nie je zmenený. 3D modely sú z knižníc KiCadu: CC-BY-SA 4.0 s výnimkou pre návrhy.

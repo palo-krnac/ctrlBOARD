@@ -28,7 +28,7 @@ public:
 // colours of the scheme (and a sharper one for screens of twice the density), which the style sheet
 // names. Returns the rules that use them.
 QString arrowRules(const QColor& text, const QColor& dim) {
-    const QString folder = QDir::temp().filePath(QStringLiteral("ctrlboard-arrows"));
+    const QString folder = QDir::temp().filePath(QStringLiteral("ctrleda-arrows"));
     QDir().mkpath(folder);
     const auto picture = [&](const QString& name, const QColor& colour, int turn) {
         const QString base = QStringLiteral("%1/%2-%3").arg(folder, name, colour.name().mid(1));
@@ -111,7 +111,7 @@ const Scheme kSchemes[] = {
      "#dfe6f2", "#34425a", "#6c7b93", "#4aa3c7", "#0d1118"},
     {"sand", QT_TRANSLATE_NOOP("Theme", "Sand"), false, "#fbf9f4", "#efebe2", "#ffffff",
      "#2a2520", "#cbc4b6", "#9c9486", "#a8672c", "#ffffff"},
-    // ctrlBOARD's workshop: mid grey panels on a near-black frame, a black menu bar with an orange line under
+    // ctrlEDA's workshop: mid grey panels on a near-black frame, a black menu bar with an orange line under
     // it, panel titles in thin dark bars, headers of sections in lighter grey, and one orange for what is
     // chosen - the selected button of a row, the selected line of a list, the bars of the status.
     {"workshop", QT_TRANSLATE_NOOP("Theme", "Workshop"), true, "#353535", "#3d3d3d", "#4b4b4b",

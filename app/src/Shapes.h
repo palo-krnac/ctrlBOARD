@@ -4,8 +4,8 @@
 
 #include <QString>
 
-#include "ctrlboard/core/Board.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/core/Board.h"
+#include "ctrleda/mcp/Session.h"
 
 class BoardView;
 class QWidget;
@@ -15,16 +15,16 @@ class QWidget;
 namespace shapes {
 
 // Kinds of the shape combo: 0 rectangle, 1 circle, 2 own corners. `cutout` = -1: the outline of the board.
-bool editShape(QWidget* parent, ctrlboard::mcp::Session& session, int cutout = -1, QString* note = nullptr);
+bool editShape(QWidget* parent, ctrleda::mcp::Session& session, int cutout = -1, QString* note = nullptr);
 
 // Holes for screws. Those that are to come to the mouse are in `atMouse`: they are on the board already.
-bool addScrewHoles(QWidget* parent, ctrlboard::mcp::Session& session, std::vector<int>& atMouse);
+bool addScrewHoles(QWidget* parent, ctrleda::mcp::Session& session, std::vector<int>& atMouse);
 
 // Gold fingers on a tab of the board: PCI Express x1 to x16 or of any measures. Returns its reference, empty when cancelled.
-QString addEdgeConnector(QWidget* parent, ctrlboard::mcp::Session& session);
+QString addEdgeConnector(QWidget* parent, ctrleda::mcp::Session& session);
 
 // The parts of the selection against the nearest edge, as far over it as asked. The number of parts moved, -1 when cancelled.
-int moveToEdge(QWidget* parent, ctrlboard::mcp::Session& session, const std::vector<int>& footprints);
+int moveToEdge(QWidget* parent, ctrleda::mcp::Session& session, const std::vector<int>& footprints);
 
 // The exact size of what is being drawn; `typed` is the digit that asked for it. True: the point was set.
 bool askSize(QWidget* parent, BoardView& view, const QString& typed);

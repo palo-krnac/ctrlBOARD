@@ -10,8 +10,8 @@
 #include <QPointer>
 #include <QString>
 
-#include "ctrlboard/mcp/Server.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/mcp/Server.h"
+#include "ctrleda/mcp/Session.h"
 
 class QTcpServer;
 class QTcpSocket;
@@ -41,7 +41,7 @@ public:
     };
 
     // Without a key (empty) nothing is served.
-    McpHttpServer(ctrlboard::mcp::Session& session, const QString& key, QObject* parent = nullptr);
+    McpHttpServer(ctrleda::mcp::Session& session, const QString& key, QObject* parent = nullptr);
     ~McpHttpServer() override;
 
     // Listens on the first free port from `port` upwards. False when none of
@@ -82,7 +82,7 @@ private:
                  const QByteArray& extraHeaders = {});
     void refuse(QTcpSocket* socket, int status, const QByteArray& reason, const char* why, const QByteArray& extraHeaders = {});
 
-    ctrlboard::mcp::Server m_server;
+    ctrleda::mcp::Server m_server;
     QTcpServer* m_listener;
     QByteArray m_key;
     Limits m_limits;

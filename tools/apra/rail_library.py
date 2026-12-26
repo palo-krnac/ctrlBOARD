@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """apra Rail DB enclosures for the DIN rail (apra_Rail_DB): the boards that fit, where they go and a 3D model.
 
-    python3 tools/apra/rail_library.py <ctrlboard-cli> <original3d> <rail3d> <folder of the originals> [output.ctrllib]
+    python3 tools/apra/rail_library.py <ctrleda-cli> <original3d> <rail3d> <folder of the originals> [output.ctrllib]
 
 Sizes, board sizes and order numbers are those of the catalogue "Enclosure system apra Rail", edition 15, pages 36 to 38
 (www.apra.de). The 3D models are those of apra-norm, 449-xxx-xx.stp anywhere in the folder; they also tell what the
@@ -83,7 +83,7 @@ def part_of(modules, width, y1, domes, order, panels, panel_size, kind, original
     where = places(width, y1, domes)
     fields = {
         'category': 'Enclosures', 'manufacturer': 'apra-norm', 'mpn': order, 'source': LIBRARY, 'datasheet': CATALOGUE, 'web': PAGE,
-        'license': '3D model (c) apra-norm Elektromechanik GmbH, the rest GPL-3.0' if original else 'GPL-3.0 (3D model drawn by ctrlBOARD from the catalogue of apra-norm)',
+        'license': '3D model (c) apra-norm Elektromechanik GmbH, the rest GPL-3.0' if original else 'GPL-3.0 (3D model drawn by ctrlEDA from the catalogue of apra-norm)',
         'description': f'DIN rail enclosure apra Rail DB, {modules} module{"s" if modules > 1 else ""}, {width:g} x {HEIGHT} x {DEPTH} mm, ' + ', '.join(words),
         'Material': 'PC, UL 94 V-0; top RAL 7035 light grey, base RAL 7016 anthracite grey',
         'Boards': f'PCB1 {y1:g} x 86, PCB2 {y1 - 0.6:g} x 85.6, PCB3 {y1 - 0.6:g} x 56.6 (two), PCB4 {y1 - 0.6:g} x 40.6, PCB5 {y1 - 0.6:g} x 43 (three, standing), PCB6 58.2 x 34.3 mm (at both ends)',

@@ -27,20 +27,20 @@
 #include "LogoDialog.h"
 #include "PinDialog.h"
 #include "TransistorLoss.h"
-#include "ctrlboard/io/EagleImport.h"
-#include "ctrlboard/io/EasyEdaImport.h"
-#include "ctrlboard/io/AltiumImport.h"
-#include "ctrlboard/route/PairRoute.h"
-#include "ctrlboard/route/Fanout.h"
+#include "ctrleda/io/EagleImport.h"
+#include "ctrleda/io/EasyEdaImport.h"
+#include "ctrleda/io/AltiumImport.h"
+#include "ctrleda/route/PairRoute.h"
+#include "ctrleda/route/Fanout.h"
 #include "LibraryPacks.h"
 #include "Plugins.h"
 
-#include "ctrlboard/core/Arrange.h"
+#include "ctrleda/core/Arrange.h"
 #include "CadImport.h"
-#include "ctrlboard/io/CadDrawing.h"
-#include "ctrlboard/io/Specctra.h"
-#include "ctrlboard/core/Calc.h"
-#include "ctrlboard/core/SchEdit.h"
+#include "ctrleda/io/CadDrawing.h"
+#include "ctrleda/io/Specctra.h"
+#include "ctrleda/core/Calc.h"
+#include "ctrleda/core/SchEdit.h"
 
 #include <algorithm>
 #include <clocale>
@@ -136,25 +136,25 @@
 #include "Settings.h"
 #include "Theme.h"
 #include "Translator.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Model3d.h"
-#include "ctrlboard/core/OutlineFont.h"
-#include "ctrlboard/io/Stl.h"
-#include "ctrlboard/step/Step.h"
-#include "ctrlboard/core/Teardrops.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/Fabrication.h"
-#include "ctrlboard/io/Ipc2581.h"
-#include "ctrlboard/io/Odb.h"
-#include "ctrlboard/io/KicadImport.h"
-#include "ctrlboard/route/Tune.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Model3d.h"
+#include "ctrleda/core/OutlineFont.h"
+#include "ctrleda/io/Stl.h"
+#include "ctrleda/step/Step.h"
+#include "ctrleda/core/Teardrops.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/Fabrication.h"
+#include "ctrleda/io/Ipc2581.h"
+#include "ctrleda/io/Odb.h"
+#include "ctrleda/io/KicadImport.h"
+#include "ctrleda/route/Tune.h"
 #include "DocumentPage.h"
-#include "ctrlboard/core/Length.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/route/Router.h"
+#include "ctrleda/core/Length.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/route/Router.h"
 
-using namespace ctrlboard;
+using namespace ctrleda;
 using core::fromMm;
 using core::toMm;
 
@@ -515,7 +515,7 @@ void MainWindow::editSettings(int chapter) {
         applySettings();
         look(chosen.scheme, chosen.drawingColours, chosen.drawingFont, chosen.drawingChanges);
         if (chosen.language != before.language) {
-            QMessageBox::information(this, tr("Language"), tr("The language changes when ctrlBOARD is started again."));
+            QMessageBox::information(this, tr("Language"), tr("The language changes when ctrlEDA is started again."));
         }
     } else {
         look(before.scheme, before.drawingColours, before.drawingFont, before.drawingChanges);
@@ -566,14 +566,14 @@ void MainWindow::editAppearance() {
 // Reads the libraries anew: the folders of the settings, the library packs the user installed, the user's own parts.
 void MainWindow::readLibraries() {
     QStringList folders;
-    if (qEnvironmentVariableIsSet("CTRLBOARD_LIBRARIES")) {
-        folders << qEnvironmentVariable("CTRLBOARD_LIBRARIES");  // "none" for the tests: no folder of that name
+    if (qEnvironmentVariableIsSet("CTRLEDA_LIBRARIES")) {
+        folders << qEnvironmentVariable("CTRLEDA_LIBRARIES");  // "none" for the tests: no folder of that name
     } else {
         for (const QString& folder : Settings::load().libraryFolders) {
             folders << Settings::libraryFolderPath(folder);
         }
         // Library packs the user installed sit beside the user's own parts.
-        if (!qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY")) {
+        if (!qEnvironmentVariableIsSet("CTRLEDA_USER_LIBRARY")) {
             folders << QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
         }
     }
@@ -625,7 +625,7 @@ void MainWindow::librariesRead(std::vector<std::vector<mcp::Session::LibraryFile
         if (m_view3dWindow && m_view3dWindow->isVisible()) m_view3dWindow->boardChanged();
     }
     statusBar()->showMessage(tr("Libraries: %1 footprints, %2 symbols.").arg(m_session.library.size()).arg(m_session.symbols.size()) +
-                                 (missing.isEmpty() || qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY") ? QString()
+                                 (missing.isEmpty() || qEnvironmentVariableIsSet("CTRLEDA_USER_LIBRARY") ? QString()
                                       : QStringLiteral(" ") + tr("Not found: %1").arg(missing.join(QStringLiteral(", ")))),
                              8000);
     emit librariesReady();
@@ -1067,7 +1067,7 @@ void MainWindow::buildActions() {
         }
         const QString suggested = (m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName()) +
                                   QStringLiteral("-panel-%1x%2.ctrlboard").arg(options.columns).arg(options.rows);
-        const QString path = QFileDialog::getSaveFileName(this, tr("Make a Panel"), startFolder() + QLatin1Char('/') + suggested, tr("ctrlBOARD board (*.ctrlboard)"));
+        const QString path = QFileDialog::getSaveFileName(this, tr("Make a Panel"), startFolder() + QLatin1Char('/') + suggested, tr("ctrlEDA board (*.ctrlboard)"));
         if (path.isEmpty()) return;
         try {
             io::saveBoard(panel, path.toStdString());
@@ -1092,7 +1092,7 @@ void MainWindow::buildActions() {
         if (path.isEmpty()) return;
         try {
             QApplication::setOverrideCursor(Qt::WaitCursor);
-            const ctrlboard::step::BoardStepResult written = ctrlboard::step::writeBoardStep(m_session.board, path.toStdString());
+            const ctrleda::step::BoardStepResult written = ctrleda::step::writeBoardStep(m_session.board, path.toStdString());
             QApplication::restoreOverrideCursor();
             statusBar()->showMessage(tr("STEP written: the board with %1 holes, %2 components and parts: %3").arg(written.holes).arg(written.parts).arg(QDir::toNativeSeparators(path)), 10000);
         } catch (const std::exception& error) {
@@ -1435,7 +1435,7 @@ void MainWindow::buildActions() {
     edit->addSeparator();
     // Putting footprints on the board in order. Several are selected with Shift or with a frame.
     {
-        using ctrlboard::core::Align;
+        using ctrleda::core::Align;
         const auto onBoard = [this] { return !onLibrary() && !onSchematic(); };
         QMenu* align = edit->addMenu(tr("Align"));
         // The same as icons in the bar at the top, as a drawing program has them: edges, middles, spread evenly.
@@ -2249,7 +2249,7 @@ void MainWindow::buildActions() {
             open->activateWindow();
             return;
         }
-        namespace calc = ctrlboard::core::calc;
+        namespace calc = ctrleda::core::calc;
         auto* dialog = new QDialog(this);
         dialog->setObjectName(QStringLiteral("calculators"));
         dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -2387,10 +2387,10 @@ void MainWindow::buildActions() {
         // What a via carries: the plated wall of its hole is the conductor.
         auto* viaPage = new QWidget(dialog);
         auto* viaForm = new QFormLayout(viaPage);
-        auto* viaDrill = box("viaDrill", 0.05, 10, ctrlboard::core::toMm(m_session.board.rules.viaDrill), 3, tr(" mm"));
+        auto* viaDrill = box("viaDrill", 0.05, 10, ctrleda::core::toMm(m_session.board.rules.viaDrill), 3, tr(" mm"));
         auto* plating = box("plating", 5, 200, 25, 0, tr(" µm"));
         auto* viaRise = box("viaRise", 1, 100, 10, 0, tr(" °C"));
-        auto* through = box("boardThickness", 0.1, 10, ctrlboard::core::toMm(m_session.board.thickness), 2, tr(" mm"));
+        auto* through = box("boardThickness", 0.1, 10, ctrleda::core::toMm(m_session.board.thickness), 2, tr(" mm"));
         auto* viaAmps = box("viaCurrent", 0.01, 500, 1, 2, tr(" A"));
         auto* viaOut = new QLabel(viaPage);
         viaOut->setObjectName(QStringLiteral("viaResult"));
@@ -2874,7 +2874,7 @@ void MainWindow::buildActions() {
     add(solid, nullptr, "", QT_TR_NOOP("Board Thickness..."), {}, [this] { editThickness(); });
 
     QMenu* help = menuBar()->addMenu(tr("Help"));
-    add(help, nullptr, "info", QT_TR_NOOP("About ctrlBOARD"), {}, [this] { about(); });
+    add(help, nullptr, "info", QT_TR_NOOP("About ctrlEDA"), {}, [this] { about(); });
 
     // The schematic has a menu of its own, as the board has; the commands both pages share are in both.
     QMenu* schematicMenu = new QMenu(tr("Schematic"), this);
@@ -3399,7 +3399,7 @@ void MainWindow::buildPanels() {
             }
             if (confirmDiscard()) openFile(path);
         } else if (!foreignProject(path).isEmpty()) {
-            openForeign(path);     // KiCad, EAGLE, Altium, EasyEDA: as a board of ctrlBOARD
+            openForeign(path);     // KiCad, EAGLE, Altium, EasyEDA: as a board of ctrlEDA
         } else {
             if (path.endsWith(QStringLiteral(".dxf"), Qt::CaseInsensitive) || path.endsWith(QStringLiteral(".dwg"), Qt::CaseInsensitive)) importCad(path);   // the shape of the board
             else openDocument(path);    // everything else on a tab of its own
@@ -3842,7 +3842,7 @@ void MainWindow::refreshSheets() {
             QTreeWidgetItem* entry = item(folderOf(cut < 0 ? QString() : relative.left(cut)), relative.mid(cut + 1), QString(), ProjectItem::File, QString());
             entry->setIcon(0, m_fileIcons.icon(QFileInfo(path)));
             entry->setData(0, Qt::UserRole, path);
-            QString note = path.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive) ? tr("Double click opens it") : foreignProject(path).isEmpty() ? tr("A click shows it on a tab of its own") : tr("Double click opens it as a board of ctrlBOARD, kept beside it");
+            QString note = path.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive) ? tr("Double click opens it") : foreignProject(path).isEmpty() ? tr("A click shows it on a tab of its own") : tr("Double click opens it as a board of ctrlEDA, kept beside it");
             if (GerberViewer::isManufacturingFile(path)) {
                 entry->setIcon(0, Icons::forTree(QStringLiteral("stack-2")));
                 note = tr("A click shows it with the other manufacturing files of its folder in the Gerber viewer");
@@ -4487,7 +4487,7 @@ void MainWindow::refreshTitle() {
     // A variant shown in the windows is named in the title, so that a crossed-out part is no surprise.
     const core::Board& board = m_session.board;
     const QString variant = board.findVariant(board.shownVariant) >= 0 ? tr(" [variant %1]").arg(QString::fromStdString(board.shownVariant)) : QString();
-    setWindowTitle(QStringLiteral("%1%2%3 - ctrlBOARD").arg(name, changed ? QStringLiteral(" *") : QString(), variant));
+    setWindowTitle(QStringLiteral("%1%2%3 - ctrlEDA").arg(name, changed ? QStringLiteral(" *") : QString(), variant));
     if (m_variant) {
         QStringList names{tr("No variant")};
         for (const core::Board::Variant& one : board.variants) names << QString::fromStdString(one.name);
@@ -4545,7 +4545,7 @@ void MainWindow::offerRecovery() {
     dialog.setObjectName(QStringLiteral("recovery"));
     dialog.setWindowTitle(tr("Recover Unsaved Work"));
     auto* column = new QVBoxLayout(&dialog);
-    auto* about = new QLabel(tr("ctrlBOARD ended without saving these boards. A copy of their last changes was kept:"), &dialog);
+    auto* about = new QLabel(tr("ctrlEDA ended without saving these boards. A copy of their last changes was kept:"), &dialog);
     about->setWordWrap(true);
     column->addWidget(about);
     auto* list = new QListWidget(&dialog);
@@ -4676,7 +4676,7 @@ void MainWindow::open() {
     // A project of another program opens here as well; its ending says whose it is.
     const QString path = QFileDialog::getOpenFileName(this, tr("Open Board"), startFolder(),
                                                       tr("Boards and projects") + QStringLiteral(" (*.ctrlboard *.kicad_pro *.kicad_sch *.kicad_pcb *.pro *.sch *.brd *.PrjPcb *.SchDoc *.PcbDoc *.epro *.epro2);;") +
-                                                          tr("ctrlBOARD boards (*.ctrlboard)"));
+                                                          tr("ctrlEDA boards (*.ctrlboard)"));
     if (path.isEmpty()) return;
     keepFolder(path);
     openAny(path);
@@ -4938,7 +4938,7 @@ bool MainWindow::openForeign(const QString& path) {
         return importKicadProject(project);
     }
     if (!openFile(made)) return false;
-    statusBar()->showMessage((before ? tr("%1 was converted before: opened as it was left.") : tr("Converted to ctrlBOARD: %1")).arg(QDir::toNativeSeparators(made)), 12000);
+    statusBar()->showMessage((before ? tr("%1 was converted before: opened as it was left.") : tr("Converted to ctrlEDA: %1")).arg(QDir::toNativeSeparators(made)), 12000);
     return true;
 }
 
@@ -4954,7 +4954,7 @@ void MainWindow::modelsOfConverted() {
         ++parts;
         if (footprint.model) continue;
         ++bare;
-        named = named || ctrlboard::step::namesKicadModel(footprint.modelName);
+        named = named || ctrleda::step::namesKicadModel(footprint.modelName);
     }
     if (bare == 0 || (!named && bare * 2 < parts)) return;
     const auto had = std::count_if(board.footprints.begin(), board.footprints.end(), [](const core::Footprint& footprint) { return footprint.model != nullptr; });
@@ -5065,7 +5065,7 @@ void MainWindow::detachDocument(QWidget* page, const QPoint* where) {
     updateTabs();
     page->setParent(this, Qt::Window);
     page->setAttribute(Qt::WA_DeleteOnClose);
-    page->setWindowTitle(QStringLiteral("%1 — ctrlBOARD").arg(title));
+    page->setWindowTitle(QStringLiteral("%1 — ctrlEDA").arg(title));
     page->resize(1000, 720);
     if (where) {
         windowAt(page, *where);
@@ -5182,7 +5182,7 @@ bool MainWindow::gitProblem(const QString& title, const QString& what) {
         text = tr("Git could not sign in to the repository. Sign in once with git (on Windows the Git Credential Manager asks in its own window), then try again.") + QStringLiteral("\n\n") + what;
     }
     statusBar()->showMessage(title + QStringLiteral(": ") + what.section(QLatin1Char('\n'), -1), 10000);
-    if (!qEnvironmentVariableIsSet("CTRLBOARD_QUIET_GIT")) QMessageBox::warning(this, title, text);
+    if (!qEnvironmentVariableIsSet("CTRLEDA_QUIET_GIT")) QMessageBox::warning(this, title, text);
     return false;
 }
 
@@ -5244,7 +5244,7 @@ bool MainWindow::openRepository(const QString& folder) {
         }
     }
     if (boards.isEmpty()) {
-        // A project of another program: every board of it is made one of ctrlBOARD, beside the original.
+        // A project of another program: every board of it is made one of ctrlEDA, beside the original.
         if (!confirmDiscard()) return false;
         QStringList projects;
         for (const QString& relative : git::files(root)) {
@@ -5280,8 +5280,8 @@ bool MainWindow::openRepository(const QString& folder) {
         if (made > 0 && !openFile(wanted)) return false;
         m_gitRoot = root;
         refreshGit();
-        if (made > 0) statusBar()->showMessage(tr("Boards converted to ctrlBOARD: %1. They lie beside the originals; the others open from the Project panel.").arg(made), 15000);
-        if (!failed.isEmpty()) gitProblem(tr("Convert to ctrlBOARD"), tr("Not converted:") + QLatin1Char('\n') + failed.join(QLatin1Char('\n')));
+        if (made > 0) statusBar()->showMessage(tr("Boards converted to ctrlEDA: %1. They lie beside the originals; the others open from the Project panel.").arg(made), 15000);
+        if (!failed.isEmpty()) gitProblem(tr("Convert to ctrlEDA"), tr("Not converted:") + QLatin1Char('\n') + failed.join(QLatin1Char('\n')));
         if (made == 0) {
             // Nothing to edit: at least what the project says about itself.
             for (const QString& name : {QStringLiteral("README.md"), QStringLiteral("Readme.md"), QStringLiteral("readme.md"), QStringLiteral("README.txt"), QStringLiteral("README")}) {
@@ -5350,12 +5350,12 @@ bool MainWindow::gitCommitAndPush(const QString& message) {
     git::Result result = git::run({QStringLiteral("add"), QStringLiteral("--all")}, m_gitRoot, nullptr, {}, 60000);
     if (!result.ok()) return gitProblem(tr("Push"), result.problem());
     if (!git::status(m_gitRoot).isEmpty()) {
-        const QString text = message.trimmed().isEmpty() ? tr("Changes from ctrlBOARD") : message.trimmed();
+        const QString text = message.trimmed().isEmpty() ? tr("Changes from ctrlEDA") : message.trimmed();
         result = git::run({QStringLiteral("commit"), QStringLiteral("-m"), text}, m_gitRoot, nullptr, {}, 60000);
         if (!result.ok() && result.problem().contains(QStringLiteral("user.email"))) {
             // A computer where git does not know who commits yet: the name of the account of the computer.
-            const QString who = qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER", QStringLiteral("ctrlBOARD")));
-            result = git::run({QStringLiteral("-c"), QStringLiteral("user.name=") + who, QStringLiteral("-c"), QStringLiteral("user.email=") + who + QStringLiteral("@ctrlboard.local"),
+            const QString who = qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER", QStringLiteral("ctrlEDA")));
+            result = git::run({QStringLiteral("-c"), QStringLiteral("user.name=") + who, QStringLiteral("-c"), QStringLiteral("user.email=") + who + QStringLiteral("@ctrleda.local"),
                                QStringLiteral("commit"), QStringLiteral("-m"), text}, m_gitRoot, nullptr, {}, 60000);
         }
         if (!result.ok()) {
@@ -5683,7 +5683,7 @@ void MainWindow::keepFolder(const QString& file) { QSettings().setValue(QStringL
 
 bool MainWindow::saveAs() {
     const QString suggested = m_path.isEmpty() ? startFolder() + QLatin1Char('/') + QString::fromStdString(m_session.board.name.empty() ? std::string("board") : m_session.board.name) + QStringLiteral(".ctrlboard") : m_path;
-    QString path = QFileDialog::getSaveFileName(this, tr("Save Board"), suggested, tr("ctrlBOARD boards (*.ctrlboard)"));
+    QString path = QFileDialog::getSaveFileName(this, tr("Save Board"), suggested, tr("ctrlEDA boards (*.ctrlboard)"));
     if (path.isEmpty()) {
         return false;
     }
@@ -5736,7 +5736,11 @@ void MainWindow::restoreSeparateWindows() {
 
 QString MainWindow::projectsFolder() {
     const QString kept = QSettings().value(QStringLiteral("git/folder")).toString();
-    return kept.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/ctrlBOARD") : kept;
+    if (!kept.isEmpty()) return kept;
+    const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    // The projects of who used the program under its former name stay where they are.
+    const QString former = documents + QStringLiteral("/ctrlBOARD"), now = documents + QStringLiteral("/ctrlEDA");
+    return QFileInfo(former).isDir() && !QFileInfo::exists(now) ? former : now;
 }
 
 void MainWindow::setProjectsFolder(const QString& folder) { QSettings().setValue(QStringLiteral("git/folder"), QDir::cleanPath(folder)); }
@@ -5760,7 +5764,7 @@ void MainWindow::showWelcome() {
     layout->setSpacing(24);
     // On the left what to start with.
     auto* start = new QVBoxLayout;
-    auto* heading = new QLabel(QStringLiteral("<span style='font-size:20pt;font-weight:600'>ctrlBOARD</span>"), page);
+    auto* heading = new QLabel(QStringLiteral("<span style='font-size:20pt;font-weight:600'>ctrlEDA</span>"), page);
     start->addWidget(heading);
     start->addSpacing(12);
     const auto button = [&](const QString& icon, const QString& text, const QString& name) {
@@ -5774,7 +5778,7 @@ void MainWindow::showWelcome() {
     QPushButton* fresh = button(QStringLiteral("file-plus"), tr("New Board"), QStringLiteral("welcomeNew"));
     QPushButton* openOne = button(QStringLiteral("folder-open"), tr("Open a Board..."), QStringLiteral("welcomeOpen"));
     QPushButton* importOne = button(QStringLiteral("import"), tr("Import a Board..."), QStringLiteral("welcomeImport"));
-    importOne->setToolTip(tr("A project of KiCad, EAGLE, Altium or EasyEDA: it becomes a board of ctrlBOARD, kept beside it"));
+    importOne->setToolTip(tr("A project of KiCad, EAGLE, Altium or EasyEDA: it becomes a board of ctrlEDA, kept beside it"));
     // The boards last worked on from the disk.
     start->addSpacing(14);
     start->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Recent Boards")), page));
@@ -5962,7 +5966,7 @@ void MainWindow::defaultPanelSizes() {
     }
 }
 
-// What a dropped file is: a board of ctrlBOARD, a project of another program, or nothing to open.
+// What a dropped file is: a board of ctrlEDA, a project of another program, or nothing to open.
 static bool isCadDrawing(const QString& path) {
     const QString ending = QFileInfo(path).suffix().toLower();
     return ending == QStringLiteral("dxf") || ending == QStringLiteral("dwg");
@@ -6311,7 +6315,7 @@ void MainWindow::routeExternally() {
     dialog.resize(720, 460);
     auto* all = new QVBoxLayout(&dialog);
     auto* note = new QLabel(tr("The command that starts the router. {dsn} stands for the design the program writes for it, {ses} for the session file it is to write with the result. "
-                               "The router is a program of your own (for example FreeRouting); ctrlBOARD does not bring one."), &dialog);
+                               "The router is a program of your own (for example FreeRouting); ctrlEDA does not bring one."), &dialog);
     note->setWordWrap(true);
     all->addWidget(note);
     QSettings settings;
@@ -7101,7 +7105,7 @@ void MainWindow::editBoardDrawing(int index, core::Point at) {
     form->addRow(tr("Layer"), layer);
     form->addRow(tr("Text"), text);
     form->addRow(tr("Height of the letters"), size);
-    // The lettering: the pen's strokes, or a font drawn as outlines (those that come with ctrlBOARD, those of this machine).
+    // The lettering: the pen's strokes, or a font drawn as outlines (those that come with ctrlEDA, those of this machine).
     auto* font = new QComboBox(&dialog);
     font->setObjectName(QStringLiteral("font"));
     font->setEditable(true);
@@ -7814,7 +7818,7 @@ void MainWindow::detachPage(QWidget* page) {
     if (m_tabs->indexOf(m_boardPage) >= 0) m_tabs->setCurrentWidget(m_boardPage);   // the work, not whatever tab was beside it
     updateTabs();
     page->setParent(this, Qt::Window);
-    page->setWindowTitle(QStringLiteral("%1 — ctrlBOARD").arg(title));
+    page->setWindowTitle(QStringLiteral("%1 — ctrlEDA").arg(title));
     // The commands of the menus work in that window too.
     for (QAction* action : findChildren<QAction*>()) {
         if (action->objectName().startsWith(QStringLiteral("cmd:"))) page->addAction(action);
@@ -8075,7 +8079,7 @@ void MainWindow::open3dWindow() {
         m_view3dWindow = new BoardView(m_session, this);
         m_view3dWindow->setWindowFlags(Qt::Window);
         m_view3dWindow->setObjectName(QStringLiteral("view3dWindow"));
-        m_view3dWindow->setWindowTitle(QStringLiteral("3D — ctrlBOARD"));
+        m_view3dWindow->setWindowTitle(QStringLiteral("3D — ctrlEDA"));
         m_view3dWindow->setNavigation(Settings::load());
         new View3dBar(m_view3dWindow);
         m_view3dWindow->set3d(true);
@@ -9446,8 +9450,8 @@ void MainWindow::editThickness() {
 }
 
 void MainWindow::about() {
-    QMessageBox::about(this, tr("About ctrlBOARD"),
-                       tr("ctrlBOARD %1\n\nFree, open-source printed circuit board design with an autorouter and an MCP "
-                          "server for AI agents.\n\nLicence: GPL-3.0").arg(QStringLiteral(CTRLBOARD_VERSION)) + QStringLiteral("\n\n") +
+    QMessageBox::about(this, tr("About ctrlEDA"),
+                       tr("ctrlEDA %1\n\nFree, open-source printed circuit board design with an autorouter and an MCP "
+                          "server for AI agents.\n\nLicence: GPL-3.0").arg(QStringLiteral(CTRLEDA_VERSION)) + QStringLiteral("\n\n") +
                            tr("Made with Qt (LGPL-3.0), Open CASCADE (LGPL-2.1), Clipper2, nlohmann/json and stb_truetype. Their licences are in the folder \"licenses\" of the program."));
 }

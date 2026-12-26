@@ -4,11 +4,11 @@
 #include <memory>
 #include <string>
 
-#include "ctrlboard/core/Board.h"
+#include "ctrleda/core/Board.h"
 
 namespace test {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 // A 3D model for tests: a block standing on the board, centred on the footprint.
 inline std::shared_ptr<const Mesh3> blockModel(double x, double y, double z, std::uint32_t colour = 0x202020) {

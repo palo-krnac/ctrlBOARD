@@ -1,4 +1,4 @@
-#include "ctrlboard/io/EasyEdaImport.h"
+#include "ctrleda/io/EasyEdaImport.h"
 
 #include <algorithm>
 #include <array>
@@ -18,19 +18,19 @@
 
 #include "IntoBoard.h"
 #include "Rings.h"
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/SchEdit.h"
-#include "ctrlboard/core/OutlineFont.h"
-#include "ctrlboard/core/StrokeFont.h"
-#include "ctrlboard/core/Teardrops.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/SchEdit.h"
+#include "ctrleda/core/OutlineFont.h"
+#include "ctrleda/core/StrokeFont.h"
+#include "ctrleda/core/Teardrops.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/Outputs.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 using json = nlohmann::json;
 
 namespace {
@@ -1156,7 +1156,7 @@ private:
         const bool own = part && (kind == "P" || kind == "N");
         if (layer.kind == Layer::Kind::Copper || (!own && beyondLetterings(text))) {
             if (strokes.empty()) {
-                note("A text with signs the letterings of ctrlBOARD do not have was left out.");
+                note("A text with signs the letterings of ctrlEDA do not have was left out.");
                 return;
             }
             const bool shapes = std::all_of(strokes.begin(), strokes.end(), [](const Way& way) { return way.closed; });
@@ -1612,7 +1612,7 @@ void placePicture(Schematic& sheet, const std::string& address, Point a, Point b
     }
     const std::string bytes = fromBase64(address.substr(comma + 1));
     if (imageFormat(bytes).empty()) {
-        note("Pictures in a format ctrlBOARD does not show were left out.");
+        note("Pictures in a format ctrlEDA does not show were left out.");
         return;
     }
     SchImage image;
@@ -1783,7 +1783,7 @@ private:
             return found == given.end() ? std::string() : found->second;
         };
         if (startsWith(head[6], "frame_lib") || text.find("~frame_tick") != std::string::npos) {
-            note("The frames of the sheets were left out: the frame of ctrlBOARD is used.");
+            note("The frames of the sheets were left out: the frame of ctrlEDA is used.");
             return;
         }
         SheetPart made;
@@ -2600,7 +2600,7 @@ private:
         footprint.position = at({numberAt(component.v, "x"), numberAt(component.v, "y")});
         const double turn = numberAt(component.v, "angle");
         footprint.side = static_cast<int>(numberAt(component.v, "layerId", 1)) == 2 ? Side::Back : Side::Front;
-        // On the back EasyEDA turns a part over its level axis, ctrlBOARD over its upright one: half a turn between them.
+        // On the back EasyEDA turns a part over its level axis, ctrlEDA over its upright one: half a turn between them.
         footprint.rotation = wholeTurn(footprint.side == Side::Back ? turn + 180 : turn);
         footprint.locked = trueAt(component.v, "locked");
         footprint.reference = valueAt("Designator");
@@ -3257,7 +3257,7 @@ private:
             return;
         }
         if (drawing->type == 20) {
-            note("The frames of the sheets were left out: the frame of ctrlBOARD is used.");
+            note("The frames of the sheets were left out: the frame of ctrlEDA is used.");
             return;
         }
         const std::string partId = textAt(component.v, "partId");
@@ -3612,4 +3612,4 @@ Board importEasyEdaProject(const std::string& path, KicadProjectReport* report, 
     return board;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

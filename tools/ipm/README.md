@@ -3,10 +3,10 @@
 `ipm_library.py` vyrobí knižnicu výkonových modulov IPM: puzdrá, symboly (každý typ zvlášť) a 3D modely.
 
 ```
-tools/ipm/ipm_library.py build/qt/cli/ctrlboard-cli <priečinok so STEP modelmi>
+tools/ipm/ipm_library.py build/qt/cli/ctrleda-cli <priečinok so STEP modelmi>
 ```
 
-Program ctrlboard-cli musí byť zostavený s Open CASCADE. STEP modely sa do repozitára nedávajú, stiahnu sa od výrobcu:
+Program ctrleda-cli musí byť zostavený s Open CASCADE. STEP modely sa do repozitára nedávajú, stiahnu sa od výrobcu:
 
 | Výrobca | Puzdro | Model | Typy |
 | --- | --- | --- | --- |

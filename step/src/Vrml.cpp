@@ -1,4 +1,4 @@
-#include "ctrlboard/step/Step.h"
+#include "ctrleda/step/Step.h"
 
 #include <algorithm>
 #include <cctype>
@@ -11,10 +11,10 @@
 #include <string_view>
 #include <vector>
 
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/Mechanical.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/Mechanical.h"
 
-namespace ctrlboard::step {
+namespace ctrleda::step {
 
 std::shared_ptr<const core::Mesh3> readVrml(const std::string& text) {
     if (text.compare(0, 6, "#VRML ") != 0) throw std::runtime_error("The file is not a VRML model");
@@ -185,4 +185,4 @@ std::shared_ptr<const core::Mesh3> readVrml(const std::string& text) {
     return core::finishMesh(std::move(mesh));
 }
 
-}  // namespace ctrlboard::step
+}  // namespace ctrleda::step

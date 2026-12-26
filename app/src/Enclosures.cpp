@@ -23,12 +23,12 @@
 
 #include "Findings.h"
 #include "PartPreview.h"
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/View3d.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/View3d.h"
 
-using namespace ctrlboard;
+using namespace ctrleda;
 
 namespace enclosures {
 namespace {
@@ -318,7 +318,7 @@ void editBoards(QWidget* parent, mcp::Session& session, int index, const QString
         QString suggested = place;
         suggested.replace(QLatin1Char(' '), QLatin1Char('-'));
         QString target = QFileDialog::getSaveFileName(&dialog, tr("New Board"), folder.filePath(QFileInfo(path).completeBaseName() + QLatin1Char('-') + suggested + QStringLiteral(".ctrlboard")),
-                                                      tr("ctrlBOARD boards (*.ctrlboard)"));
+                                                      tr("ctrlEDA boards (*.ctrlboard)"));
         if (target.isEmpty()) return;
         if (!target.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive)) target += QStringLiteral(".ctrlboard");
         if (QFileInfo(target) == QFileInfo(path)) {
@@ -344,7 +344,7 @@ void editBoards(QWidget* parent, mcp::Session& session, int index, const QString
     });
     QObject::connect(file, &QPushButton::clicked, &dialog, [&] {
         const int at = list->indexOfTopLevelItem(list->currentItem());
-        const QString chosen = QFileDialog::getOpenFileName(&dialog, tr("Board"), folder.absolutePath(), tr("ctrlBOARD boards (*.ctrlboard)"));
+        const QString chosen = QFileDialog::getOpenFileName(&dialog, tr("Board"), folder.absolutePath(), tr("ctrlEDA boards (*.ctrlboard)"));
         if (chosen.isEmpty()) return;
         if (QFileInfo(chosen) == QFileInfo(path)) {
             QMessageBox::warning(&dialog, dialog.windowTitle(), tr("That is the file of this board."));

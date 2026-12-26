@@ -6,7 +6,7 @@
 #include <QOpenGLShaderProgram>
 #include <memory>
 
-#include "ctrlboard/io/View3d.h"
+#include "ctrleda/io/View3d.h"
 
 class QOffscreenSurface;
 class QOpenGLContext;
@@ -24,18 +24,18 @@ public:
     GlRenderer& operator=(const GlRenderer&) = delete;
 
     // Whether this computer is to draw with a graphics card: not on the offscreen platform of the tests
-    // unless CTRLBOARD_GL is set, never when CTRLBOARD_NO_GL is set.
+    // unless CTRLEDA_GL is set, never when CTRLEDA_NO_GL is set.
     static bool wanted();
     // Sets up the card the first time; false when it cannot draw (no OpenGL, shaders refused).
     bool ready();
     // The picture of `scene` seen by `camera`, `ratio` device pixels to a pixel of the camera. `generation`
     // changes whenever the scene does, so it is sent to the card again. A null picture when it failed.
-    QImage render(const ctrlboard::io::Scene& scene, unsigned generation, const ctrlboard::io::Camera& camera, std::uint32_t background,
+    QImage render(const ctrleda::io::Scene& scene, unsigned generation, const ctrleda::io::Camera& camera, std::uint32_t background,
                   double ratio = 1);
     QString problem() const { return m_problem; }
 
 private:
-    void upload(const ctrlboard::io::Scene& scene);
+    void upload(const ctrleda::io::Scene& scene);
 
     bool m_tried = false, m_working = false;
     QString m_problem;

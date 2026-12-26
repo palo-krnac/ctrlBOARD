@@ -1,4 +1,4 @@
-#include "ctrlboard/io/EagleImport.h"
+#include "ctrleda/io/EagleImport.h"
 
 #include <algorithm>
 #include <cctype>
@@ -9,16 +9,16 @@
 #include <set>
 #include <stdexcept>
 
-#include "ctrlboard/core/Checked.h"
-#include "ctrlboard/core/SchEdit.h"
-#include "ctrlboard/core/Zones.h"
-#include "ctrlboard/io/BoardFile.h"
+#include "ctrleda/core/Checked.h"
+#include "ctrleda/core/SchEdit.h"
+#include "ctrleda/core/Zones.h"
+#include "ctrleda/io/BoardFile.h"
 #include "IntoBoard.h"
 #include "Rings.h"
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -1054,7 +1054,7 @@ static Schematic readEagleSchematic(const std::string& text, KicadProjectReport*
                     line.stroke = item.attr("style") == "shortdash" || item.attr("style") == "longdash" ? SymbolGraphic::Stroke::Dashed : SymbolGraphic::Stroke::Solid;
                     out.drawings.push_back(line);
                 } else if (item.name == "frame") {
-                    note("The frames of the sheets were left out: the frame of ctrlBOARD is used.");
+                    note("The frames of the sheets were left out: the frame of ctrlEDA is used.");
                 }
             }
         }
@@ -1134,4 +1134,4 @@ Board importEagleProject(const std::string& path, KicadProjectReport* report) {
     return board;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

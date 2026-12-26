@@ -4,7 +4,7 @@
 
 ```
 g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/hammond/original3d.cpp -o original3d -lTKXDESTEP -lTKSTEP -lTKXCAF -lTKLCAF -lTKCAF -lTKXSBase -lTKTopAlgo -lTKBRep -lTKG3d -lTKGeomBase -lTKMath -lTKernel -lTKCDF
-python3 tools/hammond/hammond_library.py build/dev/cli/ctrlboard-cli ./original3d <priečinok so súbormi 1551V1BK.zip až 1551V13BK.zip>
+python3 tools/hammond/hammond_library.py build/dev/cli/ctrleda-cli ./original3d <priečinok so súbormi 1551V1BK.zip až 1551V13BK.zip>
 ```
 
 Súbory ZIP sa sťahujú zo stránky každého typu (`hammfg.com/part/1551V1BK`, „Download 3D CAD“). Patria firme Hammond Manufacturing („All rights reserved“), preto v repozitári nie sú; knižnica nesie z nich vyrobené siete trojuholníkov. Čierna, sivá a biela majú ten istý tvar.

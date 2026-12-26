@@ -3,16 +3,16 @@
 #include <map>
 #include <mutex>
 
-#include "ctrlboard/core/BoardShape.h"
-#include "ctrlboard/core/Mechanical.h"
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/View3d.h"
+#include "ctrleda/core/BoardShape.h"
+#include "ctrleda/core/Mechanical.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/View3d.h"
 
 // Boards that share one enclosure: each is in a file of its own and shows the others as 3D models.
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 std::shared_ptr<const Mesh3> boardMesh(const Board& board) {
     Board bare = board;
@@ -94,4 +94,4 @@ std::vector<std::string> readNeighbours(Board& board, const std::string& folder)
     return missing;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

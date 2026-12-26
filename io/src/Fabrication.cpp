@@ -1,7 +1,7 @@
-#include "ctrlboard/io/Fabrication.h"
+#include "ctrleda/io/Fabrication.h"
 
-#include "ctrlboard/core/Copper.h"
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/Copper.h"
+#include "ctrleda/core/Zones.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,10 +13,10 @@
 #include <utility>
 #include <vector>
 
-namespace ctrlboard::io {
+namespace ctrleda::io {
 namespace {
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 // How much larger than the pad the opening in the solder mask is, on each side.
 // Width of the line that draws the board outline.
@@ -33,7 +33,7 @@ std::string mm(Coord value) {
 class Gerber {
 public:
     Gerber(const std::string& function, bool negative) {
-        m_head << "%TF.GenerationSoftware,ctrlBOARD,ctrlBOARD," << CTRLBOARD_VERSION << "*%\n"
+        m_head << "%TF.GenerationSoftware,ctrlEDA,ctrlEDA," << CTRLEDA_VERSION << "*%\n"
                << "%TF.FileFunction," << function << "*%\n"
                << "%TF.FilePolarity," << (negative ? "Negative" : "Positive") << "*%\n"
                << "%FSLAX46Y46*%\n"
@@ -196,9 +196,9 @@ std::string excellon(std::vector<Hole> holes, bool plated, int first, int last, 
     }
     std::ostringstream out;
     out << "M48\n"
-        << "; DRILL file {ctrlBOARD " << CTRLBOARD_VERSION << "}\n"
+        << "; DRILL file {ctrlEDA " << CTRLEDA_VERSION << "}\n"
         << "; FORMAT={-:-/ absolute / metric / decimal}\n"
-        << "; #@! TF.GenerationSoftware,ctrlBOARD,ctrlBOARD," << CTRLBOARD_VERSION << "\n"
+        << "; #@! TF.GenerationSoftware,ctrlEDA,ctrlEDA," << CTRLEDA_VERSION << "\n"
         << "; #@! TF.FileFunction," << (plated ? "Plated" : "NonPlated") << "," << first << "," << last << ","
         << (!plated ? "NPTH" : first == 1 && last == copperLayers ? "PTH" : first == 1 || last == copperLayers ? "Blind" : "Buried") << "\n"
         << "FMAT,2\n"
@@ -485,4 +485,4 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
     return files;
 }
 
-}  // namespace ctrlboard::io
+}  // namespace ctrleda::io

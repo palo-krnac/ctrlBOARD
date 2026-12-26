@@ -1,10 +1,10 @@
-# ctrlBOARD: špecifikácia
+# ctrlEDA: špecifikácia
 
 Verzia dokumentu: 0.10 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
-ctrlBOARD je bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Od podobných programov sa líši dvoma vecami, ktoré sú v jadre od prvého dňa:
+ctrlEDA je bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Od podobných programov sa líši dvoma vecami, ktoré sú v jadre od prvého dňa:
 
 1. **Autorouter**, ktorý prepojí všetko, čo sa pri daných vrstvách a pravidlách prepojiť dá, a jeho výsledok vždy prejde kontrolou pravidiel.
 2. **Server MCP**, cez ktorý AI agent ovláda program úplne: čo sa dá urobiť myšou, dá sa urobiť aj nástrojom MCP.
@@ -13,7 +13,7 @@ Program patrí do rodiny s ctrl3D (strojársky CAD) a zdieľa s ním technológi
 
 ### Čo znamená „stopercentný“ autorouter
 
-Žiadny router nevie prepojiť dosku, ktorá sa pri daných vrstvách, rozmiestnení a pravidlách fyzicky prepojiť nedá. Záväzok ctrlBOARD je preto tento:
+Žiadny router nevie prepojiť dosku, ktorá sa pri daných vrstvách, rozmiestnení a pravidlách fyzicky prepojiť nedá. Záväzok ctrlEDA je preto tento:
 
 - prepojí každý spoj, pre ktorý cesta existuje, aj za cenu vytrhnutia a nového ťahania iných spojov;
 - nikdy nevyrobí chybu DRC;
@@ -49,7 +49,7 @@ Pribudne (pozri plán): schéma, slepé a pochované prekovy, triedy sietí, dif
 
 ## 4. Knižnice
 
-- ctrlBOARD má **vlastný formát knižníc** (`.ctrllib`): puzdrá aj symboly v jednom súbore, jedna súčiastka na riadok.
+- ctrlEDA má **vlastný formát knižníc** (`.ctrllib`): puzdrá aj symboly v jednom súbore, jedna súčiastka na riadok.
 - **Polia súčiastky** sú voľné dvojice názov a obsah: výrobca, objednávacie číslo (mpn), dodávateľ, datasheet, popis, parametre, licencia, zdroj. Dajú sa pridávať v okne aj cez MCP. Nová súčiastka v schéme preberie polia svojho symbolu a nesie ich až do kusovníka.
 - **Základná knižnica** vzniká v programe výpočtom a je vždy k dispozícii. Rozmery plôšok sú typické; treba ich overiť podľa datasheetu.
 - **Knižnice výrobcov** sa prevádzajú z ich knižníc pre KiCad nástrojom `convert-kicad` s vyznačeným pôvodom, úpravou a licenciou v poliach každej súčiastky. K programu je pribalených len zopár knižníc (základná, Espressif), aby ostal malý; veľké knižnice sú **balíky knižníc**, ktoré sa sťahujú a inštalujú samostatne (inštalátor pre Windows, zip pre ostatné) do priečinka knižníc používateľa. Prvý balík: Würth Elektronik.
@@ -109,7 +109,7 @@ Teraz 17 druhov nálezov so závažnosťou: izolačná vzdialenosť, skrat, odst
 
 ## 7. MCP
 
-- Server beží v `ctrlboard-cli mcp` (stdio, JSON-RPC 2.0) a priamo v otvorenej aplikácii (HTTP na 127.0.0.1, transport „streamable HTTP“), takže agent a človek pracujú na tej istej doske a majú spoločnú históriu krokov. Požiadavky z webových stránok aplikácia odmieta.
+- Server beží v `ctrleda-cli mcp` (stdio, JSON-RPC 2.0) a priamo v otvorenej aplikácii (HTTP na 127.0.0.1, transport „streamable HTTP“), takže agent a človek pracujú na tej istej doske a majú spoločnú históriu krokov. Požiadavky z webových stránok aplikácia odmieta.
 - Každá úprava ide cez tie isté vratné príkazy ako v okne. Úprava, ktorá zlyhá, nezmení nič.
 - Chyby sú písané pre agenta: čo je zle a čo urobiť inak.
 - Agent dosku aj vidí: `render_svg` vráti obrázok, `drc_check` a `airwires` štruktúrovaný stav.
@@ -183,7 +183,7 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
    Edge.Cuts, Margin (čiary, kružnice, oblúky, mnohouholníky, texty s `${REFERENCE}` a `${VALUE}`); načítajú sa
    z `.kicad_mod`, ukladajú do knižnice aj do dosky, kreslia sa v okne dosky, v obrázku SVG a potlač aj v 3D;
    potlač ide do Gerberu (`F_SilkS`, `B_SilkS`); pribalené knižnice Basic, Espressif a ctrlLIBRARY kresby majú
-   (príkaz `ctrlboard-cli footprint-graphics`); cez MCP sa dajú zadať v `footprint_define`.
+   (príkaz `ctrleda-cli footprint-graphics`); cez MCP sa dajú zadať v `footprint_define`.
    Doplnené: úprava kresieb v editore puzdier (tabuľka + kresba, tlačidlo Dvor), zapínanie vrstiev v paneli
    Vrstvy, texty potlače v 3D a v Gerberi (vlastné čiarové písmo), kontrola dvorov v DRC.
    Chýba: kreslenie myšou priamo v kresbe puzdra, úprava rohov mnohouholníka, kresby v balíku Würth
@@ -216,11 +216,11 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
 
 Všetko rozrobené, obmedzené a neoverené je v jednom zozname: [OTVORENE.md](OTVORENE.md).
 
-Zoznam toho, čo má KiCad (editor schém, editor dosiek, knižnice, výstupy), a stav v ctrlBOARDe. Chýbajúce veci sa
+Zoznam toho, čo má KiCad (editor schém, editor dosiek, knižnice, výstupy), a stav v ctrlEDA. Chýbajúce veci sa
 dopĺňajú v poradí uvedenom pod tabuľkou. Stav je odhad podľa toho, čo je v programe k tomuto dňu; nie je to výsledok
 testu funkciu po funkcii.
 
-| Oblasť | Funkcia KiCadu | ctrlBOARD |
+| Oblasť | Funkcia KiCadu | ctrlEDA |
 | --- | --- | --- |
 | Schéma | vodiče, menovky, napájacie značky, značky nezapojené, poznámky | má |
 | Schéma | hierarchické listy, rám listu s rohovou pečiatkou, editor rámov | má |

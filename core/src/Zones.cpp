@@ -1,4 +1,4 @@
-#include "ctrlboard/core/Zones.h"
+#include "ctrleda/core/Zones.h"
 
 #include <atomic>
 #include <exception>
@@ -12,10 +12,10 @@
 #include <map>
 #include <numeric>
 
-#include "ctrlboard/core/Copper.h"
+#include "ctrleda/core/Copper.h"
 #include "clipper2/clipper.h"
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 
@@ -495,4 +495,4 @@ std::vector<std::vector<Point>> zoneSurfaces(const Zone& zone, Coord strip) {
     return strips;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

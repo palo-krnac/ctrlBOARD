@@ -17,10 +17,10 @@
 #include <QVBoxLayout>
 
 #include "Folders.h"
-#include "ctrlboard/core/PinMap.h"
-#include "ctrlboard/io/BoardFile.h"
+#include "ctrleda/core/PinMap.h"
+#include "ctrleda/io/BoardFile.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 QString tr(const char* text) { return QCoreApplication::translate("PinDialog", text); }
@@ -75,7 +75,7 @@ void showPinHeader(QWidget* parent, const Board& board) {
         const QString path = QFileDialog::getSaveFileName(&dialog, tr("Save the Pins"), inLastFolder(table ? QStringLiteral("board.json") : QStringLiteral("board.h")), table ? tr("Table (*.json)") : tr("Header (*.h)"));
         if (path.isEmpty()) return;
         try {
-            ctrlboard::io::writeTextFile(path.toStdString(), shown->toPlainText().toStdString());
+            ctrleda::io::writeTextFile(path.toStdString(), shown->toPlainText().toStdString());
             QSettings().setValue(QStringLiteral("folders/last"), QFileInfo(path).absolutePath());
         } catch (const std::exception& error) {
             QMessageBox::warning(&dialog, dialog.windowTitle(), findings::inLanguage(error.what()));

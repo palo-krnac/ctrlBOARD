@@ -1,9 +1,9 @@
 # fab_ETH_SW – radiče ethernetových prepínačov
 
-`rtl8367_library.py` kreslí puzdro (KiCad .kicad_mod, prevedie ho `ctrlboard-cli convert-kicad`), jednoduchý 3D model
+`rtl8367_library.py` kreslí puzdro (KiCad .kicad_mod, prevedie ho `ctrleda-cli convert-kicad`), jednoduchý 3D model
 (cez `tools/ipm/gen3d`, cesta v `EPC_GEN3D`) a značku:
 
-    EPC_GEN3D=/cesta/gen3d python3 tools/realtek/rtl8367_library.py build/qt/cli/ctrlboard-cli
+    EPC_GEN3D=/cesta/gen3d python3 tools/realtek/rtl8367_library.py build/qt/cli/ctrleda-cli
 
 | Súčiastka | Výrobca | Puzdro | Zdroj |
 |---|---|---|---|

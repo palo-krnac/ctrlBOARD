@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ethernet switch controllers (fab_ETH_SW): land pattern, symbol and simple 3D model drawn from the datasheet.
 
-    python3 tools/realtek/rtl8367_library.py <ctrlboard-cli> [output.ctrllib]
+    python3 tools/realtek/rtl8367_library.py <ctrleda-cli> [output.ctrllib]
 
 EPC_GEN3D (or tools/ipm/gen3d) builds the STEP model; without it the footprint has none.
 
@@ -111,7 +111,7 @@ def footprint(folder, steps, gen3d):
         silk.append(((sx * s, sy * s), (sx * e, sy * s)))
         silk.append(((sx * s, sy * s), (sx * s, sy * e)))
     silk.append(((-7.1, -6.5), (-8.425, -6.5)))
-    text = [f'(footprint "{name}" (version 20240108) (generator "ctrlboard-realtek") (layer "F.Cu")',
+    text = [f'(footprint "{name}" (version 20240108) (generator "ctrleda-realtek") (layer "F.Cu")',
             '  (descr "LQFP-128 E-PAD 14 x 14 x 1.6 mm, 0.4 mm pitch, exposed pad 5.5 x 5.5 mm (Realtek RTL8367RB), MS-026")',
             '  (attr smd)',
             '  (fp_text reference "REF**" (at 0 -9.4) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))',
@@ -231,7 +231,7 @@ def main():
                            '2.49 kohm 1 % from MDIREF to GND; RTT1, RTT2, ATESTCK0 and RESERVED 35, 37, 38 '
                            'floating; pin 40 (E2_CRS/RESERVED) to GND through 1 kohm; P1LED0 (82) and P3LED0 (77) '
                            'to GND through 4.7 kohm; LED pins are also straps read at reset (Tables 3, 8)',
-            'source': SOURCE, 'Case': fp, 'license': 'GPL-3.0 (drawn by ctrlBOARD from the datasheet)'}
+            'source': SOURCE, 'Case': fp, 'license': 'GPL-3.0 (drawn by ctrlEDA from the datasheet)'}
         lib['symbols'] = [sym]
         for f in lib['footprints']:
             f.setdefault('fields', {})['source'] = SOURCE

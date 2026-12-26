@@ -1,4 +1,4 @@
-add_library(ctrlboard_io STATIC
+add_library(ctrleda_io STATIC
   src/BoardFile.cpp
   src/Fabrication.cpp
   src/Ipc2581.cpp
@@ -22,9 +22,9 @@ add_library(ctrlboard_io STATIC
   src/Neighbours.cpp
   src/PowerMap.cpp
 )
-add_library(ctrlboard::io ALIAS ctrlboard_io)
+add_library(ctrleda::io ALIAS ctrleda_io)
 
-target_include_directories(ctrlboard_io PUBLIC include)
-target_link_libraries(ctrlboard_io
-  PUBLIC ctrlboard::core
+target_include_directories(ctrleda_io PUBLIC include)
+target_link_libraries(ctrleda_io
+  PUBLIC ctrleda::core
   PRIVATE nlohmann_json::nlohmann_json)

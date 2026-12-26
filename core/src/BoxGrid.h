@@ -6,9 +6,9 @@
 #include <unordered_map>
 #include <vector>
 
-#include "ctrlboard/core/Geometry.h"
+#include "ctrleda/core/Geometry.h"
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 
 // Boxes sorted into the squares of a grid, to find those near a place without looking at all of them.
 class BoxGrid {
@@ -73,4 +73,4 @@ private:
     unsigned m_round = 0;
 };
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core

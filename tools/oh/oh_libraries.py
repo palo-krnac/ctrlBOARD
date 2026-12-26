@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Libraries of the open hardware projects in examples/ (oh_*): the footprints and symbols those projects use
-that the libraries of ctrlBOARD do not have, with their 3D models.
+that the libraries of ctrlEDA do not have, with their 3D models.
 
-    KICAD_FOOTPRINTS=<kicad-footprints checkout> python3 tools/oh/oh_libraries.py <ctrlboard-cli> <sources> <examples> [models-cache]
+    KICAD_FOOTPRINTS=<kicad-footprints checkout> python3 tools/oh/oh_libraries.py <ctrleda-cli> <sources> <examples> [models-cache]
 
 <sources> holds the clones of the projects (layout in GROUPS below), <examples> the imported boards
 (examples/stmbl, examples/drony). Footprints come from the projects' own .pretty folders, else from the

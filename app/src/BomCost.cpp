@@ -44,17 +44,17 @@
 #include <functional>
 #include <set>
 
-#include "ctrlboard/io/BoardFile.h"
-#include "ctrlboard/io/Outputs.h"
-#include "ctrlboard/mcp/Session.h"
+#include "ctrleda/io/BoardFile.h"
+#include "ctrleda/io/Outputs.h"
+#include "ctrleda/mcp/Session.h"
 
-using namespace ctrlboard;
+using namespace ctrleda;
 
 namespace {
 
-// Where a supplier's API is: CTRLBOARD_SUPPLIER_<NAME>_URL in place of the real address, for tests.
+// Where a supplier's API is: CTRLEDA_SUPPLIER_<NAME>_URL in place of the real address, for tests.
 QString supplierUrl(const char* name, const QString& real) {
-    const QByteArray other = qgetenv((std::string("CTRLBOARD_SUPPLIER_") + name + "_URL").c_str());
+    const QByteArray other = qgetenv((std::string("CTRLEDA_SUPPLIER_") + name + "_URL").c_str());
     return other.isEmpty() ? real : QString::fromUtf8(other);
 }
 

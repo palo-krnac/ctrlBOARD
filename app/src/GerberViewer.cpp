@@ -1,6 +1,6 @@
 #include "Folders.h"
 #include "GerberViewer.h"
-#include "ctrlboard/io/Outputs.h"
+#include "ctrleda/io/Outputs.h"
 #include <QDir>
 #include <QRegularExpression>
 
@@ -22,7 +22,7 @@
 #include <algorithm>
 #include <cmath>
 
-using ctrlboard::io::GerberImage;
+using ctrleda::io::GerberImage;
 
 GerberCanvas::GerberCanvas(QWidget* parent) : QWidget(parent) {
     setMinimumSize(480, 360);
@@ -65,7 +65,7 @@ void GerberCanvas::paintEvent(QPaintEvent*) {
     painter.translate(width() / 2.0, height() / 2.0);
     painter.scale(m_scale, -m_scale);
     painter.translate(-m_centreX, -m_centreY);
-    const auto mm = [](ctrlboard::core::Point p) { return QPointF(static_cast<double>(p.x) / 1e6, static_cast<double>(p.y) / 1e6); };
+    const auto mm = [](ctrleda::core::Point p) { return QPointF(static_cast<double>(p.x) / 1e6, static_cast<double>(p.y) / 1e6); };
     const QColor ground(0x10, 0x14, 0x1b);
     for (const Layer& layer : m_layers) {
         if (!layer.shown) continue;
@@ -73,7 +73,7 @@ void GerberCanvas::paintEvent(QPaintEvent*) {
         colour.setAlpha(190);
         for (const GerberImage::Region& region : layer.image.regions) {
             QPolygonF area;
-            for (ctrlboard::core::Point p : region.corners) area << mm(p);
+            for (ctrleda::core::Point p : region.corners) area << mm(p);
             painter.setPen(Qt::NoPen);
             painter.setBrush(region.clear ? ground : colour);
             painter.drawPolygon(area);
@@ -117,22 +117,22 @@ void GerberCanvas::paintEvent(QPaintEvent*) {
     }
 }
 
-QPointF GerberCanvas::toScreen(ctrlboard::core::Point point) const {
+QPointF GerberCanvas::toScreen(ctrleda::core::Point point) const {
     return {width() / 2.0 + (static_cast<double>(point.x) / 1e6 - m_centreX) * m_scale,
             height() / 2.0 - (static_cast<double>(point.y) / 1e6 - m_centreY) * m_scale};
 }
 
-ctrlboard::core::Point GerberCanvas::toPicture(QPointF screen) const {
-    return {static_cast<ctrlboard::core::Coord>(std::llround((m_centreX + (screen.x() - width() / 2.0) / m_scale) * 1e6)),
-            static_cast<ctrlboard::core::Coord>(std::llround((m_centreY - (screen.y() - height() / 2.0) / m_scale) * 1e6))};
+ctrleda::core::Point GerberCanvas::toPicture(QPointF screen) const {
+    return {static_cast<ctrleda::core::Coord>(std::llround((m_centreX + (screen.x() - width() / 2.0) / m_scale) * 1e6)),
+            static_cast<ctrleda::core::Coord>(std::llround((m_centreY - (screen.y() - height() / 2.0) / m_scale) * 1e6))};
 }
 
 // The middle of a pad or a drill, an end of a stroke or a corner of a filled area of a shown file within
 // eight pixels; failing that the nearest place on the edge of a pad, a stroke or a filled area within
 // six; else the place itself.
-ctrlboard::core::Point GerberCanvas::snapped(QPointF screen) const {
-    using ctrlboard::core::Coord;
-    using ctrlboard::core::Point;
+ctrleda::core::Point GerberCanvas::snapped(QPointF screen) const {
+    using ctrleda::core::Coord;
+    using ctrleda::core::Point;
     const Point here = toPicture(screen);
     Point best = here;
     double nearest = 8.0;
@@ -234,7 +234,7 @@ void GerberCanvas::tellMeasure() {
 void GerberCanvas::mouseReleaseEvent(QMouseEvent* event) {
     // A click, not the end of dragging the picture.
     if (!m_measuring || event->button() != Qt::LeftButton || (event->pos() - m_pressedAt).manhattanLength() > 3) return;
-    const ctrlboard::core::Point at = snapped(event->position());
+    const ctrleda::core::Point at = snapped(event->position());
     if (m_measurePoints == 1) {
         m_measureB = at;
         m_measurePoints = 2;
@@ -334,10 +334,10 @@ void GerberViewer::setFiles(const std::map<std::string, std::string>& files) {
     int unknown = 0;
     for (const auto& [name, text] : files) {
         GerberCanvas::Layer layer;
-        if (ctrlboard::io::looksLikeDrill(text)) {
-            layer.image = ctrlboard::io::readDrill(text);
+        if (ctrleda::io::looksLikeDrill(text)) {
+            layer.image = ctrleda::io::readDrill(text);
         } else if (text.find("%FS") != std::string::npos) {
-            layer.image = ctrlboard::io::readGerber(text);
+            layer.image = ctrleda::io::readGerber(text);
         } else {
             continue;  // a table, a report: no picture
         }
@@ -387,7 +387,7 @@ bool GerberViewer::isManufacturingArchive(const QString& path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || file.size() > 512LL * 1024 * 1024) return false;
     try {
-        for (const auto& [name, text] : ctrlboard::io::readZipArchive(file.readAll().toStdString())) {
+        for (const auto& [name, text] : ctrleda::io::readZipArchive(file.readAll().toStdString())) {
             if (isManufacturingFile(QString::fromStdString(name))) return true;
         }
     } catch (const std::exception&) {
@@ -405,7 +405,7 @@ bool GerberViewer::openPaths(const QStringList& paths) {
             try {
                 // One archive alone: its files by their own names, the archive is in the title.
                 const std::string prefix = paths.size() == 1 ? std::string() : name.toStdString() + "/";
-                for (auto& [inside, text] : ctrlboard::io::readZipArchive(file.readAll().toStdString())) files[prefix + inside] = std::move(text);
+                for (auto& [inside, text] : ctrleda::io::readZipArchive(file.readAll().toStdString())) files[prefix + inside] = std::move(text);
             } catch (const std::exception&) {
             }
         } else {

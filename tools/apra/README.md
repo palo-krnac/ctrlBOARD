@@ -6,7 +6,7 @@
 L="-lTKXDESTEP -lTKSTEP -lTKXCAF -lTKLCAF -lTKCAF -lTKXSBase -lTKFillet -lTKBO -lTKBool -lTKPrim -lTKShHealing -lTKTopAlgo -lTKBRep -lTKGeomAlgo -lTKG3d -lTKGeomBase -lTKMath -lTKernel -lTKCDF"
 g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/apra/original3d.cpp -o original3d $L
 g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/apra/rail3d.cpp -o rail3d $L
-python3 tools/apra/rail_library.py build/dev/cli/ctrlboard-cli ./original3d ./rail3d <priečinok s originálmi>
+python3 tools/apra/rail_library.py build/dev/cli/ctrleda-cli ./original3d ./rail3d <priečinok s originálmi>
 ```
 
 Originály v repozitári nie sú. Ponúka ich TraceParts po prihlásení (apra norm, apra Rail DB, STEP AP214); v priečinku sa hľadajú ako `449-xxx-xx.stp` alebo `.step`, aj v podpriečinkoch. Typ, ktorého originál tam nie je, dostane zjednodušený model z `rail3d.cpp`, povie to jeho pole `license` aj `Design note` a skript ho na konci vypíše.

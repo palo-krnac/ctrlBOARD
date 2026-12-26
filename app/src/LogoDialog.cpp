@@ -23,9 +23,9 @@
 #include "BoardView.h"
 #include "Folders.h"
 #include "LengthBox.h"
-#include "ctrlboard/core/BoardShape.h"
+#include "ctrleda/core/BoardShape.h"
 
-using namespace ctrlboard::core;
+using namespace ctrleda::core;
 
 namespace {
 
@@ -63,7 +63,7 @@ private:
 
 }  // namespace
 
-LogoDialog::LogoDialog(ctrlboard::mcp::Session& session, QWidget* parent) : QDialog(parent), m_session(session) {
+LogoDialog::LogoDialog(ctrleda::mcp::Session& session, QWidget* parent) : QDialog(parent), m_session(session) {
     setObjectName(QStringLiteral("logo"));
     setWindowTitle(tr("Logo from a Picture"));
     const auto length = [this](const char* name, double value, double low, double high) {

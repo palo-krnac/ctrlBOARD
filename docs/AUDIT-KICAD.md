@@ -52,14 +52,14 @@ riešil vo svojich verziách.
 
 Z 15 330 opráv sme vybrali 2431, ktoré sa týkajú každodennej práce (výber, vkladanie, prichytávanie,
 otáčanie, presun, drôty, ťahanie, návestia, späť/znova, číslovanie). Každá má v tabuľke riadok: čo KiCad
-opravil, čo sme overili v ctrlBOARD a výsledok. Opravy KiCadu, ktoré riešia to isté správanie, sme
-zlúčili do jednej kontroly (spolu 87 kontrol). Čísla sú po doplnení panelu pre viac súčiastok, odkazov listov a výberu ciest; aliasy zberníc boli pôvodne chybne vedené ako chýbajúce, ctrlBOARD ich má.
+opravil, čo sme overili v ctrlEDA a výsledok. Opravy KiCadu, ktoré riešia to isté správanie, sme
+zlúčili do jednej kontroly (spolu 87 kontrol). Čísla sú po doplnení panelu pre viac súčiastok, odkazov listov a výberu ciest; aliasy zberníc boli pôvodne chybne vedené ako chýbajúce, ctrlEDA ich má.
 
 | Výsledok | Opráv KiCadu | Kontrol |
 | --- | ---: | ---: |
-| netýka sa ctrlBOARD (vnútorný kód, dialógy, ktoré nemáme) | 827 | – |
-| v ctrlBOARD už bolo správne (overené testom alebo ručne) | 810 | 49 |
-| v ctrlBOARD chybné alebo chýbalo – opravené, s testom | 794 | 38 |
+| netýka sa ctrlEDA (vnútorný kód, dialógy, ktoré nemáme) | 827 | – |
+| v ctrlEDA už bolo správne (overené testom alebo ručne) | 810 | 49 |
+| v ctrlEDA chybné alebo chýbalo – opravené, s testom | 794 | 38 |
 | chýba, zatiaľ otvorené | 0 | 0 |
 
 Aj posledné drobnosti sú hotové: otáčanie tabuliek v schéme, prevrátenie bloku s cestami a priechodmi na doske, Move Corner To.

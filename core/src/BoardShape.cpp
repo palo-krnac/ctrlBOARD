@@ -1,4 +1,4 @@
-#include "ctrlboard/core/BoardShape.h"
+#include "ctrleda/core/BoardShape.h"
 
 #include <algorithm>
 #include <array>
@@ -8,9 +8,9 @@
 #include <set>
 #include <sstream>
 
-#include "ctrlboard/core/Geometry.h"
+#include "ctrleda/core/Geometry.h"
 
-namespace ctrlboard::core {
+namespace ctrleda::core {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -529,7 +529,7 @@ std::string edgeConnectorTrouble(const EdgeConnector& c) {
 Footprint edgeFootprint(const EdgeConnector& connector) {
     Footprint footprint;
     footprint.name = connector.name;
-    footprint.fields = {{"license", "CC0-1.0"}, {"source", "ctrlBOARD basic library"}, {"category", "Connectors"}, {"edge_connector", measuresOf(connector)}};
+    footprint.fields = {{"license", "CC0-1.0"}, {"source", "ctrlEDA basic library"}, {"category", "Connectors"}, {"edge_connector", measuresOf(connector)}};
     // The specification takes the fingers for its origin: their middle is y = 0.
     for (const Finger& finger : fingersOf(connector)) {
         Pad pad;
@@ -596,7 +596,7 @@ SymbolDef edgeSymbol(const EdgeConnector& connector) {
     }
     SymbolDef symbol = makeBoxSymbol(connector.name, "J", pins);
     symbol.footprint = connector.name;
-    symbol.fields = {{"license", "CC0-1.0"}, {"source", "ctrlBOARD basic library"}, {"category", "Connectors"}};
+    symbol.fields = {{"license", "CC0-1.0"}, {"source", "ctrlEDA basic library"}, {"category", "Connectors"}};
     return symbol;
 }
 
@@ -817,7 +817,7 @@ Footprint screwHole(const std::string& screw, double hole, double head, ScrewHol
     Footprint footprint;
     footprint.name = "MountingHole_" + trimmed(hole) + "mm" + (screw.empty() ? "" : "_" + screw) +
                      (kind == ScrewHole::Bare ? "" : kind == ScrewHole::Ring ? "_Pad" : "_Pad_Via");
-    footprint.fields = {{"license", "CC0-1.0"}, {"source", "ctrlBOARD basic library"}};
+    footprint.fields = {{"license", "CC0-1.0"}, {"source", "ctrlEDA basic library"}};
     head = std::max(head, hole + 0.6);
     Pad pad;
     pad.shape = PadShape::Circle;
@@ -948,4 +948,4 @@ bool putAtEdge(Board& board, int index, Coord over) {
     return true;
 }
 
-}  // namespace ctrlboard::core
+}  // namespace ctrleda::core
