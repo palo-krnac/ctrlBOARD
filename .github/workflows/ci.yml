@@ -27,6 +27,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true   # the libraries, the enclosures and the examples
       # Open CASCADE reads STEP files. Where it is missing the program is
       # built without it and the STEP tests are skipped.
       - name: Open CASCADE (Linux)
@@ -62,6 +64,8 @@ jobs:
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true   # the libraries, the enclosures and the examples
 
       - name: Linux packages
         if: runner.os == 'Linux'
@@ -153,9 +157,9 @@ jobs:
           # Open CASCADE and what it needs: vcpkg puts the DLLs beside the program.
           Copy-Item build/qt/app/Release/*.dll dist
           if (-not (Test-Path dist/TKernel.dll)) { throw "Open CASCADE was not bundled" }
-          Copy-Item libraries dist -Recurse
+          cmake -DFROM=libraries -DTO=dist/libraries -P cmake/CopyData.cmake
           # The example projects, to open from the program folder.
-          Copy-Item examples dist -Recurse
+          cmake -DFROM=examples -DTO=dist/examples -P cmake/CopyData.cmake
           # The licences of the program and of everything packed with it.
           New-Item -ItemType Directory dist/licenses | Out-Null
           Copy-Item LICENSE, packaging/licenses/*, core/fonts/LICENSE-DejaVu.txt dist/licenses

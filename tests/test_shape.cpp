@@ -516,7 +516,7 @@ TEST_CASE("The outline, screw holes and edge connectors over MCP", "[mcp]") {
 TEST_CASE("An enclosure of the library gives the board its shape and holes") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V";
+    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/Hammond_1551V/Hammond_1551V";
     ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     REQUIRE(footprints.size() == 21);
@@ -576,7 +576,7 @@ TEST_CASE("An enclosure of the library gives the board its shape and holes") {
 TEST_CASE("A part fits into an enclosure or runs into its cover") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V";
+    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/Hammond_1551V/Hammond_1551V";
     ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     Board board;
@@ -607,7 +607,7 @@ TEST_CASE("An enclosure drawn in the schematic comes to the board with its shape
     mcp::Session session;
     mcp::Server server(session);
     call(server, "board_new", {{"name", "box"}, {"width", 100}, {"height", 80}});
-    call(server, "library_open", {{"path", CTRLEDA_TEST_DATA "/../../libraries/Enclosures/Hammond_1551V.ctrllib"}});
+    call(server, "library_open", {{"path", CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/Hammond_1551V/Hammond_1551V.ctrllib"}});
     call(server, "sch_place", {{"symbol", "1551V11WH"}, {"reference", "MP1"}, {"x", 50}, {"y", 50}});
     call(server, "sch_to_board", json::object());
     const Board& board = session.board;
@@ -639,7 +639,7 @@ TEST_CASE("An enclosure drawn in the schematic comes to the board with its shape
 TEST_CASE("An enclosure takes several boards, each in its place") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB";
+    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/apra_Rail_DB/apra_Rail_DB";
     ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     REQUIRE(footprints.size() == 56);
@@ -688,7 +688,7 @@ TEST_CASE("An enclosure takes several boards, each in its place") {
 TEST_CASE("Boards of one enclosure see each other") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB";
+    const std::string folder = CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/apra_Rail_DB/apra_Rail_DB";
     ctrleda::io::readLibraryParts(ctrleda::io::readTextFile(folder + ".ctrllib"), footprints, symbols);
     ctrleda::io::ModelFile models(folder + ".ctrlmodels");
     const std::filesystem::path work = std::filesystem::temp_directory_path() / "ctrleda-enclosure";
@@ -857,7 +857,7 @@ TEST_CASE("The places of an enclosure are taken and filled by the MCP server") {
     std::filesystem::remove_all(work);
     std::filesystem::create_directories(work);
     call(server, "enclosure_boards", json::object(), true);   // in none
-    call(server, "library_open", {{"path", CTRLEDA_TEST_DATA "/../../libraries/Enclosures/apra_Rail_DB.ctrllib"}});
+    call(server, "library_open", {{"path", CTRLEDA_TEST_DATA "/../../libraries/Enclosures/packs/apra_Rail_DB/apra_Rail_DB.ctrllib"}});
     call(server, "footprint_place", {{"reference", "MP1"}, {"footprint", "apra_449-340-40"}, {"x", 50}, {"y", 50}});
     const json told = call(server, "enclosure_boards", json::object());
     REQUIRE(told["places"].size() == 10);

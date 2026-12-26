@@ -1169,10 +1169,10 @@ TEST_CASE("The silkscreen of the basic packages stays off their pads") {
     }
 }
 
-TEST_CASE("The RTL8367RB of fab_ETH_SW: every pin of the symbol has its pad, the silkscreen stays off them") {
+TEST_CASE("The RTL8367RB of Interface_Ethernet_Switch: every pin of the symbol has its pad, the silkscreen stays off them") {
     std::vector<Footprint> footprints;
     std::vector<SymbolDef> symbols;
-    io::readLibraryParts(io::readTextFile(CTRLEDA_TEST_DATA "/../../libraries/ctrlLIBRARY/fab_ETH_SW.ctrllib"), footprints, symbols);
+    io::readLibraryParts(io::readTextFile(CTRLEDA_TEST_DATA "/../../libraries/ctrlLIBRARY/packs/Common/Interface_Ethernet_Switch.ctrllib"), footprints, symbols);
     REQUIRE(footprints.size() == 1);
     REQUIRE(symbols.size() == 1);
     const SymbolDef& rtl = symbols[0];
