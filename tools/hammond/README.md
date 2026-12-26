@@ -1,18 +1,18 @@
-# Krabičky Hammond 1551V
+# Hammond 1551V enclosures
 
-`hammond_library.py` vyrobí knižnicu `libraries/Enclosures/Hammond_1551V`. 3D modely sú originálne súbory STEP firmy Hammond; `original3d.cpp` ich iba otočí, posunie na dosku a zafarbí:
+`hammond_library.py` makes the library `libraries/Enclosures/Hammond_1551V`. The 3D models are the original STEP files of Hammond; `original3d.cpp` only turns them, moves them onto the board and colours them:
 
 ```
 g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/hammond/original3d.cpp -o original3d -lTKXDESTEP -lTKSTEP -lTKXCAF -lTKLCAF -lTKCAF -lTKXSBase -lTKTopAlgo -lTKBRep -lTKG3d -lTKGeomBase -lTKMath -lTKernel -lTKCDF
-python3 tools/hammond/hammond_library.py build/dev/cli/ctrleda-cli ./original3d <priečinok so súbormi 1551V1BK.zip až 1551V13BK.zip>
+python3 tools/hammond/hammond_library.py build/dev/cli/ctrleda-cli ./original3d <folder with 1551V1BK.zip to 1551V13BK.zip>
 ```
 
-Súbory ZIP sa sťahujú zo stránky každého typu (`hammfg.com/part/1551V1BK`, „Download 3D CAD“). Patria firme Hammond Manufacturing („All rights reserved“), preto v repozitári nie sú; knižnica nesie z nich vyrobené siete trojuholníkov. Čierna, sivá a biela majú ten istý tvar.
+The ZIP files are downloaded from the page of each type (`hammfg.com/part/1551V1BK`, "Download 3D CAD"). They belong to Hammond Manufacturing ("All rights reserved"), so they are not in the repository; the library carries triangle meshes made from them. Black, grey and white have the same shape.
 
-Tvar dosky a diery sú z výkresov (`files/parts/pdf/1551V1BK.pdf` a ďalšie, REV 31.08.2023). Čo na výkrese nie je okótované, je odmerané z jeho obrázka a v skripte označené „measured“. Diera na skrutku 2,5 mm je okótovaná len pri okrúhlych typoch; hranaté majú tú istú skrutku, preto ju majú tiež.
+The board shape and the holes come from the drawings (`files/parts/pdf/1551V1BK.pdf` and others, REV 31.08.2023). What has no dimension on the drawing is measured from its picture and marked "measured" in the script. The 2.5 mm screw hole has a dimension on the round types only; the square ones use the same screw, so they have it too.
 
-Overené na originálnych modeloch: doska hrubá 1,6 mm na stĺpikoch nikde nezasahuje do základne ani do krytu a stĺpiky sú presne pod dierami.
+Checked on the original models: a board 1.6 mm thick on the standoffs touches neither the base nor the cover, and the standoffs are exactly below the holes.
 
-Model stojí okolo dosky hrubej 1,6 mm. Nad ňou ostáva 9,7 mm, pod ňou 4 mm.
+The model stands around a board 1.6 mm thick. 9.7 mm are left above it, 4 mm below.
 
-Na webe uvádza Hammond pre 1551V3 dosku 54 x 52,9 mm, výkres má 54 x 54 mm. Knižnica sa drží výkresu.
+On the web Hammond gives a board of 54 x 52.9 mm for the 1551V3, the drawing has 54 x 54 mm. The library follows the drawing.

@@ -1,22 +1,23 @@
-# fab_GaN_DRV – budiče tranzistorov GaN
+# fab_GaN_DRV – GaN transistor drivers
 
-`gandrv_library.py` kreslí puzdrá (KiCad .kicad_mod, prevedie ich `ctrleda-cli convert-kicad`), jednoduché 3D modely
-(cez `tools/ipm/gen3d`, cesta v `EPC_GEN3D`) a značky budičov:
+`gandrv_library.py` draws the footprints (KiCad .kicad_mod, converted by `ctrleda-cli convert-kicad`), simple 3D models (through
+`tools/ipm/gen3d`, its path in `EPC_GEN3D`) and the symbols of the drivers:
 
-    EPC_GEN3D=/cesta/gen3d python3 tools/gandrv/gandrv_library.py build/dev/cli/ctrleda-cli
+    EPC_GEN3D=/path/gen3d python3 tools/gandrv/gandrv_library.py build/dev/cli/ctrleda-cli
 
-| Súčiastka | Výrobca | Puzdro | Zdroj rozmerov |
+| Part | Manufacturer | Package | Source of the dimensions |
 |---|---|---|---|
-| LMG1210 | Texas Instruments | WQFN-19 4 × 3 mm (RVR0019A) | SNOSD12D, str. 23–25 (plôšky, šablóna 83 % na tepelných plôškach) |
-| NCP51810 | onsemi | QFN15 4 × 4 mm (case 485FN) | 98AON81104G, odporúčané plôšky |
-| STDRIVEG600 | STMicroelectronics | SO-16 3,9 × 9,9 mm | DS13548 Rev 1, str. 21 |
+| LMG1210 | Texas Instruments | WQFN-19 4 × 3 mm (RVR0019A) | SNOSD12D, pages 23–25 (pads, stencil 83 % on the thermal pads) |
+| NCP51810 | onsemi | QFN15 4 × 4 mm (case 485FN) | 98AON81104G, recommended pads |
+| STDRIVEG600 | STMicroelectronics | SO-16 3.9 × 9.9 mm | DS13548 Rev 1, page 21 |
 
-Značky sú nakreslené podľa blokových schém z katalógových listov (`tools/epc/block_diagrams.py`, spoločné s uP1966E a EPC33110 vo `fab_EPC`).
+The symbols are drawn after the block diagrams of the datasheets (`tools/epc/block_diagrams.py`, shared with uP1966E and
+EPC33110 in `fab_EPC`).
 
-uP1966E (uPI, predáva EPC) je v `fab_EPC`. uP1969 chýba – katalógový list uPI sa dá stiahnuť len cez formulár.
+uP1966E (uPI, sold by EPC) is in `fab_EPC`. uP1969 is missing: the uPI datasheet can be downloaded only through a form.
 
-Model SPICE LMG1210 (TI SNOM677, `models/LMG1210_TRANS.lib`) je v súčiastke (`spice_lib`, `spice_model`, `spice_pins`,
-`spice_dialect` pspice). Overené v ngspice na netliste z programu: režim PWM, VIN 12 V → VDD 5,0 V, LO a HO 5 V striedavo.
-Model spája HS_DAP, LS_DAP a NC_0..2 so zemou cez 1 mΩ, preto majú v netliste vlastné uzly (inak by skratovali spínaný HS);
-HS_3 je na vývode 9. Pri prudko spínanom HS (48 V za 2–10 ns, ideálne zdroje) sa model TI v ngspice zasekne
-(„timestep too small“) – treba reálnejšie zapojenie (kondenzátor bootstrapu, odpory v hradle).
+The SPICE model of the LMG1210 (TI SNOM677, `models/LMG1210_TRANS.lib`) is in the part (`spice_lib`, `spice_model`, `spice_pins`,
+`spice_dialect` pspice). Checked in ngspice on a netlist from the program: PWM mode, VIN 12 V → VDD 5.0 V, LO and HO 5 V in turn.
+The model joins HS_DAP, LS_DAP and NC_0..2 to ground through 1 mΩ, so they have their own nodes in the netlist (otherwise they
+would short the switched HS); HS_3 is on pin 9. With HS switched hard (48 V in 2–10 ns, ideal sources) the TI model gets stuck in
+ngspice ("timestep too small"); a more realistic circuit is needed (bootstrap capacitor, gate resistors).

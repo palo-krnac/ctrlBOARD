@@ -1,37 +1,37 @@
 # ctrlEDA
 
-Bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Dve veci má od prvého dňa v jadre: **autorouter** a **server MCP**, cez ktorý dosku kompletne ovláda AI agent (rozmiestnenie, siete, routing, kontrola pravidiel, výstupy).
+Free, open-source software for designing printed circuit boards on Windows, Linux and macOS. Two things have been in its core from the first day: an **autorouter** and an **MCP server**, through which an AI agent can do everything on a board (placement, nets, routing, rule checks, outputs).
 
-Stav: **použiteľný program pred verziou 1.0**. Schéma aj s hierarchickými listami a simuláciou, doska s ručným ťahaním spojov, zväzkami, diferenciálnymi pármi a dorovnaním dĺžok, autorouter, rozliata meď, kontrola pravidiel, 3D pohľad, knižnice, výpočet prúdov a teploty dosky, import z KiCadu, Altia, EAGLE a EasyEDA, výstupy pre výrobu a server MCP. Formát súborov sa môže medzi verziami 0.x ešte zmeniť; staršie súbory program otvorí.
+Status: **usable, before version 1.0**. Schematics with hierarchical sheets and simulation, a board with manual routing, buses, differential pairs and length tuning, an autorouter, copper pours, design rule checks, a 3D view, libraries, current and temperature analysis of the board, import from KiCad, Altium, EAGLE and EasyEDA, manufacturing outputs and an MCP server. The file format may still change between 0.x versions; older files keep opening.
 
-Špecifikácia a plán: [docs/SPECIFIKACIA.md](docs/SPECIFIKACIA.md)
+Up to version 0.8.0 the program was called ctrlBOARD. Its files keep their extensions, `.ctrlboard` and `.ctrllib`.
 
-Čo ešte treba spraviť: [docs/OTVORENE.md](docs/OTVORENE.md)
+- Specification and plan: [docs/SPECIFICATION.md](docs/SPECIFICATION.md)
+- What is still to be done: [docs/OPEN.md](docs/OPEN.md)
+- Example projects: [examples/](examples/README.md), also in the folder `examples` beside the installed program
 
-Príklady skutočných projektov: [examples/](examples/README.md) – sú aj v priečinku `examples` vedľa nainštalovaného programu.
+## Structure
 
-## Štruktúra
-
-| Priečinok | Čo obsahuje | Závisí od |
+| Folder | What it holds | Depends on |
 | --- | --- | --- |
-| `libraries/` | Knižnice pribalené k programu: základná s 3D modelmi, ctrlLIBRARY a Espressif. Würth Elektronik je samostatný balík knižníc. | – |
-| `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť; telesá, mechanické diely, kóty a kolízie; model schémy a výpočet jej sietí. Čisté C++20. | nič |
-| `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import projektov z KiCadu, Altia, EAGLE a EasyEDA, DXF, SVG, 3D obraz a PNG, STL, Gerber a Excellon (zápis aj čítanie), ODB++, IPC-2581, Specctra, BOM, osadzovacie súbory, simulácia cez ngspice. | `core` |
-| `step/` | Čítanie a zápis STEP (Open CASCADE), čítanie VRML, hľadanie 3D modelov. | `core`, Open CASCADE |
-| `drc/` | Kontrola návrhových pravidiel. | `core` |
-| `route/` | Autorouter. | `core` |
-| `mcp/` | Server Model Context Protocol nad doskou. | všetko vyššie |
-| `cli/` | `ctrleda-cli`, nástroj bez okna, v ktorom beží MCP server. | `mcp` |
-| `app/` | Desktopová aplikácia v Qt 6: plátno dosky, panely, MCP server nad otvorenou doskou. | všetko vyššie, Qt 6 |
-| `tests/` | Jednotkové testy (Catch2). | všetko vyššie |
+| `libraries/` | Libraries that come with the program: the basic one with 3D models, ctrlLIBRARY and Espressif. Würth Elektronik is a separate library pack. | – |
+| `core/` | The board (layers, nets, footprints, tracks, vias, copper pours, rules), exact copper outlines, connectivity; solids, mechanical parts, dimensions and collisions; the schematic and its nets. Plain C++20. | nothing |
+| `io/` | `.ctrlboard` and `.ctrllib` files (JSON), project import from KiCad, Altium, EAGLE and EasyEDA, DXF, SVG, 3D pictures and PNG, STL, Gerber and Excellon (writing and reading), ODB++, IPC-2581, Specctra, BOM, placement files, simulation with ngspice. | `core` |
+| `step/` | Reading and writing STEP (Open CASCADE), reading VRML, finding 3D models. | `core`, Open CASCADE |
+| `drc/` | Design rule checks. | `core` |
+| `route/` | The autorouter. | `core` |
+| `mcp/` | The Model Context Protocol server over the board. | everything above |
+| `cli/` | `ctrleda-cli`, a tool without a window that runs the MCP server. | `mcp` |
+| `app/` | The desktop application in Qt 6: board canvas, panels, MCP server over the open board. | everything above, Qt 6 |
+| `tests/` | Unit tests (Catch2). | everything above |
 
-Vyššia vrstva volá len vrstvy pod sebou. Qt používa len `app/`.
+A layer calls only the layers below it. Only `app/` uses Qt.
 
-## Zostavenie
+## Building
 
-### Jadro, MCP server a testy (bez Qt)
+### Core, MCP server and tests (without Qt)
 
-Stačí CMake 3.24+ a prekladač C++20 (Visual Studio 2022, GCC 13+, Clang 16+, Xcode 15+).
+CMake 3.24+ and a C++20 compiler are enough (Visual Studio 2022, GCC 13+, Clang 16+, Xcode 15+).
 
 ```
 cmake --preset dev
@@ -39,180 +39,188 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-### Aplikácia
+### Application
 
-Navyše treba Qt 6 (moduly Widgets, Svg, Network). Na čítanie súborov STEP (3D modely súčiastok) treba Open CASCADE; keď ho CMake nenájde, program sa zostaví bez neho a modely už uložené v knižniciach a doskách zobrazuje ďalej.
+Qt 6 is needed as well (modules Widgets, Svg, Network). Reading STEP files (3D models of parts) needs Open CASCADE; when CMake does not find it, the program is built without it and still shows the models already stored in libraries and boards.
 
 ```
-cmake --preset qt -DCMAKE_PREFIX_PATH=<cesta k Qt, napr. C:/Qt/6.10.0/msvc2022_64>
+cmake --preset qt -DCMAKE_PREFIX_PATH=<path to Qt, e.g. C:/Qt/6.10.0/msvc2022_64>
 cmake --build --preset qt
 ctest --preset qt
 ```
 
-Hotové balíky vyrába CI pri ručnom spustení (Actions → CI → Run workflow) a pri značke verzie; sú medzi artefaktmi behu, pri verzii aj vo vydaní:
+CI makes the packages when started by hand (Actions → CI → Run workflow) and for a version tag; they are among the artifacts of the run and, for a version, in the release:
 
-- **Windows** – priečinok (zip) aj inštalátor `ctrlEDA-<verzia>-windows-x64-setup.exe`.
-- **Linux** – `ctrlEDA-<verzia>-linux-x86_64.AppImage`: jeden súbor s Qt aj Open CASCADE; `chmod +x` a spustiť.
-- **macOS** – `ctrlEDA-<verzia>-macos-arm64.dmg`: ctrlEDA.app pretiahnuť do Aplikácií. Nie je podpísaný účtom Apple, preto ho prvýkrát treba otvoriť pravým klikom → Otvoriť.
+- **Windows** – a folder (zip) and the installer `ctrlEDA-<version>-windows-x64-setup.exe`.
+- **Linux** – `ctrlEDA-<version>-linux-x86_64.AppImage`: one file with Qt and Open CASCADE; `chmod +x` and run it.
+- **macOS** – `ctrlEDA-<version>-macos-arm64.dmg`: drag ctrlEDA.app to Applications. It is not signed with an Apple account, so open it the first time with a right click → Open.
 
-## Okno aplikácie
+## The window
 
-| Akcia | Ovládanie |
+| Action | How |
 | --- | --- |
-| Posun | pravé alebo stredné tlačidlo myši |
-| Zoom | koliesko, bod pod kurzorom ostáva na mieste |
-| Celá doska | Home |
-| Výber | klik; S prepne na nástroj Výber |
-| Presun súčiastky | ťahanie ľavým tlačidlom (mriežka 0,05 mm) |
-| Otočiť o 90° | R |
-| Preklopiť na druhú stranu | F |
-| Zmazať | Delete |
-| Kresliť cestu | X, potom klik na vývod, prekov alebo koniec cesty; V vloží prekov a prepne vrstvu; F dokončí zvyšok; Esc alebo pravé tlačidlo ukončí |
-| Vložiť puzdro z knižnice | A |
-| Polia súčiastky | tabuľka v paneli Vlastnosti; posledný prázdny riadok pridá pole, prázdny obsah ho zmaže |
+| Pan | right or middle mouse button |
+| Zoom | wheel; the point under the cursor stays in place |
+| Whole board | Home |
+| Select | click; S switches to the Select tool |
+| Move a part | drag with the left button (0.05 mm grid) |
+| Rotate by 90° | R |
+| Flip to the other side | F |
+| Delete | Delete |
+| Draw a track | X, then click a pad, a via or the end of a track; V places a via and changes the layer; F finishes the rest; Esc or the right button ends it |
+| Place a footprint from the library | A |
+| Fields of a part | the table in the Properties panel; the last empty row adds a field, an empty value removes it |
 | Autorouter | F9 |
-| Kontrola pravidiel | F10 |
-| Späť, znova | Ctrl+Z, Ctrl+Y alebo Ctrl+Shift+Z |
-| 3D a späť do 2D | Alt+3 (alebo 3) a 2, alebo tlačidlo 3D |
-| 3D: otáčanie pohľadu | ťahanie ľavým tlačidlom mimo súčiastok |
-| 3D: presun súčiastky alebo dielu | ťahanie ľavým tlačidlom |
-| Kóta | D, potom klik na prvú a na druhú vec (súčiastka, krabička, doska) pri hrane, od ktorej sa meria; so Shiftom výška. Dvojklik na kótu jej dá hodnotu a presunie súčiastku |
-| Kontrola kolízií | F11 |
+| Design rule check | F10 |
+| Undo, redo | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z |
+| 3D and back to 2D | Alt+3 (or 3) and 2, or the 3D button |
+| 3D: turn the view | drag with the left button beside the parts |
+| 3D: move a part or a mechanical part | drag with the left button |
+| Dimension | D, then click the first and the second thing (part, enclosure, board) near the edge to measure from; with Shift the height. A double click on a dimension gives it a value and moves the part |
+| Collision check | F11 |
 
-Klávesy sú predvolene ako v KiCade. Zmeniť sa dajú v nastaveniach; je tam aj predvoľba Altium Designer, EAGLE a pôvodné klávesy ctrlEDA.
+The default keys are those of KiCad. They can be changed in the settings, which also offer the keys of Altium Designer and EAGLE and the original keys of ctrlEDA.
 
-**3D** je tá istá doska, nie zvláštny prehliadač: tlačidlo prepne plátno, pohľad ostane na mieste. V ponuke 3D sa vkladá krabička na mieru doske alebo model STL (v 2D sa nezobrazujú a do výroby nejdú), pridávajú sa kóty medzi doskou, súčiastkami a dielmi a spúšťa sa kontrola kolízií. Súčiastka je v 3D jej model zo súboru STEP; priradíš ho vo Vlastnostiach alebo v editore knižníc. Súčiastka bez modelu sa v 3D nekreslí. „3D modely z knižnice“ doplní modely súčiastkam na starších doskách.
+**3D** is the same board, not a separate viewer: the button switches the canvas and the view stays in place. The 3D menu inserts an enclosure from the library, an enclosure made to measure or an STL model (not shown in 2D and never sent to production), adds dimensions between the board, parts and mechanical parts, and checks collisions. In 3D a part is its model from a STEP file; assign it in Properties or in the library editor. A part without a model is not drawn in 3D. "3D models from the library" adds models to the parts of older boards.
 
-Záložka **Schéma** je editor schémy. Platia v nej tie isté klávesy ako na doske:
+The **Schematic** tab is the schematic editor. The same keys work there as on the board:
 
-| Akcia | Ovládanie |
+| Action | How |
 | --- | --- |
-| Vložiť súčiastku | A, vyhľadanie v knižnici, potom klik pre každý kus; R otočí, Esc ukončí |
-| Vodič | W alebo X; klik začne, ďalší klik urobí roh; skončí na vývode alebo vodiči, dvojklikom alebo Esc |
-| Zbernica | B |
-| Meno siete | L, potom klik na vodič alebo vývod |
-| Presun | ťahanie; vodiče na vývodoch idú so súčiastkou |
-| Otočiť, zrkadliť, zmazať | R, F, Delete |
-| Upraviť súčiastku | dvojklik: označenie, hodnota, puzdro |
-| Kontrola schémy | F10 |
-| Preniesť na dosku | F8 |
+| Place a part | A, search in the library, then a click for each one; R rotates, Esc ends |
+| Wire | W or X; a click starts it, the next click makes a corner; it ends on a pin or a wire, with a double click or Esc |
+| Bus | B |
+| Net name | L, then click a wire or a pin |
+| Move | drag; the wires on the pins go with the part |
+| Rotate, mirror, delete | R, F, Delete |
+| Edit a part | double click: reference, value, footprint |
+| Schematic check | F10 |
+| Update the board | F8 |
 
+Panels: Layers (the eye shows or hides a layer, the selected row is the layer you draw on), Nets (a click highlights the net), Properties of the selected part, Problems (a click shows the problem on the board). The language and the colour scheme are in the View menu.
 
-Panely: Vrstvy (oko zobrazí alebo skryje vrstvu, vybraný riadok je vrstva, na ktorú sa kreslí), Siete (klik sieť zvýrazní), Vlastnosti vybranej súčiastky, Problémy (klik na problém ho ukáže na doske). Jazyk a farebná schéma sú v ponuke Zobrazenie.
+The **Library** tab edits footprints and symbols. The list with the search is on the left (your own parts are bold and first), the drawing in the middle, the table of pads or pins on the right. Move a pad or a pin by dragging or type it in the table; "Pads in a pattern" adds a row, two rows or four sides at once, "Rectangle from a pin list" makes a symbol from text. Saved parts go to your own library (`own.ctrllib` in the data of the program); the libraries that come with the program are not changed.
 
-Záložka **Knižnica** je editor puzdier a symbolov. Vľavo je zoznam s hľadaním (vlastné súčiastky sú tučné a prvé), v strede kresba, vpravo tabuľka plôšok alebo vývodov. Plôšku alebo vývod presunieš ťahaním alebo prepíšeš v tabuľke; „Plôšky vo vzore“ pridá rad, dva rady alebo štyri strany naraz, „Obdĺžnik zo zoznamu vývodov“ urobí symbol z textu. Uložené súčiastky idú do tvojej vlastnej knižnice (súbor `own.ctrllib` v údajoch programu); pribalené knižnice sa nemenia.
+### An AI agent over the open board
 
-### AI agent nad otvorenou doskou
+Once started, the application listens at the address shown in the status bar, by default `http://127.0.0.1:8765/mcp` (this computer only). An agent that connects there works on the board open in the window: its changes are seen at once and can be undone with Ctrl+Z.
 
-Aplikácia po spustení počúva na adrese zobrazenej v stavovom riadku, predvolene `http://127.0.0.1:8765/mcp` (len tento počítač). Agent, ktorý sa tam pripojí, pracuje priamo na doske otvorenej v okne: jeho úpravy sú hneď vidieť a dajú sa vrátiť cez Ctrl+Z.
-
-Pustí sa len agent, ktorý pošle kľúč. Adresu, kľúč a hotový príkaz ukáže **Nástroje → AI agent (MCP)** alebo klik na adresu v stavovom riadku; dá sa tam urobiť aj nový kľúč (starý prestane platiť) a prístup vypnúť. Do Claude Code sa pridá takto:
-
-```
-claude mcp add --transport http ctrleda http://127.0.0.1:8765/mcp --header "Authorization: Bearer KĽÚČ"
-```
-
-## Ovládanie cez MCP
-
-Bez okna: `ctrleda-cli mcp` spustí MCP server na štandardnom vstupe a výstupe, s vlastnou doskou v pamäti. Do klienta, ktorý spúšťa lokálne programy (napríklad Claude Desktop), sa pridá takto:
+Only an agent that sends the key is let in. **Tools → AI Agent (MCP)**, or a click on the address in the status bar, shows the address, the key and the finished entry for the settings of an MCP client; a new key can be made there (the old one stops working) and access can be turned off:
 
 ```json
 {
   "mcpServers": {
     "ctrleda": {
-      "command": "C:/cesta/k/ctrleda-cli.exe",
+      "type": "http",
+      "url": "http://127.0.0.1:8765/mcp",
+      "headers": { "Authorization": "Bearer KEY" }
+    }
+  }
+}
+```
+
+## Working through MCP
+
+Without a window: `ctrleda-cli mcp` runs the MCP server on standard input and output, with its own board in memory. An MCP client that starts local programs takes it like this:
+
+```json
+{
+  "mcpServers": {
+    "ctrleda": {
+      "command": "C:/path/to/ctrleda-cli.exe",
       "args": ["mcp"]
     }
   }
 }
 ```
 
-Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových ručičiek.
+Lengths are in millimetres, X goes right, Y up, angles counter-clockwise.
 
-| Nástroj | Čo robí |
+| Tool | What it does |
 | --- | --- |
-| `board_new`, `board_open`, `board_save`, `board_info` | Nová doska, otvorenie, uloženie, prehľad dosky a sietí. |
-| `board_outline_set`, `screw_holes_add`, `edge_connector_add`, `footprint_to_edge` | Obrys dosky alebo výrez (obdĺžnik, kruh, mnohouholník, polomer rohov), diery na skrutky, hranový konektor (PCI Express x1 až x16 alebo vlastný) s jazýčkom v obryse, súčiastka k okraju dosky. |
-| `kicad_project_import`, `altium_project_import`, `eagle_project_import`, `easyeda_project_import` | Celý projekt z iného programu, schéma aj doska; z EasyEDA Standard (.json, .zip) aj Pro (.epro, .epro2). |
-| `power_rail_set`, `power_rail_list`, `part_heat_set`, `power_analyse` | Napájania a odber súčiastok; úbytok napätia, prúdová hustota a teplota dosky ako čísla, nálezy a obrázok. |
-| `logo_add` | Logo z obrázka (PNG, JPEG, BMP, GIF, SVG) na potlač, masku alebo inú vrstvu. |
-| `export_pins` | Piny mikrokontroléra zo schémy ako hlavičkový súbor `board.h` (Arduino, ESP-IDF, STM32 HAL, Pico SDK, AVR) alebo JSON. |
-| `rules_set` | Pravidlá dosky: izolačné vzdialenosti, šírky, prekovy, limity výrobcu a váhy nálezov kontroly. |
-| `net_class_set`, `net_class_remove` | Triedy sietí s vlastnou izolačnou vzdialenosťou, šírkou cesty a prekovom. |
-| `library_import_kicad`, `library_open`, `library_save`, `library_list` | Knižnica puzdier: import z KiCadu, vlastný formát `.ctrllib`. |
-| `library_categories`, `part_info` | Kategórie súčiastok, puzdier a 3D modelov; súčiastka ako celok (značka + puzdro + 3D model). |
-| `footprint_define` | Vlastné puzdro zo zoznamu plôšok. |
-| `footprint_place`, `footprint_update`, `footprint_remove`, `footprint_list` | Súčiastky na doske, vrátane hodnoty a polí pre kusovník; `locked` súčiastku zamkne. |
-| `sch_annotate` | Očísluje súčiastky schémy: nové, alebo všetky znova zľava hore; puzdrá na doske idú s nimi. |
-| `keepout_add`, `keepout_remove` | Oblasť, kde nesmie byť meď: rozliata meď sa jej vyhne, autorouter tam nič nepoloží, kontrola hlási spoje v nej. |
-| `teardrops_add`, `teardrops_remove` | Slzy: rozšírenie medi tam, kde spoj končí v plôške alebo prekove. |
-| `footprint_align`, `footprint_distribute`, `footprint_array` | Zarovnanie súčiastok podľa okraja alebo stredu, rovnomerné rozmiestnenie a pole kópií. |
-| `symbol_list`, `symbol_define`, `symbol_import_kicad` | Symboly schémy: zabudované (R, C, L, D, LED, GND, PWR), obdĺžnikový symbol zo zoznamu vývodov, import z KiCadu. |
-| `sch_place`, `sch_update`, `sch_remove` | Súčiastky v schéme. |
-| `sch_wire`, `sch_wire_line`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče a zbernice (`bus`), ich hrúbka, farba a druh čiary, návestia, spojenie vývodov menom siete, mazanie. |
-| `sch_bus_alias` | Alias zbernice: meno pre skupinu signálov (`CTRL` = `EN PG`), platí pre celú schému. |
-| `sch_text`, `sch_no_connect` | Poznámka na liste, značka nezapojeného vývodu. |
-| `sch_sheet` | Pečiatka listu (názov, číslo, revízia, dátum, autor, firma), papier a rámik. |
-| `sch_sheet_add`, `sch_sheet_enter`, `sch_sheet_remove` | Hierarchické listy: rámček s vývodmi pre ďalší list, prechod medzi listami, odstránenie. |
-| `sch_info`, `render_schematic_svg` | Stav schémy (súčiastky, siete, problémy) a jej obrázok. |
-| `sch_to_board` | Prenos schémy na dosku: nové súčiastky pod dosku, existujúce ostanú na mieste. |
-| `net_connect`, `netlist_import_kicad` | Priradenie vývodov k sieti ručne, alebo súčiastky a siete naraz z netlistu KiCadu. |
-| `zone_add`, `zone_remove` | Rozliata meď jednej siete na vrstve; po každej úprave sa rozleje znova. |
-| `track_add`, `via_add`, `unroute` | Ručné cesty a prekovy, zmazanie ciest. |
-| `autoroute` | Automatické prepojenie otvorených spojov. |
-| `drc_check`, `airwires` | Kontrola pravidiel a zoznam chýbajúcich spojov. |
-| `render_svg` | Obrázok dosky. |
-| `mech_add`, `mech_update`, `mech_remove`, `mech_list` | Mechanické diely viditeľné len v 3D: kváder, krabička na mieru doske, model STL. |
-| `dimension_add`, `dimension_set`, `dimension_remove`, `dimension_list` | Kóty medzi doskou, súčiastkami a dielmi; hodnota kóty presunie vec na jej konci. |
-| `models_from_library` | Doplní 3D modely súčiastkam na doske z puzdier v knižnici. |
-| `collisions_check` | Kolízie telies súčiastok, krabičky, modelov a dosky. |
-| `render_3d` | 3D obrázok dosky v PNG, z ľubovoľného uhla. |
-| `export_fabrication` | Všetko pre výrobu do jedného priečinka: Gerber, Excellon, kusovník, osadzovacie súbory. |
-| `export_bom`, `export_placement` | Kusovník (CSV) a osadzovací súbor (CSV alebo formát `.pos` pre OpenPnP) jednotlivo. |
-| `undo`, `redo` | Krok späť a dopredu. |
+| `board_new`, `board_open`, `board_save`, `board_info` | New board, open, save, overview of the board and its nets. |
+| `board_outline_set`, `screw_holes_add`, `edge_connector_add`, `footprint_to_edge` | Board outline or cut-out (rectangle, circle, polygon, corner radius), screw holes, an edge connector (PCI Express x1 to x16 or your own) with its tongue in the outline, a part to the board edge. |
+| `kicad_project_import`, `altium_project_import`, `eagle_project_import`, `easyeda_project_import` | A whole project from another program, schematic and board; from EasyEDA both Standard (.json, .zip) and Pro (.epro, .epro2). |
+| `power_rail_set`, `power_rail_list`, `part_heat_set`, `power_analyse` | Supplies and the current of parts; voltage drop, current density and board temperature as numbers, findings and a picture. |
+| `logo_add` | A logo from a picture (PNG, JPEG, BMP, GIF, SVG) on the silkscreen, mask or another layer. |
+| `export_pins` | Microcontroller pins from the schematic as a header `board.h` (Arduino, ESP-IDF, STM32 HAL, Pico SDK, AVR) or JSON. |
+| `rules_set` | Board rules: clearances, widths, vias, limits of the manufacturer and the severity of findings. |
+| `net_class_set`, `net_class_remove` | Net classes with their own clearance, track width and via. |
+| `library_import_kicad`, `library_open`, `library_save`, `library_list` | Footprint library: import from KiCad, the own format `.ctrllib`. |
+| `library_categories`, `part_info` | Categories of parts, footprints and 3D models; a part as a whole (symbol + footprint + 3D model). |
+| `footprint_define` | Your own footprint from a list of pads. |
+| `footprint_place`, `footprint_update`, `footprint_remove`, `footprint_list` | Parts on the board with their value and fields for the BOM; `locked` locks a part. |
+| `sch_annotate` | Numbers the parts of the schematic: the new ones, or all again from the top left; the footprints on the board follow. |
+| `keepout_add`, `keepout_remove` | An area without copper: pours avoid it, the autorouter puts nothing there, the check reports tracks in it. |
+| `teardrops_add`, `teardrops_remove` | Teardrops: wider copper where a track ends in a pad or via. |
+| `footprint_align`, `footprint_distribute`, `footprint_array` | Align parts by an edge or the middle, space them evenly, make an array of copies. |
+| `symbol_list`, `symbol_define`, `symbol_import_kicad` | Schematic symbols: built-in (R, C, L, D, LED, GND, PWR), a rectangle from a pin list, import from KiCad. |
+| `sch_place`, `sch_update`, `sch_remove` | Parts in the schematic. |
+| `sch_wire`, `sch_wire_line`, `sch_label`, `sch_connect`, `sch_erase` | Wires and buses (`bus`), their width, colour and line type, labels, joining pins by a net name, erasing. |
+| `sch_bus_alias` | Bus alias: a name for a group of signals (`CTRL` = `EN PG`), valid in the whole schematic. |
+| `sch_text`, `sch_no_connect` | A note on the sheet, a mark for an unconnected pin. |
+| `sch_sheet` | Title block (title, number, revision, date, author, company), paper and frame. |
+| `sch_sheet_add`, `sch_sheet_enter`, `sch_sheet_remove` | Hierarchical sheets: a box with pins for another sheet, moving between sheets, removing. |
+| `sch_info`, `render_schematic_svg` | State of the schematic (parts, nets, problems) and its picture. |
+| `sch_to_board` | From the schematic to the board: new parts below the board, those already there stay in place. |
+| `net_connect`, `netlist_import_kicad` | Pins to a net by hand, or parts and nets at once from a KiCad netlist. |
+| `zone_add`, `zone_remove` | A copper pour of one net on a layer; it is filled again after every change. |
+| `track_add`, `via_add`, `unroute` | Tracks and vias by hand, removing tracks. |
+| `autoroute` | Routes the open connections. |
+| `drc_check`, `airwires` | Rule check and the list of missing connections. |
+| `render_svg` | A picture of the board. |
+| `mech_add`, `mech_update`, `mech_remove`, `mech_list` | Mechanical parts seen only in 3D: a block, an enclosure made to measure, an STL model. |
+| `enclosure_boards` | Several boards in one enclosure: which place this board takes, the other boards. |
+| `dimension_add`, `dimension_set`, `dimension_remove`, `dimension_list` | Dimensions between the board, parts and mechanical parts; a value moves the thing at its end. |
+| `models_from_library` | Gives the parts on the board the 3D models of the library. |
+| `collisions_check` | Collisions of part bodies, enclosure, models and board. |
+| `render_3d` | A 3D picture of the board in PNG, from any angle, with a section and transparency. |
+| `export_fabrication` | Everything for production into one folder: Gerber, Excellon, BOM, placement files. |
+| `export_bom`, `export_placement` | The BOM (CSV) and the placement file (CSV or `.pos` for OpenPnP) one by one. |
+| `undo`, `redo` | A step back and forward. |
 
-Tabuľka je výber; úplný zoznam (vyše 140 nástrojov) s popisom vstupov dáva server sám cez `tools/list`.
+The table is a selection; the server gives the whole list (over 140 tools) with their inputs through `tools/list`.
 
-Obvyklý postup agenta: `board_new` → `library_import_kicad` → schéma (`sch_place`, `sch_connect`, `sch_info`, `sch_to_board`) alebo `netlist_import_kicad` (alebo `footprint_place` a `net_connect`) → `footprint_update` → `zone_add` pre GND a napájanie → `autoroute` → `drc_check` → `render_svg` → `export_fabrication`.
+The usual way of an agent: `board_new` → `library_import_kicad` → schematic (`sch_place`, `sch_connect`, `sch_info`, `sch_to_board`) or `netlist_import_kicad` (or `footprint_place` and `net_connect`) → `footprint_update` → `zone_add` for GND and supplies → `autoroute` → `drc_check` → `render_svg` → `export_fabrication`.
 
-## Knižnice
+## Libraries
 
-ctrlEDA má vlastný formát knižníc (`.ctrllib`: puzdrá aj symboly, jeden riadok na súčiastku). Každá súčiastka má polia, ktoré sa dajú pridávať: výrobca, objednávacie číslo, datasheet, parametre, licencia.
+ctrlEDA has its own library format (`.ctrllib`: footprints and symbols, one line per part). Every part has fields, and more can be added: manufacturer, order number, datasheet, parameters, licence.
 
-- **Základná knižnica** je priamo v programe: čipové súčiastky, SOT, SOIC, TSSOP, QFN, kolíkové lišty, montážne otvory.
-- K programu je pribalená základná knižnica s 3D modelmi, **ctrlLIBRARY** (vlastná knižnica autora: 809 puzdier, 1 156 symbolov, 665 s 3D modelom) a **Espressif** (65 symbolov, 68 puzdier, 42 s 3D modelom).
-- **Würth Elektronik** (približne 18 000 symbolov a 7 500 puzdier s 3D modelmi) je **balík knižníc**: inštaluje sa samostatne, inštalátorom pre Windows alebo rozbalením zipu do priečinka mojich knižníc (Súbor → Priečinok mojich knižníc). Balík vyrába postup „Library packs“ v GitHub Actions.
-- Licencie a pôvod: [libraries/README.md](libraries/README.md).
-- Ďalšie knižnice z KiCadu prevedie `ctrleda-cli convert-kicad <priečinok> -o knižnica.ctrllib`.
-- Hľadanie: `symbol_list` a `library_list` berú viac slov a hľadajú aj v parametroch (napríklad „0603 green“ alebo „WE-PD 10uH“).
+- The **basic library** is in the program itself: chip parts, SOT, SOIC, TSSOP, QFN, pin headers, mounting holes.
+- With the program come the basic library with 3D models, **ctrlLIBRARY** (the author's own library: 809 footprints, 1,156 symbols, 665 with a 3D model) and **Espressif** (65 symbols, 68 footprints, 42 with a 3D model).
+- **Würth Elektronik** (about 18,000 symbols and 7,500 footprints with 3D models) is a **library pack**, installed in the program with File → Library Packs from [ctrlEDA_library](https://github.com/ctrlEDA/ctrlEDA_library).
+- Licences and origin: [libraries/README.md](libraries/README.md).
+- Other KiCad libraries are converted with `ctrleda-cli convert-kicad <folder> -o library.ctrllib`.
+- Search: `symbol_list` and `library_list` take several words and look in the parameters too (for example "0603 green" or "WE-PD 10uH").
 
-## Vzhľad
+## Appearance
 
-Výkresy majú vlastné farby (medeno-oranžová a tyrkysová meď na bridlicovej doske, schéma v grafitovej a modrej) a technické písmo osifont podľa ISO 3098 (na výber aj TGL 31034). V okne sa oboje mení v Zobrazenie → Vzhľad, v obrázkoch cez MCP voľbami `colours` a `font`. Pôvodné farby sú dostupné ako „Classic“. Súbory písma patria do `app/resources/fonts/` alebo do priečinka `fonts` vedľa programu. Texty na doske môžu byť aj v písme kreslenom obrysmi: s programom ide DejaVu Sans (licencia Bitstream Vera, `core/fonts/LICENSE-DejaVu.txt`), čítané knižnicou stb_truetype (verejné vlastníctvo / MIT, `core/src/third_party/stb_truetype.h`). Rozliata meď sa počíta knižnicou Clipper2 (Boost Software License, `core/src/third_party/clipper2/LICENSE`).
+Drawings have their own colours (copper orange and turquoise copper on a slate board, the schematic in graphite and blue) and the technical font osifont to ISO 3098 (TGL 31034 can be chosen too). In the window both are changed in View → Appearance, in pictures through MCP with `colours` and `font`. The former colours are there as "Classic". Font files belong in `app/resources/fonts/` or in the folder `fonts` beside the program. Texts on the board can also use an outline font: DejaVu Sans comes with the program (Bitstream Vera licence, `core/fonts/LICENSE-DejaVu.txt`), read by stb_truetype (public domain / MIT, `core/src/third_party/stb_truetype.h`). Copper pours are computed with Clipper2 (Boost Software License, `core/src/third_party/clipper2/LICENSE`).
 
-## Výstupy pre výrobu
+## Manufacturing outputs
 
-`export_fabrication` zapíše do priečinka:
+`export_fabrication` writes into a folder:
 
-- Gerber (RS-274X s atribútmi X2) pre každú medenú vrstvu, nespájkovaciu masku, pastu, potlač a obrys dosky
-- vŕtanie Excellon, pokovené a nepokovené otvory zvlášť
-- kusovník `-bom.csv`
-- osadzovacie súbory: `-placement.csv` a `-top.pos`, `-bottom.pos` pre OpenPnP (File → Import Board → KiCAD .pos)
+- Gerber (RS-274X with X2 attributes) for every copper layer, solder mask, paste, silkscreen and the board outline
+- Excellon drilling, plated and non-plated holes apart
+- the BOM `-bom.csv`
+- placement files: `-placement.csv` and `-top.pos`, `-bottom.pos` for OpenPnP (File → Import Board → KiCAD .pos)
 
-Ďalšie výstupy: ODB++ (`export_odb`), IPC-2581 (`export_ipc2581`), STEP (`export_step`), DXF (`export_dxf`), Specctra DSN pre cudzí autorouter (`export_dsn`), netlist SPICE (`export_spice`) a PDF z okna.
+Further outputs: ODB++ (`export_odb`), IPC-2581 (`export_ipc2581`), STEP (`export_step`), DXF (`export_dxf`), Specctra DSN for another autorouter (`export_dsn`), a SPICE netlist (`export_spice`) and PDF from the window.
 
 ## Autorouter
 
-- Ťahá na mriežke (predvolene 0,1 mm) v ôsmich smeroch, cez všetky medené vrstvy, s prekovmi.
-- Všetko, čo pridá, dodrží izolačné vzdialenosti, šírky a odstup od okraja dosky. Kontrola DRC po routovaní vyjde čistá; overujú to testy.
-- Ručne nakreslené cesty a prekovy nechá na mieste a nadviaže na ne.
-- Keď spoj neprejde, pretiahne ho cez už hotové spoje, tie vytrhne a potiahne znova inou cestou.
-- Cely, o ktoré sa spoje pobili, si pamätá a zdražuje ich, takže sa spoje postupne rozdelia na rôzne cesty.
-- Po prepojení potiahne každý hotový spoj ešte raz so všetkými ostatnými na mieste a nechá si kratšiu cestu.
-- Sieť s rozliatou meďou pripojí krátkou cestou a prekovom do medi pri každom vývode, ešte pred signálmi. Signály sa vrstve s cudzou rozliatou meďou vyhýbajú, aby ju nerozrezali.
-- Montážne otvory obchádza.
-- Spoj, ktorý sa prepojiť nepodarilo, vráti s dôvodom (ktorý vývod a prečo), aby sa dala posunúť súčiastka, pridať vrstva alebo upraviť pravidlo a skúsiť to znova.
+- It routes on a grid (0.1 mm by default) in eight directions, over all copper layers, with vias.
+- Everything it adds keeps the clearances, widths and the distance from the board edge. The rule check after routing is clean; tests verify it.
+- Tracks and vias drawn by hand stay in place and are continued.
+- When a connection does not fit, it is pulled through finished ones, which are ripped up and routed again another way.
+- Cells that connections fought over are remembered and made dearer, so the connections spread over different ways.
+- After routing, every finished connection is pulled once more with all the others in place, and the shorter way is kept.
+- A net with a pour is connected by a short track and a via into the copper at every pin, before the signals. Signals avoid a layer with another net's pour so they do not cut it.
+- Mounting holes are avoided.
+- A connection that could not be made comes back with the reason (which pin and why), so a part can be moved, a layer added or a rule changed before trying again.
 
-## Licencia
+## Licence
 
-GPL-3.0, pozri [LICENSE](LICENSE). Čo je v programe od iných a pod akou licenciou: [packaging/licenses/THIRD-PARTY.md](packaging/licenses/THIRD-PARTY.md); balíky to majú v priečinku `licenses`.
+GPL-3.0, see [LICENSE](LICENSE). What the program has from others and under which licence: [packaging/licenses/THIRD-PARTY.md](packaging/licenses/THIRD-PARTY.md); packages carry it in the folder `licenses`.

@@ -1,14 +1,14 @@
-# Knižnica IPM (`libraries/ctrlLIBRARY/fab_IPM`)
+# IPM library (`libraries/ctrlLIBRARY/fab_IPM`)
 
-`ipm_library.py` vyrobí knižnicu výkonových modulov IPM: puzdrá, symboly (každý typ zvlášť) a 3D modely.
+`ipm_library.py` makes the library of IPM power modules: footprints, symbols (one for every type) and 3D models.
 
 ```
-tools/ipm/ipm_library.py build/qt/cli/ctrleda-cli <priečinok so STEP modelmi>
+tools/ipm/ipm_library.py build/qt/cli/ctrleda-cli <folder with STEP models>
 ```
 
-Program ctrleda-cli musí byť zostavený s Open CASCADE. STEP modely sa do repozitára nedávajú, stiahnu sa od výrobcu:
+ctrleda-cli must be built with Open CASCADE. The STEP models are not kept in the repository; they are downloaded from the manufacturer:
 
-| Výrobca | Puzdro | Model | Typy |
+| Manufacturer | Package | Model | Types |
 | --- | --- | --- | --- |
 | Fuji Electric | P633A | `6MBP15XSD060-50_P633A_3D-CAD_outline.stp` | 6MBP15/20/30/35XSD060-50, …XSF060-50 |
 | Fuji Electric | P633C | `6MBP15XSJ065-50_P633C_3D-CAD_outline.STEP` | 6MBP15/20/30/35XSJ065-50, …XSK065-50 |
@@ -22,33 +22,33 @@ Program ctrleda-cli musí byť zostavený s Open CASCADE. STEP modely sa do repo
 | Mitsubishi Electric | DIPIPM+ | `DIPIPM+.stp` | PSS50MC1F6, PSS50NC1F6, PSS05–35MC1FT, PSS05–35NC1FT |
 | Mitsubishi Electric | Large DIPIPM+ | `Large-DIPIPM+.stp` | PSS35/50/75/100NE1CT |
 
-Modely Fuji: stránka typu na products.fujielectric.com → CAD data → Product outline (3D-CAD).
-Modely Mitsubishi: balíky knižníc typov (`LIB_<typ>.zip`, priečinok `3D`) a modely puzdier zo stránky Mitsubishi (Design Support). Mitsubishi dovoľuje ich ďalšie šírenie len so svojím súhlasom; autor ho pre túto knižnicu má. Puzdro s `model_shared=False` dostane model len pri `--private`.
+Fuji models: the page of the type on products.fujielectric.com → CAD data → Product outline (3D-CAD).
+Mitsubishi models: library packages of the types (`LIB_<type>.zip`, folder `3D`) and package models from the Mitsubishi site (Design Support). Mitsubishi allows passing them on only with its consent, which the author has for this library. A package with `model_shared=False` gets its model only with `--private`.
 
-Typy bez puzdra skript do knižnice nedá; `IPM_PREVIEW=1` ich vyrobí aj bez puzdra, aby sa dali pozrieť symboly.
+Types without a package are left out of the library; `IPM_PREVIEW=1` makes them without a package, to look at the symbols.
 
-## Ako sú puzdrá urobené
+## How the footprints are made
 
-- Miesta vývodov sú odmerané na špičkách vývodov v STEP modeloch výrobcu a porovnané s jeho výkresom puzdra. Pri zostavení sa overilo, že každá plôška je pod špičkou vývodu modelu.
-- Čísla a názvy vývodov sú z katalógových listov a aplikačných manuálov (P633A: MT6M08855, P633C: MT6M16945, P641: katalógový list 6MBP20XRVF065-50, P642: MT6M15234).
-- Puzdro je kreslené pri pohľade zhora s modulom na vrchnej strane (vývody dole cez dosku, chladič hore). Modul pod doskou s chladičom dole sa položí na spodnú stranu.
-- Otvory: vývody 0,6 × 0,4 mm → vŕtanie 1,0 mm; P641 riadiace 0,4 × 0,4 → 0,8 mm; P642 riadiace → 1,2 mm, výkonové 1,6 × 0,7 → 2,1 mm. Odporúčané otvory Fuji (MT6M16534) z textu nebolo možné prečítať – pred výrobou porovnaj.
-- Mitsubishi Large DIPIPM: otvory podľa katalógového listu (obr. 9): riadiace Ø 1,35 mm, výkonové podlhovasté 2,85 × 1,35 mm.
-- Mitsubishi Super Mini a Compact: modely nemajú doraz vývodov, modul je posadený tak, že vývody idú 3,5 mm pod povrch dosky – pred výrobou porovnaj s výkresom. Vývod 1 (UP) je vpravo, čísla idú doľava; vynechané čísla (2, 5, 8, 11, 17, 20) sú odstrihnuté vývody vnútri dvojíc, nie medzery.
-- Moduly s usmerňovačom a brzdou majú symbol z viacerých blokov (meniče, usmerňovač, brzda).
-- Montážne otvory modulu sú na vrstve F.Fab (kružnice), do dosky sa nevŕtajú.
+- The places of the pins are measured at the pin tips of the manufacturer's STEP models and compared with its package drawing. The build checks that every pad is below the tip of a pin of the model.
+- Pin numbers and names come from the datasheets and application manuals (P633A: MT6M08855, P633C: MT6M16945, P641: datasheet 6MBP20XRVF065-50, P642: MT6M15234).
+- The footprint is drawn from above with the module on the top side (pins down through the board, heat sink up). A module below the board with the heat sink down is placed on the bottom side.
+- Holes: pins 0.6 × 0.4 mm → drill 1.0 mm; P641 control 0.4 × 0.4 → 0.8 mm; P642 control → 1.2 mm, power 1.6 × 0.7 → 2.1 mm. The holes recommended by Fuji (MT6M16534) could not be read from the text – compare them before production.
+- Mitsubishi Large DIPIPM: holes after the datasheet (fig. 9): control Ø 1.35 mm, power oblong 2.85 × 1.35 mm.
+- Mitsubishi Super Mini and Compact: the models have no pin stops, so the module is seated with the pins 3.5 mm below the surface of the board – compare with the drawing before production. Pin 1 (UP) is on the right, numbers go left; the missing numbers (2, 5, 8, 11, 17, 20) are cut pins inside pairs, not gaps.
+- Modules with a rectifier and a brake have a symbol of several blocks (inverters, rectifier, brake).
+- The mounting holes of the module are on F.Fab (circles) and are not drilled in the board.
 
 ## Silan
 
-Katalógové listy Silan (aj s tabuľkou vývodov a výkresom puzdra) sú na silan.com.cn po overení e-mailom; zoznam typov, puzdier a odkazov je v `silan_parts.tsv`.
+The Silan datasheets (with the pin table and the package drawing) are on silan.com.cn after e-mail verification; the list of types, packages and links is in `silan_parts.tsv`.
 
-- DIP-29A je puzdro Mitsubishi Mini DIPIPM TYPE-B (čísla 1–29 bez medzier), SDIP-26A/C/D je SLIMDIP – použijú sa ich puzdrá aj modely.
-- Ostatné puzdrá (DIP-24HL, DIP-27H, DIP-25B/E, DIP-23E, SOP-23H, DIP-2VA/B/C, SOP-2V, SOP-30A, SOP-37H, DIP-Q25A, DIP-U33A, DIP-T46A) sú nakreslené podľa výkresov Silan; rozostupy DIP-Q25A, DIP-U33A, DIP-T46A a SOP-37H sú odmerané z obrázka výkresu (kóty tam nie sú pre každý vývod).
-- Varianty vývodov jedného puzdra majú vlastnú tabuľku (`Silan_DIP-27H_VTS/CFOD/VTH`, `Silan_DIP-23E_VTH/NC`, `Silan_DIP-2VC_NU/NC`, `Silan_SOP-37H_DAS/DBSA1`); stĺpec `package` v `silan_parts.tsv` určuje tabuľku, puzdro z nej vyplýva.
-- 3D model týchto puzdier vyrobí `gen3d` (jednoduché telo a vývody z rozmerov výkresu, pri SOP vývody do strany):
+- DIP-29A is the Mitsubishi Mini DIPIPM TYPE-B package (numbers 1–29 without gaps), SDIP-26A/C/D is SLIMDIP; their footprints and models are used.
+- The other packages (DIP-24HL, DIP-27H, DIP-25B/E, DIP-23E, SOP-23H, DIP-2VA/B/C, SOP-2V, SOP-30A, SOP-37H, DIP-Q25A, DIP-U33A, DIP-T46A) are drawn after the Silan drawings; the pitches of DIP-Q25A, DIP-U33A, DIP-T46A and SOP-37H are measured from the picture of the drawing (it has no dimension for every pin).
+- Pin variants of one package have their own table (`Silan_DIP-27H_VTS/CFOD/VTH`, `Silan_DIP-23E_VTH/NC`, `Silan_DIP-2VC_NU/NC`, `Silan_SOP-37H_DAS/DBSA1`); the column `package` in `silan_parts.tsv` names the table, and the footprint follows from it.
+- The 3D models of these packages are made by `gen3d` (a simple body and pins from the dimensions of the drawing, for SOP pins to the side):
 
 ```
 g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/ipm/gen3d.cpp -o tools/ipm/gen3d -lTKXDESTEP -lTKSTEP -lTKXCAF -lTKLCAF -lTKCAF -lTKXSBase -lTKPrim -lTKTopAlgo -lTKBRep -lTKG3d -lTKGeomBase -lTKMath -lTKernel -lTKCDF
 ```
 
-Skript ho spustí sám (alebo cesta v `IPM_GEN3D`) a modely zapíše do priečinka s modelmi.
+The script runs it itself (or the path in `IPM_GEN3D`) and writes the models into the folder with the models.

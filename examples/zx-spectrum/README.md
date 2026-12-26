@@ -1,43 +1,48 @@
 # ZX Spectrum
 
-## Pôvodná doska Issue Two (1982)
+## The original Issue Two board (1982)
 
-`zx-spectrum-issue-2.ctrlboard` je doska počítača Sinclair ZX Spectrum 48K, vydanie „ISSUE TWO“: 213,9 x 130,5 mm, 206
-puzdier na pôvodných miestach, potlač s logom a kontakty zbernice. V KiCade ju prekreslil V. Messina
-([efa/ZXSpectrumDocs](https://github.com/efa/ZXSpectrumDocs), commit 51f32f3), do ctrlEDA ju prenáša skript
-[tools/zx/issue2_example.py](../../tools/zx/issue2_example.py).
+`zx-spectrum-issue-2.ctrlboard` is the board of the Sinclair ZX Spectrum 48K, "ISSUE TWO": 213.9 x 130.5 mm, 206 footprints in
+their original places, the silkscreen with the logo and the contacts of the bus. V. Messina redrew it in KiCad
+([efa/ZXSpectrumDocs](https://github.com/efa/ZXSpectrumDocs), commit 51f32f3); the script
+[tools/zx/issue2_example.py](../../tools/zx/issue2_example.py) brings it over to ctrlEDA.
 
 ![ZX Spectrum Issue Two](zx-spectrum-issue-2.jpg)
 
-- **Spoje ani schéma v nej nie sú**, ani v zdroji: je to rozmiestnenie súčiastok a potlač, nie podklad na výrobu.
-- **Označenia** sú doplnené tam, kde ich uvádzajú servisné podklady: IC1 ULA, IC2 Z80A, IC3 a IC4 74LS157, IC5 ROM, IC6 až
-  IC13 4116, IC14 LM1889N, IC15 až IC22 4532, TR3 ZTX313, TR4 ZTX650, TR5 ZTX213, stabilizátor 7805. Ostatné hodnoty chýbajú.
-- **3D modely** má 195 súčiastok, z knižníc KiCadu 10; niektoré len približujú pôvodnú súčiastku (modulátor, cievka, zásuvky).
-- **Kontrola pravidiel** hlási kontakty zbernice pri okraji (tam patria), tesne stojace súčiastky a miesta, kde sú dve puzdrá na
-  tých istých dierach.
+- **It has no tracks and no schematic**, and neither has the source: it is the placement of the parts and the silkscreen, not
+  something to manufacture from.
+- **References** are filled in where the service papers give them: IC1 ULA, IC2 Z80A, IC3 and IC4 74LS157, IC5 ROM, IC6 to
+  IC13 4116, IC14 LM1889N, IC15 to IC22 4532, TR3 ZTX313, TR4 ZTX650, TR5 ZTX213, the regulator 7805. Other values are missing.
+- **3D models:** 195 parts have one, from the libraries of KiCad 10; some only come near the original part (modulator, coil,
+  sockets).
+- **The rule check** reports the bus contacts at the edge (where they belong), parts standing close together and places where
+  two footprints share the same holes.
 
-Licencia: GNU GPL v2 ([LICENSE-GPL-2.0.txt](LICENSE-GPL-2.0.txt)), © 2026 V. Messina. Sinclair a ZX Spectrum sú značky ich vlastníkov.
+Licence: GNU GPL v2 ([LICENSE-GPL-2.0.txt](LICENSE-GPL-2.0.txt)), © 2026 V. Messina. Sinclair and ZX Spectrum are trademarks of
+their owners.
 
-## Sizif-512, moderný klon
+## Sizif-512, a modern clone
 
-[Sizif-512](https://github.com/UzixLS/zx-sizif-512) od Eugena Lozovoya je klon počítača ZX Spectrum na doske 213 x 65 mm
-do pôvodnej krabice 48K s gumovou klávesnicou: skutočný procesor Z80, 512 KB RAM, zvuk AY-3-8910 a logika v CPLD Altera
-EPM1270 (režimy Spectrum 48, 128, +3e a Pentagon), karta microSD, obraz PAL a RGB, konektor pôvodnej zbernice.
+[Sizif-512](https://github.com/UzixLS/zx-sizif-512) by Eugene Lozovoy is a clone of the ZX Spectrum on a 213 x 65 mm board for
+the original 48K case with the rubber keyboard: a real Z80 processor, 512 KB of RAM, AY-3-8910 sound and the logic in an Altera
+EPM1270 CPLD (modes Spectrum 48, 128, +3e and Pentagon), a microSD card, PAL and RGB video, the connector of the original bus.
 
-`sizif-512.ctrlboard` je revízia E1 (commit 799039d, 29. 11. 2026) prenesená z KiCad 6 skriptom
+`sizif-512.ctrlboard` is revision E1 (commit 799039d, 29 November 2026), brought over from KiCad 6 by
 [tools/zx/sizif_example.py](../../tools/zx/sizif_example.py).
 
 ![Sizif-512](sizif-512.jpg)
 
-- **Prenos:** 193 puzdier, 2 vrstvy, 4 491 spojov, 538 prechodov, schéma s 329 značkami. 947 vývodov schémy je na tom
-  istom spoji ako na doske, žiadny na inom; 6 vývodov schémy na doske nie je.
-- **3D modely:** 159 súčiastok má originálne modely KiCadu 10. Bez modelu sú diery, logá a testovacie body a súčiastky,
-  ktorých model v KiCade ani v projekte nie je: tranzistory TO-92S, konektory jack, mini-DIN a cinch, držiak karty J16,
-  trimre RV1 a C43, cievka L1.
-- **Kontrola pravidiel** hlási 7 chýb a 6 upozornení, ktoré má už pôvodný návrh: úzke prstence plôšok U1 (0,087 mm),
-  prekrývajúce sa diery konektorov na tom istom mieste (J9 s J10, J16 s upevňovacou dierou H4) a tesne stojace súčiastky. Čo autor
-  v KiCade označil ako skontrolované, je tak označené aj tu. Vývod 2 a chladič stabilizátora U2 spája sám obvod.
-- **Firmvér** (CPLD, ROM) je v pôvodnom projekte, tu nie je.
+- **Transfer:** 193 footprints, 2 layers, 4,491 tracks, 538 vias, a schematic with 329 symbols. 947 pins of the schematic are
+  on the same net as on the board, none on another; 6 pins of the schematic are not on the board.
+- **3D models:** 159 parts have original models of KiCad 10. Without one are holes, logos and test points, and parts with no
+  model in KiCad or in the project: TO-92S transistors, jack, mini-DIN and RCA connectors, the card holder J16, the trimmers
+  RV1 and C43, the coil L1.
+- **The rule check** reports 7 errors and 6 warnings that the original design has already: narrow rings on the pads of U1
+  (0.087 mm), overlapping holes of connectors in the same place (J9 with J10, J16 with the mounting hole H4) and parts standing
+  close together. What the author marked as checked in KiCad is marked here too. Pin 2 and the heat sink of the regulator U2
+  are joined by the part itself.
+- **The firmware** (CPLD, ROM) is in the original project, not here.
 
-Licencia: návrh je pod licenciou MIT, © 2020 Eugene Lozovoy ([LICENSE-MIT.txt](LICENSE-MIT.txt)). Súbor je ten istý návrh prevedený do
-formátu ctrlEDA, obsah návrhu nie je zmenený. 3D modely sú z knižníc KiCadu: CC-BY-SA 4.0 s výnimkou pre návrhy.
+Licence: the design is under the MIT licence, © 2020 Eugene Lozovoy ([LICENSE-MIT.txt](LICENSE-MIT.txt)). The file is the same
+design converted to the format of ctrlEDA. The 3D models are from the libraries of KiCad: CC-BY-SA 4.0 with the design
+exception.
