@@ -6138,12 +6138,19 @@ struct Server::Impl {
 
         add("render_3d", {"A 3D picture of the board as PNG: board, copper, bodies of the components, "
                           "mechanical parts and dimension lines. Returns the picture, or writes it to a file. "
-                          "pitch 90 looks straight from above, yaw turns around the board.",
+                          "pitch 90 looks straight from above, -90 from below, yaw turns around the board. "
+                          "It can be cut by a plane (section_axis, section_at) to see into an enclosure.",
             {{"path", str("File to write. Leave out to get the picture back.")},
              {"yaw", num("Degrees around the vertical axis. Default -30.")},
-             {"pitch", num("Degrees above the board, 5 to 90. Default 50.")},
+             {"pitch", num("Degrees above the board, -180 to 180. Default 50.")},
              {"width", num("Pixels. Default 800.")}, {"height", num("Pixels. Default 500.")},
              {"parts", boolean("Draw the mechanical parts. Default true.")},
+             {"section_axis", {{"type", "string"}, {"enum", {"x", "y", "z"}}, {"description", "Cut the picture by a plane across this axis."}}},
+             {"section_at", num("Where the plane is, mm. Default the middle of what is seen.")},
+             {"section_flip", boolean("Take the other side away. Default false.")},
+             {"enclosure_transparency", num("0 = solid ... 100 = not seen. Default 72 for an enclosure of the library.")},
+             {"parts_transparency", num("The components, 0 ... 100. Default 0.")},
+             {"board_transparency", num("The board, 0 ... 100. Default 0.")},
              {"colours", {{"type", "string"}, {"enum", io::drawingStyleIds()}}}},
             {}, false, [this](const json& args) {
                 io::SceneOptions options;
@@ -6151,8 +6158,25 @@ struct Server::Impl {
                 if (args.contains("parts")) options.parts = args["parts"].get<bool>();
                 const int width = std::clamp(whole(args, "width", 800), 64, 4000);
                 const int height = std::clamp(whole(args, "height", 500), 64, 4000);
-                const io::Scene scene = io::buildScene(board, options);
+                const auto seen = [&](const char* name, double& opacity) {
+                    if (args.contains(name)) opacity = 1 - std::clamp(number(args, name), 0.0, 100.0) / 100;
+                };
+                seen("enclosure_transparency", options.opacity.enclosure);
+                seen("parts_transparency", options.opacity.bodies);
+                seen("board_transparency", options.opacity.board);
+                io::Scene scene = io::buildScene(board, options);
                 const io::Camera camera = io::fitCamera(scene, width, height, number(args, "yaw", -30), number(args, "pitch", 50));
+                if (args.contains("section_axis")) {
+                    const std::string axis = args["section_axis"].get<std::string>();
+                    if (axis != "x" && axis != "y" && axis != "z") throw ToolError("section_axis is x, y or z");
+                    io::Section section;
+                    section.on = true;
+                    section.axis = axis[0] - 'x';
+                    const Vec3 lo = scene.bounds.min, hi = scene.bounds.max;
+                    section.at = number(args, "section_at", section.axis == 0 ? (lo.x + hi.x) / 2 : section.axis == 1 ? (lo.y + hi.y) / 2 : (lo.z + hi.z) / 2);
+                    section.flip = args.value("section_flip", false);
+                    scene = io::Cutter(scene, board).cut(section);
+                }
                 const std::string png = io::encodePng(io::render(scene, camera, io::colourOf(options.style.canvas)));
                 json dimensions = json::array();
                 for (const Dimension& dimension : board.dimensions) {

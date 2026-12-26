@@ -299,10 +299,10 @@ void BoardView::fit() {
         const ctrlboard::io::Scene scene = ctrlboard::io::buildScene(board, options);
         if (!scene.triangles.empty()) {
             const ctrlboard::io::Camera fitted = ctrlboard::io::fitCamera(scene, width(), height(), m_yaw, m_pitch);
-            // The view turns around a point of the board, so the middle of the picture is moved onto it.
-            const Vec3 middle = fitted.unproject(width() / 2.0, height() / 2.0, toMm(board.thickness) / 2);
-            m_centreX = middle.x;
-            m_centreY = middle.y;
+            // The view turns around the middle of what is seen.
+            m_centreX = fitted.target.x;
+            m_centreY = fitted.target.y;
+            m_centreZ = fitted.target.z;
             m_scale = fitted.scale;
             m_autoFit = true;
             m_frameStale = true;
@@ -484,12 +484,13 @@ void BoardView::zoomStep() {
 // Zooms to `scale` with the point under `anchor` staying where it is.
 void BoardView::zoomAbout(QPointF anchor, double scale) {
     if (m_3d) {
-        const double top = toMm(m_session.board.thickness);
-        const Vec3 before = camera().unproject(anchor.x(), anchor.y(), top);
+        // On the plane of the screen: that works from any side, also when the board is seen on its edge.
+        const Vec3 before = camera().pointAt(anchor.x(), anchor.y(), 0);
         m_scale = scale;
-        const Vec3 after = camera().unproject(anchor.x(), anchor.y(), top);
+        const Vec3 after = camera().pointAt(anchor.x(), anchor.y(), 0);
         m_centreX += before.x - after.x;
         m_centreY += before.y - after.y;
+        m_centreZ += before.z - after.z;
         m_fast = m_frameStale = true;
         m_sharpen.start();
         update();
@@ -5424,6 +5425,7 @@ void BoardView::set3d(bool on) {
         setTool(Tool::Select);
     }
     m_3d = on;
+    m_centreZ = toMm(m_session.board.thickness) / 2;
     if (!on && (m_selection.kind == Selection::Kind::Part || m_selection.kind == Selection::Kind::Dimension)) {
         select({});
     }
@@ -5440,7 +5442,7 @@ void BoardView::set3d(bool on) {
 
 void BoardView::setViewAngle(double yaw, double pitch) {
     m_yaw = yaw;
-    m_pitch = std::clamp(pitch, -90.0, 90.0);
+    m_pitch = std::remainder(pitch, 360.0);
     m_frameStale = true;
     if (m_autoFit) {
         fit();
@@ -5450,7 +5452,7 @@ void BoardView::setViewAngle(double yaw, double pitch) {
 
 ctrlboard::io::Camera BoardView::camera() const {
     ctrlboard::io::Camera camera;
-    camera.target = {m_centreX, m_centreY, toMm(m_session.board.thickness) / 2};
+    camera.target = {m_centreX, m_centreY, m_centreZ};
     camera.yaw = m_yaw;
     camera.pitch = m_pitch;
     camera.scale = m_scale;
@@ -5459,7 +5461,42 @@ ctrlboard::io::Camera BoardView::camera() const {
     return camera;
 }
 
-void BoardView::renderFrame(int samples) {
+void BoardView::setSection(const ctrlboard::io::Section& section) {
+    if (section == m_section) return;
+    m_section = section;
+    m_cutStale = m_frameStale = m_fast = true;
+    m_sharpen.start();
+    emit sectionChanged();
+    update();
+}
+
+void BoardView::setOpacity(const ctrlboard::io::Opacity& opacity) {
+    if (opacity == m_opacity) return;
+    m_opacity = opacity;
+    if (!m_sceneStale) {
+        ctrlboard::io::setOpacity(m_scene, m_opacity);
+        ++m_sceneGeneration;
+    }
+    m_cutStale = m_frameStale = m_fast = true;
+    m_sharpen.start();
+    emit opacityChanged();
+    update();
+}
+
+ctrlboard::core::Bounds3 BoardView::sceneBounds() {
+    buildScene3d();
+    return m_scene.bounds;
+}
+
+void BoardView::slide3d(QPointF by) {
+    const Vec3 middle = camera().pointAt(width() / 2.0 - by.x(), height() / 2.0 - by.y(), 0);
+    m_centreX = middle.x;
+    m_centreY = middle.y;
+    m_centreZ = middle.z;
+}
+
+// The scene as the board is now, and the cut of it.
+void BoardView::buildScene3d() {
     using namespace ctrlboard::io;
     if (m_sceneStale) {
         SceneOptions options;
@@ -5471,15 +5508,33 @@ void BoardView::renderFrame(int samples) {
                                                                             : 0;
         // With a variant shown, the board is built as that variant: its parts not placed are not there.
         const Board& shown = m_session.board;
+        options.opacity = m_opacity;
+        m_cutter.reset();
         m_scene = shown.findVariant(shown.shownVariant) >= 0 ? buildScene(shown.withVariant(shown.shownVariant), options) : buildScene(shown, options);
         m_sceneStale = false;
+        m_cutStale = true;
         ++m_sceneGeneration;
     }
+    if (m_section.on && m_cutStale) {
+        if (!m_cutter) m_cutter = std::make_unique<Cutter>(m_scene, m_session.board);
+        m_cutScene = m_cutter->cut(m_section);
+        ++m_sceneGeneration;
+    }
+    if (!m_section.on && m_cutStale) {
+        m_cutScene = {};
+        ++m_sceneGeneration;
+    }
+    m_cutStale = false;
+}
+
+void BoardView::renderFrame(int samples) {
+    using namespace ctrlboard::io;
+    buildScene3d();
     m_frameSize = size();
     m_frameStale = false;
     // Drawn by the graphics card when it can; what is where for the mouse is then found when it is asked for.
     if (m_gl && GlRenderer::wanted()) {
-        QImage picture = m_gl->render(m_scene, m_sceneGeneration, camera(), colourOf(Appearance::style().canvas), devicePixelRatioF());
+        QImage picture = m_gl->render(shownScene(), m_sceneGeneration, camera(), colourOf(Appearance::style().canvas), devicePixelRatioF());
         if (!picture.isNull()) {
             m_image = std::move(picture);
             m_pickStale = true;
@@ -5489,7 +5544,7 @@ void BoardView::renderFrame(int samples) {
         m_gl.reset();
     }
     // Without the card: lit flat while the view moves, lit fully with shadows when it rests.
-    m_frame = ctrlboard::io::render(m_scene, camera(), colourOf(Appearance::style().canvas), samples, samples > 1);
+    m_frame = ctrlboard::io::render(shownScene(), camera(), colourOf(Appearance::style().canvas), samples, samples > 1);
     m_frameSamples = samples;
     m_image = QImage(m_frame.rgb.data(), m_frame.width, m_frame.height, m_frame.width * 3, QImage::Format_RGB888);
     m_pickStale = false;
@@ -5500,7 +5555,7 @@ void BoardView::renderFrame(int samples) {
 void BoardView::ensurePickFrame() {
     if (m_frameStale || m_frameSize != size()) renderFrame(m_fast ? 1 : 2);
     if (m_pickStale || m_frame.width != width() || m_frame.height != height()) {
-        m_frame = ctrlboard::io::render(m_scene, camera(), ctrlboard::io::colourOf(Appearance::style().canvas), 1, false);
+        m_frame = ctrlboard::io::render(shownScene(), camera(), ctrlboard::io::colourOf(Appearance::style().canvas), 1, false);
         m_pickStale = false;
     }
 }
@@ -5521,7 +5576,7 @@ void BoardView::paint3d() {
     painter.setFont(font);
     painter.setPen(Appearance::colour(style.boardText));
     if (m_scale > 6) {
-        for (const ctrlboard::io::PartName& name : ctrlboard::io::partNamesInSight(board, view)) {
+        for (const ctrlboard::io::PartName& name : ctrlboard::io::partNamesInSight(board, view, m_opacity, m_section)) {
             const Vec3 p = view.project(name.at);
             painter.drawText(QRectF(p.x - 100, p.y - font.pixelSize() / 2.0 - 2, 200, font.pixelSize() + 4), Qt::AlignCenter,
                              QString::fromStdString(board.footprints[static_cast<std::size_t>(name.footprint)].reference));
@@ -5593,6 +5648,7 @@ BoardView::Selection BoardView::pick3d(QPoint point) {
 void BoardView::press3d(QMouseEvent* event) {
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
         m_panning = true;  // what the drag does is decided while it goes: by the buttons and keys held
+        m_upsideDown = std::abs(m_pitch) > 90;
         m_panFrom = event->pos();
         return;
     }
@@ -5607,13 +5663,19 @@ void BoardView::press3d(QMouseEvent* event) {
     const Selection found = pick3d(event->pos());
     select(found);
     m_dragFrom = m_panFrom = event->pos();
-    if (found.kind == Selection::Kind::Footprint || found.kind == Selection::Kind::Part) {
+    m_upsideDown = std::abs(m_pitch) > 90;
+    // What is locked stays - an enclosure around the board is - and so does everything when the board is seen
+    // nearly on its edge, where a pixel would be centimetres: the drag turns the view.
+    const bool fixed = (found.kind == Selection::Kind::Footprint &&
+                        (board.footprints[found.index].locked || ctrlboard::core::isEnclosure(board.footprints[found.index]))) ||
+                       std::abs(std::sin(m_pitch * 3.14159265358979 / 180)) < 0.1;
+    if (!fixed && (found.kind == Selection::Kind::Footprint || found.kind == Selection::Kind::Part)) {
         m_dragging = true;
         m_dragMoved = false;
         m_dragOrigin = found.kind == Selection::Kind::Footprint ? board.footprints[found.index].position
                                                                 : board.parts[found.index].position;
         m_dragStart3d = camera().unproject(event->position().x(), event->position().y(), toMm(board.thickness));
-    } else if (found.kind == Selection::Kind::None) {
+    } else if (fixed || found.kind == Selection::Kind::None) {
         m_orbiting = true;
     }
 }
@@ -5632,10 +5694,8 @@ void BoardView::move3d(QMouseEvent* event) {
     };
     const Nav navigation = m_panning ? navigationFor(event->buttons(), event->modifiers()) : Nav::None;
     if (navigation == Nav::Pan) {
-        const Vec3 before = camera().unproject(m_panFrom.x(), m_panFrom.y(), top);
+        slide3d(event->pos() - m_panFrom);
         m_panFrom = event->pos();
-        m_centreX += before.x - here.x;
-        m_centreY += before.y - here.y;
         moving();
         return;
     }
@@ -5653,8 +5713,9 @@ void BoardView::move3d(QMouseEvent* event) {
     if (m_orbiting || navigation == Nav::Rotate) {
         const QPoint delta = event->pos() - m_panFrom;
         m_panFrom = event->pos();
-        m_yaw = std::fmod(m_yaw + delta.x() * m_nav.rotateSpeed, 360.0);
-        m_pitch = std::clamp(m_pitch + delta.y() * m_nav.rotateSpeed, -90.0, 90.0);
+        // All the way round, over the top and from below; upside down the picture still follows the hand.
+        m_yaw = std::fmod(m_yaw + (m_upsideDown ? -1 : 1) * delta.x() * m_nav.rotateSpeed, 360.0);
+        m_pitch = std::remainder(m_pitch + delta.y() * m_nav.rotateSpeed, 360.0);
         const bool keep = m_autoFit;
         moving();
         m_autoFit = keep;
