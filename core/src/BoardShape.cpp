@@ -440,6 +440,7 @@ bool takePlace(Board& board, int footprint, int place, std::string* trouble) {
     if (place < 0 || place >= static_cast<int>(box.places.size())) return false;
     const EnclosurePlace& taken = box.places[static_cast<std::size_t>(place)];
     box.place = place;
+    if (taken.thickness > 0) board.thickness = taken.thickness;
     std::erase_if(box.neighbours, [&](const EnclosureNeighbour& other) { return other.place == taken.name; });
     std::erase_if(box.graphics, [](const FootprintGraphic& g) {
         return g.kind != FootprintGraphic::Kind::Text && (g.layer == DrawLayer::Edge || g.layer == DrawLayer::Drawings);

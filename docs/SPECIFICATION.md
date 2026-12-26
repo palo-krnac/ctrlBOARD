@@ -126,7 +126,7 @@ excluded with a note. Profiles of several manufacturers fill in their limits.
 The board in 3D is the board of 2D, not a separate viewer. A part is its 3D model from a STEP file; **a part without a model is not
 drawn** and does not enter the collision check: nothing is made up. Open CASCADE reads STEP; the model becomes triangles and is stored in
 the library and in the board, so a board opens where the STEP file is not. Enclosures come from the library, also with several boards in
-one, or are made to measure. Dimensions between the board, parts and mechanical parts can move things. The view turns freely, can be
+one and with their connectors, or are made to measure. Dimensions between the board, parts and mechanical parts can move things. The view turns freely, can be
 cut by a plane and made transparent. MCP and tests get the same picture on every computer, because the program can draw it without a
 graphics card.
 

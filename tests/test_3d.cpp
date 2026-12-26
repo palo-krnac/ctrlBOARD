@@ -1160,3 +1160,31 @@ TEST_CASE("Each kind of thing in the 3D picture is made as clear as wanted", "[3
     CHECK(forward.z < 0);
     CHECK(up.z < 0);
 }
+
+TEST_CASE("Two components collide by their shapes, not by the boxes around them") {
+    // An L lying on its back and a block in its corner: the boxes overlap, the shapes do not.
+    const auto block = [](std::vector<float>& to, float x0, float y0, float z0, float x1, float y1, float z1) {
+        const float p[8][3] = {{x0, y0, z0}, {x1, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x0, y0, z1}, {x1, y0, z1}, {x0, y1, z1}, {x1, y1, z1}};
+        const int faces[6][4] = {{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
+        for (const auto& f : faces) for (int k : {0, 1, 2, 0, 2, 3}) to.insert(to.end(), {p[f[k]][0], p[f[k]][1], p[f[k]][2]});
+    };
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(40));
+    Mesh3 corner, cube;
+    block(corner.vertices, -5, -5, 0, 5, 5, 1);
+    block(corner.vertices, -5, -5, 1, -3, 5, 10);
+    block(cube.vertices, -2, -2, 0, 2, 2, 4);
+    for (Mesh3* mesh : {&corner, &cube}) mesh->colours.assign(mesh->vertices.size() / 9, 0x808080);
+    Footprint a = basicFootprints().at("R_0603"), b = a;
+    a.reference = "A", a.position = {fromMm(20), fromMm(20)}, a.model = std::make_shared<Mesh3>(*finishMesh(corner));
+    b.reference = "B", b.position = {fromMm(20), fromMm(20)}, b.model = std::make_shared<Mesh3>(*finishMesh(cube));
+    board.footprints = {a, b};
+    REQUIRE(findCollisions(board).size() == 1);   // it stands in the floor of the corner
+    Mesh3 raised;
+    block(raised.vertices, -2, -2, 1.5f, 2, 2, 5.5f);
+    raised.colours.assign(raised.vertices.size() / 9, 0x808080);
+    board.footprints[1].model = std::make_shared<Mesh3>(*finishMesh(raised));
+    REQUIRE(findCollisions(board).empty());
+    board.footprints[1].position.x = fromMm(18.5);   // into the upright leg
+    REQUIRE(findCollisions(board).size() == 1);
+}
