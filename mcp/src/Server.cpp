@@ -538,6 +538,66 @@ void Session::refreshTeardrops() {
     }
 }
 
+void Session::keepEnclosure(int footprint, const std::vector<int>& parts, const std::string& name) {
+    Footprint made = core::enclosureWithFittings(board, footprint, parts, name);
+    // The model stays in the file of the library it came from; one that is in none goes along.
+    if (!made.modelName.empty() && findModel(made.modelName, board.footprints[static_cast<std::size_t>(footprint)].name)) made.model.reset();
+    // The library needs the parts themselves too: those only this board has go there.
+    for (int index : parts) {
+        const Footprint& part = board.footprints[static_cast<std::size_t>(index)];
+        if (library.count(part.name)) continue;
+        Footprint plain = part;
+        plain.reference.clear(), plain.position = {}, plain.rotation = 0, plain.side = Side::Front;
+        plain.locked = plain.fitted = false, plain.group = 0;
+        for (Pad& pad : plain.pads) pad.net = 0;
+        library[part.name] = plain;
+        ownFootprints.insert(part.name);
+    }
+    library[name] = made;
+    ownFootprints.insert(name);
+}
+
+core::FittingsReport Session::putFittings(core::Board& on) const {
+    const core::FittingsReport report = core::putFittings(on, core::enclosureFootprint(on), library);
+    Schematic& sheet = on.schematic;
+    std::erase_if(sheet.symbols, [&](const SchSymbol& symbol) {
+        return !symbol.symbol.power && std::find(report.removed.begin(), report.removed.end(), symbol.reference) != report.removed.end();
+    });
+    // A column to the left of the parts there are, from the top down.
+    constexpr Coord grid = 1'270'000;
+    Point at{0, 0};
+    if (!sheet.symbols.empty()) {
+        at = sheet.symbols.front().position;
+        for (const SchSymbol& symbol : sheet.symbols) at = {std::min(at.x, symbol.position.x), std::max(at.y, symbol.position.y)};
+        at.x -= 32 * grid;
+    }
+    at = {at.x / grid * grid, at.y / grid * grid};
+    for (const std::string& reference : report.added) {
+        const Footprint& part = on.footprints[static_cast<std::size_t>(on.findFootprint(reference))];
+        const SymbolDef* def = symbolFor(part);
+        if (!def || def->power) continue;
+        for (int unit = 1; unit <= std::max(1, def->units); ++unit) {
+            SchSymbol symbol;
+            symbol.unit = unit;
+            symbol.symbol = symbolUnit(*def, unit);
+            symbol.reference = reference;
+            symbol.footprint = part.name;
+            symbol.value = part.value.empty() ? symbol.symbol.value : part.value;
+            symbol.fields = symbol.symbol.fields;
+            Coord low = 0, high = 0;
+            for (const SymbolPin& pin : symbol.symbol.pins) {
+                const Coord y = pinPosition(symbol, pin).y;
+                low = std::min(low, y), high = std::max(high, y);
+            }
+            at.y -= (high / grid + 1) * grid;
+            symbol.position = at;
+            at.y += (low / grid - 4) * grid;
+            sheet.symbols.push_back(symbol);
+        }
+    }
+    return report;
+}
+
 void Session::resolveModels() {
     for (Footprint& footprint : board.footprints) {
         if (!footprint.model && !footprint.modelName.empty()) {
@@ -1196,6 +1256,13 @@ struct Server::Impl {
         return {{key, content}};
     }
 
+    // What came to the board with an enclosure, into an answer.
+    static void fittingsJson(const FittingsReport& report, json& into) {
+        if (!report.added.empty()) into["fittings_added"] = report.added;
+        if (!report.removed.empty()) into["fittings_removed"] = report.removed;
+        if (!report.missing.empty()) into["fittings_not_in_library"] = report.missing;
+    }
+
     // ---- tools -------------------------------------------------------------
 
     void registerTools() {
@@ -1222,15 +1289,17 @@ struct Server::Impl {
 
         add("enclosure_boards", {"The enclosure this board is in and the places for boards it has (an enclosure of the library with several places, for "
                                  "example apra_449-360-50; put it on the board with footprint_place). Without arguments it only tells. The other boards are files of "
-                                 "their own; they are drawn in render_3d and looked at by mech_collisions.",
+                                 "their own; they are drawn in render_3d and looked at by mech_collisions. A place may have fittings: connectors and pads that come to the board with it, locked, and to the schematic.",
             {{"take", str("Name of the place this board moves to: it gets the shape and the holes of that place")},
              {"place", str("Name of the place to put another board to, or to empty")},
              {"file", str("The .ctrlboard file of the board at that place, from `folder`; an empty text empties the place")},
              {"create", boolean("Write a new, empty board of the right shape to `file` first. Default false.")},
              {"this_file", str("With create: the file name this board has, so that the new one shows it")},
-             {"folder", str("The folder the files are named from, that of this board")}},
+             {"folder", str("The folder the files are named from, that of this board")},
+             {"save_as", str("Add this enclosure to the session library under this name, with `parts` as the fittings of the place this board takes (library_save writes it to a file)")},
+             {"parts", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "With save_as: references of the connectors and other parts that belong to the enclosure"}}}},
             {}, true, [this](const json& args) {
-                const int index = enclosureFootprint(board);
+                int index = enclosureFootprint(board);
                 if (index < 0) throw ToolError("The board is in no enclosure of the library");
                 const auto box = [&]() -> Footprint& { return board.footprints[static_cast<std::size_t>(index)]; };
                 const auto find = [&](const std::string& name) {
@@ -1241,8 +1310,11 @@ struct Server::Impl {
                 };
                 const std::string folder = args.value("folder", std::string("."));
                 std::string trouble;
+                FittingsReport fittings;
                 if (args.contains("take")) {
                     (void)takePlace(board, index, find(text(args, "take")), &trouble);
+                    fittings = session.putFittings(board);
+                    index = enclosureFootprint(board);
                     if (!board.zones.empty()) fillZones(board);
                 }
                 if (args.contains("place")) {
@@ -1255,6 +1327,7 @@ struct Server::Impl {
                         if (std::filesystem::exists(path)) throw ToolError("The file '" + path.string() + "' is there already");
                         Board made = boardForPlace(board, index, at, args.value("this_file", std::string("board.ctrlboard")));
                         made.name = path.stem().string();
+                        (void)session.putFittings(made);
                         try {
                             io::saveBoard(made, path.string());
                         } catch (const std::exception& error) {
@@ -1263,6 +1336,16 @@ struct Server::Impl {
                     }
                     std::erase_if(box().neighbours, [&](const EnclosureNeighbour& other) { return other.place == name; });
                     if (!file.empty()) box().neighbours.push_back({name, file, nullptr});
+                }
+                if (args.contains("save_as")) {
+                    const std::string name = text(args, "save_as");
+                    if (name.empty()) throw ToolError("Say how the enclosure is to be called: save_as");
+                    std::vector<int> parts;
+                    for (const json& reference : args.value("parts", json::array())) {
+                        (void)footprintOf(reference.get<std::string>());
+                        parts.push_back(board.findFootprint(reference.get<std::string>()));
+                    }
+                    session.keepEnclosure(index, parts, name);
                 }
                 const std::vector<std::string> missing = io::readNeighbours(board, folder);
                 json places = json::array();
@@ -1273,11 +1356,16 @@ struct Server::Impl {
                         const OutlineSize size = outlineSize(place.rings.front());
                         entry["largest_board"] = {toMm(size.width()), toMm(size.height())};
                     }
+                    for (const EnclosureFitting& fitting : place.fittings) {
+                        entry["fittings"].push_back({{"footprint", fitting.footprint}, {"reference", fitting.reference}, {"x", toMm(fitting.at.x)}, {"y", toMm(fitting.at.y)},
+                                                     {"rotation", fitting.rotation}, {"side", fitting.side == Side::Front ? "front" : "back"}});
+                    }
                     if (static_cast<int>(i) == box().place) entry["board"] = "this board";
                     for (const EnclosureNeighbour& other : box().neighbours) if (other.place == place.name) entry["board"] = other.file;
                     places.push_back(entry);
                 }
                 json result = {{"enclosure", box().reference}, {"footprint", box().name}, {"places", places}};
+                fittingsJson(fittings, result);
                 if (!missing.empty()) result["cannot_be_read"] = missing;
                 if (!trouble.empty()) result["note"] = trouble;
                 return result;
@@ -2450,14 +2538,21 @@ struct Server::Impl {
                                     "' in the library. Use library_list to see the names.");
                 }
                 Footprint footprint = found->second;
+                if (isEnclosure(footprint) && enclosureFootprint(board) >= 0) throw ToolError("The board is in an enclosure already; remove it first");
                 footprint.reference = reference;
                 footprint.position = {fromMm(number(args, "x")), fromMm(number(args, "y"))};
                 applyFootprintFields(footprint, args);
                 board.footprints.push_back(footprint);
                 session.resolveModels();  // so the answer tells whether the part has a 3D model
                 const bool enclosure = isEnclosure(footprint);
-                if (enclosure) session.takeEdges();
-                json placed = footprintJson(board.footprints.back());
+                FittingsReport fittings;
+                if (enclosure) {
+                    session.takeEdges();
+                    fittings = session.putFittings(board);
+                    session.resolveModels();
+                }
+                json placed = footprintJson(footprintOf(reference));
+                fittingsJson(fittings, placed);
                 if (enclosure) placed["board"] = "The outline of the board is now the largest one that fits this enclosure; its footprint is locked";
                 return placed;
             }});

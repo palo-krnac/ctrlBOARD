@@ -22,6 +22,7 @@
 #include <cmath>
 
 #include "Findings.h"
+#include "LibraryEditor.h"
 #include "PartPreview.h"
 #include "ctrleda/core/BoardShape.h"
 #include "ctrleda/core/Zones.h"
@@ -67,6 +68,71 @@ QString whereIs(const core::EnclosurePlace& place) {
     if (std::abs(up) > 0.7) return tr("lying, %1 mm high").arg(number(place.origin[2]));
     const double side = place.x[1] * place.y[2] - place.x[2] * place.y[1];
     return std::abs(side) > 0.7 ? tr("standing across, at %1 mm").arg(number(place.origin[0])) : tr("standing, at %1 mm").arg(number(place.origin[1]));
+}
+
+QString missingFittings(const core::FittingsReport& report) {
+    QStringList names;
+    for (const std::string& name : report.missing) names << QString::fromStdString(name);
+    names.removeDuplicates();
+    return tr("The enclosure has connectors that no library here holds: %1").arg(names.join(QStringLiteral(", ")));
+}
+
+bool keep(QWidget* parent, mcp::Session& session, int footprint, const std::vector<int>& selected) {
+    const core::Footprint& box = session.board.footprints[static_cast<std::size_t>(footprint)];
+    QDialog dialog(parent);
+    dialog.setObjectName(QStringLiteral("keepEnclosure"));
+    dialog.setWindowTitle(tr("Save the Enclosure with Its Connectors"));
+    dialog.resize(560, 480);
+    auto* all = new QVBoxLayout(&dialog);
+    auto* note = new QLabel(tr("The ticked parts belong to the enclosure from now on: where it is inserted next, they come to the board and to the schematic at the same places."), &dialog);
+    note->setWordWrap(true);
+    all->addWidget(note);
+    auto* list = new QTreeWidget(&dialog);
+    list->setObjectName(QStringLiteral("fittingParts"));
+    list->setRootIsDecorated(false);
+    list->setHeaderLabels({tr("Reference"), tr("Value"), tr("Footprint")});
+    for (std::size_t i = 0; i < session.board.footprints.size(); ++i) {
+        const core::Footprint& part = session.board.footprints[i];
+        if (core::isEnclosure(part)) continue;
+        const QString reference = QString::fromStdString(part.reference);
+        const bool connector = reference.startsWith(QLatin1Char('J')) || reference.startsWith(QLatin1Char('X')) || reference.startsWith(QLatin1Char('P'));
+        const bool picked = std::find(selected.begin(), selected.end(), static_cast<int>(i)) != selected.end();
+        auto* item = new QTreeWidgetItem(list, {reference, QString::fromStdString(part.value), QString::fromStdString(part.name)});
+        item->setData(0, Qt::UserRole, static_cast<int>(i));
+        item->setCheckState(0, part.fitted || picked || (selected.empty() && connector) ? Qt::Checked : Qt::Unchecked);
+    }
+    for (int c = 0; c < 2; ++c) list->resizeColumnToContents(c);
+    all->addWidget(list, 1);
+    auto* form = new QFormLayout;
+    auto* name = new QLineEdit(&dialog);
+    name->setObjectName(QStringLiteral("enclosureName"));
+    const QString own = QString::fromStdString(box.name);
+    name->setText(session.ownFootprints.count(box.name) ? own : own + QStringLiteral("_connectors"));
+    form->addRow(tr("Name in my library"), name);
+    all->addLayout(form);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    all->addWidget(buttons);
+    QObject::connect(name, &QLineEdit::textChanged, &dialog, [&](const QString& text) { buttons->button(QDialogButtonBox::Save)->setEnabled(!text.trimmed().isEmpty()); });
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) return false;
+    const std::string called = name->text().trimmed().toStdString();
+    if (session.library.count(called) &&
+        QMessageBox::question(parent, dialog.windowTitle(), tr("The library has a part %1 already. Replace it?").arg(QString::fromStdString(called))) != QMessageBox::Yes) return false;
+    std::vector<int> parts;
+    for (int i = 0; i < list->topLevelItemCount(); ++i) {
+        if (list->topLevelItem(i)->checkState(0) == Qt::Checked) parts.push_back(list->topLevelItem(i)->data(0, Qt::UserRole).toInt());
+    }
+    session.keepEnclosure(footprint, parts, called);
+    const QString path = LibraryEditor::ownLibraryPath();
+    try {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        session.saveOwnLibrary(path.toStdString());
+    } catch (const std::exception& error) {
+        QMessageBox::warning(parent, dialog.windowTitle(), findings::inLanguage(error.what()));
+        return false;
+    }
+    return true;
 }
 
 bool choose(QWidget* parent, const mcp::Session& session, bool outline, Choice& choice) {
@@ -119,7 +185,14 @@ bool choose(QWidget* parent, const mcp::Session& session, bool outline, Choice& 
     tabs->addTab(own, tr("Own, by Its Sizes"));
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto* more = buttons->addButton(tr("More Enclosures..."), QDialogButtonBox::ResetRole);
+    more->setObjectName(QStringLiteral("moreEnclosures"));
+    more->setToolTip(tr("Enclosures of manufacturers come as library packs from the net"));
     all->addWidget(buttons);
+    QObject::connect(more, &QPushButton::clicked, &dialog, [&] {
+        choice.morePacks = true;
+        dialog.reject();
+    });
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
@@ -183,7 +256,9 @@ bool choose(QWidget* parent, const mcp::Session& session, bool outline, Choice& 
             places->clear();
             if (footprint) {
                 for (const core::EnclosurePlace& place : footprint->places) {
-                    places->addItem(QStringLiteral("%1 – %2, %3").arg(QString::fromStdString(place.name), sizeOf(place), whereIs(place)));
+                    QString text = QStringLiteral("%1 – %2, %3").arg(QString::fromStdString(place.name), sizeOf(place), whereIs(place));
+                    if (!place.fittings.empty()) text += QStringLiteral(", ") + tr("with %1 connectors").arg(place.fittings.size());
+                    places->addItem(text);
                 }
                 if (footprint->places.empty()) places->addItem(tr("Its only place"));
             }
@@ -217,6 +292,7 @@ bool choose(QWidget* parent, const mcp::Session& session, bool outline, Choice& 
 }
 
 void editBoards(QWidget* parent, mcp::Session& session, int index, const QString& path, const std::function<void(const QString&)>& open) {
+    // Connectors that come and go with a place move the enclosure in the list of footprints: `index` is found again then.
     const auto box = [&]() -> core::Footprint& { return session.board.footprints[static_cast<std::size_t>(index)]; };
     if (index < 0 || index >= static_cast<int>(session.board.footprints.size())) return;
     const QDir folder = QFileInfo(path).absoluteDir();
@@ -308,6 +384,9 @@ void editBoards(QWidget* parent, mcp::Session& session, int index, const QString
         session.checkpoint();
         std::string trouble;
         (void)core::takePlace(session.board, index, at, &trouble);
+        const core::FittingsReport fittings = session.putFittings(session.board);
+        index = core::enclosureFootprint(session.board);
+        if (trouble.empty() && !fittings.missing.empty()) trouble = missingFittings(fittings).toStdString();
         if (!session.board.zones.empty()) core::fillZones(session.board);
         changed();
         if (!trouble.empty()) QMessageBox::information(&dialog, dialog.windowTitle(), findings::inLanguage(trouble));
@@ -330,6 +409,7 @@ void editBoards(QWidget* parent, mcp::Session& session, int index, const QString
             const QDir there = QFileInfo(target).absoluteDir();
             core::Board made = core::boardForPlace(session.board, index, at, there.relativeFilePath(path).toStdString());
             made.name = QFileInfo(target).completeBaseName().toStdString();
+            (void)session.putFittings(made);
             for (core::Footprint& footprint : made.footprints) {
                 for (core::EnclosureNeighbour& other : footprint.neighbours) {
                     if (other.mesh) other.file = there.relativeFilePath(folder.absoluteFilePath(QString::fromStdString(other.file))).toStdString();

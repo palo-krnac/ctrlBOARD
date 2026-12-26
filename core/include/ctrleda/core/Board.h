@@ -134,6 +134,19 @@ struct LayerDimension {
     Coord textSize = 1'000'000;
 };
 
+// A part that belongs to a place in an enclosure and comes to the board with it: a connector with its pads, a contact
+// for the rail. `footprint` names it in the library; where it sits is told as for the holes of the place, from the middle
+// of the enclosure's footprint.
+struct EnclosureFitting {
+    std::string footprint;
+    std::string reference;   // "J1": the one it gets, or the next free one with the same letters
+    std::string value;
+    Point at;
+    double rotation = 0;
+    Side side = Side::Front;
+    bool operator==(const EnclosureFitting&) const = default;
+};
+
 // A place for a board in an enclosure. Its frame is that of the board put there: the middle of the enclosure's
 // footprint is 0, 0 and z = 0 is the top of the board. `origin`, `x` and `y` say where that frame lies in the
 // frame of the enclosure's 3D model (mm; x and y are unit directions, z is what stands on both).
@@ -143,6 +156,7 @@ struct EnclosurePlace {
     std::vector<std::pair<Point, Coord>> holes;  // for its screws: where and how wide
     std::array<double, 3> origin{0, 0, 0};
     std::array<double, 3> x{1, 0, 0}, y{0, 1, 0};
+    std::vector<EnclosureFitting> fittings;      // the connectors and pads prepared for it
     bool operator==(const EnclosurePlace&) const = default;
 };
 
@@ -204,6 +218,8 @@ struct Footprint {
     std::vector<EnclosurePlace> places;
     int place = 0;
     std::vector<EnclosureNeighbour> neighbours;
+    // It came with the enclosure as one of its fittings (EnclosureFitting) and goes with it.
+    bool fitted = false;
 };
 
 struct Net {

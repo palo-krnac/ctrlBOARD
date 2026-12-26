@@ -75,6 +75,13 @@ struct Session {
     // own first), one of the same name, or the plain symbol of its kind (R_0402 -> R, LED_0603 -> LED)
     // when it has as many pins as the footprint has pads. Null when there is none.
     const core::SymbolDef* symbolFor(const core::Footprint& footprint) const;
+    // Gives the enclosure of the board `on` the connectors and pads it has at the place taken (core::putFittings) from the
+    // library, and those that have a symbol a place in the schematic, beside what is drawn there, so that they can be wired.
+    core::FittingsReport putFittings(core::Board& on) const;
+    // The enclosure of the board, an own part of the library from now on, with these parts of the board as its fittings
+    // (core::enclosureWithFittings). The library file is written with saveOwnLibrary().
+    void keepEnclosure(int footprint, const std::vector<int>& parts, const std::string& name);
+
     // Reads the model of every part of the board that names one and has
     // none yet. Called after every edit.
     void resolveModels();

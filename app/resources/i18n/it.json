@@ -2531,5 +2531,16 @@
  "Another board is there. Put this one there instead?": "Lì c'è un'altra scheda. Mettere questa al suo posto?",
  "%1 places": "%1 posti",
  "%1 mm round": "tonda %1 mm",
- "%1 (cannot be read)": "%1 (non leggibile)"
+ "%1 (cannot be read)": "%1 (non leggibile)",
+ "The enclosure has connectors that no library here holds: %1": "Il contenitore ha connettori che nessuna libreria qui contiene: %1",
+ "Save the Enclosure with Its Connectors": "Salva il contenitore con i suoi connettori",
+ "The ticked parts belong to the enclosure from now on: where it is inserted next, they come to the board and to the schematic at the same places.": "Le parti spuntate appartengono d'ora in poi al contenitore: quando sarà inserito di nuovo, arriveranno sulla scheda e nello schema negli stessi punti.",
+ "Name in my library": "Nome nella mia libreria",
+ "The library has a part %1 already. Replace it?": "La libreria ha già una parte %1. Sostituirla?",
+ "More Enclosures...": "Altri contenitori...",
+ "Enclosures of manufacturers come as library packs from the net": "I contenitori dei produttori arrivano dalla rete come pacchetti di librerie",
+ "with %1 connectors": "con %1 connettori",
+ "Save the Enclosure with Its Connectors...": "Salva il contenitore con i suoi connettori...",
+ "%1 connectors came with the enclosure, to the board and to the schematic.": "%1 connettori sono arrivati con il contenitore, sulla scheda e nello schema.",
+ "The enclosure is in your library. It is offered in 3D > Insert Enclosure.": "Il contenitore è nella tua libreria. È offerto in 3D > Inserisci contenitore."
 }

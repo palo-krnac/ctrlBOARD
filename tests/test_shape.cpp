@@ -772,6 +772,84 @@ TEST_CASE("Boards of one enclosure see each other") {
     std::filesystem::remove_all(work);
 }
 
+TEST_CASE("An enclosure brings its connectors to the board and to the schematic") {
+    mcp::Session session;
+    Footprint plug = basicFootprints().at("R_0603");
+    plug.name = "Plug_2", plug.reference.clear();
+    session.library["Plug_2"] = plug;
+    SymbolDef symbol = basicSymbols().at("R");
+    symbol.name = "Plug", symbol.prefix = "J", symbol.footprint = "Plug_2";
+    session.symbols["Plug"] = symbol;
+    // A box for two boards; the first has two plugs, the second one of them on the back.
+    Footprint box;
+    box.name = "Box", box.fields["category"] = "Enclosures";
+    for (int n = 0; n < 2; ++n) {
+        EnclosurePlace place;
+        place.name = "PCB" + std::to_string(n + 1);
+        const Coord w = fromMm(20 + 10 * n), h = fromMm(15);
+        place.rings.push_back({{-w, -h}, {w, -h}, {w, h}, {-w, h}});
+        place.fittings.push_back({"Plug_2", "J1", "Supply", {fromMm(-10), fromMm(5)}, 90, n == 0 ? Side::Front : Side::Back});
+        if (n == 0) place.fittings.push_back({"Plug_2", "J2", "", {fromMm(10), fromMm(5)}, 0, Side::Front});
+        if (n == 1) place.fittings.push_back({"Nowhere", "J9", "", {0, 0}, 0, Side::Front});
+        box.places.push_back(place);
+    }
+    session.library["Box"] = box;
+    // Turned by 90 degrees, with a part J2 of the user's there already.
+    Board& board = session.board;
+    Footprint own = basicFootprints().at("R_0603");
+    own.reference = "J2", own.position = {fromMm(1), fromMm(1)};
+    board.footprints.push_back(own);
+    box.reference = "MP1", box.rotation = 90;
+    board.footprints.push_back(box);
+    REQUIRE(takePlace(board, 1, 0));
+    FittingsReport report = session.putFittings(board);
+    REQUIRE(report.added == std::vector<std::string>{"J1", "J3"});
+    REQUIRE(report.missing.empty());
+    const Footprint& first = board.footprints[static_cast<std::size_t>(board.findFootprint("J1"))];
+    REQUIRE(first.position == Point{fromMm(-5), fromMm(-10)});
+    REQUIRE(first.rotation == 180);
+    REQUIRE((first.locked && first.fitted && first.value == "Supply"));
+    REQUIRE(board.schematic.symbols.size() == 2);
+    REQUIRE(board.schematic.findSymbol("J1") >= 0);
+    // Written and read as they are.
+    const Board again = ctrleda::io::readBoard(ctrleda::io::writeBoard(board));
+    REQUIRE(again.footprints[1].places == board.footprints[1].places);
+    REQUIRE(again.footprints[static_cast<std::size_t>(again.findFootprint("J1"))].fitted);
+    // Once more changes nothing.
+    report = session.putFittings(board);
+    REQUIRE((report.added.empty() && report.removed.empty()));
+    // Another place: J1 goes over to it, J3 is wired and stays as a part of its own; one is in no library.
+    board.footprints[static_cast<std::size_t>(board.findFootprint("J3"))].pads[0].net = board.addNet("GND");
+    REQUIRE(takePlace(board, 1, 1));
+    report = session.putFittings(board);
+    REQUIRE((report.added.empty() && report.removed.empty()));
+    REQUIRE(report.missing == std::vector<std::string>{"Nowhere"});
+    REQUIRE(board.footprints[static_cast<std::size_t>(board.findFootprint("J1"))].side == Side::Back);
+    const Footprint& freed = board.footprints[static_cast<std::size_t>(board.findFootprint("J3"))];
+    REQUIRE((!freed.fitted && !freed.locked));
+
+    // Kept as an enclosure of the library: the same parts at the same places, whatever way the box lay.
+    session.keepEnclosure(1, {board.findFootprint("J1"), board.findFootprint("J3")}, "Box_plugs");
+    const Footprint& kept = session.library.at("Box_plugs");
+    REQUIRE(session.ownFootprints.count("Box_plugs"));
+    REQUIRE((kept.rotation == 0 && kept.reference.empty()));
+    REQUIRE(kept.places[0].fittings == box.places[0].fittings);
+    REQUIRE(kept.places[1].fittings.size() == 2);
+    REQUIRE(kept.places[1].fittings[0] == box.places[1].fittings[0]);
+    REQUIRE(kept.places[1].fittings[1].at == box.places[0].fittings[1].at);
+    // Placed by an agent it comes with them.
+    mcp::Server server(session);
+    session.board = Board();
+    const json placed = call(server, "footprint_place", {{"reference", "MP1"}, {"footprint", "Box"}, {"x", 0}, {"y", 0}});
+    REQUIRE(placed["fittings_added"].size() == 2);
+    call(server, "footprint_place", {{"reference", "MP2"}, {"footprint", "Box"}, {"x", 0}, {"y", 0}}, true);
+    const json moved = call(server, "enclosure_boards", {{"take", "PCB2"}, {"save_as", "Mine"}, {"parts", {"J1"}}});
+    REQUIRE(moved["fittings_removed"] == json::array({"J2"}));
+    REQUIRE(moved["places"][0]["fittings"].size() == 2);
+    REQUIRE(session.board.schematic.symbols.size() == 1);
+    REQUIRE(session.library.at("Mine").places[1].fittings.size() == 1);
+}
+
 TEST_CASE("The places of an enclosure are taken and filled by the MCP server") {
     mcp::Session session;
     mcp::Server server(session);

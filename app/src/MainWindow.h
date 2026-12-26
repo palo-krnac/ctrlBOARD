@@ -287,6 +287,7 @@ private:
     // The other boards in the enclosure of this one, read again when their files changed.
     void readNeighbours();
     void enclosureBoards();
+    void keepEnclosure();
     QString startFolder() const;
     static void keepFolder(const QString& file);
     // Cross-probing, as KiCad does it: a part selected in the schematic is selected on the board (2D and the
@@ -317,6 +318,7 @@ private:
     bool m_schematicChecked = false;
     std::vector<ctrleda::core::SchProblem> m_schematicProblems;
     void insertEnclosure();
+    void libraryPacks();   // fetches libraries and enclosures of manufacturers from the net
     void insertStl();
     void pickModel();
     void addDimension();

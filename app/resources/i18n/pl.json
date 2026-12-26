@@ -2531,5 +2531,16 @@
  "Another board is there. Put this one there instead?": "Jest tam inna płytka. Umieścić tam tę zamiast niej?",
  "%1 places": "miejsc: %1",
  "%1 mm round": "okrągła %1 mm",
- "%1 (cannot be read)": "%1 (nie można odczytać)"
+ "%1 (cannot be read)": "%1 (nie można odczytać)",
+ "The enclosure has connectors that no library here holds: %1": "Obudowa ma złącza, których nie ma żadna tutejsza biblioteka: %1",
+ "Save the Enclosure with Its Connectors": "Zapisz obudowę z jej złączami",
+ "The ticked parts belong to the enclosure from now on: where it is inserted next, they come to the board and to the schematic at the same places.": "Zaznaczone części należą odtąd do obudowy: przy następnym wstawieniu trafią na płytkę i do schematu w te same miejsca.",
+ "Name in my library": "Nazwa w mojej bibliotece",
+ "The library has a part %1 already. Replace it?": "Biblioteka ma już część %1. Zastąpić ją?",
+ "More Enclosures...": "Więcej obudów...",
+ "Enclosures of manufacturers come as library packs from the net": "Obudowy producentów są w sieci jako pakiety bibliotek",
+ "with %1 connectors": "ze złączami: %1",
+ "Save the Enclosure with Its Connectors...": "Zapisz obudowę z jej złączami...",
+ "%1 connectors came with the enclosure, to the board and to the schematic.": "Z obudową przyszły na płytkę i do schematu złącza: %1.",
+ "The enclosure is in your library. It is offered in 3D > Insert Enclosure.": "Obudowa jest w twojej bibliotece. Oferuje ją 3D > Wstaw obudowę."
 }
