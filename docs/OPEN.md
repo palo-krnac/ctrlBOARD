@@ -8,7 +8,7 @@ One list of what is missing, limited or unverified in ctrlEDA. Every item has a 
 
 | Mark | Size | What |
 | --- | --- | --- |
-| K-10 | L | One library system: the libraries are packs in `ctrlEDA_library` now, but still come with the program too; later only the basic ones stay in it. Search in packs that are not installed, 3D models fetched one by one, notice of a new version, sources of the user's own. |
+| K-10 | L | One library system: the libraries are packs in `ctrlEDA_library` now, but still come with the program too; later only the basic ones stay in it. 3D models fetched one by one. |
 | K-11 | M | Libraries of enclosures of manufacturers for everybody: needs the consent of the manufacturers for their 3D models. |
 | K-02 | M | Build the Würth Elektronik pack again: drawings of footprints, rounded pads, pin types, units. |
 | K-05 | M | Verify the pad sizes of the basic library against datasheets; they are typical values. |

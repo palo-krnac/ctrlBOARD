@@ -10474,6 +10474,95 @@ private slots:
         qunsetenv("CTRLEDA_PACK_INDEX");
     }
 
+    void packsComeFromOwnSourcesAndAreFoundByTheirParts() {
+        QTemporaryDir net, home, own;
+        const auto put = [](const QString& path, const QByteArray& bytes) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(bytes);
+        };
+        const QStringList before = packs::ownSources();
+        // A folder of libraries without any list: every folder in it is a pack, its parts are read from the libraries.
+        const QByteArray library = "{\"footprints\":[{\"name\":\"BOX-7\",\"pads\":[],\"fields\":{\"description\":\"Housing with a window\"}},{\"name\":\"SO-X\",\"pads\":[]}],"
+                                   "\"symbols\":[{\"name\":\"AMP77\",\"value\":\"AMP77\",\"footprint\":\"SO-X\",\"fields\":{\"mpn\":\"AMP77-R7\",\"manufacturer\":\"Maker\"},\"pins\":[]}]}";
+        put(own.filePath("packs/Boxes/Boxes.ctrllib"), library);
+        put(own.filePath("packs/Boxes/setup.exe"), "no");
+        put(own.filePath("packs/Papers/readme.txt"), "no library here");
+        const std::vector<packs::Pack> found = packs::readFolder(own.path());
+        QCOMPARE(found.size(), std::size_t(1));
+        QCOMPARE(found[0].files.size(), std::size_t(1));
+        QCOMPARE(packs::partsOf(found[0]).size(), std::size_t(2));   // the footprint a symbol draws is not listed again
+        // A list whose files have addresses relative to it, and the parts beside it.
+        const QByteArray other = "{\"footprints\":[],\"symbols\":[]}";
+        put(net.filePath("files/Net.ctrllib"), other);
+        const auto listed = [&](const QString& version) {
+            return QStringLiteral("{\"packs\":[{\"id\":\"Net\",\"title\":\"Net parts\",\"version\":\"%1\",\"license\":\"x\",\"files\":[{\"name\":\"Net.ctrllib\",\"url\":\"files/Net.ctrllib\",\"size\":%2,\"sha256\":\"%3\"}]}]}")
+                .arg(version).arg(other.size()).arg(QString::fromLatin1(QCryptographicHash::hash(other, QCryptographicHash::Sha256).toHex())).toUtf8();
+        };
+        put(net.filePath("index.json"), listed("1"));
+        put(net.filePath("parts.json"), "{\"format\":1,\"packs\":{\"Net\":[[\"LM317-X\",\"TO-220\",\"regulator, adjustable\"],[\"XLM317\",\"\",\"\"]]}}");
+        packs::setOwnSources({own.path(), net.filePath("index.json")});
+        const std::vector<QUrl> addresses = packs::indexAddresses();
+        QCOMPARE(addresses.size(), std::size_t(3));   // that of ctrlEDA stays the first
+        QCOMPARE(addresses[0].scheme(), QStringLiteral("https"));
+        // The search: every word, the names that begin with it first.
+        const std::vector<packs::Part> parts = packs::parseParts("{\"packs\":{\"Net\":[[\"XLM317\",\"\",\"\"],[\"LM317-X\",\"TO-220\",\"regulator, adjustable\"]]}}");
+        QCOMPARE(packs::search(parts, "lm317", 10).size(), std::size_t(2));
+        QCOMPARE(packs::search(parts, "lm317", 10)[0].name, QStringLiteral("LM317-X"));
+        QCOMPARE(packs::search(parts, "regul to-220", 10).size(), std::size_t(1));
+        QVERIFY(packs::search(parts, " ", 10).empty());
+        const std::vector<packs::Part> values = {{"C1", "0603", QString::fromUtf8("100 nF, 50 V"), "Net"}, {"L1", "", QString::fromUtf8("4.7 µH"), "Net"}};
+        QCOMPARE(packs::search(values, "100nF 50v", 10).size(), std::size_t(1));   // as values are typed
+        QCOMPARE(packs::search(values, "100 nf", 10).size(), std::size_t(1));
+        QCOMPARE(packs::search(values, "4.7uH", 10).size(), std::size_t(1));
+
+        // In the window, without the net: only the list on the disk.
+        qputenv("CTRLEDA_PACK_INDEX", net.filePath("index.json").toUtf8());
+        LibraryPacksDialog dialog(home.path(), nullptr, "lm317");
+        dialog.show();
+        QTRY_COMPARE(dialog.packCount(), 1);
+        auto* shown = dialog.findChild<QTreeWidget*>("packParts");
+        QTRY_COMPARE(shown->topLevelItemCount(), 2);
+        QVERIFY(shown->isVisible());
+        dialog.install(0);
+        QTRY_COMPARE(packs::installedVersion(home.path(), "Net"), QStringLiteral("1"));
+        QVERIFY(packs::anyInstalled(home.path()));
+        QVERIFY(!dialog.findChild<QPushButton*>("updateAll")->isEnabled());
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) dialog.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/pack-search.png"));
+        dialog.close();
+        put(net.filePath("index.json"), listed("2"));
+        LibraryPacksDialog again(home.path());
+        QTRY_COMPARE(again.packCount(), 1);
+        QVERIFY(!again.findChild<QTreeWidget*>("packParts")->isVisibleTo(&again));
+        QVERIFY(again.findChild<QPushButton*>("updateAll")->isEnabled());
+        again.updateAll();
+        QTRY_COMPARE(packs::installedVersion(home.path(), "Net"), QStringLiteral("2"));
+        QTRY_VERIFY(!again.findChild<QPushButton*>("updateAll")->isEnabled());
+
+        // The status bar says so at the start, unless it is not wanted.
+        const QByteArray user = qgetenv("CTRLEDA_USER_LIBRARY");
+        qputenv("CTRLEDA_USER_LIBRARY", home.filePath("own.ctrllib").toUtf8());
+        put(net.filePath("index.json"), listed("3"));
+        {
+            MainWindow window;
+            window.show();
+            auto* news = window.findChild<QLabel*>("packNews");
+            packs::setLookForUpdates(false);
+            window.lookForPackUpdates(true);
+            QTest::qWait(200);
+            QVERIFY(news->isHidden());
+            packs::setLookForUpdates(true);
+            window.lookForPackUpdates(true);
+            QTRY_VERIFY(!news->isHidden());
+            QVERIFY(news->text().contains(QLatin1Char('1')));
+        }
+        if (user.isNull()) qunsetenv("CTRLEDA_USER_LIBRARY");
+        else qputenv("CTRLEDA_USER_LIBRARY", user);
+        qunsetenv("CTRLEDA_PACK_INDEX");
+        packs::setOwnSources(before);
+    }
+
     // Only when asked for: fetches a pack from the list named by CTRLEDA_TEST_NET_INDEX over the net.
     void aLibraryPackComesFromTheNet() {
         if (!qEnvironmentVariableIsSet("CTRLEDA_TEST_NET_INDEX")) QSKIP("needs the net");
@@ -10483,6 +10572,16 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!dialog.busy(), 30000);
         qInfo() << dialog.message();
         QVERIFY(dialog.packCount() >= 1);
+        if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) {
+            dialog.resize(980, 640);
+            dialog.show();
+            QTest::qWait(1500);
+            QElapsedTimer clock;
+            clock.start();
+            dialog.findChild<QLineEdit*>("packSearch")->setText("100nf 50v 0603");
+            qInfo() << "search" << clock.elapsed() << "ms" << dialog.message();
+            dialog.grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + QStringLiteral("/pack-search-all.png"));
+        }
         dialog.install(0);
         QTRY_VERIFY_WITH_TIMEOUT(!dialog.busy() && !dialog.message().contains("..."), 120000);
         qInfo() << dialog.message() << QDir(home.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot);

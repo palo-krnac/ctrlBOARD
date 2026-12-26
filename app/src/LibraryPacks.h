@@ -3,10 +3,12 @@
 #include <QByteArray>
 #include <QDialog>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 #include <vector>
 
 class QLabel;
+class QLineEdit;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QProgressBar;
@@ -35,12 +37,32 @@ struct Pack {
     qint64 size() const;
 };
 
-// Where the lists are read from, libraries and enclosures; the environment variable CTRLEDA_PACK_INDEX names another one
-// instead of them.
+// A part of a pack, known from the list of parts before the pack is installed.
+struct Part {
+    QString name;
+    QString footprint;
+    QString text;  // value, order number, maker, description
+    QString pack;  // id of the pack
+};
+
+// Where the lists are read from: that of ctrlEDA and the user's own sources. The environment variable CTRLEDA_PACK_INDEX
+// names another one instead of all of them.
 std::vector<QUrl> indexAddresses();
+// The user's own sources: the https address of a list, or a folder on the disk with packs. Kept in the settings.
+QStringList ownSources();
+void setOwnSources(const QStringList& sources);
+// The packs of a folder on the disk: of its index.json, else every folder in it (or in its "packs") that holds libraries.
+std::vector<Pack> readFolder(const QString& folder);
+std::vector<Part> parseParts(const QByteArray& json);
+// The parts of a folder without a list of parts, read from its libraries.
+std::vector<Part> partsOf(const Pack& pack);
+// Those that hold every word typed; a name that is or begins with the words comes first.
+std::vector<Part> search(const std::vector<Part>& parts, const QString& typed, std::size_t limit);
 // The packs of a list. Entries that could write outside their folder, or whose files have no
 // checksum, are left out. Throws nothing: a broken list gives no packs and says why in problem.
-std::vector<Pack> parseIndex(const QByteArray& json, QString* problem = nullptr);
+// from: the address of the list. The addresses of files may be relative to it, and files that lie beside a list on the
+// disk are taken from there.
+std::vector<Pack> parseIndex(const QByteArray& json, QString* problem = nullptr, const QUrl& from = {});
 // The version of a pack installed in the folder of libraries; empty when it is not there.
 QString installedVersion(const QString& librariesFolder, const QString& id);
 // Whether the bytes are the file the list promises.
@@ -48,24 +70,68 @@ bool matches(const File& file, const QByteArray& bytes);
 // Writes the note that says which version of a pack the folder holds.
 bool writeInstalled(const QString& librariesFolder, const Pack& pack);
 bool remove(const QString& librariesFolder, const QString& id);
+// Whether a pack is installed in another version than the one on offer.
+bool hasUpdate(const QString& librariesFolder, const Pack& pack);
+// Whether the pack came with the program: it lies among the libraries beside it.
+bool comesWithProgram(const QString& id);
+bool anyInstalled(const QString& librariesFolder);
+// Looks for new versions of the installed packs at the start of the program, once a day; can be turned off.
+bool lookForUpdates();
+void setLookForUpdates(bool on);
 
 }  // namespace packs
+
+// Reads the lists of all sources, one after the other; says ready once, also when some could not be read.
+class PackLists : public QObject {
+    Q_OBJECT
+public:
+    explicit PackLists(QObject* parent = nullptr);
+    void read(bool partsToo);
+    bool busy() const { return m_reply != nullptr; }
+    const std::vector<packs::Pack>& packs() const { return m_packs; }
+    const std::vector<packs::Part>& parts() const { return m_parts; }
+    QString trouble() const { return m_trouble; }   // why one of the lists could not be read
+    QNetworkAccessManager* net() { return m_net; }
+
+signals:
+    void ready();        // the packs
+    void partsReady();   // what is in them
+
+private:
+    void next();
+    void nextParts();
+    void take(std::vector<packs::Pack>&& found);
+
+    QNetworkAccessManager* m_net;
+    QNetworkReply* m_reply = nullptr;
+    std::vector<QUrl> m_addresses;
+    std::size_t m_at = 0;
+    bool m_partsToo = false;
+    std::vector<packs::Pack> m_packs;
+    std::vector<packs::Part> m_parts;
+    QString m_trouble;
+};
 
 class LibraryPacksDialog : public QDialog {
     Q_OBJECT
 public:
-    LibraryPacksDialog(const QString& librariesFolder, QWidget* parent = nullptr);
+    // wanted: a part to look for in the packs at once.
+    LibraryPacksDialog(const QString& librariesFolder, QWidget* parent = nullptr, const QString& wanted = {});
     ~LibraryPacksDialog() override;
     // True when a pack was installed or removed: the libraries want reading again.
     bool changed() const { return m_changed; }
     int packCount() const { return static_cast<int>(m_packs.size()); }
-    bool busy() const { return m_reply != nullptr; }
+    bool busy() const { return m_reply != nullptr || m_lists->busy(); }
     QString message() const;
     void install(int index);
     void removePack(int index);
+    void updateAll();
 
 private:
-    void fetchIndex(std::size_t which = 0);
+    void fetchIndex();
+    void showPacks();
+    void showFound();
+    void editSources();
     void say(const QString& text);
     void fill();
     void fetchNextFile();
@@ -73,15 +139,18 @@ private:
     int chosen() const;
 
     QString m_folder;
-    QNetworkAccessManager* m_net;
+    PackLists* m_lists;
     QNetworkReply* m_reply = nullptr;
     std::vector<packs::Pack> m_packs;
-    QString m_trouble;   // why one of the lists could not be read
+    QLineEdit* m_search;
+    QTreeWidget* m_found;   // the parts the search finds
     QTreeWidget* m_list;
     QLabel* m_message;
     QProgressBar* m_progress;
     QPushButton* m_install;
     QPushButton* m_remove;
+    QPushButton* m_updateAll;
+    std::vector<QString> m_waiting;   // packs to be updated after the one being fetched
     int m_installing = -1;
     std::size_t m_file = 0;
     int m_tries = 0;  // how often the file being fetched was asked for again

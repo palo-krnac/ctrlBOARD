@@ -2,15 +2,24 @@
 
 #include <algorithm>
 
+#include <QCheckBox>
+#include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QLocale>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
@@ -21,6 +30,8 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSet>
+#include <QSettings>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -57,10 +68,121 @@ std::vector<QUrl> indexAddresses() {
         const QString given = qEnvironmentVariable("CTRLEDA_PACK_INDEX");
         return {given.contains(QStringLiteral("://")) ? QUrl(given) : QUrl::fromLocalFile(given)};
     }
-    return {QUrl(QStringLiteral("https://raw.githubusercontent.com/ctrlEDA/ctrlEDA_library/main/index.json"))};
+    std::vector<QUrl> addresses = {QUrl(QStringLiteral("https://raw.githubusercontent.com/ctrlEDA/ctrlEDA_library/main/index.json"))};
+    for (const QString& source : ownSources()) addresses.push_back(source.contains(QStringLiteral("://")) ? QUrl(source) : QUrl::fromLocalFile(source));
+    return addresses;
 }
 
-std::vector<Pack> parseIndex(const QByteArray& json, QString* problem) {
+QStringList ownSources() {
+    return QSettings().value(QStringLiteral("libraries/sources")).toStringList();
+}
+
+void setOwnSources(const QStringList& sources) {
+    QSettings().setValue(QStringLiteral("libraries/sources"), sources);
+}
+
+std::vector<Pack> readFolder(const QString& folder) {
+    QFile list(folder + QStringLiteral("/index.json"));
+    if (list.open(QIODevice::ReadOnly)) return parseIndex(list.readAll(), nullptr, QUrl::fromLocalFile(list.fileName()));
+    std::vector<Pack> found;
+    const QDir place(QDir(folder + QStringLiteral("/packs")).exists() ? folder + QStringLiteral("/packs") : folder);
+    for (const QFileInfo& inside : place.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        Pack pack;
+        pack.id = pack.title = inside.fileName();
+        if (!plainName(pack.id) || pack.id.contains(QLatin1Char(' '))) continue;
+        QDateTime newest;
+        bool libraries = false;
+        for (const QFileInfo& file : QDir(inside.filePath()).entryInfoList(QDir::Files, QDir::Name)) {
+            if (!plainName(file.fileName()) || !allowedKind(file.fileName()) || file.size() <= 0) continue;
+            QFile bytes(file.filePath());
+            QCryptographicHash sum(QCryptographicHash::Sha256);
+            if (!bytes.open(QIODevice::ReadOnly) || !sum.addData(&bytes)) continue;
+            pack.files.push_back({file.fileName(), QUrl::fromLocalFile(file.filePath()), file.size(), QString::fromLatin1(sum.result().toHex())});
+            newest = std::max(newest, file.lastModified());
+            libraries = libraries || file.fileName().endsWith(QStringLiteral(".ctrllib"), Qt::CaseInsensitive);
+        }
+        pack.version = newest.toString(QStringLiteral("yyyy.MM.dd HH:mm"));
+        if (libraries) found.push_back(std::move(pack));
+    }
+    return found;
+}
+
+std::vector<Part> parseParts(const QByteArray& json) {
+    std::vector<Part> parts;
+    const QJsonObject packs = QJsonDocument::fromJson(json).object().value(QStringLiteral("packs")).toObject();
+    for (auto pack = packs.begin(); pack != packs.end(); ++pack) {
+        for (const QJsonValue& row : pack.value().toArray()) {
+            const QJsonArray one = row.toArray();
+            if (one.size() >= 3 && !one[0].toString().isEmpty()) parts.push_back({one[0].toString(), one[1].toString(), one[2].toString(), pack.key()});
+        }
+    }
+    return parts;
+}
+
+std::vector<Part> partsOf(const Pack& pack) {
+    std::vector<Part> parts;
+    for (const File& file : pack.files) {
+        QFile library(file.url.toLocalFile());
+        if (!file.name.endsWith(QStringLiteral(".ctrllib"), Qt::CaseInsensitive) || !library.open(QIODevice::ReadOnly)) continue;
+        const QJsonObject root = QJsonDocument::fromJson(library.readAll()).object();
+        QSet<QString> drawn;
+        const auto take = [&](const QJsonObject& one, const QString& footprint) {
+            const QJsonObject fields = one.value(QStringLiteral("fields")).toObject();
+            QStringList words;
+            for (const QString& word : {one.value(QStringLiteral("value")).toString(), fields.value(QStringLiteral("mpn")).toString(),
+                                        fields.value(QStringLiteral("manufacturer")).toString(), fields.value(QStringLiteral("description")).toString()}) {
+                if (!word.isEmpty() && !words.contains(word)) words << word;
+            }
+            parts.push_back({one.value(QStringLiteral("name")).toString(), footprint, words.join(QStringLiteral(", ")), pack.id});
+        };
+        for (const QJsonValue& symbol : root.value(QStringLiteral("symbols")).toArray()) {
+            const QString footprint = symbol.toObject().value(QStringLiteral("footprint")).toString();
+            drawn.insert(footprint);
+            take(symbol.toObject(), footprint);
+        }
+        for (const QJsonValue& footprint : root.value(QStringLiteral("footprints")).toArray()) {
+            if (!drawn.contains(footprint.toObject().value(QStringLiteral("name")).toString())) take(footprint.toObject(), {});
+        }
+    }
+    return parts;
+}
+
+namespace {
+
+// As values are typed: "100nF" finds "100 nF", "4.7uH" finds "4.7 µH".
+QString plainText(const QString& text) {
+    const QString low = text.toLower();
+    QString plain;
+    plain.reserve(low.size());
+    for (qsizetype i = 0; i < low.size(); ++i) {
+        const QChar sign = low[i];
+        const bool between = sign == QLatin1Char(' ') && i > 0 && i + 1 < low.size() && low[i - 1].isDigit() && low[i + 1].isLetter();
+        if (!between) plain += sign == QChar(0x00b5) || sign == QChar(0x03bc) ? QLatin1Char('u') : sign;
+    }
+    return plain;
+}
+
+}  // namespace
+
+std::vector<Part> search(const std::vector<Part>& parts, const QString& typed, std::size_t limit) {
+    const QStringList words = plainText(typed).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (words.isEmpty()) return {};
+    const QString whole = words.join(QLatin1Char(' '));
+    std::vector<std::pair<int, const Part*>> found;
+    for (const Part& part : parts) {
+        const QString name = part.name.toLower();
+        const QString hay = plainText(name + QLatin1Char(' ') + part.footprint + QLatin1Char(' ') + part.text);
+        if (!std::all_of(words.begin(), words.end(), [&](const QString& word) { return hay.contains(word); })) continue;
+        found.emplace_back(name == whole ? 0 : name.startsWith(whole) ? 1 : name.contains(whole) ? 2 : 3, &part);
+    }
+    std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    if (found.size() > limit) found.resize(limit);
+    std::vector<Part> result;
+    for (const auto& [rank, part] : found) result.push_back(*part);
+    return result;
+}
+
+std::vector<Pack> parseIndex(const QByteArray& json, QString* problem, const QUrl& from) {
     std::vector<Pack> found;
     QJsonParseError error;
     const QJsonDocument document = QJsonDocument::fromJson(json, &error);
@@ -82,6 +204,12 @@ std::vector<Pack> parseIndex(const QByteArray& json, QString* problem) {
             File file;
             file.name = one.value(QStringLiteral("name")).toString();
             file.url = QUrl(one.value(QStringLiteral("url")).toString());
+            if (file.url.isRelative() && !from.isEmpty()) file.url = from.resolved(file.url);
+            if (from.isLocalFile() && plainName(pack.id) && plainName(file.name)) {
+                // A copy of a repository of packs: its list has the addresses on the net, its files lie beside it.
+                const QString beside = QFileInfo(from.toLocalFile()).absolutePath() + QStringLiteral("/packs/") + pack.id + QLatin1Char('/') + file.name;
+                if (QFile::exists(beside)) file.url = QUrl::fromLocalFile(beside);
+            }
             file.size = static_cast<qint64>(one.value(QStringLiteral("size")).toDouble());
             file.sha256 = one.value(QStringLiteral("sha256")).toString().toLower();
             const bool fetched = file.url.scheme() == QLatin1String("https") || file.url.isLocalFile();
@@ -125,19 +253,147 @@ bool remove(const QString& librariesFolder, const QString& id) {
     return QDir(librariesFolder + QLatin1Char('/') + id).removeRecursively();
 }
 
+bool hasUpdate(const QString& librariesFolder, const Pack& pack) {
+    const QString have = installedVersion(librariesFolder, pack.id);
+    return !have.isEmpty() && have != pack.version;
+}
+
+bool comesWithProgram(const QString& id) {
+    return plainName(id) && QDir(QCoreApplication::applicationDirPath() + QStringLiteral("/libraries/ctrlLIBRARY/packs/") + id).exists();
+}
+
+bool anyInstalled(const QString& librariesFolder) {
+    for (const QString& id : QDir(librariesFolder).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (!installedVersion(librariesFolder, id).isEmpty()) return true;
+    }
+    return false;
+}
+
+bool lookForUpdates() {
+    return QSettings().value(QStringLiteral("libraries/lookForUpdates"), true).toBool();
+}
+
+void setLookForUpdates(bool on) {
+    QSettings().setValue(QStringLiteral("libraries/lookForUpdates"), on);
+}
+
 }  // namespace packs
 
-LibraryPacksDialog::LibraryPacksDialog(const QString& librariesFolder, QWidget* parent)
-    : QDialog(parent), m_folder(librariesFolder), m_net(new QNetworkAccessManager(this)) {
+PackLists::PackLists(QObject* parent) : QObject(parent), m_net(new QNetworkAccessManager(this)) {
     QNetworkProxyFactory::setUseSystemConfiguration(true);  // offices reach the net through a proxy
+}
+
+void PackLists::read(bool partsToo) {
+    if (m_reply) return;
+    m_addresses = packs::indexAddresses();
+    m_at = 0;
+    m_partsToo = partsToo;
+    m_packs.clear();
+    m_parts.clear();
+    m_trouble.clear();
+    next();
+}
+
+// A pack of a later list does not take the place of one of the same name.
+void PackLists::take(std::vector<packs::Pack>&& found) {
+    for (packs::Pack& pack : found) {
+        if (std::none_of(m_packs.begin(), m_packs.end(), [&](const packs::Pack& other) { return other.id == pack.id; })) m_packs.push_back(std::move(pack));
+    }
+}
+
+void PackLists::next() {
+    while (m_at < m_addresses.size() && m_addresses[m_at].isLocalFile() && QFileInfo(m_addresses[m_at].toLocalFile()).isDir()) {
+        std::vector<packs::Pack> found = packs::readFolder(m_addresses[m_at].toLocalFile());
+        if (found.empty()) m_trouble = tr("No packs in the folder %1.").arg(QDir::toNativeSeparators(m_addresses[m_at].toLocalFile()));
+        take(std::move(found));
+        ++m_at;
+    }
+    if (m_at >= m_addresses.size()) {
+        m_at = 0;
+        emit ready();
+        if (m_partsToo) nextParts();
+        return;
+    }
+    QNetworkRequest request(m_addresses[m_at]);
+    request.setTransferTimeout(20000);
+    m_reply = m_net->get(request);
+    connect(m_reply, &QNetworkReply::finished, this, [this] {
+        QNetworkReply* reply = m_reply;
+        m_reply = nullptr;
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            m_trouble = tr("The list of packs cannot be read: %1").arg(reply->errorString());
+        } else {
+            QString problem;
+            take(packs::parseIndex(reply->readAll(), &problem, m_addresses[m_at]));
+            if (!problem.isEmpty()) m_trouble = tr("The list holds no packs.") + QLatin1Char(' ') + problem;
+        }
+        ++m_at;
+        next();
+    });
+}
+
+// What the packs hold stands in parts.json beside each list. Without it a pack is only not found by its parts.
+void PackLists::nextParts() {
+    while (m_at < m_addresses.size() && m_addresses[m_at].isLocalFile() && QFileInfo(m_addresses[m_at].toLocalFile()).isDir()) {
+        const QString folder = m_addresses[m_at].toLocalFile();
+        QFile list(folder + QStringLiteral("/parts.json"));
+        std::vector<packs::Part> found;
+        if (list.open(QIODevice::ReadOnly)) {
+            found = packs::parseParts(list.readAll());
+        } else {
+            for (const packs::Pack& pack : m_packs) {
+                if (!pack.files.empty() && pack.files[0].url.toLocalFile().startsWith(folder + QLatin1Char('/'))) {
+                    for (packs::Part& part : packs::partsOf(pack)) found.push_back(std::move(part));
+                }
+            }
+        }
+        m_parts.insert(m_parts.end(), found.begin(), found.end());
+        ++m_at;
+    }
+    if (m_at >= m_addresses.size()) {
+        emit partsReady();
+        return;
+    }
+    QNetworkRequest request(m_addresses[m_at].resolved(QUrl(QStringLiteral("parts.json"))));
+    request.setTransferTimeout(30000);
+    QNetworkReply* reply = m_net->get(request);   // beside everything else: a pack can be installed meanwhile
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        if (reply->error() == QNetworkReply::NoError) {
+            const std::vector<packs::Part> found = packs::parseParts(reply->readAll());
+            m_parts.insert(m_parts.end(), found.begin(), found.end());
+        }
+        ++m_at;
+        nextParts();
+    });
+}
+
+LibraryPacksDialog::LibraryPacksDialog(const QString& librariesFolder, QWidget* parent, const QString& wanted)
+    : QDialog(parent), m_folder(librariesFolder), m_lists(new PackLists(this)) {
     setWindowTitle(tr("Library Packs"));
-    resize(760, 420);
+    resize(860, wanted.isEmpty() ? 480 : 640);
     auto* layout = new QVBoxLayout(this);
     auto* about = new QLabel(tr("Libraries of manufacturers with their 3D models are too large to come with the program. "
                                 "A pack is fetched from the net into the folder of your libraries."),
                              this);
     about->setWordWrap(true);
     layout->addWidget(about);
+    m_search = new QLineEdit(wanted, this);
+    m_search->setObjectName(QStringLiteral("packSearch"));
+    m_search->setPlaceholderText(tr("Search for a part in all packs: name, value, order number, description"));
+    m_search->setClearButtonEnabled(true);
+    layout->addWidget(m_search);
+    m_found = new QTreeWidget(this);
+    m_found->setObjectName(QStringLiteral("packParts"));
+    m_found->setRootIsDecorated(false);
+    m_found->setUniformRowHeights(true);
+    m_found->setHeaderLabels({tr("Part"), tr("Description"), tr("Pack")});
+    m_found->setColumnWidth(0, 220);
+    m_found->header()->setStretchLastSection(false);
+    m_found->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_found->setVisible(false);
+    layout->addWidget(m_found, 2);
     m_list = new QTreeWidget(this);
     m_list->setObjectName(QStringLiteral("packs"));
     m_list->setRootIsDecorated(false);
@@ -157,9 +413,32 @@ LibraryPacksDialog::LibraryPacksDialog(const QString& librariesFolder, QWidget* 
     auto* close = new QPushButton(tr("Close"), this);
     buttons->addWidget(m_install);
     buttons->addWidget(m_remove);
+    m_updateAll = new QPushButton(tr("Update All"), this);
+    m_updateAll->setObjectName(QStringLiteral("updateAll"));
+    buttons->addWidget(m_updateAll);
+    auto* sources = new QPushButton(tr("Sources..."), this);
+    sources->setObjectName(QStringLiteral("sources"));
+    sources->setToolTip(tr("Where packs come from: more lists on the net and folders on the disk"));
+    buttons->addWidget(sources);
     buttons->addStretch(1);
     buttons->addWidget(close);
+    auto* look = new QCheckBox(tr("Look for new versions of the installed packs once a day"), this);
+    look->setObjectName(QStringLiteral("lookForUpdates"));
+    look->setChecked(packs::lookForUpdates());
+    layout->addWidget(look);
     layout->addLayout(buttons);
+    connect(look, &QCheckBox::toggled, this, [](bool on) { packs::setLookForUpdates(on); });
+    connect(sources, &QPushButton::clicked, this, [this] { editSources(); });
+    connect(m_updateAll, &QPushButton::clicked, this, [this] { updateAll(); });
+    connect(m_search, &QLineEdit::textChanged, this, [this] { showFound(); });
+    connect(m_found, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
+        if (!item) return;
+        for (int row = 0; row < packCount(); ++row) {
+            if (m_packs[row].id == item->data(2, Qt::UserRole).toString()) m_list->setCurrentItem(m_list->topLevelItem(row));
+        }
+    });
+    connect(m_lists, &PackLists::ready, this, [this] { showPacks(); });
+    connect(m_lists, &PackLists::partsReady, this, [this] { showFound(); });
     connect(m_install, &QPushButton::clicked, this, [this] { install(chosen()); });
     connect(m_remove, &QPushButton::clicked, this, [this] { removePack(chosen()); });
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
@@ -190,53 +469,128 @@ void LibraryPacksDialog::say(const QString& text) {
     m_message->setText(text);
 }
 
-void LibraryPacksDialog::fetchIndex(std::size_t which) {
+void LibraryPacksDialog::fetchIndex() {
     say(tr("Reading the list of packs..."));
-    const std::vector<QUrl> addresses = packs::indexAddresses();
-    QNetworkRequest request(addresses[which]);
-    request.setTransferTimeout(20000);
-    m_reply = m_net->get(request);
-    connect(m_reply, &QNetworkReply::finished, this, [this, which, last = which + 1 >= addresses.size()] {
-        QNetworkReply* reply = m_reply;
-        m_reply = nullptr;
-        reply->deleteLater();
-        QString problem;
-        if (reply->error() != QNetworkReply::NoError) {
-            m_trouble = tr("The list of packs cannot be read: %1").arg(reply->errorString());
-        } else {
-            // A pack of a later list does not take the place of one of the same name.
-            for (packs::Pack& pack : packs::parseIndex(reply->readAll(), &problem)) {
-                if (std::none_of(m_packs.begin(), m_packs.end(), [&](const packs::Pack& other) { return other.id == pack.id; })) m_packs.push_back(std::move(pack));
-            }
-            if (!problem.isEmpty()) m_trouble = tr("The list holds no packs.") + QLatin1Char(' ') + problem;
-        }
-        if (!last) {
-            fetchIndex(which + 1);
+    m_lists->read(true);
+}
+
+void LibraryPacksDialog::showPacks() {
+    m_packs = m_lists->packs();
+    const QString trouble = m_lists->trouble();
+    QString text = !m_packs.empty() ? tr("Packs on offer: %1").arg(m_packs.size()) : trouble.isEmpty() ? tr("The list holds no packs.") : trouble;
+    if (!m_packs.empty() && !trouble.isEmpty()) text += QStringLiteral(". ") + trouble;
+    say(text);
+    m_list->clear();
+    for (const packs::Pack& pack : m_packs) {
+        auto* item = new QTreeWidgetItem(m_list);
+        item->setText(0, pack.title);
+        item->setToolTip(0, pack.description);
+        item->setText(1, pack.version);
+        item->setText(2, QLocale().formattedDataSize(pack.size()));
+        item->setText(4, pack.licence);
+    }
+    if (!m_packs.empty()) m_list->setCurrentItem(m_list->topLevelItem(0));
+    fill();
+    showFound();
+}
+
+void LibraryPacksDialog::showFound() {
+    const QString typed = m_search->text().trimmed();
+    m_found->setVisible(!typed.isEmpty());
+    m_found->clear();
+    if (typed.isEmpty()) return;
+    constexpr std::size_t most = 500;
+    const std::vector<packs::Part> found = packs::search(m_lists->parts(), typed, most);
+    QList<QTreeWidgetItem*> rows;
+    for (const packs::Part& part : found) {
+        const auto pack = std::find_if(m_packs.begin(), m_packs.end(), [&](const packs::Pack& one) { return one.id == part.pack; });
+        if (pack == m_packs.end()) continue;
+        auto* item = new QTreeWidgetItem;
+        item->setText(0, part.name);
+        item->setText(1, part.text);
+        item->setToolTip(1, part.footprint);
+        const bool have = !packs::installedVersion(m_folder, pack->id).isEmpty() || packs::comesWithProgram(pack->id);
+        item->setText(2, have ? tr("%1 (installed)").arg(pack->title) : pack->title);
+        item->setData(2, Qt::UserRole, pack->id);
+        rows << item;
+    }
+    m_found->addTopLevelItems(rows);
+    m_found->resizeColumnToContents(2);
+    if (!rows.isEmpty()) m_found->setCurrentItem(rows.first());
+    if (busy() || m_installing >= 0) return;
+    say(rows.isEmpty() ? tr("No pack holds this part.") : found.size() >= most ? tr("The first %1 parts are shown. Type more to narrow it down.").arg(most)
+                                                                             : tr("Parts found: %1").arg(rows.size()));
+}
+
+void LibraryPacksDialog::editSources() {
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("packSources"));
+    dialog.setWindowTitle(tr("Sources of Packs"));
+    dialog.resize(620, 320);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* about = new QLabel(tr("The packs of ctrlEDA are always on offer. Add the address of another list (index.json), or a folder on "
+                                "the disk: a copy of a repository of packs, or folders with libraries (.ctrllib)."), &dialog);
+    about->setWordWrap(true);
+    layout->addWidget(about);
+    auto* list = new QListWidget(&dialog);
+    list->setObjectName(QStringLiteral("sourceList"));
+    list->addItems(packs::ownSources());
+    layout->addWidget(list, 1);
+    auto* row = new QHBoxLayout;
+    auto* address = new QPushButton(tr("Add Address..."), &dialog);
+    auto* folder = new QPushButton(tr("Add Folder..."), &dialog);
+    auto* drop = new QPushButton(tr("Remove"), &dialog);
+    drop->setObjectName(QStringLiteral("dropSource"));
+    for (QPushButton* button : {address, folder, drop}) row->addWidget(button);
+    row->addStretch(1);
+    layout->addLayout(row);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    const auto add = [list](const QString& source) {
+        if (!source.isEmpty() && list->findItems(source, Qt::MatchExactly).isEmpty()) list->addItem(source);
+    };
+    connect(address, &QPushButton::clicked, &dialog, [&] {
+        const QString given = QInputDialog::getText(&dialog, tr("Sources of Packs"), tr("Address of the list (https://.../index.json)")).trimmed();
+        if (given.isEmpty()) return;
+        if (!QUrl(given).isValid() || QUrl(given).scheme() != QLatin1String("https")) {
+            QMessageBox::warning(&dialog, tr("Sources of Packs"), tr("The address must begin with https://"));
             return;
         }
-        QString text = !m_packs.empty() ? tr("Packs on offer: %1").arg(m_packs.size()) : m_trouble.isEmpty() ? tr("The list holds no packs.") : m_trouble;
-        if (!m_packs.empty() && !m_trouble.isEmpty()) text += QStringLiteral(". ") + m_trouble;
-        say(text);
-        m_list->clear();
-        for (const packs::Pack& pack : m_packs) {
-            auto* item = new QTreeWidgetItem(m_list);
-            item->setText(0, pack.title);
-            item->setToolTip(0, pack.description);
-            item->setText(1, pack.version);
-            item->setText(2, QLocale().formattedDataSize(pack.size()));
-            item->setText(4, pack.licence);
-        }
-        if (!m_packs.empty()) m_list->setCurrentItem(m_list->topLevelItem(0));
-        fill();
+        add(given);
     });
+    connect(folder, &QPushButton::clicked, &dialog, [&] { add(QFileDialog::getExistingDirectory(&dialog, tr("Folder with Packs"))); });
+    connect(drop, &QPushButton::clicked, &dialog, [list] { delete list->currentItem(); });
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) return;
+    QStringList sources;
+    for (int i = 0; i < list->count(); ++i) sources << list->item(i)->text();
+    packs::setOwnSources(sources);
+    if (!busy() && m_installing < 0) fetchIndex();
+}
+
+void LibraryPacksDialog::updateAll() {
+    if (busy() || m_installing >= 0) return;
+    m_waiting.clear();
+    for (const packs::Pack& pack : m_packs) {
+        if (packs::hasUpdate(m_folder, pack)) m_waiting.push_back(pack.id);
+    }
+    finishInstall(true, {});
 }
 
 // The column of installed versions and what the buttons may do.
 void LibraryPacksDialog::fill() {
+    bool updates = false;
     for (int row = 0; row < m_list->topLevelItemCount() && row < packCount(); ++row) {
         const QString have = packs::installedVersion(m_folder, m_packs[row].id);
-        m_list->topLevelItem(row)->setText(3, have.isEmpty() ? tr("no") : have);
+        const bool update = packs::hasUpdate(m_folder, m_packs[row]);
+        updates = updates || update;
+        m_list->topLevelItem(row)->setText(3, have.isEmpty() ? (packs::comesWithProgram(m_packs[row].id) ? tr("with the program") : tr("no")) : update ? tr("%1, new version").arg(have) : have);
+        QFont font = m_list->font();
+        font.setBold(update);
+        m_list->topLevelItem(row)->setFont(3, font);
     }
+    m_updateAll->setEnabled(updates && !busy() && m_installing < 0);
     const int index = chosen();
     const bool free = !busy() && m_installing < 0 && index >= 0;
     m_install->setEnabled(free);
@@ -287,7 +641,7 @@ void LibraryPacksDialog::fetchNextFile() {
     }
     auto* sum = new QCryptographicHash(QCryptographicHash::Sha256);
     QNetworkRequest request(file.url);
-    m_reply = m_net->get(request);
+    m_reply = m_lists->net()->get(request);
     out->setParent(m_reply);
     const qint64 whole = std::max<qint64>(1, pack.size());
     connect(m_reply, &QNetworkReply::readyRead, this, [this, out, sum] {
@@ -336,14 +690,24 @@ void LibraryPacksDialog::fetchNextFile() {
 }
 
 void LibraryPacksDialog::finishInstall(bool ok, const QString& text) {
-    if (m_installing >= 0 && !ok) {
-        QDir(m_folder + QLatin1Char('/') + m_packs[m_installing].id + QStringLiteral(".part")).removeRecursively();
+    if (m_installing >= 0) {
+        if (!ok) QDir(m_folder + QLatin1Char('/') + m_packs[m_installing].id + QStringLiteral(".part")).removeRecursively();
+        m_changed = m_changed || ok;
     }
-    m_changed = m_changed || ok;
     m_installing = -1;
     m_progress->setVisible(false);
-    say(text);
+    if (!ok) m_waiting.clear();   // what stopped one pack would stop the next
+    if (!text.isEmpty()) {
+        showFound();
+        say(text);
+    }
     fill();
+    if (m_waiting.empty()) return;
+    const QString id = m_waiting.front();
+    m_waiting.erase(m_waiting.begin());
+    for (int row = 0; row < packCount(); ++row) {
+        if (m_packs[row].id == id) install(row);
+    }
 }
 
 void LibraryPacksDialog::removePack(int index) {
