@@ -994,8 +994,11 @@ LabelLayout labelLayout(const Schematic& schematic, const SchLabel& label, Coord
     LabelLayout layout;
     layout.direction = labelDirection(schematic, label);
     const double s = static_cast<double>(size);
-    const double width = static_cast<double>(textWidth(label.net, size));
+    // The size is that of the font; its capitals are lower. The room is made for the letters as they are drawn.
+    const double capital = s * capHeightEm(strokeFace());
+    const double width = static_cast<double>(textWidth(label.net, static_cast<Coord>(std::llround(capital))));
     layout.textWidth = static_cast<Coord>(width);
+    layout.capital = static_cast<Coord>(std::llround(capital));
     layout.upright = layout.direction == 90 || layout.direction == 270;
     // u runs from the place the way the name runs, v across it: up beside a level name, left beside a standing one.
     const double ux = layout.direction == 0 ? 1 : layout.direction == 180 ? -1 : 0;
@@ -1033,7 +1036,7 @@ LabelLayout labelLayout(const Schematic& schematic, const SchLabel& label, Coord
     } else {
         // A plain name stands on the wire, a little above it, from its place on.
         textMiddle = 0.25 * s + width / 2;
-        textAcross = 0.25 * s + s / 2;
+        textAcross = 0.25 * s + capital / 2;
     }
     layout.textCentre = at(textMiddle, textAcross);
     // The room: the outline and the box of the letters.

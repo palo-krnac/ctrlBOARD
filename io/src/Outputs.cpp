@@ -758,7 +758,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 for (Point p : layout.outline) svg << X(p.x) << ',' << Y(p.y) << ' ';
                 const double cx = (static_cast<double>(layout.textCentre.x) - minX) / 1e6, cy = (maxY - static_cast<double>(layout.textCentre.y)) / 1e6;
                 svg << "\"/>\n<text stroke=\"none\" fill=\"" << colour << "\" font-size=\"" << number(style.labelSize) << "\" text-anchor=\"middle\" x=\"" << number(cx)
-                    << "\" y=\"" << number(cy + style.labelSize / 2) << "\"";
+                    << "\" y=\"" << number(cy + toMm(layout.capital) / 2) << "\"";
                 if (layout.upright) svg << " transform=\"rotate(-90 " << number(cx) << ' ' << number(cy) << ")\"";
                 svg << ">" << xml(pin.name) << "</text>\n";
             }
@@ -1145,7 +1145,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         // The letters, their middle on the layout's, the base line half a capital below it.
         const double cx = (static_cast<double>(layout.textCentre.x) - minX) / 1e6, cy = (maxY - static_cast<double>(layout.textCentre.y)) / 1e6;
         svg << "<text fill=\"" << letters << "\"" << (label.global ? " font-weight=\"bold\"" : "") << " text-anchor=\"middle\" x=\"" << number(cx)
-            << "\" y=\"" << number(cy + style.labelSize / 2) << "\"";
+            << "\" y=\"" << number(cy + toMm(layout.capital) / 2) << "\"";
         if (layout.upright) svg << " transform=\"rotate(-90 " << number(cx) << ' ' << number(cy) << ")\"";
         svg << ">" << xml(label.net) << "</text>\n";
     }
