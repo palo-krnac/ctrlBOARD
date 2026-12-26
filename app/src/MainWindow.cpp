@@ -830,15 +830,7 @@ void MainWindow::buildActions() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
         statusBar()->showMessage(tr("Library packs go into %1; they are read when the program starts.").arg(QDir::toNativeSeparators(folder)), 15000);
     });
-    add(file, nullptr, "books", QT_TR_NOOP("Library Packs..."), {}, [this] {
-        const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
-        QDir().mkpath(folder);
-        LibraryPacksDialog dialog(folder, this);
-        dialog.exec();
-        if (dialog.changed()) {
-            readLibraries();
-        }
-    });
+    add(file, nullptr, "books", QT_TR_NOOP("Library Packs..."), {}, [this] { libraryPacks(); });
     add(file, nullptr, "folder-open", QT_TR_NOOP("Library Folders..."), {}, [this] { editLibraryFolders(); });
     add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
     add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Symbols..."), {}, [this] { importSymbols(); });
@@ -2777,6 +2769,7 @@ void MainWindow::buildActions() {
     QMenu* solid = menuBar()->addMenu(tr("3D"));
     add(solid, nullptr, "box", QT_TR_NOOP("Insert Enclosure..."), {}, [this] { insertEnclosure(); });
     add(solid, nullptr, "windows", QT_TR_NOOP("Boards in the Enclosure..."), {}, [this] { enclosureBoards(); });
+    add(solid, nullptr, "save", QT_TR_NOOP("Save the Enclosure with Its Connectors..."), {}, [this] { keepEnclosure(); });
     add(solid, nullptr, "cube", QT_TR_NOOP("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
     // Two clicks in the 3D view: from what, to what.
     add(solid, bar, "dimensions", QT_TR_NOOP("Dimension"), QKeySequence(Qt::Key_D), [this] {
@@ -9124,10 +9117,21 @@ std::string freeName(const core::Board& board, const QString& wanted) {
 
 }  // namespace
 
+void MainWindow::libraryPacks() {
+    const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
+    QDir().mkpath(folder);
+    LibraryPacksDialog dialog(folder, this);
+    dialog.exec();
+    if (dialog.changed()) readLibraries();
+}
+
 void MainWindow::insertEnclosure() {
     core::Board& board = m_session.board;
     enclosures::Choice choice;
-    if (!enclosures::choose(this, m_session, board.outline.size() >= 3, choice)) return;
+    if (!enclosures::choose(this, m_session, board.outline.size() >= 3, choice)) {
+        if (choice.morePacks) libraryPacks();
+        return;
+    }
     if (choice.own) {
         m_session.checkpoint();
         board.parts.push_back(core::makeEnclosure(board, freeName(board, tr("enclosure")), fromMm(choice.gap), fromMm(choice.wall),
@@ -9155,12 +9159,29 @@ void MainWindow::insertEnclosure() {
     const int index = static_cast<int>(board.footprints.size()) - 1;
     std::string trouble;
     if (!box.places.empty()) (void)core::takePlace(board, index, choice.place, &trouble);
+    else m_session.takeEdges();
+    const core::FittingsReport fittings = m_session.putFittings(board);
     m_session.resolveModels();
     m_session.notify();
     m_view->set3d(true);
     m_view->fit();
     if (!trouble.empty()) statusBar()->showMessage(findings::inLanguage(trouble), 12000);
+    else if (!fittings.missing.empty()) statusBar()->showMessage(enclosures::missingFittings(fittings), 12000);
+    else if (!fittings.added.empty()) statusBar()->showMessage(tr("%1 connectors came with the enclosure, to the board and to the schematic.").arg(fittings.added.size()), 12000);
     else if (box.places.size() > 1) statusBar()->showMessage(tr("This enclosure takes more boards: 3D > Boards in the Enclosure."), 12000);
+}
+
+void MainWindow::keepEnclosure() {
+    const int index = core::enclosureFootprint(m_session.board);
+    if (index < 0) {
+        QMessageBox::information(this, tr("Save the Enclosure with Its Connectors"), tr("The board is in no enclosure of the library. Insert one first (3D > Insert Enclosure)."));
+        return;
+    }
+    std::vector<int> selected = m_view->selectedFootprints();
+    std::erase(selected, index);
+    if (!enclosures::keep(this, m_session, index, selected)) return;
+    m_session.notify();
+    statusBar()->showMessage(tr("The enclosure is in your library. It is offered in 3D > Insert Enclosure."), 12000);
 }
 
 void MainWindow::enclosureBoards() {

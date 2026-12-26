@@ -269,6 +269,7 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
     if (!footprint.value.empty()) result["value"] = footprint.value;
     if (footprint.doNotPlace) result["do_not_place"] = true;
     if (footprint.locked) result["locked"] = true;
+    if (footprint.fitted) result["fitted"] = true;
     if (footprint.group != 0) result["group"] = footprint.group;
     if (footprint.maskExpansion) result["mask_expansion"] = *footprint.maskExpansion;
     if (footprint.pasteShrink) result["paste_shrink"] = *footprint.pasteShrink;
@@ -291,7 +292,15 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
                 rings.push_back(points);
             }
             for (const auto& [at, width] : place.holes) holes.push_back({at.x, at.y, width});
-            places.push_back({{"name", place.name}, {"rings", rings}, {"holes", holes}, {"origin", place.origin}, {"x", place.x}, {"y", place.y}});
+            json entry = {{"name", place.name}, {"rings", rings}, {"holes", holes}, {"origin", place.origin}, {"x", place.x}, {"y", place.y}};
+            for (const EnclosureFitting& fitting : place.fittings) {
+                json part = {{"footprint", fitting.footprint}, {"reference", fitting.reference}, {"at", point(fitting.at)}};
+                if (!fitting.value.empty()) part["value"] = fitting.value;
+                if (fitting.rotation != 0) part["rotation"] = fitting.rotation;
+                if (fitting.side == Side::Back) part["side"] = "back";
+                entry["fittings"].push_back(part);
+            }
+            places.push_back(entry);
         }
         if (footprint.place != 0) result["place"] = footprint.place;
         for (const EnclosureNeighbour& other : footprint.neighbours) result["neighbours"].push_back({{"place", other.place}, {"file", other.file}});
@@ -314,6 +323,7 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
     footprint.side = j.value("side", "front") == "back" ? Side::Back : Side::Front;
     footprint.doNotPlace = j.value("do_not_place", false);
     footprint.locked = j.value("locked", false);
+    footprint.fitted = j.value("fitted", false);
     footprint.group = j.value("group", 0);
     if (j.contains("mask_expansion")) footprint.maskExpansion = j["mask_expansion"].get<Coord>();
     if (j.contains("paste_shrink")) footprint.pasteShrink = j["paste_shrink"].get<Coord>();
@@ -353,6 +363,10 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         place.origin = entry.value("origin", place.origin);
         place.x = entry.value("x", place.x);
         place.y = entry.value("y", place.y);
+        for (const json& part : entry.value("fittings", json::array())) {
+            place.fittings.push_back({part.value("footprint", ""), part.value("reference", ""), part.value("value", ""), toPoint(part.at("at")),
+                                      part.value("rotation", 0.0), part.value("side", "front") == "back" ? Side::Back : Side::Front});
+        }
         footprint.places.push_back(place);
     }
     footprint.place = std::clamp(j.value("place", 0), 0, std::max(0, static_cast<int>(footprint.places.size()) - 1));

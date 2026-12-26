@@ -4,6 +4,7 @@
 // lines drawn on Edge.Cuts, card-edge connectors (PCI Express, rows of gold fingers) with their tab in the outline,
 // screw holes, and parts put against the edge.
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,19 @@ bool takePlace(Board& board, int footprint, int place, std::string* trouble = nu
 // A new, empty board for another place of the enclosure: its shape and holes there, the rules, layers and thickness of
 // this board. `file` is what this board is called; it and its other neighbours are the neighbours of the new one.
 Board boardForPlace(const Board& board, int footprint, int place, const std::string& file);
+// The connectors and pads the enclosure has at the place this board takes: they come to the board from `library`, locked.
+// One that came before, or that waits beside the board, is used again; a connected one that has no place any more stays
+// as a part of its own, the others go. The enclosure keeps its place in the list only when nothing before it goes: ask
+// enclosureFootprint() again.
+struct FittingsReport {
+    std::vector<std::string> added;     // references
+    std::vector<std::string> removed;   // references
+    std::vector<std::string> missing;   // names of footprints the library does not have
+};
+FittingsReport putFittings(Board& board, int footprint, const std::map<std::string, Footprint>& library);
+// The enclosure as a footprint for a library, `name`, with these parts of the board as the fittings of the place the
+// board takes. An enclosure without places gets one, with the shape the board has now.
+Footprint enclosureWithFittings(const Board& board, int footprint, const std::vector<int>& parts, const std::string& name);
 // Boards in one enclosure buy it once: whether that is another of them, the one at an earlier place.
 bool boughtWithNeighbour(const Footprint& enclosure);
 // The enclosure of the board, -1 when it is in none.

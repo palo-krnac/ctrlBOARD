@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <numbers>
 #include <set>
 #include <sstream>
 
@@ -307,6 +308,117 @@ bool seatEnclosures(Board& board) {
         if (const auto mpn = footprint.fields.find("mpn"); footprint.value.empty() && mpn != footprint.fields.end()) footprint.value = mpn->second;   // for the bill of materials
     }
     return any;
+}
+
+FittingsReport putFittings(Board& board, int footprint, const std::map<std::string, Footprint>& library) {
+    FittingsReport report;
+    if (footprint < 0 || footprint >= static_cast<int>(board.footprints.size())) return report;
+    const Footprint box = board.footprints[static_cast<std::size_t>(footprint)];
+    const std::vector<EnclosureFitting> wanted = box.place < static_cast<int>(box.places.size()) ? box.places[static_cast<std::size_t>(box.place)].fittings
+                                                                                                  : std::vector<EnclosureFitting>{};
+    std::set<std::size_t> kept;
+    const auto waits = [&](std::size_t i) {
+        const Footprint& part = board.footprints[i];
+        if (kept.count(i) || isEnclosure(part)) return false;
+        return part.fitted || (!part.locked && board.outline.size() >= 3 && !insidePolygon(toVec(part.position), board.outline));
+    };
+    const auto put = [&](Footprint& part, const EnclosureFitting& fitting) {
+        part.position = footprintPoint(box, fitting.at);
+        part.rotation = std::fmod(box.rotation + fitting.rotation + 720.0, 360.0);
+        part.side = fitting.side;
+        part.locked = part.fitted = true;
+    };
+    std::vector<const EnclosureFitting*> open;
+    // The same part under the same reference first, then any that is the same part.
+    for (const bool byName : {true, false}) {
+        std::vector<const EnclosureFitting*> left;
+        const auto one = [&](const EnclosureFitting& fitting) {
+            for (std::size_t i = 0; i < board.footprints.size(); ++i) {
+                Footprint& part = board.footprints[i];
+                if (part.name != fitting.footprint || (byName && part.reference != fitting.reference) || !waits(i)) continue;
+                put(part, fitting);
+                kept.insert(i);
+                return;
+            }
+            left.push_back(&fitting);
+        };
+        if (byName) for (const EnclosureFitting& fitting : wanted) one(fitting);
+        else for (const EnclosureFitting* fitting : open) one(*fitting);
+        open = left;
+    }
+    // Wired in the schematic, maybe before the board was brought in line with it.
+    std::set<std::string> wired;
+    for (const SchNet& net : findSchematicNets(board.schematic).nets) {
+        if (net.pins.size() > 1) for (const auto& [reference, pin] : net.pins) wired.insert(reference);
+    }
+    for (std::size_t i = board.footprints.size(); i-- > 0;) {
+        Footprint& part = board.footprints[i];
+        if (!part.fitted || kept.count(i)) continue;
+        if (wired.count(part.reference) || std::any_of(part.pads.begin(), part.pads.end(), [](const Pad& pad) { return pad.net > 0; })) {
+            part.fitted = part.locked = false;
+            continue;
+        }
+        report.removed.push_back(part.reference);
+        board.footprints.erase(board.footprints.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+    for (const EnclosureFitting* fitting : open) {
+        const auto found = library.find(fitting->footprint);
+        if (found == library.end()) {
+            report.missing.push_back(fitting->footprint);
+            continue;
+        }
+        Footprint part = found->second;
+        const std::string letters = fitting->reference.substr(0, fitting->reference.find_first_of("0123456789?"));
+        const Schematic all = flattenSchematic(board.schematic);
+        const bool free = !fitting->reference.empty() && letters.size() < fitting->reference.size() && fitting->reference.back() != '?' &&
+                          board.findFootprint(fitting->reference) < 0 && all.findSymbol(fitting->reference) < 0;
+        part.reference = free ? fitting->reference : freeReference(board, letters.empty() ? "J" : letters);
+        if (!fitting->value.empty()) part.value = fitting->value;
+        put(part, *fitting);
+        report.added.push_back(part.reference);
+        board.footprints.push_back(part);
+    }
+    return report;
+}
+
+Footprint enclosureWithFittings(const Board& board, int footprint, const std::vector<int>& parts, const std::string& name) {
+    const Footprint& from = board.footprints.at(static_cast<std::size_t>(footprint));
+    Footprint made = from;
+    made.name = name;
+    // As it lies in a library: at the origin, belonging to no board.
+    const double angle = -from.rotation * std::numbers::pi / 180.0, c = std::cos(angle), s = std::sin(angle);
+    const auto local = [&](Point p) {
+        const double x = static_cast<double>(p.x - from.position.x), y = static_cast<double>(p.y - from.position.y);
+        return Point{static_cast<Coord>(std::llround(x * c - y * s)), static_cast<Coord>(std::llround(x * s + y * c))};
+    };
+    if (made.places.empty()) {
+        EnclosurePlace place;
+        place.name = "PCB1";
+        place.rings.push_back(board.outline);
+        place.rings.insert(place.rings.end(), board.cutouts.begin(), board.cutouts.end());
+        for (std::vector<Point>& ring : place.rings) for (Point& p : ring) p = local(p);
+        for (const Pad& pad : from.pads) if (pad.type == PadType::Mechanical) place.holes.push_back({pad.offset, pad.drill});
+        made.places.push_back(place);
+        made.place = 0;
+    }
+    std::vector<EnclosureFitting>& fittings = made.places[static_cast<std::size_t>(made.place)].fittings;
+    fittings.clear();
+    for (int index : parts) {
+        if (index == footprint) continue;
+        const Footprint& part = board.footprints.at(static_cast<std::size_t>(index));
+        fittings.push_back({part.name, part.reference, part.value, local(part.position), std::fmod(part.rotation - from.rotation + 720.0, 360.0), part.side});
+    }
+    for (FootprintGraphic& graphic : made.graphics) {
+        if (graphic.layer == DrawLayer::Drawings && graphic.kind != FootprintGraphic::Kind::Text) graphic.layer = DrawLayer::Edge;
+    }
+    for (Pad& pad : made.pads) pad.net = 0;
+    made.position = {}, made.rotation = 0;
+    made.reference.clear();
+    made.neighbours.clear();
+    made.schematicFields.clear();
+    made.locked = made.fitted = false;
+    made.group = 0;
+    return made;
 }
 
 bool boughtWithNeighbour(const Footprint& enclosure) {

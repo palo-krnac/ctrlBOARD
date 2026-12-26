@@ -2722,7 +2722,7 @@ bool BoardView::copySelected() {
         copied.origin = copied.drawings.front().a;
     }
     if (copied.empty()) return false;
-    for (Footprint& footprint : copied.footprints) footprint.group = 0, footprint.locked = false;
+    for (Footprint& footprint : copied.footprints) footprint.group = 0, footprint.locked = footprint.fitted = false;
     for (Track& track : copied.tracks) track.group = 0, track.locked = false;
     for (Via& via : copied.vias) via.group = 0, via.locked = false;
     for (FootprintGraphic& drawing : copied.drawings) drawing.group = 0;

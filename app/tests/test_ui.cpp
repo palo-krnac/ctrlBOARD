@@ -8553,6 +8553,61 @@ private slots:
         QVERIFY(session.board.footprints[0].neighbours[0].mesh);
     }
 
+    void anEnclosureIsKeptWithItsConnectors() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrleda::mcp::Session& session = window.session();
+        session.addLibraries(ctrleda::mcp::Session::readLibraryFolder(CTRLEDA_EXAMPLES "/../libraries/Enclosures"));
+        session.board.setRectangularOutline(fromMm(50), fromMm(40));
+        const auto insert = [&](const QString& name) {
+            QTimer::singleShot(0, &window, [&window, name] {
+                auto* dialog = window.findChild<QDialog*>("insertEnclosure");
+                QVERIFY(dialog && dialog->findChild<QPushButton*>("moreEnclosures"));
+                dialog->findChild<QLineEdit*>("enclosureFilter")->setText(name);
+                auto* list = dialog->findChild<QTreeWidget*>("enclosureList");
+                QVERIFY(list->currentItem());
+                QCOMPARE(list->currentItem()->data(0, Qt::UserRole).toString(), name);
+                if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) dialog->grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + "/insert-" + name + ".png");
+                dialog->accept();
+            });
+            window.findChild<QAction*>("cmd:Insert Enclosure...")->trigger();
+        };
+        insert("apra_449-340-40");
+        const auto header = std::find_if(session.library.begin(), session.library.end(), [](const auto& part) { return part.first.starts_with("PinHeader_1x04"); });
+        QVERIFY(header != session.library.end());
+        ctrleda::core::Footprint plug = header->second;
+        plug.reference = "J1";
+        plug.position = ctrleda::core::footprintPoint(session.board.footprints[0], {fromMm(20), fromMm(10)});
+        session.board.footprints.push_back(plug);
+        session.notify();
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("keepEnclosure");
+            QVERIFY(dialog);
+            auto* list = dialog->findChild<QTreeWidget*>("fittingParts");
+            QCOMPARE(list->topLevelItemCount(), 1);
+            QCOMPARE(list->topLevelItem(0)->checkState(0), Qt::Checked);
+            QCOMPARE(dialog->findChild<QLineEdit*>("enclosureName")->text(), QStringLiteral("apra_449-340-40_connectors"));
+            if (qEnvironmentVariableIsSet("CTRLEDA_SAVE_PICTURES")) dialog->grab().save(qEnvironmentVariable("CTRLEDA_SAVE_PICTURES") + "/keep-enclosure.png");
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Save the Enclosure with Its Connectors...")->trigger();
+        QVERIFY(session.library.count("apra_449-340-40_connectors"));
+        QVERIFY(QFile::exists(LibraryEditor::ownLibraryPath()));
+        // On another board the plug comes along, at the same place, and stands in the schematic.
+        session.board = ctrleda::core::Board();
+        session.board.setRectangularOutline(fromMm(50), fromMm(40));
+        insert("apra_449-340-40_connectors");
+        QCOMPARE(session.board.footprints.size(), std::size_t{2});
+        QCOMPARE(session.board.footprints[1].reference, std::string("J1"));
+        QVERIFY(session.board.footprints[1].locked);
+        QVERIFY(session.board.footprints[1].position == ctrleda::core::footprintPoint(session.board.footprints[0], {fromMm(20), fromMm(10)}));
+        QVERIFY(session.board.footprints[0].model);
+        QCOMPARE(session.board.schematic.symbols.size(), std::size_t{1});
+        QFile::remove(LibraryEditor::ownLibraryPath());
+    }
+
     void theSettingsHaveChaptersForTheMouseAndTheShortcuts() {
         Settings settings;
         const std::vector<SettingsDialog::Command> commands = {{QStringLiteral("Rotate"), QStringLiteral("Rotate"), QKeySequence(Qt::Key_R)},
