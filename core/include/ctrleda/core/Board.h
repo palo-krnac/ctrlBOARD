@@ -156,6 +156,7 @@ struct EnclosurePlace {
     std::vector<std::pair<Point, Coord>> holes;  // for its screws: where and how wide
     std::array<double, 3> origin{0, 0, 0};
     std::array<double, 3> x{1, 0, 0}, y{0, 1, 0};
+    Coord thickness = 0;                         // of the board, when the enclosure asks for one; 0: any
     std::vector<EnclosureFitting> fittings;      // the connectors and pads prepared for it
     bool operator==(const EnclosurePlace&) const = default;
 };

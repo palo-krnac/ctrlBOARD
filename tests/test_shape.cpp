@@ -788,6 +788,7 @@ TEST_CASE("An enclosure brings its connectors to the board and to the schematic"
         place.name = "PCB" + std::to_string(n + 1);
         const Coord w = fromMm(20 + 10 * n), h = fromMm(15);
         place.rings.push_back({{-w, -h}, {w, -h}, {w, h}, {-w, h}});
+        if (n == 0) place.thickness = fromMm(1);
         place.fittings.push_back({"Plug_2", "J1", "Supply", {fromMm(-10), fromMm(5)}, 90, n == 0 ? Side::Front : Side::Back});
         if (n == 0) place.fittings.push_back({"Plug_2", "J2", "", {fromMm(10), fromMm(5)}, 0, Side::Front});
         if (n == 1) place.fittings.push_back({"Nowhere", "J9", "", {0, 0}, 0, Side::Front});
@@ -804,6 +805,7 @@ TEST_CASE("An enclosure brings its connectors to the board and to the schematic"
     REQUIRE(takePlace(board, 1, 0));
     FittingsReport report = session.putFittings(board);
     REQUIRE(report.added == std::vector<std::string>{"J1", "J3"});
+    REQUIRE(board.thickness == fromMm(1));
     REQUIRE(report.missing.empty());
     const Footprint& first = board.footprints[static_cast<std::size_t>(board.findFootprint("J1"))];
     REQUIRE(first.position == Point{fromMm(-5), fromMm(-10)});

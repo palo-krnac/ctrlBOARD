@@ -51,7 +51,7 @@ bool outlineFromFootprint(Board& board, int footprint, std::string* trouble = nu
 bool seatEnclosures(Board& board);
 
 // Puts the board into another place of its enclosure: the outline, the openings and the screw holes of that place
-// become those of the board. A neighbour that was there goes. False when there is no such place.
+// become those of the board, and its thickness when it asks for one. A neighbour that was there goes. False when there is no such place.
 bool takePlace(Board& board, int footprint, int place, std::string* trouble = nullptr);
 // A new, empty board for another place of the enclosure: its shape and holes there, the rules, layers and thickness of
 // this board. `file` is what this board is called; it and its other neighbours are the neighbours of the new one.

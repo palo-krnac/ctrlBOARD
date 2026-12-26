@@ -1289,7 +1289,7 @@ struct Server::Impl {
 
         add("enclosure_boards", {"The enclosure this board is in and the places for boards it has (an enclosure of the library with several places, for "
                                  "example apra_449-360-50; put it on the board with footprint_place). Without arguments it only tells. The other boards are files of "
-                                 "their own; they are drawn in render_3d and looked at by mech_collisions. A place may have fittings: connectors and pads that come to the board with it, locked, and to the schematic.",
+                                 "their own; they are drawn in render_3d and looked at by collisions_check. A place may have fittings: connectors and pads that come to the board with it, locked, and to the schematic.",
             {{"take", str("Name of the place this board moves to: it gets the shape and the holes of that place")},
              {"place", str("Name of the place to put another board to, or to empty")},
              {"file", str("The .ctrlboard file of the board at that place, from `folder`; an empty text empties the place")},
@@ -1356,6 +1356,7 @@ struct Server::Impl {
                         const OutlineSize size = outlineSize(place.rings.front());
                         entry["largest_board"] = {toMm(size.width()), toMm(size.height())};
                     }
+                    if (place.thickness > 0) entry["board_thickness"] = toMm(place.thickness);
                     for (const EnclosureFitting& fitting : place.fittings) {
                         entry["fittings"].push_back({{"footprint", fitting.footprint}, {"reference", fitting.reference}, {"x", toMm(fitting.at.x)}, {"y", toMm(fitting.at.y)},
                                                      {"rotation", fitting.rotation}, {"side", fitting.side == Side::Front ? "front" : "back"}});
@@ -2548,6 +2549,9 @@ struct Server::Impl {
                 FittingsReport fittings;
                 if (enclosure) {
                     session.takeEdges();
+                    if (const int index = enclosureFootprint(board); !board.footprints[static_cast<std::size_t>(index)].places.empty()) {
+                        (void)takePlace(board, index, board.footprints[static_cast<std::size_t>(index)].place);
+                    }
                     fittings = session.putFittings(board);
                     session.resolveModels();
                 }

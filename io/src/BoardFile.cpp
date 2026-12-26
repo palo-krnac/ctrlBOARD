@@ -293,6 +293,7 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
             }
             for (const auto& [at, width] : place.holes) holes.push_back({at.x, at.y, width});
             json entry = {{"name", place.name}, {"rings", rings}, {"holes", holes}, {"origin", place.origin}, {"x", place.x}, {"y", place.y}};
+            if (place.thickness > 0) entry["thickness"] = place.thickness;
             for (const EnclosureFitting& fitting : place.fittings) {
                 json part = {{"footprint", fitting.footprint}, {"reference", fitting.reference}, {"at", point(fitting.at)}};
                 if (!fitting.value.empty()) part["value"] = fitting.value;
@@ -363,6 +364,7 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         place.origin = entry.value("origin", place.origin);
         place.x = entry.value("x", place.x);
         place.y = entry.value("y", place.y);
+        place.thickness = std::max<Coord>(0, entry.value("thickness", Coord{0}));
         for (const json& part : entry.value("fittings", json::array())) {
             place.fittings.push_back({part.value("footprint", ""), part.value("reference", ""), part.value("value", ""), toPoint(part.at("at")),
                                       part.value("rotation", 0.0), part.value("side", "front") == "back" ? Side::Back : Side::Front});
