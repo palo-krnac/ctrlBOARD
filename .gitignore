@@ -12,3 +12,5 @@ CMakeUserPresets.json
 .DS_Store
 .vcpkg/
 __pycache__/
+# A clone of the private repository of enclosures, where there is one
+/libraries/Enclosures/

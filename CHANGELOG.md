@@ -5,7 +5,7 @@ Versions are numbered MAJOR.MINOR.PATCH. Before version 1.0, MINOR means new fea
 ## Unreleased
 
 ### A new name: ctrlEDA
-- **The program was called ctrlBOARD, now it is ctrlEDA.** The repositories are in the organization [ctrlEDA](https://github.com/ctrlEDA): the program in `ctrlEDA`, libraries in `ctrlEDA_library`, enclosures in `ctrlEDA_enclosure`, examples in `ctrlEDA_example`.
+- **The program was called ctrlBOARD, now it is ctrlEDA.** The repositories are in the organization [ctrlEDA](https://github.com/ctrlEDA): the program in `ctrlEDA`, libraries in `ctrlEDA_library`, examples in `ctrlEDA_example`.
 - **Files stay as they are:** boards keep the extension `.ctrlboard` and libraries `.ctrllib`; they open without conversion.
 - **At the first start** the program takes over the settings, your own parts, library packs, plugins and copies for recovery. Projects in `Documents/ctrlBOARD` stay where they are.
 - **The Windows installer** replaces the old program and its shortcuts.
@@ -15,7 +15,7 @@ Versions are numbered MAJOR.MINOR.PATCH. Before version 1.0, MINOR means new fea
 
 ### Libraries named by kind, as in KiCad
 - **The `fab_` libraries are gone.** Their parts are divided by kind and named as in KiCad: `STM32_MCU_F4`, `NXP_MCU_MCX_N`, `TI_MCU`, `Regulator_Linear`, `Interface_CAN`, `Driver_Motor`, `Diode_TVS`, `Connector_USB`, `Package_SO`… A part that was in two libraries is there once.
-- **They are packs** in the repository `ctrlEDA_library`: Common, STM32, NXP MCX, power modules, GaN, open hardware, a selection of Würth Elektronik. File → Library Packs… offers them and the enclosures of `ctrlEDA_enclosure` in one list.
+- **They are packs** in the repository `ctrlEDA_library`: Common, STM32, NXP MCX, power modules, GaN, open hardware, a selection of Würth Elektronik. File → Library Packs… offers them.
 - Boards are not touched: a part on a board carries its footprint and model.
 
 ### Board outline as in KiCad
@@ -33,15 +33,10 @@ Versions are numbered MAJOR.MINOR.PATCH. Before version 1.0, MINOR means new fea
 - **Lines to a layer:** a drawing can be inserted as graphics, for example on Dwgs.User or the silkscreen.
 
 ### Enclosures
-- **Enclosures have their own library** `Enclosures` and their own window (3D > Insert Enclosure): search, a 3D preview, choice of the place for the board. The second tab still makes an enclosure to measure.
+- **Enclosures have their own window** (3D > Insert Enclosure): search, a 3D preview, choice of the place for the board. The second tab still makes an enclosure to measure.
 - **One enclosure for several boards** (3D > Boards in the Enclosure): an enclosure can have several places, lying and standing. The board can move to another place; for a further place a new board of the right shape is made or a finished file chosen. The other boards are seen in 3D with their parts, and the collision check counts with them. When they change, they are read again.
 - **Connectors and pads prepared:** a place in an enclosure can have connectors, contacts and other parts of its own. They come to the board with the enclosure, locked at their places, and to the schematic, ready to be wired. When the board moves to another place they change with it; what is wired already stays. 3D → Save the Enclosure with Its Connectors… makes such an enclosure from the open board.
-- **More Enclosures…** in the window for inserting one fetches further ones from the net.
-- **apra Rail DB** (`apra_Rail_DB`): 56 DIN-rail enclosures of 1 to 12 modules, each with 10 places for the boards PCB1 to PCB6, and 14 front panels for the BOM. The dimensions are from the catalogue, the 3D models are the originals of apra-norm, and the places of the boards and screw holes are read from them. Types whose original is missing have a simplified model; their fields say so.
-- **Hammond 1551V** (`Hammond_1551V`): all 21 vented enclosures, 7 sizes (40 x 40 to 80 x 80 mm, round 45, 60 and 80 mm) in black, grey and white. Each has the shape of the largest board with openings for the snaps, four screw holes and the original Hammond 3D model.
-- **Euroclamp CEM** (`Euroclamp_CEM`): 12 DIN-rail housings 17.5, 22.5 and 35.8 mm wide with upright and lying boards, their terminals and headers prepared in their places.
-- **Italtronic Cbox** (`Italtronic_Cbox`): three enclosures for wall boxes, 25 mm high (12.0000006, 12.0000011, 12.0100006), with 8, 10 and 18 poles of terminals prepared.
-- **Italtronic iTouch** (`Italtronic_iTouch`): 48 enclosures for a 4.3 inch display, STD shape and iShape, H10 to H25, with a rear box for wall boxes 503 or D60, for the wall or for the hand. Each has places for up to four boards.
+- **Enclosures of manufacturers** do not come with the program for now. Libraries of enclosures in the folder of your own libraries are read.
 - **Collisions by shape:** the check compares the shapes of the 3D models and no longer the boxes around them, so a terminal in the opening of a housing is not reported. An enclosure can ask for its thickness of the board.
 
 ### 3D and windows

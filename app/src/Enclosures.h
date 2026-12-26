@@ -19,7 +19,6 @@ struct Choice {
     int place = 0;              // where in it the board goes
     double gap = 0.5, wall = 2, height = 25, standoff = 3;   // mm, of an own one
     bool lid = false;
-    bool morePacks = false;     // given up to fetch more enclosures from the net
 };
 // False when it was given up. `outline`: the board has a shape, so an own enclosure can be made to fit it.
 bool choose(QWidget* parent, const ctrleda::mcp::Session& session, bool outline, Choice& choice);

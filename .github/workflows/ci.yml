@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: true   # the libraries, the enclosures and the examples
+          submodules: true   # the libraries and the examples
       # Open CASCADE reads STEP files. Where it is missing the program is
       # built without it and the STEP tests are skipped.
       - name: Open CASCADE (Linux)
@@ -65,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: true   # the libraries, the enclosures and the examples
+          submodules: true   # the libraries and the examples
 
       - name: Linux packages
         if: runner.os == 'Linux'

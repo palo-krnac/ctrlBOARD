@@ -1,9 +1,6 @@
 [submodule "libraries/ctrlLIBRARY"]
 	path = libraries/ctrlLIBRARY
 	url = https://github.com/ctrlEDA/ctrlEDA_library.git
-[submodule "libraries/Enclosures"]
-	path = libraries/Enclosures
-	url = https://github.com/ctrlEDA/ctrlEDA_enclosure.git
 [submodule "examples"]
 	path = examples
 	url = https://github.com/ctrlEDA/ctrlEDA_example.git

@@ -8497,6 +8497,7 @@ private slots:
     }
 
     void anEnclosureOfTheLibraryTakesMoreBoards() {
+        if (!QDir(CTRLEDA_EXAMPLES "/../libraries/Enclosures/packs").exists()) QSKIP("the enclosures are not here");
         QTemporaryDir folder;
         MainWindow window;
         window.resize(1280, 800);
@@ -8554,6 +8555,7 @@ private slots:
     }
 
     void anEnclosureIsKeptWithItsConnectors() {
+        if (!QDir(CTRLEDA_EXAMPLES "/../libraries/Enclosures/packs").exists()) QSKIP("the enclosures are not here");
         MainWindow window;
         window.resize(1280, 800);
         window.show();
@@ -8564,7 +8566,7 @@ private slots:
         const auto insert = [&](const QString& name) {
             QTimer::singleShot(0, &window, [&window, name] {
                 auto* dialog = window.findChild<QDialog*>("insertEnclosure");
-                QVERIFY(dialog && dialog->findChild<QPushButton*>("moreEnclosures"));
+                QVERIFY(dialog);
                 dialog->findChild<QLineEdit*>("enclosureFilter")->setText(name);
                 auto* list = dialog->findChild<QTreeWidget*>("enclosureList");
                 QVERIFY(list->currentItem());
