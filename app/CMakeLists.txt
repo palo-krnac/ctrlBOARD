@@ -25,6 +25,8 @@ add_library(ctrleda_ui STATIC
   src/BomCost.cpp
   src/CadImport.cpp
   src/Paper.cpp
+  src/FarModels.h
+  src/FarModels.cpp
   src/LibraryPacks.h
   src/LibraryPacks.cpp
   src/Plugins.h

@@ -72,6 +72,11 @@ bool writeInstalled(const QString& librariesFolder, const Pack& pack);
 bool remove(const QString& librariesFolder, const QString& id);
 // Whether a pack is installed in another version than the one on offer.
 bool hasUpdate(const QString& librariesFolder, const Pack& pack);
+// Whether packs are installed without their 3D models, which come one by one when a part needs them (FarModels).
+bool modelsWhenNeeded();
+void setModelsWhenNeeded(bool on);
+// Whether the installed pack is one without its models.
+bool lacksModels(const QString& librariesFolder, const QString& id);
 // Whether the pack came with the program: it lies among the libraries beside it.
 bool comesWithProgram(const QString& id);
 bool anyInstalled(const QString& librariesFolder);
@@ -135,6 +140,7 @@ private:
     void say(const QString& text);
     void fill();
     void fetchNextFile();
+    void fetchModelList(qint64 bytes);
     void finishInstall(bool ok, const QString& text);
     int chosen() const;
 
@@ -152,6 +158,8 @@ private:
     QPushButton* m_updateAll;
     std::vector<QString> m_waiting;   // packs to be updated after the one being fetched
     int m_installing = -1;
+    bool m_far = false;      // the pack being fetched comes without its 3D models
+    bool m_farRefused = false;   // its server sends no parts of a file
     std::size_t m_file = 0;
     int m_tries = 0;  // how often the file being fetched was asked for again
     qint64 m_done = 0;

@@ -38,6 +38,8 @@ File → My Libraries Folder opens the folder of your libraries. The installed p
 
 The models of a library are in the file `.ctrlmodels` beside its `.ctrllib`. The file is compact, and a model is read from it only when the part is placed on the board, so a library with thousands of parts does not slow the start. A board carries the models it uses and opens without the library.
 
+A pack installed without its models has two things there instead: `Name.ctrlfar`, a small JSON with the address, the size and the version (ETag) of the model file on the net, and the folder `Name.ctrlfar.d` with the list of the models and those already fetched, each under its place in the file. The program asks the server for just the bytes of the model a part needs, so the server has to know HTTP ranges; from one that does not the whole file is fetched when the pack is installed.
+
 ## Origin and changes
 
 The Espressif and Würth Elektronik libraries are **not the original files of the manufacturers**. They are converted from their KiCad libraries to the format of ctrlEDA with `ctrleda-cli convert-kicad`:

@@ -1,5 +1,7 @@
 #include "Enclosures.h"
 
+#include "FarModels.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -261,6 +263,7 @@ bool choose(QWidget* parent, const mcp::Session& session, bool outline, Choice& 
         show();
     });
     QObject::connect(places, &QComboBox::currentIndexChanged, &dialog, show);
+    QObject::connect(&FarModels::instance(), &FarModels::arrived, &dialog, show);
     QObject::connect(filter, &QLineEdit::textChanged, &dialog, fill);
     QObject::connect(list, &QTreeWidget::itemDoubleClicked, &dialog, [&](QTreeWidgetItem* item) {
         if (item->parent()) dialog.accept();

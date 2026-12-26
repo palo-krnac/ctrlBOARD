@@ -1,6 +1,7 @@
 #include "Folders.h"
 #include "Findings.h"
 #include "LibraryEditor.h"
+#include "FarModels.h"
 
 #include <optional>
 #include "LengthBox.h"
@@ -159,6 +160,14 @@ QString LibraryEditor::ownLibraryPath() {
 }
 
 LibraryEditor::LibraryEditor(ctrleda::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
+    // The model of the part being edited may come from the net a while after the part was opened.
+    connect(&FarModels::instance(), &FarModels::arrived, this, [this] {
+        if (m_kind == Kind::Footprint && !m_footprint.model && !m_footprint.modelName.empty()) {
+            m_footprint.model = m_session.findModel(m_footprint.modelName, m_footprint.name);
+            if (m_footprint.model) m_modelSource = ctrleda::core::unplacedMesh(*m_footprint.model, m_footprint.modelPlacement);
+        }
+        refreshPreview();
+    });
     auto* split = new QSplitter(this);
     auto* outer = new QHBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);

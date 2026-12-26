@@ -100,7 +100,14 @@ struct Session {
     // when the pads lie alike. Returns how many got one.
     int modelsOfLikePackages();
 
+    // Whether the model lies in a library pack installed without its models and is still to be fetched (io::FarModel).
+    bool modelComing(const std::string& name, const std::string& footprint = {}) const;
+    // Models that were fetched go to the parts that wait for them. Returns how many parts got one.
+    int modelsArrived();
+
 private:
+    io::ModelFile* modelFileWith(const std::string& name, const std::string& footprint) const;
+    std::set<std::string> m_waitForLike;     // names of footprints modelsOfLikePackages() found a model for that is not here yet
     std::vector<core::Board> m_redoBefore;   // what the last checkpoint() put an end to
 public:
 

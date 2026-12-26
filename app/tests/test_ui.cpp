@@ -101,7 +101,9 @@
 #include "Translator.h"
 #include "DocumentPage.h"
 #include "GerberViewer.h"
+#include "FarModels.h"
 #include "LibraryPacks.h"
+#include "ctrleda/io/ModelFile.h"
 #include "Plugins.h"
 #include "View3dGl.h"
 #include "ctrleda/io/Fabrication.h"
@@ -10563,6 +10565,117 @@ private slots:
         packs::setOwnSources(before);
     }
 
+    void modelsOfAPackAreFetchedWhenAPartNeedsThem() {
+        QTemporaryDir net, home;
+        Footprint part = ctrleda::core::basicFootprints().at("R_0603");
+        ctrleda::core::Mesh3 mesh;
+        mesh.vertices = {0, 0, 0, 2, 0, 0, 2, 1, 0, 0, 0, 0, 2, 1, 1, 0, 1, 1};
+        mesh.colours = {0x808080, 0x808080};
+        const auto model = ctrleda::core::finishMesh(mesh);
+        part.name = "FAR_R", part.model.reset(), part.modelName = "far.step";
+        const QByteArray library = QByteArray::fromStdString(ctrleda::io::writeLibrary({part}, {}, false));
+        const std::string at = net.filePath("Far.ctrlmodels").toStdString();
+        ctrleda::io::writeModelFile(at, {{"far.step", model}, {"other.step", model}});
+        QFile written(QString::fromStdString(at));
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        const QByteArray models = written.readAll();
+
+        // A server that knows ranges, or not.
+        bool ranges = true;
+        QByteArray version = "\"one\"";
+        QStringList asked;
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            QTcpSocket* socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                const QByteArray head = socket->property("head").toByteArray() + socket->readAll();
+                socket->setProperty("head", head);
+                if (!head.contains("\r\n\r\n")) return;
+                const bool lib = head.contains("Far.ctrllib");
+                const QByteArray& file = lib ? library : models;
+                const auto range = QRegularExpression(QStringLiteral("(?i)range: *bytes=(\\d+)-(\\d+)")).match(QString::fromUtf8(head));
+                asked << (lib ? QStringLiteral("library") : range.hasMatch() ? range.captured(1) : QStringLiteral("whole"));
+                QByteArray answer = "HTTP/1.1 200 OK\r\n", body = file;
+                if (ranges && range.hasMatch()) {
+                    const qsizetype from = range.captured(1).toLongLong(), to = std::min<qsizetype>(range.captured(2).toLongLong(), file.size() - 1);
+                    body = file.mid(from, to - from + 1);
+                    answer = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + QByteArray::number(from) + "-" + QByteArray::number(to) + "/" + QByteArray::number(file.size()) + "\r\n";
+                }
+                socket->write(answer + "ETag: " + version + "\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+        });
+        const QString here = QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort());
+        const auto entry = [&](const char* name, const QByteArray& bytes) {
+            return QStringLiteral("{\"name\":\"%1\",\"url\":\"%2%1\",\"size\":%3,\"sha256\":\"%4\"}")
+                .arg(QLatin1String(name), here).arg(bytes.size()).arg(QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
+        };
+        const auto list = [&](const QString& number) {
+            QFile index(net.filePath("index.json"));
+            QVERIFY(index.open(QIODevice::WriteOnly));
+            index.write(QStringLiteral("{\"packs\":[{\"id\":\"Far\",\"title\":\"Far\",\"version\":\"%1\",\"license\":\"x\",\"files\":[%2,%3]}]}")
+                            .arg(number, entry("Far.ctrllib", library), entry("Far.ctrlmodels", models)).toUtf8());
+        };
+        const QStringList before = packs::ownSources();
+        packs::setOwnSources({});
+        const auto back = qScopeGuard([&] {
+            packs::setOwnSources(before);
+            packs::setModelsWhenNeeded(true);
+            qunsetenv("CTRLEDA_PACK_INDEX");
+        });
+        list("1");
+        qputenv("CTRLEDA_PACK_INDEX", net.filePath("index.json").toUtf8());
+        const auto install = [&] {
+            LibraryPacksDialog dialog(home.path());
+            QTRY_COMPARE(dialog.packCount(), 1);
+            dialog.install(0);
+            QTRY_VERIFY(!dialog.busy() && !dialog.message().contains("..."));
+            QVERIFY2(dialog.changed(), qPrintable(dialog.message()));
+        };
+        packs::setModelsWhenNeeded(true);
+        install();
+        QVERIFY(packs::lacksModels(home.path(), "Far"));
+        QVERIFY(!QFile::exists(home.filePath("Far/Far.ctrlmodels")));
+        QCOMPARE(asked, QStringList({"library", "0"}));
+
+        // A part goes on the board: its model comes, the other one does not.
+        MainWindow window;
+        QTest::qWait(500);   // its own reading of the libraries is over
+        auto& session = window.session();
+        QCOMPARE(session.addLibraries(ctrleda::mcp::Session::readLibraryFolder(home.filePath("Far").toStdString())), 1);
+        session.board.setRectangularOutline(fromMm(20), fromMm(20));
+        session.board.footprints.push_back(session.library.at("FAR_R"));
+        session.notify();
+        QVERIFY(!session.board.footprints.back().model);
+        QSignalSpy wrong(&FarModels::instance(), &FarModels::failed);
+        QTRY_VERIFY2(session.board.footprints.back().model, qPrintable(asked.join(' ') + (wrong.empty() ? QString() : wrong[0][0].toString())));
+        QCOMPARE(session.board.footprints.back().model->triangles(), model->triangles());
+        QCOMPARE(asked.size(), 3);
+        const auto here2 = [&] { return QDir(home.filePath("Far/Far.ctrlfar.d")).entryList(QDir::Files).size(); };
+        QCOMPARE(here2(), 2);   // the list and one model
+
+        // A new version of the pack with the same models keeps what was fetched.
+        list("2");
+        install();
+        QCOMPARE(here2(), 2);
+        // The file there is another one now: its models are not taken for those of the list.
+        version = "\"two\"";
+        QSignalSpy failed(&FarModels::instance(), &FarModels::failed);
+        QVERIFY(!session.findModel("other.step"));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(here2(), 2);
+        // A server without ranges, or the choice to have them all: the whole file comes.
+        ranges = false;
+        install();
+        QVERIFY(!packs::lacksModels(home.path(), "Far"));
+        QCOMPARE(QFileInfo(home.filePath("Far/Far.ctrlmodels")).size(), models.size());
+        ranges = true;
+        packs::setModelsWhenNeeded(false);
+        install();
+        QVERIFY(!packs::lacksModels(home.path(), "Far"));
+    }
+
     // Only when asked for: fetches a pack from the list named by CTRLEDA_TEST_NET_INDEX over the net.
     void aLibraryPackComesFromTheNet() {
         if (!qEnvironmentVariableIsSet("CTRLEDA_TEST_NET_INDEX")) QSKIP("needs the net");
@@ -10586,6 +10699,21 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!dialog.busy() && !dialog.message().contains("..."), 120000);
         qInfo() << dialog.message() << QDir(home.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         QVERIFY(dialog.changed());
+        // One of its models, as a part that needs it asks for it.
+        FarModels::serve();
+        QStringList far;
+        QDirIterator notes(home.path(), {"*.ctrlfar"}, QDir::Files, QDirIterator::Subdirectories);
+        while (notes.hasNext()) far << QFileInfo(notes.next()).absolutePath();
+        if (!far.isEmpty()) {
+            ctrleda::mcp::Session session;
+            session.addLibraries(ctrleda::mcp::Session::readLibraryFolder(far[0].toStdString()));
+            const auto part = std::find_if(session.library.begin(), session.library.end(), [&](const auto& one) { return session.modelComing(one.second.modelName, one.first); });
+            QVERIFY(part != session.library.end());
+            QElapsedTimer clock;
+            clock.start();
+            QTRY_VERIFY_WITH_TIMEOUT(session.findModel(part->second.modelName, part->first), 30000);
+            qInfo() << QString::fromStdString(part->first) << "has its model after" << clock.elapsed() << "ms";
+        }
         qunsetenv("CTRLEDA_PACK_INDEX");
     }
 

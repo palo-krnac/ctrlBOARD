@@ -2562,5 +2562,11 @@
  "%1, new version": "%1, nueva versión",
  "Search in Library Packs...": "Buscar en los paquetes de bibliotecas...",
  "Library packs with a new version: %1": "Paquetes de bibliotecas con nueva versión: %1",
- "with the program": "con el programa"
+ "with the program": "con el programa",
+ "%1 (3D: %2)": "%1 (3D: %2)",
+ "A 3D model cannot be fetched: %1": "No se puede descargar un modelo 3D: %1",
+ "A pack is installed without its 3D models, which are most of it. To have them all, turn this off and install the pack again.": "El paquete se instala sin sus modelos 3D, que son la mayor parte. Para tenerlos todos, desactive esto e instale el paquete de nuevo.",
+ "Being fetched for %1 of them.": "Se está descargando para %1 de ellos.",
+ "Fetch 3D models only when a part needs them": "Descargar los modelos 3D solo cuando un componente los necesite",
+ "The library pack has a new version: update it to get the 3D models that are not here yet.": "El paquete de bibliotecas tiene una versión nueva: actualícelo para obtener los modelos 3D que aún faltan."
 }

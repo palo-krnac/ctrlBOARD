@@ -1,3 +1,4 @@
+#include "FarModels.h"
 #include "Folders.h"
 #include "Properties.h"
 
@@ -384,6 +385,7 @@ bool editSymbol(QWidget* parent, ctrleda::mcp::Session& session, Schematic& shee
     };
     shown();
     QObject::connect(footprint, &QComboBox::currentTextChanged, &window.dialog, [shown](const QString&) { shown(); });
+    QObject::connect(&FarModels::instance(), &FarModels::arrived, preview, shown);
     previewPage->addRow(preview);
 
     window.tabs->setCurrentIndex(tab);
@@ -1051,7 +1053,9 @@ bool editFootprint(QWidget* parent, ctrleda::mcp::Session& session, int index) {
 
     QFormLayout* previewPage = window.page(tr("Preview"));
     auto* preview = new PartPreview(&window.dialog);
-    preview->show(session.symbolFor(part), &part, part.model ? part.model : session.findModel(part.modelName, part.name));
+    const auto showPart = [&session, &part, preview] { preview->show(session.symbolFor(part), &part, part.model ? part.model : session.findModel(part.modelName, part.name)); };
+    showPart();
+    if (!part.model && !part.modelName.empty()) QObject::connect(&FarModels::instance(), &FarModels::arrived, preview, showPart);
     previewPage->addRow(tr("3D model"), new QLabel(part.model || !part.modelName.empty() ? (part.modelName.empty() ? tr("built in") : text(part.modelName)) : tr("none"), &window.dialog));
     previewPage->addRow(preview);
 

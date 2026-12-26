@@ -6,10 +6,13 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 namespace ctrleda::io {
 namespace {
@@ -211,19 +214,76 @@ void ModelFileWriter::write(const std::map<std::string, std::shared_ptr<const co
     if (!m_aside || !out) throw std::runtime_error("Cannot write " + m_path);
 }
 
+namespace {
+
+// An entry takes 14 bytes and its name.
+constexpr std::uint64_t kSmallestEntry = 2 + 8 + 4;
+
+}  // namespace
+
+std::function<void(const FarModel&)> ModelFile::wanted;
+
+std::uint64_t modelListSize(const std::string& beginning) {
+    if (beginning.size() < 12) return 0;
+    if (beginning.compare(0, 8, kMagic, 8) != 0) throw std::runtime_error("Not a ctrlEDA model file");
+    Cursor cursor{beginning, 8};
+    const std::uint32_t count = cursor.get<std::uint32_t>();
+    std::uint64_t at = 12;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        if (at + 2 > beginning.size()) return 0;
+        cursor.at = static_cast<std::size_t>(at);
+        at += kSmallestEntry + cursor.get<std::uint16_t>();
+    }
+    return at <= beginning.size() ? at : 0;
+}
+
+void writeFarModelFile(const std::string& path, const std::string& url, const std::string& version, std::uint64_t whole, const std::string& list) {
+    const std::uint64_t size = modelListSize(list);
+    if (size == 0 || whole < size) throw std::runtime_error("The list of models is cut short");
+    const std::filesystem::path folder = std::filesystem::path(path + ".d");
+    std::error_code error;
+    std::filesystem::remove_all(folder, error);
+    std::filesystem::create_directories(folder);
+    std::ofstream out(folder / "list", std::ios::binary);
+    out.write(list.data(), static_cast<std::streamsize>(size));
+    std::ofstream note(path, std::ios::binary);
+    note << nlohmann::json{{"url", url}, {"version", version}, {"size", whole}}.dump(1) << '\n';
+    out.close();
+    note.close();
+    if (!out || !note) throw std::runtime_error("Cannot write " + path);
+}
+
 ModelFile::ModelFile(const std::string& path) : m_path(path) {
+    if (std::filesystem::path(path).extension() == ".ctrlfar") {
+        std::ifstream note(path, std::ios::binary);
+        const nlohmann::json told = nlohmann::json::parse(note, nullptr, false);
+        if (!told.is_object() || !told.contains("url") || !told["url"].is_string() || !told.contains("size") || !told["size"].is_number_unsigned()) {
+            throw std::runtime_error("The note of a far model file is damaged: " + path);
+        }
+        m_far = path + ".d";
+        m_url = told["url"].get<std::string>();
+        m_version = told.contains("version") && told["version"].is_string() ? told["version"].get<std::string>() : std::string();
+        m_whole = told["size"].get<std::uint64_t>();
+        std::ifstream list(std::filesystem::path(m_far) / "list", std::ios::binary);
+        readList(list, m_whole);
+        return;
+    }
     std::ifstream in(path, std::ios::binary);
+    in.seekg(0, std::ios::end);
+    const std::uint64_t whole = static_cast<std::uint64_t>(std::max<std::streamoff>(in.tellg(), 0));
+    in.seekg(0);
+    readList(in, whole);
+}
+
+void ModelFile::readList(std::istream& in, std::uint64_t whole) {
+    const std::string& path = m_path;
     std::string head(12, '\0');
-    if (!in.read(head.data(), 12) || head.compare(0, 8, kMagic, 8) != 0) {
+    if (!in.read(head.data(), 12) || head.compare(0, 8, kMagic, 8) != 0 || whole < 12) {
         throw std::runtime_error("Not a ctrlEDA model file: " + path);
     }
     Cursor start{head, 8};
     const std::uint32_t count = start.get<std::uint32_t>();
-    in.seekg(0, std::ios::end);
-    const std::uint64_t whole = static_cast<std::uint64_t>(std::max<std::streamoff>(in.tellg(), 0));
-    in.seekg(12);
-    // An entry takes 14 bytes and its name; what more it promises than the file has cannot be there.
-    constexpr std::uint64_t kSmallestEntry = 2 + 8 + 4;
+    // What more it promises than the file has cannot be there.
     if (count > (whole - 12) / kSmallestEntry) throw std::runtime_error("The model file is damaged: " + path);
     std::uint64_t indexEnd = 12;
     for (std::uint32_t i = 0; i < count; ++i) {
@@ -249,6 +309,12 @@ ModelFile::ModelFile(const std::string& path) : m_path(path) {
     }
 }
 
+bool ModelFile::coming(const std::string& name) const {
+    const auto found = m_entries.find(name);
+    std::error_code error;
+    return !m_far.empty() && found != m_entries.end() && !std::filesystem::exists(std::filesystem::path(m_far) / std::to_string(found->second.offset), error);
+}
+
 std::shared_ptr<const core::Mesh3> ModelFile::load(const std::string& name) {
     const auto found = m_entries.find(name);
     if (found == m_entries.end()) {
@@ -258,9 +324,14 @@ std::shared_ptr<const core::Mesh3> ModelFile::load(const std::string& name) {
         return alive;
     }
     try {
-        std::ifstream in(m_path, std::ios::binary);
+        const std::string path = m_far.empty() ? m_path : (std::filesystem::path(m_far) / std::to_string(found->second.offset)).string();
+        std::ifstream in(path, std::ios::binary);
+        if (!m_far.empty() && !in) {
+            if (wanted) wanted({m_url, m_version, m_whole, found->second.offset, found->second.size, path});
+            return nullptr;
+        }
         std::string blob(found->second.size, '\0');
-        in.seekg(static_cast<std::streamoff>(found->second.offset));
+        if (m_far.empty()) in.seekg(static_cast<std::streamoff>(found->second.offset));
         if (!in.read(blob.data(), static_cast<std::streamsize>(blob.size()))) {
             return nullptr;
         }

@@ -1,5 +1,7 @@
 #include "LibraryPacks.h"
 
+#include "ctrleda/io/ModelFile.h"
+
 #include <algorithm>
 
 #include <QCheckBox>
@@ -212,7 +214,9 @@ std::vector<Pack> parseIndex(const QByteArray& json, QString* problem, const QUr
             }
             file.size = static_cast<qint64>(one.value(QStringLiteral("size")).toDouble());
             file.sha256 = one.value(QStringLiteral("sha256")).toString().toLower();
-            const bool fetched = file.url.scheme() == QLatin1String("https") || file.url.isLocalFile();
+            // A list on the disk may also name a server on this computer (tried out before it is published).
+            const bool fetched = file.url.scheme() == QLatin1String("https") || file.url.isLocalFile() ||
+                                 (from.isLocalFile() && file.url.scheme() == QLatin1String("http") && file.url.host() == QLatin1String("127.0.0.1"));
             if (!plainName(file.name) || !allowedKind(file.name) || !fetched || file.sha256.size() != 64 || file.size <= 0) {
                 sound = false;
                 break;
@@ -256,6 +260,18 @@ bool remove(const QString& librariesFolder, const QString& id) {
 bool hasUpdate(const QString& librariesFolder, const Pack& pack) {
     const QString have = installedVersion(librariesFolder, pack.id);
     return !have.isEmpty() && have != pack.version;
+}
+
+bool modelsWhenNeeded() {
+    return QSettings().value(QStringLiteral("libraries/modelsWhenNeeded"), true).toBool();
+}
+
+void setModelsWhenNeeded(bool on) {
+    QSettings().setValue(QStringLiteral("libraries/modelsWhenNeeded"), on);
+}
+
+bool lacksModels(const QString& librariesFolder, const QString& id) {
+    return plainName(id) && !QDir(librariesFolder + QLatin1Char('/') + id).entryList({QStringLiteral("*.ctrlfar")}, QDir::Files).isEmpty();
 }
 
 bool comesWithProgram(const QString& id) {
@@ -399,6 +415,8 @@ LibraryPacksDialog::LibraryPacksDialog(const QString& librariesFolder, QWidget* 
     m_list->setRootIsDecorated(false);
     m_list->setHeaderLabels({tr("Pack"), tr("Version"), tr("Size"), tr("Installed"), tr("Licence")});
     m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_list->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_list->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     layout->addWidget(m_list, 1);
     m_message = new QLabel(this);
     m_message->setObjectName(QStringLiteral("message"));
@@ -425,6 +443,15 @@ LibraryPacksDialog::LibraryPacksDialog(const QString& librariesFolder, QWidget* 
     auto* look = new QCheckBox(tr("Look for new versions of the installed packs once a day"), this);
     look->setObjectName(QStringLiteral("lookForUpdates"));
     look->setChecked(packs::lookForUpdates());
+    auto* later = new QCheckBox(tr("Fetch 3D models only when a part needs them"), this);
+    later->setObjectName(QStringLiteral("modelsWhenNeeded"));
+    later->setToolTip(tr("A pack is installed without its 3D models, which are most of it. To have them all, turn this off and install the pack again."));
+    later->setChecked(packs::modelsWhenNeeded());
+    layout->addWidget(later);
+    connect(later, &QCheckBox::toggled, this, [this](bool on) {
+        packs::setModelsWhenNeeded(on);
+        if (m_installing < 0) showPacks();
+    });
     layout->addWidget(look);
     layout->addLayout(buttons);
     connect(look, &QCheckBox::toggled, this, [](bool on) { packs::setLookForUpdates(on); });
@@ -474,6 +501,12 @@ void LibraryPacksDialog::fetchIndex() {
     m_lists->read(true);
 }
 
+namespace {
+
+bool isModels(const packs::File& file) { return file.name.endsWith(QStringLiteral(".ctrlmodels"), Qt::CaseInsensitive); }
+
+}  // namespace
+
 void LibraryPacksDialog::showPacks() {
     m_packs = m_lists->packs();
     const QString trouble = m_lists->trouble();
@@ -486,7 +519,11 @@ void LibraryPacksDialog::showPacks() {
         item->setText(0, pack.title);
         item->setToolTip(0, pack.description);
         item->setText(1, pack.version);
-        item->setText(2, QLocale().formattedDataSize(pack.size()));
+        qint64 models = 0;
+        for (const packs::File& file : pack.files) models += isModels(file) && !file.url.isLocalFile() ? file.size : 0;
+        // Without the models a pack is a tenth of itself.
+        item->setText(2, packs::modelsWhenNeeded() && models > 0 ? tr("%1 (3D: %2)").arg(QLocale().formattedDataSize(pack.size() - models), QLocale().formattedDataSize(models))
+                                                                  : QLocale().formattedDataSize(pack.size()));
         item->setText(4, pack.licence);
     }
     if (!m_packs.empty()) m_list->setCurrentItem(m_list->topLevelItem(0));
@@ -603,6 +640,8 @@ void LibraryPacksDialog::install(int index) {
     m_file = 0;
     m_tries = 0;
     m_done = 0;
+    m_farRefused = false;
+    m_far = packs::modelsWhenNeeded();
     // The files gather in a folder beside the pack's own and take its place only when all of them are right.
     const QString coming = m_folder + QLatin1Char('/') + m_packs[index].id + QStringLiteral(".part");
     QDir(coming).removeRecursively();
@@ -632,6 +671,10 @@ void LibraryPacksDialog::fetchNextFile() {
     }
     const packs::File file = pack.files[m_file];
     say(tr("Fetching %1 (%2 of %3)...").arg(file.name).arg(m_file + 1).arg(pack.files.size()));
+    if (m_far && !m_farRefused && isModels(file) && !file.url.isLocalFile()) {
+        fetchModelList(128 * 1024);
+        return;
+    }
     // A file of a pack may have hundreds of megabytes: it goes to the disk as it comes and is summed on the way.
     auto* out = new QFile(coming + QLatin1Char('/') + file.name);
     if (!out->open(QIODevice::WriteOnly)) {
@@ -685,6 +728,75 @@ void LibraryPacksDialog::fetchNextFile() {
         }
         m_done += file.size;
         ++m_file;
+        fetchNextFile();
+    });
+}
+
+// Of a model file on the net only the list at its beginning; the models come when they are needed.
+void LibraryPacksDialog::fetchModelList(qint64 bytes) {
+    const packs::File file = m_packs[m_installing].files[m_file];
+    QNetworkRequest request(file.url);
+    request.setTransferTimeout(60000);
+    request.setRawHeader("Range", "bytes=0-" + QByteArray::number(std::min(bytes, file.size) - 1));
+    request.setRawHeader("Accept-Encoding", "identity");
+    m_reply = m_lists->net()->get(request);
+    connect(m_reply, &QNetworkReply::metaDataChanged, this, [reply = m_reply] {
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200) reply->abort();
+    });
+    connect(m_reply, &QNetworkReply::finished, this, [this, file, bytes] {
+        QNetworkReply* reply = m_reply;
+        m_reply = nullptr;
+        reply->deleteLater();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 200) {   // no parts of files there: the whole one, as before
+            m_farRefused = true;
+            fetchNextFile();
+            return;
+        }
+        if (reply->error() != QNetworkReply::NoError || status != 206) {
+            // As with a whole file: a dropped connection is tried again.
+            if (reply->error() != QNetworkReply::NoError && reply->error() != QNetworkReply::OperationCanceledError && m_tries < 3 && m_installing >= 0) {
+                ++m_tries;
+                QTimer::singleShot(400 * m_tries, this, [this, bytes] {
+                    if (m_installing >= 0 && !m_reply) fetchModelList(bytes);
+                });
+                return;
+            }
+            finishInstall(false, tr("%1 cannot be fetched: %2").arg(file.name, reply->errorString()));
+            return;
+        }
+        if (!reply->rawHeader("Content-Range").endsWith('/' + QByteArray::number(file.size))) {
+            finishInstall(false, tr("%1 is not the file the list promises; nothing was installed.").arg(file.name));
+            return;
+        }
+        const std::string beginning = reply->readAll().toStdString();
+        try {
+            if (ctrleda::io::modelListSize(beginning) == 0) {
+                if (bytes >= file.size) throw std::runtime_error("cut short");
+                fetchModelList(bytes * 8);
+                return;
+            }
+            const QString note = m_folder + QLatin1Char('/') + m_packs[m_installing].id + QStringLiteral(".part/") + file.name.chopped(11) + QStringLiteral(".ctrlfar");
+            ctrleda::io::writeFarModelFile(note.toStdString(), file.url.toString(QUrl::FullyEncoded).toStdString(), reply->rawHeader("ETag").toStdString(),
+                                           static_cast<std::uint64_t>(file.size), beginning);
+            // The same file as in the version that is here: the models fetched already stay.
+            const auto read = [](const QString& path) {
+                QFile told(path);
+                return told.open(QIODevice::ReadOnly) ? told.readAll() : QByteArray();
+            };
+            const QString old = m_folder + QLatin1Char('/') + m_packs[m_installing].id + QLatin1Char('/') + QFileInfo(note).fileName();
+            if (!reply->rawHeader("ETag").isEmpty() && read(old) == read(note) && read(old + QStringLiteral(".d/list")) == read(note + QStringLiteral(".d/list"))) {
+                const QDir had(old + QStringLiteral(".d"));
+                for (const QString& model : had.entryList(QDir::Files)) QFile::copy(had.filePath(model), note + QStringLiteral(".d/") + model);
+            }
+        } catch (const std::exception&) {
+            finishInstall(false, tr("%1 is not the file the list promises; nothing was installed.").arg(file.name));
+            return;
+        }
+        m_tries = 0;
+        m_done += file.size;
+        ++m_file;
+        m_progress->setValue(static_cast<int>(1000 * m_done / std::max<qint64>(1, m_packs[m_installing].size())));
         fetchNextFile();
     });
 }
