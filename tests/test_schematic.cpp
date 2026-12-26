@@ -1611,6 +1611,12 @@ TEST_CASE("Net names: plain on the wire, global on a flag, hierarchical after a 
     CHECK(flag.outline.front() == sheet.labels[3].at);
     CHECK(flag.low.x == sheet.labels[3].at.x);
     CHECK(flag.high.x - flag.low.x > flag.textWidth);
+    // The letters stand in the middle of the flag, and it is higher than they are.
+    CHECK(flag.textCentre.y == sheet.labels[3].at.y);
+    CHECK(flag.low.y + flag.high.y == 2 * sheet.labels[3].at.y);
+    CHECK(flag.capital > 0);
+    CHECK(flag.capital < fromMm(1.4));
+    CHECK(flag.high.y - flag.low.y > flag.capital);
     sheet.labels[3].shape = LabelShape::Output;
     flag = labelLayout(sheet, sheet.labels[3], fromMm(1.4));
     CHECK(flag.outline.front().x == sheet.labels[3].at.x);

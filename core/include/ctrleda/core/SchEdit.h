@@ -69,6 +69,7 @@ struct LabelLayout {
     int direction = 0;            // as labelDirection
     std::vector<Point> outline;   // the flag or the sign, closed; empty for a plain name
     Point textCentre;             // the middle of the letters
+    Coord capital = 0;            // the height of a capital: the base line is half of it below the middle
     bool upright = false;         // written upwards (turned by 90 degrees)
     Coord textWidth = 0;
     Point low, high;              // the room it all takes
